@@ -2,6 +2,8 @@
 
 This ledger covers the approved `docs/specs/UC4.md`, technical plan and template map. Implementation is local and uncommitted. Evidence below distinguishes executable unit/HTTP/browser proof from database, provider and human acceptance. No Notion source was read.
 
+The 28 November grid workbook update supersedes the upload-specific evidence below. `GridWorkbookPopulatorTest` checks company overrides, monthly amounts, reconciliation and collapsed invoice rows; `ForecastGridExportServiceTest` checks entity scoping; `ForecastExportEndpointTest` checks access, download headers and removal of the upload endpoint. Frontend and Chromium forecast tests cover the selected month and a download without upload. CI, hosted Test acceptance and independent accessibility and performance measurements remain separate gates.
+
 ## Verification contract
 
 Done means every FR and AC is implemented, the named tests and required checks pass, coverage gaps are explicit, Claude Code has reviewed the changes, CI is green, the scrubbed workbook is confirmed, and human Test acceptance is recorded. Local synthetic tests alone do not satisfy the full definition of done.

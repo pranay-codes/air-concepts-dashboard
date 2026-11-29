@@ -611,10 +611,10 @@ export class DashboardApi {
       signal,
     );
   }
-  exportForecast(entity: string, financialYear: number, file: File, signal?: AbortSignal) {
+  exportForecastGrid(entity: string, startMonth: string, signal?: AbortSignal) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth)) throw new ApiError(400, "INVALID_REQUEST");
     return this.client.forecastExport(
-      `${root(entity)}/forecast/export?financialYearStart=${financialYear}`,
-      file,
+      `${root(entity)}/forecast/grid-export?startMonth=${startMonth}`,
       signal,
     );
   }

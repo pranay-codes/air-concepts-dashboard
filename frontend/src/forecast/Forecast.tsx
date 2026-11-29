@@ -6,12 +6,12 @@ import { isAccessFailure } from "../api/client";
 import { useResource } from "../api/useResource";
 import { useAction } from "../api/useAction";
 import { Loading, Failure, Notice } from "../ui/Feedback";
-import { ForecastGrid } from "./ForecastGrid";
-import { ForecastHeader } from "./ForecastHeader";
-import { ExcelExportDialog } from "./ExcelExportDialog";
+import { ForecastGrid, stepMonth } from "./ForecastGrid";
+import { ForecastHeader, currentMonth } from "./ForecastHeader";
 import { AssumptionLines } from "./AssumptionLines";
 import { XeroItems } from "./XeroItems";
 import { History } from "./History";
+import { downloadForecast } from "./downloadForecast";
 import type { ForecastContext } from "./context";
 interface Props {
   api: DashboardApi;
@@ -44,7 +44,7 @@ function EntityForecast(props: Props & { entity: Entity }) {
   // The server selects the current financial year.
   const requestedYear = null;
   const [tab, setTab] = useState<(typeof tabs)[number]>("Forecast");
-  const [dialog, setDialog] = useState<"export" | null>(null);
+  const [gridStart, setGridStart] = useState(() => stepMonth(currentMonth(), -1));
   const [revision, setRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
   const onDirty = useCallback(
@@ -68,6 +68,7 @@ function EntityForecast(props: Props & { entity: Entity }) {
   const scope = requestedYear ?? "current";
   const resource = useResource(`${props.profile.subject}:${props.entity.id}:${scope}:${tab}`, load);
   const action = useAction(`${props.profile.subject}:${props.entity.id}:${scope}:sync`);
+  const exportAction = useAction(`${props.profile.subject}:${props.entity.id}:grid-export`);
   const loadedYear = resource.data ? yearOf(resource.data.financialYearStart) : requestedYear;
   function changed() {
     resource.refresh();
@@ -87,7 +88,6 @@ function EntityForecast(props: Props & { entity: Entity }) {
   function leaveCurrentView() {
     setDirty(false);
     props.onDirty(false);
-    setDialog(null);
   }
   /** Switches section only after the unsaved-changes check passes; returns whether the section changed. */
   function selectTab(name: ForecastTab): boolean {
@@ -133,7 +133,23 @@ function EntityForecast(props: Props & { entity: Entity }) {
               if (result) changed();
             });
         }}
-        onExport={resource.data ? () => setDialog("export") : undefined}
+        onExport={
+          resource.data && !exportAction.busy
+            ? () => {
+                void exportAction
+                  .run(
+                    (signal) => props.api.exportForecastGrid(props.entity.id, gridStart, signal),
+                    (error) => {
+                      if (isAccessFailure(error)) props.onAccessDenied();
+                    },
+                  )
+                  .then((result) => {
+                    if (!result) return;
+                    downloadForecast(result);
+                  });
+              }
+            : undefined
+        }
       />
       {resource.status === "refreshing" ? <p role="status">Refreshing forecast…</p> : null}
       {resource.error ? <Failure error={resource.error} onRetry={resource.refresh} /> : null}
@@ -152,6 +168,8 @@ function EntityForecast(props: Props & { entity: Entity }) {
           label="Check sync history"
         />
       ) : null}
+      {exportAction.busy ? <p role="status">Preparing forecast workbook…</p> : null}
+      {exportAction.error ? <Failure error={exportAction.error} /> : null}
       <div className="forecast-tabs" role="tablist" aria-label="Forecast sections">
         {tabs.map((name) => (
           <button
@@ -181,6 +199,8 @@ function EntityForecast(props: Props & { entity: Entity }) {
                 revision={revision}
                 onAccessDenied={onAccessDenied}
                 onChanged={changed}
+                startMonth={gridStart}
+                onStartMonthChange={setGridStart}
               />
             ) : null}
           </div>
@@ -206,13 +226,6 @@ function EntityForecast(props: Props & { entity: Entity }) {
         ) : null}
         {tab === "History" ? <History {...context} revision={revision} /> : null}
       </div>
-      {dialog === "export" && loadedYear !== null ? (
-        <ExcelExportDialog
-          {...context}
-          financialYear={loadedYear}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
     </div>
   );
 }

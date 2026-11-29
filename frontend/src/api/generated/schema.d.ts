@@ -521,7 +521,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/entities/{entityId}/forecast/export": {
+    "/api/v1/entities/{entityId}/forecast/grid-export": {
         parameters: {
             query?: never;
             header?: never;
@@ -530,7 +530,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["exportForecast"];
+        post: operations["exportForecastGrid"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3073,10 +3073,10 @@ export interface operations {
             };
         };
     };
-    exportForecast: {
+    exportForecastGrid: {
         parameters: {
-            query?: {
-                financialYearStart?: string;
+            query: {
+                startMonth: string;
             };
             header?: never;
             path: {
@@ -3084,14 +3084,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

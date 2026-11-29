@@ -34,13 +34,9 @@ Overrides stay local. Split lines replace the single-document contribution; chan
 
 ## Excel and sensitive data
 
-Upload one standard v1 `.xlsx`, maximum 5 MiB. Processing is in memory: no upload or generated workbook is stored. Multipart thresholds keep accepted files in memory; OOXML, ZIP expansion, formula and structure checks run before loading the dataset. Macros and external-link parts are rejected. The backend writes the calculator's bucket date to every Xero contribution and values/blanks to every Staffing D23:O29 cell; unused P19:BN30 cells are cleared.
+The Forecast page exports the selected entity and its currently selected eight-month grid directly from the bundled grid-v2 template; no upload is required. Group overrides, manual lines, staffing and balances are drawn from the same entity-scoped grid snapshot. The export refuses to proceed if its row totals do not reconcile with the grid. Unavailable values remain distinct from zero. The workbook is a snapshot and changes made in Excel do not write back to the dashboard. A successful export records an entity-scoped audit row and downloads the workbook. The former upload endpoint has been removed.
 
-Each Xero sheet supports 200 contributions, including split lines. Above that, export fails explicitly. More than ten manual payment items or six staffing lines are aggregated into the last available row with a warning. A v2 template is required to increase document capacity safely.
-
-Formula evaluation compares receipts, payments, opening and closing with the dashboard. Mismatches return the file with `X-Forecast-Reconciled: false` and explicit warnings; review these before use. A missing opening balance also leaves reconciliation false rather than treating missing cash as confirmed zero. Download is explicit; Discard releases the in-memory file. Responses use no-store, nosniff and an attachment filename formed from validated entity code, period and NZ generation time. Only an insert-only `forecast_exports` record is written.
-
-The test fixture is scrubbed; the original client workbook is not suitable for committing. See `docs/plans/UC4-fixture-scrub.json` for the 36 changed cells and hashes. Human confirmation is still required before marking the fixture's PR ready.
+Responses use no-store, nosniff and an attachment filename formed from the validated entity code, selected start month and NZ generation time. Only an insert-only `forecast_exports` record is written.
 
 ## Verification and release boundaries
 

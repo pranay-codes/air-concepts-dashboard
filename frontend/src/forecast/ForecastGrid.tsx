@@ -25,9 +25,17 @@ export function ForecastGrid(props: {
   revision: number;
   onAccessDenied(): void;
   onChanged(): void;
+  startMonth?: string;
+  onStartMonthChange?(month: string): void;
 }) {
   const { api, entityId, onAccessDenied } = props;
-  const [start, setStart] = useState(() => stepMonth(currentMonth(), -1));
+  const [localStart, setLocalStart] = useState(() => stepMonth(currentMonth(), -1));
+  const start = props.startMonth ?? localStart;
+  const setStart = (value: string | ((previous: string) => string)) => {
+    const next = typeof value === "function" ? value(start) : value;
+    if (props.onStartMonthChange) props.onStartMonthChange(next);
+    else setLocalStart(next);
+  };
   const [success, setSuccess] = useState<{
     omittedCurrentItems: number;
     changedProtectedSchedules: number;
