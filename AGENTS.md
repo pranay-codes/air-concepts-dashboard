@@ -1,6 +1,8 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Forecast Excel export must use the bundled template and must not require a user-uploaded workbook (human clarification, 28 November 2026).
+- Remove the legacy forecast workbook upload endpoint; the grid workbook export is the supported endpoint (human instruction, 28 November 2026).
 - Do not display the financial-year selector on the per-entity forecast page; retain the rolling grid month navigation (human instruction, 28 November 2026).
 - Forecast displays the per-entity rolling grid and retains Forecast, Xero items, Manual items, Staffing and History tabs; do not display combined forecasts or separate monthly forecast actions (human clarification, 28 November 2026).
 - Manual forecast row edit and remove actions should be visually subtle while remaining visible and accessible (human correction, 28 November 2026).

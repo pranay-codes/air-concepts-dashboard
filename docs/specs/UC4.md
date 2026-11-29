@@ -49,6 +49,10 @@ Forecast retains FR-UC04-01 to 21. The human delegated the numbering decision on
 
 The Forecast page shows only the per-entity rolling forecast grid, retaining the Forecast, Xero items, Manual items, Staffing and History tabs. Remove separate monthly forecast actions and other forecast summaries; the combined forecast is not displayed. Users select an entity to view its forecast. The page does not show a financial-year selector; the grid retains its month navigation and offers a Go to month picker for direct navigation.
 
+## 28 November 2026 grid workbook update
+
+The Export to Excel action uses the bundled grid-v2 workbook without an upload. It downloads a separate workbook for the selected entity and the eight months beginning at the grid's selected month. It uses the entity-authorised grid snapshot, including company and manual overrides, staffing, opening and closing balances, and unavailable-month states. Company totals replace rather than add their document rows. The workbook is a snapshot; edits in Excel do not update the dashboard. This update supersedes the upload and financial-year export interaction in FR-UC04-09–12 and FR-UC04-19. The legacy upload endpoint is removed.
+
 ## Acceptance criteria
 Roles: D = DIRECTOR, FA = FINANCIAL_ADMIN, SU = STANDARD_USER. Design detail (schema, algorithm, API shape) is in the plan; the criteria below are what must be observed.
 
@@ -173,11 +177,11 @@ Levels: U = unit, I = disposable PostgreSQL (Testcontainers), H = Spring MVC HTT
 | AC-21 | `ForecastEndpointTest.sec_foreignEntityIdIs404` (documents, items, staffing, splits) | H, I |
 | AC-22 | `ForecastEndpointTest.sec_adjustmentOnSettledDocumentIs409` | H |
 | AC-23 | `Uc4SchemaTest` (RLS on, no browser privileges, grants, check constraints, FK restrict) | I |
-| AC-24 | `WorkbookValidatorTest` (missing sheet, renamed header, altered `Forecast!B68`, `.xlsm`, VBA part, external link, oversized, zip-bomb ratio, unsupported function, fixture passes); `ForecastExportEndpointTest.frUc04_12_invalidUploadLeavesTablesUnchanged` | U, H, I |
+| AC-24 | Superseded for the Forecast page: `ForecastExportEndpointTest.frUc04_legacyUploadEndpointIsNotAvailable` and `ForecastExportUploadLimitTest` verify the upload route is removed and the replacement takes no file. `WorkbookValidatorTest` retains historical v1 validation coverage. | U, H |
 | AC-25 | `WorkbookPopulatorTest` (formula diff outside write ranges empty; titles; delay cells; column F; `(k/n)` rows; exclusions absent; rename; staffing grid cleared); `WorkbookPopulatorTest.hasNoRepositoryDependency` | U |
 | AC-26 | `WorkbookPopulatorTest.frUc04_11_201ContributionsFailWithCapacity`, `..._11ManualPaymentsAggregateWithWarning`, `..._7StaffingLinesAggregateWithWarning` | U |
 | AC-27 | `ForecastReconciliationTest.frUc04_21_populatedFixtureMatchesCalculator`, `..._injectedMismatchSetsHeaderAndFlag` | U |
-| AC-28 | `ForecastExportEndpointTest.frUc04_19_headersFilenameAndSingleAuditWrite`; `ExcelExportDialog.test.tsx` prompt only after success, never auto-downloads | H, I, V |
+| AC-28 | Superseded download flow: `ForecastExportEndpointTest.frUc04_exportsWithoutUploadWithSafeHeaders`, `ForecastGridExportServiceTest`, `downloadForecast.test.ts`, and the Chromium forecast journey verify direct download, headers, entity and selected month. | U, H, V |
 | AC-29 | `Forecast.test.tsx`, `ForecastTable.test.tsx`, `ForecastHeader.test.tsx` (entity switch aborts and clears); Playwright `uc4-forecast.spec.ts` journey at five widths; SU has no Forecast destination | V, P |
 
 ## Company group notes (human instruction, 27 November 2026)

@@ -210,13 +210,11 @@ export class ApiClient {
     });
   }
 
-  forecastExport(path: string, file: File, signal?: AbortSignal): Promise<ForecastFile> {
-    const body = new FormData();
-    body.append("file", file);
+  forecastExport(path: string, signal?: AbortSignal): Promise<ForecastFile> {
     return this.execute(
       path,
       signal,
-      { method: "POST", body },
+      { method: "POST" },
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       async (response) => {
         if (

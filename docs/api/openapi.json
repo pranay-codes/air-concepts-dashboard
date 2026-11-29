@@ -1642,10 +1642,10 @@
         } ]
       }
     },
-    "/api/v1/entities/{entityId}/forecast/export" : {
+    "/api/v1/entities/{entityId}/forecast/grid-export" : {
       "post" : {
-        "tags" : [ "forecast-export-controller" ],
-        "operationId" : "exportForecast",
+        "tags" : [ "forecast-grid-export-controller" ],
+        "operationId" : "exportForecastGrid",
         "parameters" : [ {
           "name" : "entityId",
           "in" : "path",
@@ -1655,29 +1655,13 @@
             "format" : "uuid"
           }
         }, {
-          "name" : "financialYearStart",
+          "name" : "startMonth",
           "in" : "query",
-          "required" : false,
+          "required" : true,
           "schema" : {
             "type" : "string"
           }
         } ],
-        "requestBody" : {
-          "content" : {
-            "multipart/form-data" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "file" : {
-                    "type" : "string",
-                    "format" : "binary"
-                  }
-                },
-                "required" : [ "file" ]
-              }
-            }
-          }
-        },
         "responses" : {
           "200" : {
             "description" : "OK",

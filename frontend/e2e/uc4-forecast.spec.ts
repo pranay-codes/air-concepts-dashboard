@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { greenLane, signIn, ENTITY_A } from "./support/green-lane";
 import { forecastBoundary } from "./support/forecast";
 test("FR-UC04-05 forecast totals have a distinct background across each row", async ({ page }) => {
@@ -95,9 +94,6 @@ test("FR-UC04-04 compact editor keeps a failed value visible and cancellable", a
   await input.press("Escape");
   await expect(value).toBeFocused();
 });
-const fixture = fileURLToPath(
-  new URL("../../backend/src/test/resources/forecast/template-v1.xlsx", import.meta.url),
-);
 for (const width of [320, 390, 768, 1024, 1440]) {
   test(`FR-UC04-05_07_15_19 Chromium forecast journey at ${width}px`, async ({
     page,
@@ -135,6 +131,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     for (const name of ["Forecast", "Xero items", "Manual items", "Staffing", "History"]) {
       await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
     }
+    const selectedMonth = await page.getByLabel("Go to month").inputValue();
     // Exclusion is an invoice-level action on the Xero items tab.
     await page
       .getByRole("tablist", { name: "Forecast sections" })
@@ -146,16 +143,15 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect.poll(() => state.excluded.get(ENTITY_A)).toBe("No cash expected in this period");
     await expect(page.getByText("Excluded: No cash expected in this period")).toBeVisible();
     await expect(page.getByRole("button", { name: "Include", exact: true })).toBeVisible();
-    let downloads = 0;
-    page.on("download", () => downloads++);
-    await page.getByRole("button", { name: "Export to Excel", exact: true }).click();
-    await page.getByLabel("Forecast template (.xlsx)").setInputFiles(fixture);
-    await page.getByRole("button", { name: "Generate workbook", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
-    expect(downloads).toBe(0);
-    expect(state.exports).toBe(1);
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await page.getByRole("button", { name: "Export to Excel", exact: true }).click();
+    await expect.poll(() => state.exports).toBe(1);
+    expect(state.exports).toBe(1);
+    expect(state.exportRequests[0]).toEqual({
+      entity: ENTITY_A,
+      startMonth: selectedMonth,
+      body: null,
+    });
     expect((await download).suggestedFilename()).toMatch(
       /^forecast-synthetic-\d{4}-\d{2}-20261110-1000\.xlsx$/,
     );

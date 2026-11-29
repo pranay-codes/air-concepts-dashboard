@@ -7,6 +7,58 @@ import { MonthDetail } from "./MonthDetail";
 import type { ForecastView } from "./contracts";
 const a = { id: "10000000-0000-4000-8000-000000000001", displayName: "Alpha" };
 const b = { id: "10000000-0000-4000-8000-000000000002", displayName: "Bravo" };
+it("FR-UC04-21 exports the selected entity and grid month without an upload", async () => {
+  const api = new DashboardApi(
+    new ApiClient("", {
+      getAccessToken: async () => null,
+      requestCode: vi.fn(),
+      verifyCode: vi.fn(),
+      signOut: vi.fn(),
+      onSessionChange: () => () => {},
+    }),
+  );
+  vi.spyOn(api, "forecast").mockImplementation(async (entity, year) => data(entity, year, "0.00"));
+  vi.spyOn(api, "forecastGrid").mockImplementation(async (entity, start) => ({
+    entityId: entity,
+    months: Array.from({ length: 8 }, (_, i) => ({
+      month: new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1 + i, 1))
+        .toISOString()
+        .slice(0, 7),
+      available: false,
+      generatedAt: null,
+      moneyIn: null,
+      moneyOut: null,
+      staffingExpenses: null,
+      opening: null,
+      closing: null,
+      openingSource: null,
+      openingNote: null,
+    })),
+    rows: [],
+    companyNotes: {},
+  }));
+  const exportGrid = vi
+    .spyOn(api, "exportForecastGrid")
+    .mockImplementation(() => new Promise(() => {}));
+  render(
+    <Forecast
+      api={api}
+      profile={{ subject: a.id, displayName: "Admin", role: "FINANCIAL_ADMIN" }}
+      entities={[a]}
+      combined={false}
+      entity={a}
+      onDirty={vi.fn()}
+      onAccessDenied={vi.fn()}
+    />,
+  );
+  await screen.findByRole("button", { name: "Create forecast" });
+  fireEvent.change(screen.getByLabelText("Go to month"), { target: { value: "2027-02" } });
+  fireEvent.click(screen.getByRole("button", { name: "Export to Excel" }));
+  await waitFor(() =>
+    expect(exportGrid).toHaveBeenCalledWith(a.id, "2027-02", expect.any(AbortSignal)),
+  );
+  expect(screen.queryByLabelText("Forecast template (.xlsx)")).toBeNull();
+});
 function data(entityId: string, year: number | null, amount: string): ForecastView {
   const startYear = year ?? 2026;
   const startMonth = `${startYear}-04`;

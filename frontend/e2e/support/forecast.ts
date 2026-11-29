@@ -8,8 +8,9 @@ export async function forecastBoundary(page: Page) {
   const excluded = new Map<string, string>();
   const assumptions = new Map<string, Record<string, unknown>[]>();
   let exports = 0;
+  const exportRequests: { entity: string; startMonth: string | null; body: string | null }[] = [];
   const fixture = await readFile(
-    new URL("../../../backend/src/test/resources/forecast/template-v1.xlsx", import.meta.url),
+    new URL("../../../backend/src/main/resources/forecast/template-grid-v2.xlsx", import.meta.url),
   );
   const headers = {
     "Access-Control-Allow-Origin": "*",
@@ -133,13 +134,15 @@ export async function forecastBoundary(page: Page) {
           excluded: excluded.has(entity),
           exclusionReason: excluded.get(entity) ?? null,
         };
-      } else if (path.endsWith("/export")) {
+      } else if (path.endsWith("/grid-export")) {
         exports++;
+        const exportStart = url.searchParams.get("startMonth");
+        exportRequests.push({ entity, startMonth: exportStart, body: request.postData() });
         await route.fulfill({
           headers: {
             ...headers,
             "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "Content-Disposition": `attachment; filename="forecast-synthetic-${start}-20261110-1000.xlsx"`,
+            "Content-Disposition": `attachment; filename="forecast-synthetic-${exportStart}-20261110-1000.xlsx"`,
             "X-Forecast-Reconciled": "true",
             "X-Forecast-Generated-At": new Date().toISOString(),
             "X-Forecast-Warnings": "%5B%5D",
@@ -289,6 +292,7 @@ export async function forecastBoundary(page: Page) {
   return {
     opening,
     excluded,
+    exportRequests,
     get exports() {
       return exports;
     },
