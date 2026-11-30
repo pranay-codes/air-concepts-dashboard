@@ -25,7 +25,14 @@ This page records who and what may read or write each environment's secrets and 
 | `backend/xero/redirect-uri` | String | API `XERO_REDIRECT_URI` | No |
 | `backend/xero/frontend-callback-uri` | String | API `XERO_FRONTEND_CALLBACK_URI` | No |
 | `backend/xero/token-encryption-key` | SecureString | API `XERO_TOKEN_ENCRYPTION_KEY` | No |
-| `backend/vwork/mode` | String | API `DASHBOARD_VWORK_MODE` | No |
+| `backend/xero/quote-workflow-enabled` | String | API `XERO_QUOTE_WORKFLOW_ENABLED` | No |
+| `backend/xero/invoice-write-enabled` | String | API `XERO_INVOICE_WRITE_ENABLED` (grants Xero write access) | No |
+| `backend/xero/attachment-write-enabled` | String | API `XERO_ATTACHMENT_WRITE_ENABLED` (grants Xero write access) | No |
+| `backend/vwork/mode` | String | API `VWORK_MODE` | No |
+| `backend/vwork/job-creation-enabled` | String | API `VWORK_JOB_CREATION_ENABLED` (creates real jobs in live mode) | No |
+| `backend/workflow/sync-enabled` | String | API `WORKFLOW_SYNC_ENABLED` | No |
+| `backend/forecast/sync-enabled` | String | API `FORECAST_SYNC_ENABLED` | No |
+| `backend/forecast/financial-year-start-month` | String | API `FORECAST_FINANCIAL_YEAR_START_MONTH` | No |
 | `backend/vwork/credential-encryption-key` | SecureString | API `VWORK_CREDENTIAL_ENCRYPTION_KEY` | When vWork is enabled |
 | `frontend/api-base-url` | String | frontend `VITE_API_BASE_URL` at build time | Yes |
 | `frontend/supabase-url` | String | frontend `VITE_SUPABASE_URL` at build time | Yes |

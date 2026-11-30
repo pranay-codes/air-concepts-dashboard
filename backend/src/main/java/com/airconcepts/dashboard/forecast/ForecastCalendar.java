@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Financial-year arithmetic and the generation rules for monthly forecasts (FR-UC04-22 to 24).
- * The financial year starts on {@code dashboard.forecast.financial-year-start-month} (default April, NZ; see the spec addendum D1).
+ * The financial year starts on {@code FORECAST_FINANCIAL_YEAR_START_MONTH} (default April, NZ; see the spec addendum D1).
  */
 @Component
 public class ForecastCalendar {
@@ -19,7 +19,7 @@ public class ForecastCalendar {
   private final int startMonth;private final Clock clock;
 
   public ForecastCalendar(@Value("${dashboard.forecast.financial-year-start-month:4}") int startMonth,Clock clock) {
-    if(startMonth<1||startMonth>12) throw new IllegalArgumentException("dashboard.forecast.financial-year-start-month must be 1 to 12");
+    if(startMonth<1||startMonth>12) throw new IllegalArgumentException("FORECAST_FINANCIAL_YEAR_START_MONTH must be 1 to 12");
     this.startMonth=startMonth;this.clock=clock;
   }
 

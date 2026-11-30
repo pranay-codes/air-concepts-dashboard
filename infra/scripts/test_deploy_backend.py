@@ -231,7 +231,8 @@ class DeployTestScriptTests(unittest.TestCase):
         result = self.run_script(ALLOW_TEST_ONLY_FEATURES="true")
         self.assertEqual(result.returncode, 0, result.stderr)
         runtime = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8")
-        self.assertIn("DASHBOARD_DIAGNOSTICS_XERO_ENABLED=true", runtime)
+        self.assertIn("XERO_DIAGNOSTICS_ENABLED=true", runtime)
+        self.assertIn("XERO_DIAGNOSTICS_INCLUDE_BODIES=true", runtime)
 
     def test_diagnostics_are_ignored_unless_test_only_features_are_allowed(self):
         # Live must never turn on Xero request or body logging, whatever Parameter Store holds.
@@ -242,6 +243,39 @@ class DeployTestScriptTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 runtime = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8")
                 self.assertNotIn("DIAGNOSTICS", runtime)
+
+    def test_cfg03_workflow_switches_reach_the_backend_on_test_and_live(self):
+        switches = {
+            "xero/quote-workflow-enabled": "XERO_QUOTE_WORKFLOW_ENABLED=true",
+            "xero/invoice-write-enabled": "XERO_INVOICE_WRITE_ENABLED=true",
+            "xero/attachment-write-enabled": "XERO_ATTACHMENT_WRITE_ENABLED=true",
+            "vwork/job-creation-enabled": "VWORK_JOB_CREATION_ENABLED=true",
+            "workflow/sync-enabled": "WORKFLOW_SYNC_ENABLED=false",
+            "forecast/sync-enabled": "FORECAST_SYNC_ENABLED=false",
+            "forecast/financial-year-start-month": "FORECAST_FINANCIAL_YEAR_START_MONTH=7",
+            "vwork/mode": "VWORK_MODE=live",
+        }
+        for environment in ("test", "live"):
+            with self.subTest(environment=environment):
+                prefix = f"/air-concepts/{environment}/backend/"
+                values = dict(PARAMS)
+                values.update({key: line.split("=", 1)[1] for key, line in switches.items()})
+                self.params.write_text(
+                    "".join(f"{prefix}{k}\t{v}\n" for k, v in values.items()), encoding="utf-8", newline="\n")
+                result = self.run_script(ENVIRONMENT=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8").splitlines()
+                for expected in switches.values():
+                    self.assertIn(expected, lines)
+                # Older images read the previous vWork name, so a rollback keeps vWork configured.
+                self.assertIn("DASHBOARD_VWORK_MODE=live", lines)
+
+    def test_cfg03_unset_switches_are_not_written(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        runtime = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8")
+        for name in ("_ENABLED", "VWORK_MODE", "FINANCIAL_YEAR"):
+            self.assertNotIn(name, runtime)
 
     def test_first_deploy_failure_with_no_previous_release_stops_the_new_containers(self):
         result = self.run_script(STUB_FAIL_DIGEST=NEW)
@@ -290,7 +324,8 @@ class DeployTestScriptTests(unittest.TestCase):
         runtime = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8")
         self.assertIn("XERO_CLIENT_SECRET=synthetic-xero-private-secret", runtime)
         self.assertIn("XERO_TOKEN_ENCRYPTION_KEY=synthetic-xero-private-key", runtime)
-        self.assertEqual(sum("ssm get-parameters" in call for call in self.calls()), 2)
+        # 22 backend names, at most ten per call.
+        self.assertEqual(sum("ssm get-parameters" in call for call in self.calls()), 3)
         self.assertNotIn(settings["xero/client-secret"], result.stdout + result.stderr)
         self.assertNotIn(settings["xero/token-encryption-key"], result.stdout + result.stderr)
 

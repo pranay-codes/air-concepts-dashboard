@@ -27,6 +27,9 @@ Backend, from `backend/`, with `SPRING_PROFILES_ACTIVE=local`:
 - `CORS_ALLOWED_ORIGINS`: optional, defaults to the Vite dev origin
 - `SUPABASE_SERVICE_ROLE_KEY`: optional, secret; staff administration only
 - `XERO_CLIENT_ID`, `XERO_CLIENT_SECRET`, `XERO_REDIRECT_URI`, `XERO_FRONTEND_CALLBACK_URI`, `XERO_TOKEN_ENCRYPTION_KEY`: optional; Xero connection fails closed while blank
+- `XERO_QUOTE_WORKFLOW_ENABLED=true`: needed for quote refresh and vWork job creation. Reconnect Xero in Settings after setting it
+- `VWORK_MODE` (`mock` or `live`) and `VWORK_CREDENTIAL_ENCRYPTION_KEY`: optional; vWork stays off while blank. `live` also needs `VWORK_JOB_CREATION_ENABLED=true` to create jobs
+- All other switches: [docs/configuration.md](docs/configuration.md)
 - Environment variables set in your shell take precedence over `.env`
 - Every setting, its format and its Parameter Store name: [docs/configuration.md](docs/configuration.md)
 

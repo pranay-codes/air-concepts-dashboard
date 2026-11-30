@@ -12,11 +12,11 @@ On Test, set these SSM parameters under `/air-concepts/test/`. The Test deploy (
 
 | SSM parameter | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
-| `backend/diagnostics/xero-enabled` | `DASHBOARD_DIAGNOSTICS_XERO_ENABLED` | `false` | Logs one `XERO_DIAGNOSTIC` line per Xero request. |
-| `backend/diagnostics/xero-include-bodies` | `DASHBOARD_DIAGNOSTICS_XERO_INCLUDE_BODIES` | `false` | Also logs response bodies, truncated. Synthetic Test data only. |
-| `backend/diagnostics/xero-max-body-chars` | `DASHBOARD_DIAGNOSTICS_XERO_MAX_BODY_CHARS` | `4000` | Truncation length when bodies are included. |
+| `backend/diagnostics/xero-enabled` | `XERO_DIAGNOSTICS_ENABLED` | `false` | Logs one `XERO_DIAGNOSTIC` line per Xero request. |
+| `backend/diagnostics/xero-include-bodies` | `XERO_DIAGNOSTICS_INCLUDE_BODIES` | `false` | Also logs response bodies, truncated. Synthetic Test data only. |
+| `backend/diagnostics/xero-max-body-chars` | `XERO_DIAGNOSTICS_MAX_BODY_CHARS` | `4000` | Truncation length when bodies are included. |
 
-Steps: create or set the parameter, redeploy Test (CI deploys after merge to `main`), then check the backend logs. To turn it off, set `xero-enabled` to `false` and redeploy. For a local run, set the environment variable in the terminal before starting the backend.
+Steps: create or set the parameter, redeploy Test (CI deploys after merge to `main`), then check the backend logs. To turn it off, set `xero-enabled` to `false` and redeploy. For a local run, set the variable in the root `.env` or in the terminal before starting the backend.
 
 The wiring only reaches Test after the branch is merged and deployed. Live is not handled by this script.
 

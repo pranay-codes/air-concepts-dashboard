@@ -45,7 +45,7 @@ public class GreenLineSettingsController {
 
   private final GreenLineSettingsService settings;
   private final CurrentUserResolver users;
-  @org.springframework.beans.factory.annotation.Value("${dashboard.green-line.sync.enabled:true}")
+  @org.springframework.beans.factory.annotation.Value("${dashboard.workflow.sync.enabled:true}")
   private boolean automaticSyncAvailable;
   public GreenLineSettingsController(GreenLineSettingsService settings, CurrentUserResolver users) {
     this.settings = settings;

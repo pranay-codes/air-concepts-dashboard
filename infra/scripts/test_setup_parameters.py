@@ -39,8 +39,19 @@ def test_gl26_vwork_configuration_uses_separate_secure_key_and_retires_placehold
     assert keys["backend/vwork/mode"].kind == "String"
     assert "backend/vwork/api-key" not in keys
     deployment = (REPO_ROOT / "infra" / "deploy" / "deploy-backend.sh").read_text(encoding="utf-8")
-    assert "[vwork/mode]=DASHBOARD_VWORK_MODE" in deployment
+    assert "[vwork/mode]=VWORK_MODE" in deployment
+    assert "printf 'DASHBOARD_VWORK_MODE=%s\\n'" in deployment
     assert "[vwork/credential-encryption-key]=VWORK_CREDENTIAL_ENCRYPTION_KEY" in deployment
+
+
+@pytest.mark.parametrize("environment", ["test", "live"])
+def test_cfg03_workflow_switches_are_offered_for_both_environments(environment):
+    offered = {key.path for key in setup.keys_for(environment)}
+    assert {"backend/xero/quote-workflow-enabled", "backend/xero/invoice-write-enabled",
+            "backend/xero/attachment-write-enabled", "backend/vwork/job-creation-enabled",
+            "backend/workflow/sync-enabled", "backend/forecast/sync-enabled",
+            "backend/forecast/financial-year-start-month"} <= offered
+    assert ("backend/diagnostics/xero-enabled" in offered) == (environment == "test")
 
 
 class FakeSSM:
