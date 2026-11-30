@@ -24,7 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Exercises the real HTTP controller, submission service and mock provider with mocked persistence. */
-@SpringBootTest(properties="dashboard.green-line.xero.invoice-mode=mock") @AutoConfigureMockMvc @ActiveProfiles("test")
+@SpringBootTest(properties="dashboard.xero.invoice-mode=mock") @AutoConfigureMockMvc @ActiveProfiles("test")
 class InvoiceMockFlowEndpointTest {
   private final UUID entity=UUID.randomUUID(),item=UUID.randomUUID(),tenant=UUID.randomUUID(),grant=UUID.randomUUID(),quote=UUID.randomUUID(),actor=UUID.randomUUID(),operation=UUID.randomUUID();
   @Autowired MockMvc mvc;

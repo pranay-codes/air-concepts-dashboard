@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 /** Sync wiring; scheduled execution is separately opt-in. */
 @Configuration
 public class GreenLineSyncConfig {
-  @Bean InvoiceGateway invoiceGateway(@Value("${dashboard.green-line.xero.invoice-mode:disabled}") String mode, Environment environment) {
+  @Bean InvoiceGateway invoiceGateway(@Value("${dashboard.xero.invoice-mode:disabled}") String mode, Environment environment) {
     if ("mock".equals(mode) && environment.acceptsProfiles(Profiles.of("local","test"))) return new MockInvoiceGateway();
     if (!"disabled".equals(mode)) throw new IllegalArgumentException("Unsupported invoice provider mode");
     return new InvoiceGateway() {
@@ -30,7 +30,7 @@ public class GreenLineSyncConfig {
     };
   }
   /** Quote acceptance is off unless a mock mode is chosen for local or test profiles; live Xero writes stay disabled. */
-  @Bean QuoteAcceptGateway quoteAcceptGateway(@Value("${dashboard.green-line.xero.quote-accept-mode:disabled}") String mode, Environment environment) {
+  @Bean QuoteAcceptGateway quoteAcceptGateway(@Value("${dashboard.xero.quote-accept-mode:disabled}") String mode, Environment environment) {
     if ("mock".equals(mode) && environment.acceptsProfiles(Profiles.of("local","test"))) return new MockQuoteAcceptGateway();
     if (!"disabled".equals(mode)) throw new IllegalArgumentException("Unsupported quote accept mode");
     return new QuoteAcceptGateway() {

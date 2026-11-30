@@ -23,6 +23,32 @@ dashboard:
     jwt-audience: ${SUPABASE_JWT_AUDIENCE:authenticated}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  # Every switch is mapped from one variable, so it behaves the same in .env, a shell and a deployed host.
+  # A new setting also goes in .env.EXAMPLE, docs/configuration.md and the deployment lists.
+  xero:
+    # Each switch adds a scope to the next Xero consent. Reconnect in Settings after changing one.
+    quote-workflow-enabled: ${XERO_QUOTE_WORKFLOW_ENABLED:false}
+    invoice-write-enabled: ${XERO_INVOICE_WRITE_ENABLED:false}
+    attachment-write-enabled: ${XERO_ATTACHMENT_WRITE_ENABLED:false}
+    # "mock" is accepted under the local and test profiles only.
+    invoice-mode: ${XERO_INVOICE_MODE:disabled}
+    quote-accept-mode: ${XERO_QUOTE_ACCEPT_MODE:disabled}
+  vwork:
+    # mock or live; blank leaves vWork off. DASHBOARD_VWORK_MODE is the older name.
+    mode: ${VWORK_MODE:${DASHBOARD_VWORK_MODE:}}
+    job-creation-enabled: ${VWORK_JOB_CREATION_ENABLED:false}
+  workflow:
+    sync:
+      enabled: ${WORKFLOW_SYNC_ENABLED:true}
+  forecast:
+    sync:
+      enabled: ${FORECAST_SYNC_ENABLED:true}
+    financial-year-start-month: ${FORECAST_FINANCIAL_YEAR_START_MONTH:4}
+  diagnostics:
+    xero:
+      enabled: ${XERO_DIAGNOSTICS_ENABLED:false}
+      include-bodies: ${XERO_DIAGNOSTICS_INCLUDE_BODIES:false}
+      max-body-chars: ${XERO_DIAGNOSTICS_MAX_BODY_CHARS:4000}
 
 management:
   endpoints:

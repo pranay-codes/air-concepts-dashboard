@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Job creation. Each external call happens outside the reservation/completion transactions. The live provider is
- * only used when dashboard.vwork.job-creation-enabled is set, which must stay off until vWork is verified on Test.
+ * only used when VWORK_JOB_CREATION_ENABLED is set, which must stay off until vWork is verified on Test.
  */
 @Service
 public class CreateJobService {

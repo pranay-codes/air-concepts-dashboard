@@ -37,16 +37,23 @@ declare -A key_for=(
   [xero/redirect-uri]=XERO_REDIRECT_URI
   [xero/frontend-callback-uri]=XERO_FRONTEND_CALLBACK_URI
   [xero/token-encryption-key]=XERO_TOKEN_ENCRYPTION_KEY
-  [vwork/mode]=DASHBOARD_VWORK_MODE
+  [xero/quote-workflow-enabled]=XERO_QUOTE_WORKFLOW_ENABLED
+  [xero/invoice-write-enabled]=XERO_INVOICE_WRITE_ENABLED
+  [xero/attachment-write-enabled]=XERO_ATTACHMENT_WRITE_ENABLED
+  [vwork/mode]=VWORK_MODE
   [vwork/credential-encryption-key]=VWORK_CREDENTIAL_ENCRYPTION_KEY
+  [vwork/job-creation-enabled]=VWORK_JOB_CREATION_ENABLED
+  [workflow/sync-enabled]=WORKFLOW_SYNC_ENABLED
+  [forecast/sync-enabled]=FORECAST_SYNC_ENABLED
+  [forecast/financial-year-start-month]=FORECAST_FINANCIAL_YEAR_START_MONTH
   [cors/allowed-origins]=CORS_ALLOWED_ORIGINS
 )
 # Optional Xero request diagnostics (default off when absent). Read only when the environment allows
 # Test-only features, so Live ignores them whatever is in Parameter Store. See docs/xero-diagnostics.md.
 declare -A test_only_key_for=(
-  [diagnostics/xero-enabled]=DASHBOARD_DIAGNOSTICS_XERO_ENABLED
-  [diagnostics/xero-include-bodies]=DASHBOARD_DIAGNOSTICS_XERO_INCLUDE_BODIES
-  [diagnostics/xero-max-body-chars]=DASHBOARD_DIAGNOSTICS_XERO_MAX_BODY_CHARS
+  [diagnostics/xero-enabled]=XERO_DIAGNOSTICS_ENABLED
+  [diagnostics/xero-include-bodies]=XERO_DIAGNOSTICS_INCLUDE_BODIES
+  [diagnostics/xero-max-body-chars]=XERO_DIAGNOSTICS_MAX_BODY_CHARS
 )
 if [ "${ALLOW_TEST_ONLY_FEATURES:-false}" = "true" ]; then
   for suffix in "${!test_only_key_for[@]}"; do
@@ -136,6 +143,10 @@ write_env_file() {
       fail "SUPABASE_PROJECT_REF in SSM does not match the project the $ENVIRONMENT environment expects"
     fi
     printf '%s=%s\n' "$key" "$value" >> "$env_new"
+    # Older images read the previous vWork name, so a rollback to one of them keeps vWork configured.
+    if [ "$key" = "VWORK_MODE" ]; then
+      printf 'DASHBOARD_VWORK_MODE=%s\n' "$value" >> "$env_new"
+    fi
     seen="$seen$key "
   done <<< "$raw"
 

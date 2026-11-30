@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /** Periodically checks entity-specific, opt-in schedules stored in the database. */
 @Component
-@ConditionalOnProperty(name = "dashboard.green-line.sync.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "dashboard.workflow.sync.enabled", havingValue = "true", matchIfMissing = true)
 public class GreenLineSyncScheduler {
   private final GreenLineSyncService service;
   public GreenLineSyncScheduler(GreenLineSyncService service) { this.service = service; }
