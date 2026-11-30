@@ -6,6 +6,7 @@ import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { VworkConnectionSection } from "./VworkConnectionSection";
+import { VworkGroupsSection } from "./VworkGroupsSection";
 import { VworkTemplatesSection } from "./VworkTemplatesSection";
 
 interface Props {
@@ -125,6 +126,13 @@ function EntityWorkflow({
         profile={profile}
         onAccessDenied={onAccessDenied}
         onDirty={(dirty) => onDirty(`templates:${entity.id}`, dirty)}
+      />
+      <VworkGroupsSection
+        api={api}
+        entity={entity}
+        profile={profile}
+        onAccessDenied={onAccessDenied}
+        onDirty={(dirty) => onDirty(`groups:${entity.id}`, dirty)}
       />
     </>
   );
@@ -274,9 +282,13 @@ function WorkflowForm({
         />{" "}
         Enable quote-to-invoice workflow
       </label>
-      <label htmlFor={`${prefix}-owner`}>Default owner</label>
+      <label htmlFor={`${prefix}-owner`}>Financial admin</label>
+      <p id={`${prefix}-owner-help`} className="muted">
+        Receives new quotes and completed jobs ready to invoice.
+      </p>
       <select
         id={`${prefix}-owner`}
+        aria-describedby={`${prefix}-owner-help`}
         value={owner}
         disabled={action.busy}
         onChange={(event) => {

@@ -2,14 +2,28 @@ package com.airconcepts.dashboard.vwork;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /** Server-only boundary; templateId is null unless independently established by the adapter. */
 public interface VworkClient {
   enum Status { UNASSIGNED, UNPUBLISHED, DRAFT, PENDING, DECLINED, ASSIGNED, POSTPONED, STARTED, PAUSED, CANCELED, COMPLETED }
+  /**
+   * groupIds identify the owning entity (GL-COMPLETE-02). notes may carry the quote reference on jobs created by hand
+   * (GL-COMPLETE-04). completedAt is the latest step completion, because vWork documents no job-level completion time.
+   */
   record Job(String id, String reference, String templateId, String templateName, Status status,
-      String workerName, Instant plannedStart, Instant completedAt) {
+      String workerName, Instant plannedStart, Instant completedAt, Set<String> groupIds, List<String> notes) {
+    public Job {
+      groupIds = groupIds == null ? Set.of() : Set.copyOf(groupIds);
+      notes = notes == null ? List.of() : List.copyOf(notes);
+    }
+    public Job(String id, String reference, String templateId, String templateName, Status status,
+        String workerName, Instant plannedStart, Instant completedAt) {
+      this(id, reference, templateId, templateName, status, workerName, plannedStart, completedAt, Set.of(), List.of());
+    }
     @Override public String toString() { return "VworkJob[redacted]"; }
   }
+  record Group(String id, String name) {}
   record Page(List<Job> jobs, int page, int perPage, int totalPages, int totalEntries) {
     public Page { jobs = List.copyOf(jobs); }
   }
@@ -33,6 +47,9 @@ public interface VworkClient {
   }
   Job job(VworkCredential credential, String id);
   Page jobs(VworkCredential credential, int page);
+  /** Jobs in any of the groups updated after the given time, oldest change first (GL-COMPLETE-03). */
+  Page updatedSince(VworkCredential credential, Set<String> groupIds, Instant after, int page);
+  List<Group> groups(VworkCredential credential);
   List<Job> findByReference(VworkCredential credential, String reference);
   Job create(VworkCredential credential, NewJob draft);
 }

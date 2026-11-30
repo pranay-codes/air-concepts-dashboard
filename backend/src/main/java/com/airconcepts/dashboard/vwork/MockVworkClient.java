@@ -3,10 +3,14 @@ package com.airconcepts.dashboard.vwork;
 import java.time.Instant;
 import java.util.*;
 
-/** Deterministic in-memory test provider; its template IDs are synthetic, not provider evidence. */
+/** Deterministic in-memory test provider; its template and group IDs are synthetic, not provider evidence. */
 public final class MockVworkClient implements VworkClient {
   private static final int PAGE_SIZE = 50;
+  private static final int SEARCH_PAGE_SIZE = 200;
+  private static final List<Group> GROUPS = List.of(new Group("9001", "Synthetic group A"), new Group("9002", "Synthetic group B"),
+      new Group("9003", "Synthetic group C"));
   private final Map<String, Job> jobs = new LinkedHashMap<>();
+  private final Map<String, Instant> updated = new HashMap<>();
   private int nextId = 1;
 
   @Override public synchronized Job create(VworkCredential credential, NewJob draft) {
@@ -15,10 +19,11 @@ public final class MockVworkClient implements VworkClient {
         || blank(draft.description()) || draft.scope().isEmpty()) throw failure("VWORK_INVALID_REQUEST", "Check the job details.", 400);
     if (jobs.values().stream().anyMatch(job -> draft.reference().equals(job.reference())))
       throw failure("VWORK_DUPLICATE_REFERENCE", "A job already uses this reference.", 409);
-    String id = "mock-" + String.format(Locale.ROOT, "%06d", nextId++);
-    var job = new Job(id, draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null);
-    jobs.put(id, job);
-    return job;
+    return put(new Job(nextId(), draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null));
+  }
+  /** A job created by hand in vWork: no third-party ID, so any reference is in its notes (GL-COMPLETE-04). */
+  public synchronized Job manualJob(Set<String> groupIds, List<String> notes) {
+    return put(new Job(nextId(), null, null, null, Status.UNASSIGNED, null, null, null, groupIds, notes));
   }
   @Override public synchronized Job job(VworkCredential credential, String id) {
     Objects.requireNonNull(credential, "credential");
@@ -28,27 +33,53 @@ public final class MockVworkClient implements VworkClient {
   }
   @Override public synchronized Page jobs(VworkCredential credential, int page) {
     Objects.requireNonNull(credential, "credential");
-    if (page < 1) throw new IllegalArgumentException("Page must be positive");
-    var all = List.copyOf(jobs.values());
-    long offset = (long) (page - 1) * PAGE_SIZE;
-    int start = (int) Math.min(all.size(), offset);
-    int end = Math.min(all.size(), start + PAGE_SIZE);
-    return new Page(all.subList(start, end), page, PAGE_SIZE, (all.size() + PAGE_SIZE - 1) / PAGE_SIZE, all.size());
+    return page(List.copyOf(jobs.values()), page, PAGE_SIZE);
+  }
+  @Override public synchronized Page updatedSince(VworkCredential credential, Set<String> groupIds, Instant after, int page) {
+    Objects.requireNonNull(credential, "credential");
+    if (groupIds == null || groupIds.isEmpty() || after == null) throw new IllegalArgumentException("Groups and time are required");
+    var matching = jobs.values().stream()
+        .filter(job -> job.groupIds().stream().anyMatch(groupIds::contains) && updated.get(job.id()).isAfter(after))
+        .sorted(Comparator.comparing(job -> updated.get(job.id()))).toList();
+    return page(matching, page, SEARCH_PAGE_SIZE);
+  }
+  @Override public List<Group> groups(VworkCredential credential) {
+    Objects.requireNonNull(credential, "credential");
+    return GROUPS;
   }
   @Override public synchronized List<Job> findByReference(VworkCredential credential, String reference) {
     Objects.requireNonNull(credential, "credential");
     return jobs.values().stream().filter(job -> Objects.equals(job.reference(), reference)).toList();
   }
+  public synchronized void assignGroups(String id, Set<String> groupIds) {
+    var c = get(id);
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(), groupIds, c.notes()));
+  }
   public synchronized void schedule(String id, String worker, Instant start) {
     if (blank(worker) || start == null) throw new IllegalArgumentException("Worker and start are required");
-    var current = get(id);
-    jobs.put(id, new Job(id, current.reference(), current.templateId(), current.templateName(), Status.ASSIGNED, worker, start, null));
+    var c = get(id);
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.ASSIGNED, worker, start, null, c.groupIds(), c.notes()));
   }
   public synchronized void complete(String id, Instant completedAt) {
     Objects.requireNonNull(completedAt, "completedAt");
-    var current = get(id);
-    jobs.put(id, new Job(id, current.reference(), current.templateId(), current.templateName(), Status.COMPLETED,
-        current.workerName(), current.plannedStart(), completedAt));
+    var c = get(id);
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.COMPLETED, c.workerName(), c.plannedStart(), completedAt,
+        c.groupIds(), c.notes()));
+  }
+  private Job put(Job job) {
+    jobs.put(job.id(), job);
+    var now = Instant.now();
+    var previous = updated.get(job.id());
+    updated.put(job.id(), previous != null && !now.isAfter(previous) ? previous.plusNanos(1000) : now);
+    return job;
+  }
+  private String nextId() { return "mock-" + String.format(Locale.ROOT, "%06d", nextId++); }
+  private static Page page(List<Job> all, int page, int size) {
+    if (page < 1) throw new IllegalArgumentException("Page must be positive");
+    long offset = (long) (page - 1) * size;
+    int start = (int) Math.min(all.size(), offset);
+    int end = Math.min(all.size(), start + size);
+    return new Page(all.subList(start, end), page, size, (all.size() + size - 1) / size, all.size());
   }
   private Job get(String id) {
     var result = jobs.get(id);

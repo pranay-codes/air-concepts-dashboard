@@ -25,3 +25,27 @@ Before live linking or creation, obtain sanitised Test-account evidence that job
 ## Documentation update, 23 November 2026
 
 The human instructed implementation from documentation without a vWork Test account. The [v5 Jobs reference](https://apidocs.vworkapp.com/v5-jobs/jobs-and-3rd-party-ids) says a supplied third-party ID must be unique; it does not establish that this account populates it with a dashboard Job ID or that it identifies an entity. The [job status reference](https://apidocs.vworkapp.com/v5-jobs/jobs-and-status) documents `assigned`, `canceled` and `completed` among the supported statuses. The [v5 Jobs overview](https://apidocs.vworkapp.com/v5-jobs) warns that underlying data can change between pages. These are documentation findings, not observations from an account. Automatic linking for the live shared account remains disabled until trustworthy entity ownership can be established.
+
+## Account findings and documentation update, 30 November 2026
+
+**Human-reported account observations** (no requests were made by an agent):
+
+- The client's vWork account has three groups, one per entity: HotAS Heat Pumps, Air Concepts (Projects) and Air Concepts Services.
+- The client's job templates, one per job type, are configured for all three groups.
+
+Because templates are shared, template identity (D5) cannot attribute a job to an entity, even if a stable template ID were returned. **Group identity replaces template identity for entity attribution** (`docs/specs/GL-job-completion.md`).
+
+**Documentation findings** (read 30 November 2026; account behaviour unverified):
+
+| Capability | Finding |
+|---|---|
+| Groups | [Groups API](https://apidocs.vworkapp.com/v5/groups): `GET /v5/groups.xml` lists groups (`id`, `name`). On jobs, [`group_ids`](https://apidocs.vworkapp.com/v5-jobs/jobs-and-groups) is a comma-separated list of group IDs. Groups must be enabled on the account; the human reports they are. |
+| Incremental search | [Search for jobs](https://apidocs.vworkapp.com/v5-jobs/job-basics/search-for-jobs): `updated_at` returns jobs updated after the given ISO 8601 time; `group_ids`, `status`, `sort_by`, `sort_dir`, `page`, `per_page` are documented. The `per_page` maximum is not documented (the example uses 200). |
+| Completion time | No job-level `completed_at` is documented. The search filter description refers to "the completed_at of the last completed step", so completion time is derived from the latest `steps[].completed_at`. |
+| Rate limits (V8) | No numeric limit is documented. HTTP 429 means "throttle your queries and try again in a minute or two". Webhooks are recommended over frequent polling, with hourly or daily polling as a backfill. |
+| Webhooks (V7) | A "Job Completed" event exists. Registration is in the vWork admin UI only. Failed deliveries are discarded and never retried. The signature is HMAC-SHA-256 of the body keyed with the API key. The exact `event_type` string for job completion is not shown. |
+| Job sheet / report PDF (V6) | Not available through the API. vWork renders job sheets in the browser. The API offers `GET /v5/jobs/{id}/proof_of_delivery.png` (PNG or JPG) and image-field attachments (`/v5/attachments/{id}.jpeg` or `.pdf`). |
+
+**Verification required on Test:** the `group_ids` format in job responses, `updated_at` filtering and ordering, the accepted `per_page` value, and step `completed_at` on completed jobs.
+
+**Manual jobs (human decision, 30 November 2026):** staff creating a job by hand in vWork write the quote reference in a job note. Job reads document `notes` as an array; each note's `body` is parsed for the reference. The exact note structure in job responses needs verifying on Test.

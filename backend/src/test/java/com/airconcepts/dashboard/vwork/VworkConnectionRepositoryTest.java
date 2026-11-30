@@ -95,6 +95,32 @@ class VworkConnectionRepositoryTest {
     assertThat(jdbc.queryForObject("select count(*) from public.work_item_events where entity_id=?", Integer.class, second)).isZero();
   }
 
+  @Test void gl_complete_01_groupsCannotCrossEntitiesAndAreAudited() {
+    var director = staff("DIRECTOR");
+    var actor = new CurrentUser(director.toString(), Role.DIRECTOR);
+    var first = entity();
+    var second = entity();
+    var service = new VworkGroupsService(new VworkGroupsRepository(jdbc), new GreenLineSettingsRepository(jdbc), null);
+    var group = new VworkGroupsRepository.Group("90101", "Synthetic group");
+    transaction.executeWithoutResult(tx -> {
+      jdbc.execute("set local role service_role");
+      assertThat(service.save(actor, first, List.of(group))).containsExactly(group);
+    });
+    assertThatThrownBy(() -> transaction.executeWithoutResult(tx -> {
+      jdbc.execute("set local role service_role");
+      service.save(actor, second, List.of(group));
+    })).isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("VWORK_GROUP_IN_USE"));
+    assertThat(new VworkGroupsRepository(jdbc).owners()).containsEntry("90101", first);
+    assertThat(jdbc.queryForObject("select count(*) from public.work_item_events where entity_id=? and event_type='SETTINGS_CHANGED'", Integer.class, first)).isEqualTo(1);
+    transaction.executeWithoutResult(tx -> {
+      jdbc.execute("set local role service_role");
+      assertThat(service.save(actor, first, List.of())).isEmpty();
+    });
+    assertThat(jdbc.queryForObject("select has_table_privilege('authenticated','public.vwork_entity_groups','SELECT')", Boolean.class)).isFalse();
+    assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid='public.vwork_entity_groups'::regclass", Boolean.class)).isTrue();
+    assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid='public.vwork_sync_cursors'::regclass", Boolean.class)).isTrue();
+  }
+
   private static void write(UUID actor, String revision, VworkConnectionRepository.Change change) {
     transaction.executeWithoutResult(ignored -> {
       jdbc.execute("set local role service_role");

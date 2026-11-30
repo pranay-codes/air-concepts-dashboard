@@ -21,9 +21,13 @@ import org.xml.sax.helpers.DefaultHandler;
  */
 public final class VworkLiveClient implements VworkClient {
   /** Documented host for the v5 API (see the v5 API overview and the Templated Jobs OpenAPI servers entry). */
-  private static final String BASE = "https://go.vworkapp.com/api/v5/jobs";
+  private static final String HOST = "https://go.vworkapp.com/api/v5";
+  private static final String BASE = HOST + "/jobs";
   private static final int MAX_BYTES = 10 * 1024 * 1024;
   private static final int PAGE_SIZE = 50;
+  /** The documented example page size for searches; vWork documents no maximum (GL-COMPLETE-03). */
+  private static final int SEARCH_PAGE_SIZE = 200;
+  private static final DateTimeFormatter QUERY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
   private static final int MAX_NOTES = 8000;
   /** Elements that would carry prices. A created job must not contain any of them with content. */
   private static final Set<String> PRICING_ELEMENTS = Set.of("invoice", "line_items", "line_item", "pricebook",
@@ -98,11 +102,45 @@ public final class VworkLiveClient implements VworkClient {
 
   @Override public Page jobs(VworkCredential credential, int page) {
     if (page < 1) throw new IllegalArgumentException("Page must be positive");
-    Element root = request(credential, ".xml", "&page=" + page + "&per_page=" + PAGE_SIZE);
+    return page(request(credential, ".xml", "&page=" + page + "&per_page=" + PAGE_SIZE), page, PAGE_SIZE);
+  }
+
+  /** Documented search filters: group_ids, updated_at (jobs updated after), sort_by, sort_dir, page and per_page. */
+  @Override public Page updatedSince(VworkCredential credential, Set<String> groupIds, Instant after, int page) {
+    if (page < 1) throw new IllegalArgumentException("Page must be positive");
+    Objects.requireNonNull(after, "after");
+    if (groupIds == null || groupIds.isEmpty() || groupIds.size() > 20
+        || groupIds.stream().anyMatch(id -> id == null || !id.matches("[0-9]{1,32}"))) throw new IllegalArgumentException("Invalid groups");
+    String groups = String.join(",", new TreeSet<>(groupIds));
+    String since = QUERY_TIME.format(after.atOffset(ZoneOffset.UTC));
+    return page(request(credential, ".xml", "&group_ids=" + encode(groups) + "&updated_at=" + encode(since)
+        + "&sort_by=updated_at&sort_dir=asc&page=" + page + "&per_page=" + SEARCH_PAGE_SIZE), page, SEARCH_PAGE_SIZE);
+  }
+
+  /** Documented groups list (GL-COMPLETE-01). Only the ID and name are read. */
+  @Override public List<Group> groups(VworkCredential credential) {
+    Element root = requestUrl(credential, HOST + "/groups.xml", "");
+    if (!"groups".equals(root.getTagName())) throw malformed();
+    var result = new ArrayList<Group>();
+    var seen = new HashSet<String>();
+    var children = root.getChildNodes();
+    for (int i = 0; i < children.getLength(); i++) {
+      if (children.item(i) instanceof Element element) {
+        if (!"group".equals(element.getTagName())) throw malformed();
+        String id = child(element, "id"), name = child(element, "name");
+        if (id == null || !id.matches("[0-9]{1,32}") || !seen.add(id) || (name != null && name.length() > 160)) throw malformed();
+        result.add(new Group(id, name == null ? id : name));
+      }
+    }
+    if (result.size() > 500) throw malformed();
+    return List.copyOf(result);
+  }
+
+  private static Page page(Element root, int page, int expectedSize) {
     if (!"jobs".equals(root.getTagName())) throw malformed();
     int current = attribute(root, "current_page"), perPage = attribute(root, "per_page");
     int totalPages = attribute(root, "total_pages"), totalEntries = attribute(root, "total_entries");
-    if (current != page || perPage != PAGE_SIZE || totalPages < 0 || totalEntries < 0) throw malformed();
+    if (current != page || perPage != expectedSize || totalPages < 0 || totalEntries < 0) throw malformed();
     var jobs = new ArrayList<Job>();
     var seen = new HashSet<String>();
     var children = root.getChildNodes();
@@ -215,8 +253,12 @@ public final class VworkLiveClient implements VworkClient {
   }
 
   private Element request(VworkCredential credential, String path, String query) {
+    return requestUrl(credential, BASE + path, query);
+  }
+
+  private Element requestUrl(VworkCredential credential, String url, String query) {
     Objects.requireNonNull(credential, "credential");
-    URI uri = URI.create(BASE + path + "?api_key=" + encode(credential.value()) + query);
+    URI uri = URI.create(url + "?api_key=" + encode(credential.value()) + query);
     Response response;
     try { response = transport.send(uri, Map.of("Accept-Encoding", "gzip", "Accept", "application/xml")); }
     catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
@@ -260,18 +302,72 @@ public final class VworkLiveClient implements VworkClient {
     Status status;
     try { status = Status.valueOf(rawStatus.toUpperCase(Locale.ROOT)); }
     catch (IllegalArgumentException invalid) { throw malformed(); }
-    String start = child(root, "planned_start_at");
-    Instant planned = null;
-    if (start != null) {
-      try {
-        planned = start.endsWith("Z") || start.matches(".*[+-]\\d{2}(?::?\\d{2})?$")
-            ? OffsetDateTime.parse(start, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
-            : LocalDateTime.parse(start, DateTimeFormatter.ISO_LOCAL_DATE_TIME).toInstant(ZoneOffset.UTC);
-      } catch (RuntimeException invalid) { throw malformed(); }
-    }
+    Instant planned = time(child(root, "planned_start_at"));
     // The documented free-text template_name is not proof of a stable template ID.
     return new Job(id, child(root, "third_party_id"), null, child(root, "template_name"), status,
-        child(root, "worker_name"), planned, null);
+        child(root, "worker_name"), planned, completedAt(root), groupIds(child(root, "group_ids")), notes(root));
+  }
+
+  /** Documented as a time with an offset; GMT applies when none is given. */
+  private static Instant time(String value) {
+    if (value == null) return null;
+    try {
+      return value.endsWith("Z") || value.matches(".*[+-]\\d{2}(?::?\\d{2})?$")
+          ? OffsetDateTime.parse(value, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
+          : LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME).toInstant(ZoneOffset.UTC);
+    } catch (RuntimeException invalid) { throw malformed(); }
+  }
+
+  private static Set<String> groupIds(String value) {
+    if (value == null) return Set.of();
+    var result = new HashSet<String>();
+    for (String part : value.split(",")) {
+      String id = part.strip();
+      if (!id.matches("[0-9]{1,32}") || result.size() >= 50) throw malformed();
+      result.add(id);
+    }
+    return result;
+  }
+
+  /** Note bodies only; the reference may be written in a note on jobs created by hand in vWork. */
+  private static List<String> notes(Element root) {
+    var container = element(root, "notes");
+    if (container == null) return List.of();
+    var result = new ArrayList<String>();
+    for (var note : elements(container, "note")) {
+      String body = child(note, "body");
+      if (body != null) {
+        if (body.length() > MAX_NOTES || result.size() >= 100) throw malformed();
+        result.add(body);
+      }
+    }
+    return result;
+  }
+
+  /** The latest step completion. A job without completed steps has no completion time. */
+  private static Instant completedAt(Element root) {
+    var steps = element(root, "steps");
+    if (steps == null) return null;
+    Instant latest = null;
+    for (var step : elements(steps, "step")) {
+      Instant at = time(child(step, "completed_at"));
+      if (at != null && (latest == null || at.isAfter(latest))) latest = at;
+    }
+    return latest;
+  }
+
+  private static Element element(Element parent, String name) {
+    var found = elements(parent, name);
+    if (found.size() > 1) throw malformed();
+    return found.isEmpty() ? null : found.getFirst();
+  }
+
+  private static List<Element> elements(Element parent, String name) {
+    var result = new ArrayList<Element>();
+    var children = parent.getChildNodes();
+    for (int i = 0; i < children.getLength(); i++)
+      if (children.item(i) instanceof Element element && name.equals(element.getTagName())) result.add(element);
+    return result;
   }
 
   private static String child(Element parent, String name) {
