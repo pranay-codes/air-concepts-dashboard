@@ -113,10 +113,25 @@ export DOCKER_CONFIG="$docker_config"
 aws ecr get-login-password --region "$region" \
   | docker login --username AWS --password-stdin "$registry" > /dev/null
 
+# Prints what a setting must be when its value is unusable, and nothing when it is usable. A value the API
+# cannot read stops it at startup, so it is refused here instead. Keep in step with setup-parameters.py.
+unusable_value() {
+  case "$1" in
+    *_ENABLED|XERO_DIAGNOSTICS_INCLUDE_BODIES)
+      [[ "${2,,}" =~ ^(true|false)$ ]] || echo "true or false" ;;
+    FORECAST_FINANCIAL_YEAR_START_MONTH)
+      [[ "$2" =~ ^([1-9]|1[0-2])$ ]] || echo "a month number from 1 to 12" ;;
+    XERO_DIAGNOSTICS_MAX_BODY_CHARS)
+      [[ "$2" =~ ^[0-9]{1,6}$ ]] || echo "a whole number of up to 6 digits" ;;
+    VWORK_MODE)
+      [[ "$2" =~ ^(mock|live)$ ]] || echo "mock or live" ;;
+  esac
+}
+
 # Builds $env_new from this environment's backend parameters. Refuses before any container changes.
 write_env_file() {
   local -a names=()
-  local raw="" chunk name value short key required offset seen=" "
+  local raw="" chunk name value short key required offset expected invalid=0 seen=" "
   for short in "${!key_for[@]}"; do
     names+=("$param_root$short")
   done
@@ -142,6 +157,12 @@ write_env_file() {
       && [ "$value" != "$EXPECTED_SUPABASE_PROJECT_REF" ]; then
       fail "SUPABASE_PROJECT_REF in SSM does not match the project the $ENVIRONMENT environment expects"
     fi
+    # Report every unusable value at once. The parameter is named; its value is never printed.
+    expected="$(unusable_value "$key" "$value")"
+    if [ -n "$expected" ]; then
+      echo "invalid parameter: $name must be $expected" >&2
+      invalid=$((invalid + 1))
+    fi
     printf '%s=%s\n' "$key" "$value" >> "$env_new"
     # Older images read the previous vWork name, so a rollback to one of them keeps vWork configured.
     if [ "$key" = "VWORK_MODE" ]; then
@@ -149,6 +170,7 @@ write_env_file() {
     fi
     seen="$seen$key "
   done <<< "$raw"
+  [ "$invalid" -eq 0 ] || fail "$invalid parameter value(s) in SSM are unusable; correct them and deploy again"
 
   for required in DATABASE_URL DATABASE_USER DATABASE_PASSWORD SUPABASE_PROJECT_REF \
     SUPABASE_JWT_ISSUER_URI SUPABASE_JWKS_URI; do

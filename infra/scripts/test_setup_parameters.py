@@ -28,8 +28,24 @@ ACCOUNT = "923079246426"
 BASE = ["--expected-account-id", ACCOUNT, "--profile", "test-admin"]
 SECRET = "test-only-secret-VALUE-987"
 
-# A value for every key. The script does not validate values, so these are simple placeholders.
+# CFG-05: the keys whose format the script checks, each with a usable and an unusable entry.
+CHECKED = {
+    "backend/xero/quote-workflow-enabled": ("true", "yes-please"),
+    "backend/xero/invoice-write-enabled": ("false", "1"),
+    "backend/xero/attachment-write-enabled": ("TRUE", "on"),
+    "backend/diagnostics/xero-enabled": ("true", "switched-on"),
+    "backend/diagnostics/xero-include-bodies": ("False", "no-thanks"),
+    "backend/diagnostics/xero-max-body-chars": ("4000", "many"),
+    "backend/vwork/mode": ("mock", "LIVE"),
+    "backend/vwork/job-creation-enabled": ("false", "later"),
+    "backend/workflow/sync-enabled": ("true", "sometimes"),
+    "backend/forecast/sync-enabled": ("false", "daily"),
+    "backend/forecast/financial-year-start-month": ("4", "13"),
+}
+
+# A value for every key. Keys without a checked format take simple placeholders.
 VALUES = {key.path: f"test-value-{index}" for index, key in enumerate(setup.KEYS)}
+VALUES.update({path: usable for path, (usable, _) in CHECKED.items()})
 VALUES["backend/db/password"] = SECRET
 
 
@@ -208,6 +224,54 @@ def test_blank_answers_are_skipped_and_nothing_is_written(capsys):
     assert "skipped" in capsys.readouterr().out
 
 
+def answers_in_turn(path, *entries):
+    """Answer one key with each entry in turn and leave every other key blank."""
+    queue = list(entries)
+
+    def ask(key):
+        return queue.pop(0) if key.path == path else ""
+
+    return ask
+
+
+def test_cfg05_the_expected_keys_have_a_checked_format():
+    assert {key.path for key in setup.KEYS if key.accepts} == set(CHECKED)
+
+
+@pytest.mark.parametrize("path", sorted(CHECKED))
+def test_cfg05_an_unusable_entry_is_asked_again_and_never_written_or_printed(path, capsys):
+    usable, unusable = CHECKED[path]
+    code, ssm, _ = run_cli(BASE + ["--apply"], ask=answers_in_turn(path, unusable, usable))
+    out = capsys.readouterr().out
+    assert code == setup.EXIT_OK
+    assert [request["Value"] for request in ssm.puts] == [usable]
+    assert f"invalid       {setup.ROOT}{path}  enter " in out
+    if len(unusable) > 2:  # Very short entries also occur inside account numbers and counts.
+        assert unusable not in out
+
+
+def test_cfg05_the_failed_deploy_entry_is_refused_and_blank_then_skips(capsys):
+    path = "backend/forecast/financial-year-start-month"
+    code, ssm, _ = run_cli(BASE + ["--apply"], ask=answers_in_turn(path, "true", ""))
+    assert code == setup.EXIT_OK
+    assert ssm.puts == []
+    assert "a month number from 1 to 12" in capsys.readouterr().out
+
+
+def test_cfg05_repeated_unusable_entries_end_with_the_key_skipped(capsys):
+    asked = []
+
+    def ask(key):
+        asked.append(key.path)
+        return "true" if key.path == "backend/forecast/financial-year-start-month" else ""
+
+    code, ssm, _ = run_cli(BASE + ["--apply"], ask=ask)
+    assert code == setup.EXIT_OK
+    assert asked.count("backend/forecast/financial-year-start-month") == setup.MAX_ATTEMPTS
+    assert ssm.puts == []
+    assert f"skipped       {setup.ROOT}backend/forecast/financial-year-start-month" in capsys.readouterr().out
+
+
 def test_whitespace_only_answer_counts_as_blank():
     code, ssm, _ = run_cli(BASE + ["--apply"], ask=lambda key: "   ")
     assert code == setup.EXIT_OK
@@ -349,7 +413,8 @@ def test_custom_key_cannot_reuse_a_built_in_name():
 
 
 def test_custom_key_cannot_be_entered_twice_in_one_run(capsys):
-    code, ssm, _ = run_cli(BASE + ["--apply", "--add-custom"], ask=lambda key: "test-custom-value",
+    code, ssm, _ = run_cli(BASE + ["--apply", "--add-custom"],
+                           ask=lambda key: VALUES.get(key.path, "test-custom-value"),
                            custom=custom_keys(("app/one", "String"), ("app/one", "String")))
     assert code == setup.EXIT_OK
     names = [request["Name"] for request in ssm.puts]
