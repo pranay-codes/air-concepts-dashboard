@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
@@ -34,6 +35,9 @@ class ForecastEndpointTest {
   @MockitoBean ForecastDatasetLoader datasets;
   @MockitoBean org.springframework.jdbc.core.JdbcTemplate jdbc;
   @MockitoBean org.springframework.transaction.PlatformTransactionManager transactions;
+  /** The fixtures are dated November 2026, so "today" stays in that month whenever the tests run. */
+  @TestBean Clock dashboardClock;
+  static Clock dashboardClock(){return Clock.fixed(Instant.parse("2026-11-10T00:00:00Z"),com.airconcepts.dashboard.time.BusinessTime.ZONE);}
   private String base(){return "/api/v1/entities/"+entity+"/forecast";}
   private void as(Role role){when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));when(roles.findRole(subject)).thenReturn(Optional.ofNullable(role));}
   @Test void frUc04_07_roleMatrixOnAssumptionAndSyncRoutes() throws Exception {
