@@ -778,6 +778,18 @@ export class DashboardApi {
       body,
     });
   }
+  vworkGroups(signal?: AbortSignal) {
+    return this.client.json("/api/v1/vwork/groups", c.isVworkGroups, signal);
+  }
+  entityVworkGroups(entity: string, signal?: AbortSignal) {
+    return this.client.json(`${root(entity)}/vwork-groups`, c.isEntityVworkGroups, signal);
+  }
+  saveEntityVworkGroups(entity: string, body: c.EntityVworkGroupsRequest, signal?: AbortSignal) {
+    return this.client.json(`${root(entity)}/vwork-groups`, c.isEntityVworkGroups, signal, {
+      method: "PUT",
+      body,
+    });
+  }
   connectVwork(apiKey: string, signal?: AbortSignal) {
     return this.client.json("/api/v1/vwork-connection", c.isVworkConnection, signal, {
       method: "PUT",

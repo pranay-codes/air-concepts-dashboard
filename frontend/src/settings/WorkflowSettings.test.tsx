@@ -162,7 +162,7 @@ describe("GL workflow settings", () => {
     const form = await screen.findByRole("form", {
       name: `Workflow settings for ${entities[0]!.displayName}`,
     });
-    const owner = within(form).getByLabelText("Default owner");
+    const owner = within(form).getByLabelText("Financial admin");
     expect(within(owner).getByRole("option", { name: "Finance" })).toBeInTheDocument();
     expect(within(owner).queryByRole("option", { name: "Manager" })).not.toBeInTheDocument();
     fireEvent.change(owner, { target: { value: STAFF_A } });

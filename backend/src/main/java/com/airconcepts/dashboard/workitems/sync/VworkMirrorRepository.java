@@ -51,6 +51,46 @@ public class VworkMirrorRepository {
     });
     return Map.copyOf(result);
   }
+  /** GL-COMPLETE-02: group to entity mapping. */
+  public Map<String, UUID> groupOwners() {
+    var result = new HashMap<String, UUID>();
+    jdbc.query("select group_id,entity_id from public.vwork_entity_groups",
+        r -> { result.put(r.getString("group_id"), r.getObject("entity_id", UUID.class)); });
+    return Map.copyOf(result);
+  }
+  /** GL-COMPLETE-03: the start of the last complete incremental read. */
+  public Optional<Instant> cursor(UUID entity) {
+    return jdbc.query("select updated_after from public.vwork_sync_cursors where entity_id=?",
+        (r, n) -> r.getTimestamp(1).toInstant(), entity).stream().findFirst();
+  }
+  public void saveCursor(UUID entity, Instant at) {
+    jdbc.update("""
+        insert into public.vwork_sync_cursors(entity_id,updated_after) values (?,?)
+        on conflict (entity_id) do update set updated_after=excluded.updated_after,updated_at=now()
+        """, entity, Timestamp.from(at));
+  }
+  /** GL-COMPLETE-04: the open item already linked to this job in the entity. */
+  public Optional<UUID> openItemForJob(UUID entity, String jobId) {
+    return jdbc.query("""
+        select w.id from public.work_items w
+        join public.entities e on e.id=w.entity_id and e.archived_at is null
+        join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
+        join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
+        where w.entity_id=? and w.vwork_job_id=? and w.stage<>'CLOSED'
+        """, (r, n) -> r.getObject(1, UUID.class), entity, jobId).stream().findFirst();
+  }
+  /** GL-COMPLETE-04: open items in the entity with a Job ID and no vWork job yet. */
+  public List<com.airconcepts.dashboard.vwork.VworkJobMatcher.OpenItem> unlinkedOpenItems(UUID entity) {
+    return jdbc.query("""
+        select w.id,w.job_id from public.work_items w
+        join public.entities e on e.id=w.entity_id and e.archived_at is null
+        join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
+        join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
+        where w.entity_id=? and w.vwork_job_id is null and w.job_id is not null and w.stage<>'CLOSED'
+        order by w.stage_entered_at,w.id limit 1000
+        """, (r, n) -> new com.airconcepts.dashboard.vwork.VworkJobMatcher.OpenItem(r.getObject("id", UUID.class), r.getString("job_id")),
+        entity);
+  }
   public Set<String> linkedJobs() {
     return Set.copyOf(jdbc.query("select vwork_job_id from public.work_items where vwork_job_id is not null",
         (r, n) -> r.getString(1)));

@@ -198,6 +198,82 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-groups" : {
+      "get" : {
+        "tags" : [ "vwork-groups-controller" ],
+        "summary" : "Read the vWork groups mapped to an entity",
+        "operationId" : "listEntityVworkGroups",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/EntityVworkGroup"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "vwork-groups-controller" ],
+        "summary" : "Replace the vWork groups mapped to an entity (Director only)",
+        "operationId" : "updateEntityVworkGroups",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EntityVworkGroupsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/EntityVworkGroup"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/invoices/{invoiceId}/assignment" : {
       "put" : {
         "tags" : [ "invoice-controller" ],
@@ -2331,6 +2407,31 @@
         } ]
       }
     },
+    "/api/v1/vwork/groups" : {
+      "get" : {
+        "tags" : [ "vwork-groups-controller" ],
+        "summary" : "Read vWork groups and their entity mapping (Director only)",
+        "operationId" : "listVworkGroups",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/VworkGroup"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/staff" : {
       "get" : {
         "tags" : [ "staff-controller" ],
@@ -3236,6 +3337,47 @@
           }
         },
         "required" : [ "isDefault", "templateRef" ]
+      },
+      "EntityVworkGroupInput" : {
+        "type" : "object",
+        "properties" : {
+          "groupId" : {
+            "type" : "string",
+            "pattern" : "[0-9]{1,32}"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 160,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "groupId" ]
+      },
+      "EntityVworkGroupsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "groups" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EntityVworkGroupInput"
+            },
+            "maxItems" : 20,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "groups" ]
+      },
+      "EntityVworkGroup" : {
+        "type" : "object",
+        "properties" : {
+          "groupId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "groupId" ]
       },
       "AssignInvoice" : {
         "type" : "object",
@@ -4880,6 +5022,22 @@
             "type" : "boolean"
           }
         }
+      },
+      "VworkGroup" : {
+        "type" : "object",
+        "properties" : {
+          "groupId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "groupId", "name" ]
       },
       "StaffOption" : {
         "type" : "object",

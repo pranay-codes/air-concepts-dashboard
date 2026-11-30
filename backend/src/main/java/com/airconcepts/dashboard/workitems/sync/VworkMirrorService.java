@@ -3,6 +3,7 @@ package com.airconcepts.dashboard.workitems.sync;
 import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.time.WorkingDays;
 import com.airconcepts.dashboard.vwork.VworkClient;
+import com.airconcepts.dashboard.vwork.VworkJobMatcher;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.workitems.StageMachine;
 import com.airconcepts.dashboard.workitems.WorkItemStage;
@@ -31,8 +32,8 @@ public class VworkMirrorService {
     var linked = before;
     boolean newLink = item.jobId() == null;
     if (newLink) {
-      if (item.reference() == null || job.reference() == null || !item.reference().strip().equalsIgnoreCase(job.reference().strip())
-          || !repository.templateBelongsTo(entity, job.templateId()) || repository.jobLinkedElsewhere(itemId, job.id())) throw invalid();
+      if (item.reference() == null || !VworkJobMatcher.referenceMatches(item.reference(), job)
+          || !ownedBy(entity, job) || repository.jobLinkedElsewhere(itemId, job.id())) throw invalid();
       try { linked = StageMachine.apply(before, new StageMachine.LinkJob(), item.settings()).state(); }
       catch (IllegalArgumentException invalid) { throw changed(); }
     } else if (!item.jobId().equals(job.id())) throw changed();
@@ -62,6 +63,16 @@ public class VworkMirrorService {
     if (observed.event() != null) repository.audit(entity, itemId, observed.event(), linked, next, fromJob, toJob);
     else if (!newLink && jobChanged(fromJob, toJob))
       repository.audit(entity, itemId, "JOB_UPDATED", linked, next, fromJob, toJob);
+  }
+  /**
+   * GL-COMPLETE-02: once any group is mapped, only group ownership attributes a job to an entity, because templates are
+   * shared across groups. The template check remains only until a Director maps groups.
+   */
+  private boolean ownedBy(UUID entity, VworkClient.Job job) {
+    var owners = repository.groupOwners();
+    if (owners.isEmpty()) return repository.templateBelongsTo(entity, job.templateId());
+    var ownership = VworkJobMatcher.ownerOf(job.groupIds(), owners);
+    return ownership.owner() == VworkJobMatcher.Owner.OWNED && entity.equals(ownership.entity());
   }
   private static boolean jobChanged(VworkMirrorRepository.JobSnapshot from, VworkMirrorRepository.JobSnapshot to) {
     return !Objects.equals(from.status(), to.status()) || !Objects.equals(from.technician(), to.technician())

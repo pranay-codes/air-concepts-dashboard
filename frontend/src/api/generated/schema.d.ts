@@ -53,6 +53,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the vWork groups mapped to an entity */
+        get: operations["listEntityVworkGroups"];
+        /** Replace the vWork groups mapped to an entity (Director only) */
+        put: operations["updateEntityVworkGroups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/invoices/{invoiceId}/assignment": {
         parameters: {
             query?: never;
@@ -741,6 +759,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vwork/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read vWork groups and their entity mapping (Director only) */
+        get: operations["listVworkGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff": {
         parameters: {
             query?: never;
@@ -1071,6 +1106,17 @@ export interface components {
         EntityVworkTemplate: {
             templateRef: string;
             isDefault: boolean;
+        };
+        EntityVworkGroupInput: {
+            groupId: string;
+            name?: string;
+        };
+        EntityVworkGroupsRequest: {
+            groups: components["schemas"]["EntityVworkGroupInput"][];
+        };
+        EntityVworkGroup: {
+            groupId: string;
+            name?: string;
         };
         AssignInvoice: {
             /**
@@ -1689,6 +1735,12 @@ export interface components {
             generatedAt?: string;
             truncated?: boolean;
         };
+        VworkGroup: {
+            groupId: string;
+            name: string;
+            /** Format: uuid */
+            entityId?: string;
+        };
         StaffOption: {
             /** Format: uuid */
             id: string;
@@ -2179,6 +2231,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntityVworkTemplate"][];
+                };
+            };
+        };
+    };
+    listEntityVworkGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityVworkGroup"][];
+                };
+            };
+        };
+    };
+    updateEntityVworkGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityVworkGroupsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityVworkGroup"][];
                 };
             };
         };
@@ -3462,6 +3562,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyWork"];
+                };
+            };
+        };
+    };
+    listVworkGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkGroup"][];
                 };
             };
         };

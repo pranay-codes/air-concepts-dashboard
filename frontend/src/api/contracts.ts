@@ -25,6 +25,9 @@ export type GreenLineSettingsRequest = Schemas["SettingsRequest"];
 export type VworkConnection = Schemas["VworkConnection"];
 export type EntityVworkTemplate = Schemas["EntityVworkTemplate"];
 export type EntityVworkTemplatesRequest = Schemas["EntityVworkTemplatesRequest"];
+export type EntityVworkGroup = Schemas["EntityVworkGroup"];
+export type EntityVworkGroupsRequest = Schemas["EntityVworkGroupsRequest"];
+export type VworkGroup = Schemas["VworkGroup"];
 export type GreenLineSyncStatus = Schemas["GreenLineSyncStatus"];
 
 const roles = new Set(["DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER"]);
@@ -339,6 +342,33 @@ export function isEntityVworkTemplates(value: unknown): value is EntityVworkTemp
     if (item.isDefault) defaults++;
   }
   return value.length === 0 || defaults === 1;
+}
+/** GL-COMPLETE-01: vWork group IDs are numeric. */
+export const isVworkGroupId = (value: unknown): value is string =>
+  text(value) && /^[0-9]{1,32}$/.test(value);
+const groupName = (value: unknown) =>
+  value === undefined || value === null || (text(value) && value.length <= 160);
+export function isEntityVworkGroups(value: unknown): value is EntityVworkGroup[] {
+  if (!Array.isArray(value) || value.length > 20) return false;
+  const seen = new Set<string>();
+  return value.every((item) => {
+    if (!isRecord(item) || !isVworkGroupId(item.groupId) || seen.has(item.groupId)) return false;
+    seen.add(item.groupId);
+    return groupName(item.name);
+  });
+}
+export function isVworkGroups(value: unknown): value is VworkGroup[] {
+  if (!Array.isArray(value) || value.length > 500) return false;
+  const seen = new Set<string>();
+  return value.every((item) => {
+    if (!isRecord(item) || !isVworkGroupId(item.groupId) || seen.has(item.groupId)) return false;
+    seen.add(item.groupId);
+    return (
+      text(item.name) &&
+      item.name.length <= 160 &&
+      (item.entityId === undefined || item.entityId === null || isUuid(item.entityId))
+    );
+  });
 }
 export function isStaff(value: unknown): value is Staff {
   return (
