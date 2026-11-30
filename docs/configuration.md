@@ -128,6 +128,8 @@ Parameters live under `/air-concepts/<environment>/`, where the environment is `
 
 Test and Live share one AWS account, so the prefix is what separates them. `infra/scripts/setup-parameters.py --environment test|live` writes only the chosen environment's parameters and refuses any name that mentions the other one. `docs/security-access.md` records who may read and write them.
 
+The switches have checked formats: `true` or `false` for every enable switch and for body logging, 1 to 12 for the financial year month, a whole number for the body limit, and `mock` or `live` for the vWork mode. The setup script refuses another entry. The deploy script refuses an unusable stored value before it changes any container, naming the parameter and not its value. Other settings are not checked.
+
 To list what is set, use the read-only script `infra/scripts/list-parameters.py`:
 
 ```

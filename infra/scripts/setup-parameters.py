@@ -37,10 +37,24 @@ _ENVIRONMENT_SEGMENTS = frozenset({"test", "live", "prod", "production"})
 ROOT = "/air-concepts/test/"
 BLOCKED_SEGMENTS = _ENVIRONMENT_SEGMENTS - {"test"}
 EXIT_OK, EXIT_FAILED, EXIT_REFUSED = 0, 1, 2
+MAX_ATTEMPTS = 3  # for a key whose entry has a checked format
 
 
 class Refused(Exception):
     """A check failed before anything was written."""
+
+
+@dataclass(frozen=True)
+class Format:
+    """What an entry must look like. infra/deploy/deploy-backend.sh checks the same settings."""
+    pattern: str  # must match the whole entry
+    expected: str  # shown when it does not
+
+
+TRUE_OR_FALSE = Format(r"(?i:true|false)", "true or false")
+MONTH = Format(r"[1-9]|1[0-2]", "a month number from 1 to 12")
+WHOLE_NUMBER = Format(r"[0-9]{1,6}", "a whole number of up to 6 digits")
+VWORK_MODES = Format(r"mock|live", "mock or live")
 
 
 @dataclass(frozen=True)
@@ -50,6 +64,7 @@ class Key:
     used_by: str  # where the value goes
     required: bool = True
     test_only: bool = False  # not offered outside Test
+    accepts: Optional[Format] = None  # None: any entry is stored
 
 
 def configure(environment: str) -> None:
@@ -76,18 +91,18 @@ KEYS = (
     Key("backend/xero/redirect-uri", "String", "API XERO_REDIRECT_URI", required=False),
     Key("backend/xero/frontend-callback-uri", "String", "API XERO_FRONTEND_CALLBACK_URI", required=False),
     Key("backend/xero/token-encryption-key", "SecureString", "API XERO_TOKEN_ENCRYPTION_KEY (base64 32-byte key)", required=False),
-    Key("backend/xero/quote-workflow-enabled", "String", "API XERO_QUOTE_WORKFLOW_ENABLED (true or false; adds contact access, then reconnect)", required=False),
-    Key("backend/xero/invoice-write-enabled", "String", "API XERO_INVOICE_WRITE_ENABLED (true or false; grants write access in Xero)", required=False),
-    Key("backend/xero/attachment-write-enabled", "String", "API XERO_ATTACHMENT_WRITE_ENABLED (true or false; grants write access in Xero)", required=False),
-    Key("backend/diagnostics/xero-enabled", "String", "API XERO_DIAGNOSTICS_ENABLED (true or false; Test only)", required=False, test_only=True),
-    Key("backend/diagnostics/xero-include-bodies", "String", "API XERO_DIAGNOSTICS_INCLUDE_BODIES (true or false; synthetic Test data only)", required=False, test_only=True),
-    Key("backend/diagnostics/xero-max-body-chars", "String", "API XERO_DIAGNOSTICS_MAX_BODY_CHARS (integer; Test only)", required=False, test_only=True),
-    Key("backend/vwork/mode", "String", "API VWORK_MODE (mock or live; optional)", required=False),
+    Key("backend/xero/quote-workflow-enabled", "String", "API XERO_QUOTE_WORKFLOW_ENABLED (true or false; adds contact access, then reconnect)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/xero/invoice-write-enabled", "String", "API XERO_INVOICE_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/xero/attachment-write-enabled", "String", "API XERO_ATTACHMENT_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/diagnostics/xero-enabled", "String", "API XERO_DIAGNOSTICS_ENABLED (true or false; Test only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),
+    Key("backend/diagnostics/xero-include-bodies", "String", "API XERO_DIAGNOSTICS_INCLUDE_BODIES (true or false; synthetic Test data only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),
+    Key("backend/diagnostics/xero-max-body-chars", "String", "API XERO_DIAGNOSTICS_MAX_BODY_CHARS (integer; Test only)", required=False, test_only=True, accepts=WHOLE_NUMBER),
+    Key("backend/vwork/mode", "String", "API VWORK_MODE (mock or live; optional)", required=False, accepts=VWORK_MODES),
     Key("backend/vwork/credential-encryption-key", "SecureString", "API VWORK_CREDENTIAL_ENCRYPTION_KEY (separate base64 32-byte key)", required=False),
-    Key("backend/vwork/job-creation-enabled", "String", "API VWORK_JOB_CREATION_ENABLED (true or false; creates real jobs in live mode)", required=False),
-    Key("backend/workflow/sync-enabled", "String", "API WORKFLOW_SYNC_ENABLED (true or false; default true)", required=False),
-    Key("backend/forecast/sync-enabled", "String", "API FORECAST_SYNC_ENABLED (true or false; default true)", required=False),
-    Key("backend/forecast/financial-year-start-month", "String", "API FORECAST_FINANCIAL_YEAR_START_MONTH (1 to 12; default 4)", required=False),
+    Key("backend/vwork/job-creation-enabled", "String", "API VWORK_JOB_CREATION_ENABLED (true or false; creates real jobs in live mode)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/workflow/sync-enabled", "String", "API WORKFLOW_SYNC_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/forecast/sync-enabled", "String", "API FORECAST_SYNC_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/forecast/financial-year-start-month", "String", "API FORECAST_FINANCIAL_YEAR_START_MONTH (1 to 12; default 4)", required=False, accepts=MONTH),
     # Frontend. Vite inlines these at build time, so they reach the browser and are not secret.
     Key("frontend/api-base-url", "String", "frontend VITE_API_BASE_URL"),
     Key("frontend/supabase-url", "String", "frontend VITE_SUPABASE_URL"),
@@ -231,7 +246,14 @@ def run(argv: Sequence[str], *, session_factory, ask_fn,
             counts[status] += 1
             return
 
-        value = ask_fn(key).strip()
+        for _ in range(MAX_ATTEMPTS):
+            value = ask_fn(key).strip()
+            if not value or not key.accepts or re.fullmatch(key.accepts.pattern, value):
+                break
+            # The entry is not echoed: it may be something pasted at the wrong prompt.
+            print(f"  invalid       {name}  enter {key.accepts.expected}, or leave blank to skip")
+        else:
+            value = ""  # Every attempt was unusable: write nothing.
         if not value:
             print(f"  skipped       {name}")
             counts["skipped"] += 1

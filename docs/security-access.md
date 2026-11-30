@@ -46,7 +46,7 @@ Notes:
 - The Director enters the shared vWork API key through the application. The API stores only its encrypted envelope; it never returns the key to the browser. The old `backend/vwork/api-key` placeholder is unused and is not deleted automatically.
 - The Supabase service-role key is stored as a SecureString at `backend/supabase/service-role-key`. Only the staff administration code (`SupabaseAdminConfig`, `SupabaseAdminClient`) reads it. It is never sent to the browser.
 - Xero access and refresh tokens are never stored as static parameters. They stay server-side and encrypted.
-- The database password must not appear in `backend/db/jdbc-url`. The setup script does not check values, so the operator keeps it out of the URL.
+- The database password must not appear in `backend/db/jdbc-url`. The setup script checks only the format of the switches, not this URL, so the operator keeps the password out of it.
 
 ## Who may do what
 

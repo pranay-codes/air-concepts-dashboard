@@ -14,6 +14,7 @@ Several backend switches used dotted internal names, were missing from `.env.EXA
 | CFG-02 | A setting behaves the same in the local `.env`, a shell and a deployed host. | Each variable is mapped in `application.yml`. Defaults are unchanged. |
 | CFG-03 | Test and Live can set the same workflow switches through Parameter Store. | `deploy-backend.sh` and `setup-parameters.py` cover each switch for both environments. Xero diagnostics stay Test only. A rollback to an older image keeps the vWork mode. |
 | CFG-04 | The documentation matches the code and drift is detected. | A test fails when a variable is missing from `.env.EXAMPLE`, `docs/configuration.md` or the deployment lists. |
+| CFG-05 | An unusable switch value is stopped before it reaches the application. Added after a Test deploy failed because the financial year month held `true`. | `setup-parameters.py` refuses the entry, asks up to three times, then writes nothing. `deploy-backend.sh` refuses before any container change, lists every unusable parameter and prints no value. |
 
 ## Names
 
@@ -32,6 +33,15 @@ Several backend switches used dotted internal names, were missing from `.env.EXA
 | `DASHBOARD_DIAGNOSTICS_XERO_ENABLED` | `XERO_DIAGNOSTICS_ENABLED` | `false` | `diagnostics/xero-enabled` (Test only) |
 | `DASHBOARD_DIAGNOSTICS_XERO_INCLUDE_BODIES` | `XERO_DIAGNOSTICS_INCLUDE_BODIES` | `false` | `diagnostics/xero-include-bodies` (Test only) |
 | `DASHBOARD_DIAGNOSTICS_XERO_MAX_BODY_CHARS` | `XERO_DIAGNOSTICS_MAX_BODY_CHARS` | `4000` | `diagnostics/xero-max-body-chars` (Test only) |
+
+## Checked formats (CFG-05)
+
+| Variables | Accepted |
+|---|---|
+| every `*_ENABLED` variable and `XERO_DIAGNOSTICS_INCLUDE_BODIES` | `true` or `false`, any case |
+| `FORECAST_FINANCIAL_YEAR_START_MONTH` | 1 to 12 |
+| `XERO_DIAGNOSTICS_MAX_BODY_CHARS` | whole number, up to 6 digits |
+| `VWORK_MODE` | `mock` or `live` |
 
 ## Decisions
 

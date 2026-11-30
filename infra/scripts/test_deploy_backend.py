@@ -7,10 +7,12 @@ Bash is taken from TEST_BASH when set, otherwise from PATH. On Windows, point TE
 Git Bash so that WSL's bash.exe is not used.
 """
 
+import importlib.util
 import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,6 +35,22 @@ PARAMS = {
     "supabase/jwks-uri": "https://testref123.supabase.co/auth/v1/.well-known/jwks.json",
     "cors/allowed-origins": "https://d111example.cloudfront.net",
     "unrelated/client-secret": "unrelated-secret-IGNORED",
+}
+
+SETUP_SCRIPT = ROOT / "infra/scripts/setup-parameters.py"
+# CFG-05: one unusable value for every setting whose format is checked.
+BAD_VALUES = {
+    "xero/quote-workflow-enabled": "bad-quote-value",
+    "xero/invoice-write-enabled": "bad-invoice-value",
+    "xero/attachment-write-enabled": "bad-attachment-value",
+    "vwork/mode": "bad-mode-value",
+    "vwork/job-creation-enabled": "bad-job-value",
+    "workflow/sync-enabled": "bad-workflow-value",
+    "forecast/sync-enabled": "bad-forecast-value",
+    "forecast/financial-year-start-month": "13",
+    "diagnostics/xero-enabled": "bad-diagnostic-value",
+    "diagnostics/xero-include-bodies": "bad-bodies-value",
+    "diagnostics/xero-max-body-chars": "bad-chars-value",
 }
 
 AWS_STUB = """#!/usr/bin/env bash
@@ -276,6 +294,60 @@ class DeployTestScriptTests(unittest.TestCase):
         runtime = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8")
         for name in ("_ENABLED", "VWORK_MODE", "FINANCIAL_YEAR"):
             self.assertNotIn(name, runtime)
+
+    def _add_parameters(self, values):
+        with self.params.open("a", encoding="utf-8", newline="\n") as output:
+            for key, value in values.items():
+                output.write(f"{PARAM_PREFIX}{key}\t{value}\n")
+
+    def test_cfg05_a_boolean_month_is_refused_before_any_container_change(self):
+        known_good = self.air / "runtime" / "backend.env"
+        known_good.write_text("DATABASE_URL=known-good\n", encoding="utf-8", newline="\n")
+        self._add_parameters({"forecast/financial-year-start-month": "true"})
+
+        result = self.run_script()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any("compose" in call for call in self.calls()))
+        self.assertEqual(known_good.read_text(encoding="utf-8"), "DATABASE_URL=known-good\n")
+        self.assertIn(PARAM_PREFIX + "forecast/financial-year-start-month must be a month number from 1 to 12",
+                      result.stderr)
+
+    def test_cfg05_every_checked_setting_is_refused_and_listed_together_without_its_value(self):
+        self._add_parameters(BAD_VALUES)
+
+        result = self.run_script(ALLOW_TEST_ONLY_FEATURES="true")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any("compose" in call for call in self.calls()))
+        output = result.stdout + result.stderr
+        for key, value in BAD_VALUES.items():
+            with self.subTest(key=key):
+                self.assertIn(PARAM_PREFIX + key + " must be ", output)
+                self.assertNotIn(value, output)
+
+    def test_cfg05_usable_values_deploy_unchanged(self):
+        usable = {
+            "xero/quote-workflow-enabled": "TRUE",
+            "workflow/sync-enabled": "False",
+            "forecast/financial-year-start-month": "12",
+            "diagnostics/xero-max-body-chars": "120",
+            "vwork/mode": "mock",
+        }
+        self._add_parameters(usable)
+        result = self.run_script(ALLOW_TEST_ONLY_FEATURES="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8").splitlines()
+        self.assertIn("XERO_QUOTE_WORKFLOW_ENABLED=TRUE", lines)
+        self.assertIn("FORECAST_FINANCIAL_YEAR_START_MONTH=12", lines)
+
+    def test_cfg05_the_deploy_checks_the_same_settings_as_the_parameter_script(self):
+        spec = importlib.util.spec_from_file_location("setup_parameters_formats", SETUP_SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        checked = {key.path.removeprefix("backend/") for key in module.KEYS if key.accepts}
+        self.assertEqual(checked, set(BAD_VALUES))
 
     def test_first_deploy_failure_with_no_previous_release_stops_the_new_containers(self):
         result = self.run_script(STUB_FAIL_DIGEST=NEW)
