@@ -54,7 +54,7 @@ public final class ProviderAuditInterceptor implements ClientHttpRequestIntercep
     private final boolean omit;
     private final ByteArrayOutputStream captured = new ByteArrayOutputStream();
     private InputStream stream;
-    private boolean overflow, recorded;
+    private boolean overflow, recorded, complete;
     Captured(ClientHttpResponse delegate, ProviderAuditRecorder recorder, String provider, String method,
         String operation, String request, long started, boolean omit) {
       this.delegate = delegate; this.recorder = recorder; this.provider = provider; this.method = method;
@@ -67,8 +67,8 @@ public final class ProviderAuditInterceptor implements ClientHttpRequestIntercep
       if (stream == null) {
         InputStream source = delegate.getBody();
         stream = new InputStream() {
-          @Override public int read() throws IOException { int value = source.read(); if (value >= 0) capture(new byte[]{(byte)value}, 0, 1); return value; }
-          @Override public int read(byte[] b, int off, int len) throws IOException { int n = source.read(b, off, len); if (n > 0) capture(b, off, n); return n; }
+          @Override public int read() throws IOException { int value = source.read(); if (value >= 0) capture(new byte[]{(byte)value}, 0, 1); else complete = true; return value; }
+          @Override public int read(byte[] b, int off, int len) throws IOException { int n = source.read(b, off, len); if (n > 0) capture(b, off, n); else if (n < 0) complete = true; return n; }
           @Override public void close() throws IOException { source.close(); }
         };
       }
@@ -85,7 +85,7 @@ public final class ProviderAuditInterceptor implements ClientHttpRequestIntercep
           recorded = true;
           Integer status;
           try { status = delegate.getStatusCode().value(); } catch (IOException | RuntimeException failure) { status = null; }
-          String body = omit || overflow ? null : ProviderBodySanitizer.sanitize(delegate.getHeaders().getFirst("Content-Type"), captured.toByteArray());
+          String body = omit || overflow || !complete ? null : ProviderBodySanitizer.sanitize(delegate.getHeaders().getFirst("Content-Type"), captured.toByteArray());
           record(recorder, provider, method, operation, status, started, request, body);
         }
       } catch (RuntimeException ignored) { /* response cleanup must still run */ }
