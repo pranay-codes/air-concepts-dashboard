@@ -52,7 +52,8 @@ class GreenLineMainJourneyTest {
     var jobs=mock(VworkMirrorRepository.class);
     when(jobs.lock(entity,item,"revision")).thenAnswer(call -> Optional.of(new VworkMirrorRepository.Item(
         1,"J-1",jobId.get(),null,null,null,null,state.get(),settings,2)));
-    when(jobs.templateBelongsTo(entity,"template-a")).thenReturn(true);
+    when(jobs.templateBelongsTo(entity,"1")).thenReturn(true);
+    when(jobs.groupOwners()).thenReturn(Map.of("9001",entity));
     when(jobs.update(eq(entity),eq(item),any(),any(),any(),anyInt(),any(),any())).thenAnswer(call -> {
       state.set(call.getArgument(3)); return 1;
     });
@@ -65,13 +66,14 @@ class GreenLineMainJourneyTest {
     });
     when(operations.complete(eq(entity),eq(item),any(),any(),any())).thenReturn(1);
     var jobReservation=mock(VworkJobReservation.class);
-    when(jobReservation.reserve(eq(user),eq(entity),eq(item),eq(0),eq("revision"),eq("template-a"),eq("J-1"),anyString()))
+    when(jobReservation.reserveGroup(eq(user),eq(entity),eq(item),eq(0),eq("revision"),eq("9001"),eq("J-1"),anyString(),isNull()))
         .thenReturn(new OperationReservationService.Reservation(jobOperation,1));
     var outcomes=mock(OperationOutcomeService.class);
     var contactLookup=mock(org.springframework.jdbc.core.JdbcTemplate.class);
     doReturn(List.of(UUID.randomUUID())).when(contactLookup).query(anyString(),any(org.springframework.jdbc.core.RowMapper.class),any(),any());
-    var jobService=new CreateJobService(jobReservation,new VworkOperationCompletion(jobs,operations),outcomes,vworkConnections,contactLookup,false);
-    var jobRequest=new VworkClient.NewJob("J-1","template-a","Work",List.of(new VworkClient.ScopeLine("Install","1")),
+    doReturn(List.of("9001")).when(contactLookup).query(anyString(),any(org.springframework.jdbc.core.RowMapper.class),eq(entity));
+    var jobService=new CreateJobService(jobReservation,new VworkOperationCompletion(jobs,operations),outcomes,vworkConnections,contactLookup,mock(VworkJobDraftContext.class),false);
+    var jobRequest=new VworkClient.NewJob("J-1","1","Work",List.of(new VworkClient.ScopeLine("Install","1")),
         "Customer","Alex","555123","Example Street","");
     assertThat(jobService.submit(user,entity,item,0,jobRequest).outcome()).isEqualTo(OperationState.Result.CREATED);
     var mirror=new VworkMirrorService(jobs,clock);

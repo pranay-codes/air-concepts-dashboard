@@ -7,7 +7,96 @@ import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
 import type { CreateJobDraft, CreateJobRequest } from "./contracts";
 
-export function CreateJobForm({
+type Props = Omit<
+  Parameters<typeof JobForm>[0],
+  "selectedTemplate" | "templates" | "refreshTemplates"
+>;
+
+export function CreateJobForm(props: Props) {
+  const key = `${props.profile.subject}:${props.profile.role}:${props.entity.id}:${props.itemId}`;
+  return <TemplatePicker key={key} {...props} />;
+}
+
+function TemplatePicker(props: Props) {
+  const { api, entity, itemId, onAccessDenied, onCancel } = props;
+  const [selected, setSelected] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        return await api.listJobTemplates(entity.id, itemId, signal);
+      } catch (error) {
+        if (!signal.aborted && isAccessFailure(error)) onAccessDenied();
+        throw error;
+      }
+    },
+    [api, entity.id, itemId, onAccessDenied],
+  );
+  const resource = useResource(
+    `job-templates:${props.profile.subject}:${entity.id}:${itemId}`,
+    load,
+  );
+  if (confirmed)
+    return (
+      <>
+        {resource.status === "error" ? (
+          <Failure error={resource.error} onRetry={resource.refresh} label="Retry templates" />
+        ) : null}
+        <JobForm
+          {...props}
+          selectedTemplate={selected}
+          templates={resource.data?.templates ?? []}
+          refreshTemplates={resource.refresh}
+        />
+      </>
+    );
+  return (
+    <section aria-label="Choose vWork template">
+      <h2>Create vWork job</h2>
+      <p>{entity.displayName}</p>
+      {resource.status === "loading" ? <Loading label="Loading vWork templates…" /> : null}
+      {resource.status === "error" ? (
+        <Failure error={resource.error} onRetry={resource.refresh} label="Retry templates" />
+      ) : null}
+      {resource.data && resource.data.templates.length === 0 ? (
+        <>
+          <p>No vWork templates are available. Check the vWork connection and templates.</p>
+          <button type="button" onClick={resource.refresh}>
+            Retry templates
+          </button>
+        </>
+      ) : null}
+      {resource.data && resource.data.templates.length > 0 ? (
+        <>
+          <label>
+            vWork template
+            <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+              <option value="">Choose a template</option>
+              {resource.data.templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="primary"
+            disabled={!selected}
+            onClick={() => setConfirmed(true)}
+          >
+            Continue
+          </button>
+        </>
+      ) : null}
+      <button type="button" onClick={onCancel}>
+        Back to job
+      </button>
+    </section>
+  );
+}
+
+function JobForm({
   api,
   entity,
   itemId,
@@ -17,6 +106,9 @@ export function CreateJobForm({
   onCompleted,
   onAccessDenied,
   retryOperationId,
+  selectedTemplate,
+  templates,
+  refreshTemplates,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -27,6 +119,9 @@ export function CreateJobForm({
   onCompleted(): void;
   onAccessDenied(): void;
   retryOperationId?: string;
+  selectedTemplate: string;
+  templates: { id: string; name: string }[];
+  refreshTemplates(): void;
 }) {
   const key = `${profile.subject}:${profile.role}:${entity.id}:${itemId}`;
   const load = useCallback(
@@ -64,6 +159,9 @@ export function CreateJobForm({
           onCompleted={onCompleted}
           onAccessDenied={onAccessDenied}
           retryOperationId={retryOperationId}
+          selectedTemplate={selectedTemplate}
+          templates={templates}
+          refreshTemplates={refreshTemplates}
         />
       ) : null}
     </section>
@@ -80,6 +178,9 @@ function DraftEditor({
   onCompleted,
   onAccessDenied,
   retryOperationId,
+  selectedTemplate,
+  templates,
+  refreshTemplates,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -90,11 +191,14 @@ function DraftEditor({
   onCompleted(): void;
   onAccessDenied(): void;
   retryOperationId?: string;
+  selectedTemplate: string;
+  templates: { id: string; name: string }[];
+  refreshTemplates(): void;
 }) {
   const initial = (): CreateJobRequest => ({
     version: draft.version,
     reference: draft.reference ?? "",
-    templateId: draft.defaultTemplate ?? "",
+    templateId: selectedTemplate,
     description: draft.scope[0]?.description || draft.quoteNumber,
     customer: draft.customer ?? "",
     contactPerson: draft.contactPerson ?? "",
@@ -183,27 +287,31 @@ function DraftEditor({
       <p>Check the site address and scope before creating the job.</p>
       {action.error ? <Failure error={action.error} /> : null}
       <form onSubmit={submit}>
+        <label>
+          vWork template
+          <select
+            value={form.templateId}
+            onChange={(event) => update({ templateId: event.target.value })}
+          >
+            {!templates.some((template) => template.id === form.templateId) ? (
+              <option value={form.templateId}>Previously selected template</option>
+            ) : null}
+            {templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={refreshTemplates}>
+          Refresh templates
+        </button>
         {textField("Job ID", "reference")}
         {textField("Job description", "description")}
         {textField("Customer", "customer")}
         {textField("Contact person", "contactPerson")}
         {textField("Phone", "phone")}
         {textField("Site address", "siteAddress")}
-        <label>
-          vWork template
-          <select
-            required
-            value={form.templateId}
-            onChange={(event) => update({ templateId: event.target.value })}
-          >
-            <option value="">Choose a template</option>
-            {draft.templates.map((template) => (
-              <option key={template.templateRef} value={template.templateRef}>
-                {template.templateRef}
-              </option>
-            ))}
-          </select>
-        </label>
         <fieldset>
           <legend>Scope</legend>
           {form.scope.map((line, index) => (

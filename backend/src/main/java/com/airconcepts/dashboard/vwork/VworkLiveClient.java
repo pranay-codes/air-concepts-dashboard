@@ -136,6 +136,33 @@ public final class VworkLiveClient implements VworkClient {
     return List.copyOf(result);
   }
 
+  @Override public List<Template> templates(VworkCredential credential) {
+    var result = new ArrayList<Template>();
+    var seen = new HashSet<String>();
+    int totalPages = -1, totalEntries = -1;
+    for (int page = 1; page <= 100; page++) {
+      Element root = requestUrl(credential, HOST + "/templates.xml", "&page=" + page + "&per_page=50");
+      if (!"templates".equals(root.getTagName())) throw malformed();
+      int current = attribute(root, "current_page"), perPage = attribute(root, "per_page");
+      int pages = attribute(root, "total_pages"), entries = attribute(root, "total_entries");
+      if (current != page || perPage < 1 || perPage > 200 || pages < 0 || pages > 100 || entries < 0 || entries > 5000
+          || (page > 1 && (pages != totalPages || entries != totalEntries))) throw malformed();
+      totalPages = pages; totalEntries = entries;
+      var rows = elements(root, "template");
+      if (rows.size() > perPage) throw malformed();
+      for (var row : rows) {
+        String id = child(row, "id"), name = child(row, "template_name");
+        if (id == null || !id.matches("[0-9]{1,32}") || name == null || name.length() > 500 || !seen.add(id)) throw malformed();
+        result.add(new Template(id, name));
+      }
+      if (page >= pages) {
+        if (result.size() != entries) throw malformed();
+        return List.copyOf(result);
+      }
+    }
+    throw malformed();
+  }
+
   private static Page page(Element root, int page, int expectedSize) {
     if (!"jobs".equals(root.getTagName())) throw malformed();
     int current = attribute(root, "current_page"), perPage = attribute(root, "per_page");
@@ -192,6 +219,10 @@ public final class VworkLiveClient implements VworkClient {
     else element(xml, "template_name", template);
     element(xml, "third_party_id", reference);
     element(xml, "customer_third_party_id", customer);
+    if (draft.groupId() != null) {
+      if (!draft.groupId().matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid group ID");
+      element(xml, "group_ids", draft.groupId());
+    }
     String notes = notesText(draft);
     if (!notes.isEmpty()) {
       xml.append("<notes type=\"array\"><note>");

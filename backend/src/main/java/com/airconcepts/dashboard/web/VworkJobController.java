@@ -7,6 +7,7 @@ import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.vwork.VworkClient;
 import com.airconcepts.dashboard.workitems.operations.CreateJobService;
 import com.airconcepts.dashboard.workitems.operations.VworkJobDraftService;
+import com.airconcepts.dashboard.workitems.operations.VworkJobTemplatesService;
 import com.airconcepts.dashboard.workitems.operations.VworkOperationReconciler;
 import com.airconcepts.dashboard.workitems.operations.OperationState;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
@@ -45,10 +46,15 @@ public class VworkJobController {
   private final VworkJobDraftService drafts;
   private final CreateJobService jobs;
   private final VworkOperationReconciler reconciler;
+  private final VworkJobTemplatesService templates;
   public record LookupResult(OperationState.Result outcome) {}
   public VworkJobController(CurrentUserResolver users, EntityService entities, VworkJobDraftService drafts, CreateJobService jobs,
-      VworkOperationReconciler reconciler) {
-    this.users=users; this.entities=entities; this.drafts=drafts; this.jobs=jobs; this.reconciler=reconciler;
+      VworkOperationReconciler reconciler, VworkJobTemplatesService templates) {
+    this.users=users; this.entities=entities; this.drafts=drafts; this.jobs=jobs; this.reconciler=reconciler; this.templates=templates;
+  }
+  @GetMapping("/vwork-templates") @Operation(operationId="listJobTemplates",summary="List vWork templates for job creation")
+  public ResponseEntity<VworkJobTemplatesService.Result> templates(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,@PathVariable UUID itemId) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(templates.list(active(jwt,entityId),entityId,itemId));
   }
   private CurrentUser active(Jwt jwt, UUID entity) {
     var user=users.from(jwt);

@@ -29,6 +29,19 @@ public class VworkJobReservation {
     if (previous == null) throw invalid();
     return reserveAttempt(user,entity,item,version,connectionRevision,template,reference,fingerprint,previous);
   }
+  @Transactional
+  public OperationReservationService.Reservation reserveGroup(CurrentUser user, UUID entity, UUID item, int version,
+      String connectionRevision, String group, String reference, String fingerprint, UUID previous) {
+    user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
+    if (group == null || !group.matches("[0-9]{1,32}")) throw invalid();
+    var current = mirror.lock(entity, item, connectionRevision).orElseThrow(VworkJobReservation::changed);
+    if (current.version() != version || current.state().stage() != WorkItemStage.TO_SCHEDULE || current.jobId() != null) throw changed();
+    var groups = mirror.groupOwners();
+    if (!entity.equals(groups.get(group)) || groups.values().stream().filter(entity::equals).count() != 1) throw changed();
+    return previous == null
+        ? reservations.reserve(user, entity, item, version, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, reference, fingerprint)
+        : reservations.retry(user, entity, item, version, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, previous, reference, fingerprint);
+  }
   private OperationReservationService.Reservation reserveAttempt(CurrentUser user, UUID entity, UUID item, int version,
       String connectionRevision, String template, String reference, String fingerprint, UUID previous) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);

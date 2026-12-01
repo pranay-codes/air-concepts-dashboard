@@ -6,6 +6,16 @@ import { CreateJobForm } from "./CreateJobForm";
 
 const entity = entities[0]!;
 const item = "00000000-0000-4000-8000-000000000010";
+const templates = {
+  templates: [
+    { id: "1", name: "Installation" },
+    { id: "2", name: "Service" },
+  ],
+};
+async function selectTemplate() {
+  fireEvent.change(await screen.findByLabelText("vWork template"), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+}
 const draft = {
   entityId: entity.id,
   itemId: item,
@@ -21,9 +31,59 @@ const draft = {
   missingFields: ["siteAddress"],
 };
 describe("GL-12 create job", () => {
+  it("keeps job details when the user changes the selected template", async () => {
+    let submitted: unknown;
+    const { api } = testApi((url, init) => {
+      if (url.pathname.endsWith("/vwork-templates")) return templates;
+      if (init?.method === "POST") {
+        submitted = JSON.parse(String(init.body));
+        return { operationId: "00000000-0000-4000-8000-000000000011", outcome: "CREATED" };
+      }
+      return draft;
+    });
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await selectTemplate();
+    fireEvent.change(await screen.findByLabelText("Site address"), {
+      target: { value: "Example Street" },
+    });
+    fireEvent.change(screen.getByLabelText("vWork template"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() =>
+      expect(submitted).toMatchObject({ templateId: "2", siteAddress: "Example Street" }),
+    );
+  });
+  it("explains when no templates are available", async () => {
+    const { api } = testApi(() => ({ templates: [] }));
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/No vWork templates are available/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  });
   it("requires the site and submits a price-free entity-scoped request", async () => {
     let submitted: unknown;
-    const { api } = testApi((_url, init) => {
+    const { api } = testApi((url, init) => {
+      if (url.pathname.endsWith("/vwork-templates")) return templates;
       if (init?.method === "POST") {
         submitted = JSON.parse(String(init.body));
         return { operationId: "00000000-0000-4000-8000-000000000011", outcome: "CREATED" };
@@ -43,6 +103,9 @@ describe("GL-12 create job", () => {
         onAccessDenied={vi.fn()}
       />,
     );
+    expect(await screen.findByLabelText("vWork template")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Site address")).not.toBeInTheDocument();
+    await selectTemplate();
     expect(await screen.findByDisplayValue("J-1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Site address"), {
@@ -53,19 +116,22 @@ describe("GL-12 create job", () => {
     expect(submitted).toMatchObject({
       version: 3,
       reference: "J-1",
+      templateId: "1",
       siteAddress: "Example Street",
       scope: [{ description: "Install", quantity: "1" }],
     });
     expect(JSON.stringify(submitted)).not.toMatch(/unitAmount|lineAmount|tax|discount/);
   });
   it("retains entered values when creation fails", async () => {
-    const { api } = testApi((_url, init) =>
-      init?.method === "POST"
-        ? new Response(JSON.stringify({ code: "EXTERNAL_OUTCOME_UNKNOWN" }), {
-            status: 502,
-            headers: { "Content-Type": "application/problem+json" },
-          })
-        : draft,
+    const { api } = testApi((url, init) =>
+      url.pathname.endsWith("/vwork-templates")
+        ? templates
+        : init?.method === "POST"
+          ? new Response(JSON.stringify({ code: "EXTERNAL_OUTCOME_UNKNOWN" }), {
+              status: 502,
+              headers: { "Content-Type": "application/problem+json" },
+            })
+          : draft,
     );
     render(
       <CreateJobForm
@@ -79,6 +145,7 @@ describe("GL-12 create job", () => {
         onAccessDenied={vi.fn()}
       />,
     );
+    await selectTemplate();
     fireEvent.change(await screen.findByLabelText("Site address"), {
       target: { value: "Example Street" },
     });
@@ -88,7 +155,11 @@ describe("GL-12 create job", () => {
     expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
   });
   it("rejects a draft from a different entity", async () => {
-    const { api } = testApi(() => ({ ...draft, entityId: entities[1]!.id }));
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-templates")
+        ? templates
+        : { ...draft, entityId: entities[1]!.id },
+    );
     render(
       <CreateJobForm
         api={api}
@@ -101,6 +172,7 @@ describe("GL-12 create job", () => {
         onAccessDenied={vi.fn()}
       />,
     );
+    await selectTemplate();
     expect(await screen.findByRole("alert")).toHaveTextContent("incomplete response");
     expect(screen.queryByRole("button", { name: "Create job" })).not.toBeInTheDocument();
   });

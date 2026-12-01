@@ -2550,6 +2550,45 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/work-items/{itemId}/vwork-templates" : {
+      "get" : {
+        "tags" : [ "vwork-job-controller" ],
+        "summary" : "List vWork templates for job creation",
+        "operationId" : "listJobTemplates",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobTemplates"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/work-items/{itemId}/job-draft" : {
       "get" : {
         "tags" : [ "vwork-job-controller" ],
@@ -5179,6 +5218,30 @@
           }
         },
         "required" : [ "containsOverdue", "generatable", "month", "paymentCount", "pendingNewItems", "receiptCount", "state" ]
+      },
+      "VworkAvailableTemplate" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "VworkJobTemplates" : {
+        "type" : "object",
+        "properties" : {
+          "templates" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VworkAvailableTemplate"
+            }
+          }
+        },
+        "required" : [ "templates" ]
       },
       "CreateJobDraft" : {
         "type" : "object",

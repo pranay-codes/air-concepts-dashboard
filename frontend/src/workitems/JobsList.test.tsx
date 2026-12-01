@@ -290,6 +290,8 @@ describe("GL-01 and GL-03 Jobs list", () => {
         state = "failed";
         return { outcome: "NOT_FOUND" };
       }
+      if (url.pathname.endsWith("/vwork-templates"))
+        return { templates: [{ id: "1", name: "Installation" }] };
       if (url.pathname.endsWith("/job-draft"))
         return {
           entityId: entity.id,
@@ -333,6 +335,8 @@ describe("GL-01 and GL-03 Jobs list", () => {
     expect(screen.queryByRole("button", { name: "Retry vWork job" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Look up vWork job" }));
     fireEvent.click(await screen.findByRole("button", { name: "Retry vWork job" }));
+    fireEvent.change(await screen.findByLabelText("vWork template"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(await screen.findByLabelText("Site address"), {
       target: { value: "Example Street" },
     });
@@ -384,6 +388,8 @@ describe("GL-01 and GL-03 Jobs list", () => {
     let created = false;
     const entity = entities[0]!;
     const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/vwork-templates"))
+        return { templates: [{ id: "1", name: "Installation" }] };
       if (url.pathname.endsWith("/job-draft"))
         return {
           entityId: entity.id,
@@ -419,6 +425,8 @@ describe("GL-01 and GL-03 Jobs list", () => {
     render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Q-100" }))[0]!);
     fireEvent.click(await screen.findByRole("button", { name: "Create vWork job" }));
+    fireEvent.change(await screen.findByLabelText("vWork template"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(await screen.findByLabelText("Site address"), {
       target: { value: "Example Street" },
     });

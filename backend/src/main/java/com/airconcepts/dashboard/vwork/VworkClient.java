@@ -24,6 +24,8 @@ public interface VworkClient {
     @Override public String toString() { return "VworkJob[redacted]"; }
   }
   record Group(String id, String name) {}
+  @io.swagger.v3.oas.annotations.media.Schema(name = "VworkAvailableTemplate", requiredProperties = {"id", "name"})
+  record Template(String id, String name) {}
   record Page(List<Job> jobs, int page, int perPage, int totalPages, int totalEntries) {
     public Page { jobs = List.copyOf(jobs); }
   }
@@ -31,7 +33,11 @@ public interface VworkClient {
   record ScopeLine(String description, String quantity) {}
   /** customerThirdPartyId carries the Xero contact ID; it is derived server-side, never taken from the browser. */
   record NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
-      String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId) {
+      String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId) {
+    public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
+        String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId) {
+      this(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, null);
+    }
     public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
         String customer, String contactPerson, String phone, String siteAddress, String notes) {
       this(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, null);
@@ -41,7 +47,10 @@ public interface VworkClient {
     }
     public NewJob { scope = List.copyOf(scope); }
     public NewJob withCustomerThirdPartyId(String id) {
-      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, id);
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, id, groupId);
+    }
+    public NewJob withGroupId(String id) {
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, id);
     }
     @Override public String toString() { return "VworkNewJob[redacted]"; }
   }
@@ -50,6 +59,7 @@ public interface VworkClient {
   /** Jobs in any of the groups updated after the given time, oldest change first (GL-COMPLETE-03). */
   Page updatedSince(VworkCredential credential, Set<String> groupIds, Instant after, int page);
   List<Group> groups(VworkCredential credential);
+  List<Template> templates(VworkCredential credential);
   List<Job> findByReference(VworkCredential credential, String reference);
   Job create(VworkCredential credential, NewJob draft);
 }

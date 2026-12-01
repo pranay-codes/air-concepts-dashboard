@@ -33,6 +33,7 @@ class VworkJobEndpointTest {
   @MockitoBean VworkJobDraftService drafts;
   @MockitoBean CreateJobService jobs;
   @MockitoBean VworkOperationReconciler reconciler;
+  @MockitoBean VworkJobTemplatesService templates;
   private void as(Role role) {
     when(jwtDecoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(actor.toString()));
     when(roles.findRole(actor.toString())).thenReturn(Optional.ofNullable(role));
@@ -43,6 +44,15 @@ class VworkJobEndpointTest {
        "customer":"Synthetic customer","contactPerson":"Alex","phone":"555123","siteAddress":"Example Street",
        "notes":"","scope":[{"description":"Install","quantity":"1"}]}
       """; }
+  @Test void glTemplate01_returnsEntityScopedTemplatesWithoutCaching() throws Exception {
+    as(Role.DIRECTOR);
+    when(templates.list(any(),eq(entity),eq(item))).thenReturn(new VworkJobTemplatesService.Result(
+        List.of(new VworkClient.Template("123", "Installation"))));
+    mvc.perform(get(path()+"/vwork-templates").header("Authorization","Bearer "+TestJwts.TOKEN))
+        .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+        .andExpect(jsonPath("$.templates[0].id").value("123"));
+    verify(entities).get(any(),eq(entity));
+  }
   @Test void gl12_gl13_readsPriceFreeDraftAndSubmitsJob() throws Exception {
     as(Role.DIRECTOR);
     when(drafts.draft(any(),eq(entity),eq(item))).thenReturn(new VworkJobDraftService.Draft(entity,item,4,"J-1","Q-1",

@@ -30,8 +30,10 @@ public class VworkOperationCompletion {
         || (pending.status() != OperationState.Status.PENDING && pending.status() != OperationState.Status.UNKNOWN)
         || (result == OperationState.Result.CREATED && pending.status() != OperationState.Status.PENDING)
         || current.state().stage() != WorkItemStage.TO_SCHEDULE || current.jobId() != null) throw changed();
+    var owners = mirror.groupOwners();
     if (pending.lookupReference() == null || !Objects.equals(pending.lookupReference(), job.reference())
-        || !mirror.templateBelongsTo(entity, job.templateId()) || mirror.jobLinkedElsewhere(item, job.id())) throw invalid();
+        || job.groupIds().isEmpty() || job.groupIds().stream().anyMatch(group -> !entity.equals(owners.get(group)))
+        || owners.values().stream().filter(entity::equals).count() != 1 || mirror.jobLinkedElsewhere(item, job.id())) throw invalid();
     try {
       if (operations.linkVwork(entity, item, current.version(), pending.lookupReference(), job) != 1) throw changed();
       if (operations.complete(entity, item, operation, result, job.id()) != 1) throw changed();

@@ -19,7 +19,8 @@ public final class MockVworkClient implements VworkClient {
         || blank(draft.description()) || draft.scope().isEmpty()) throw failure("VWORK_INVALID_REQUEST", "Check the job details.", 400);
     if (jobs.values().stream().anyMatch(job -> draft.reference().equals(job.reference())))
       throw failure("VWORK_DUPLICATE_REFERENCE", "A job already uses this reference.", 409);
-    return put(new Job(nextId(), draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null));
+    return put(new Job(nextId(), draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null,
+        draft.groupId() == null ? Set.of() : Set.of(draft.groupId()), List.of()));
   }
   /** A job created by hand in vWork: no third-party ID, so any reference is in its notes (GL-COMPLETE-04). */
   public synchronized Job manualJob(Set<String> groupIds, List<String> notes) {
@@ -46,6 +47,10 @@ public final class MockVworkClient implements VworkClient {
   @Override public List<Group> groups(VworkCredential credential) {
     Objects.requireNonNull(credential, "credential");
     return GROUPS;
+  }
+  @Override public List<Template> templates(VworkCredential credential) {
+    Objects.requireNonNull(credential, "credential");
+    return List.of(new Template("1", "Synthetic installation"), new Template("2", "Synthetic service"));
   }
   @Override public synchronized List<Job> findByReference(VworkCredential credential, String reference) {
     Objects.requireNonNull(credential, "credential");

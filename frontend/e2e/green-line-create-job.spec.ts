@@ -41,6 +41,11 @@ for (const width of [390, 1440]) {
     await page.route(`**/api/v1/entities/${ENTITY_A}/work-items/${JOB_A}**`, async (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback();
       const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/vwork-templates"))
+        return route.fulfill({
+          headers: { "Access-Control-Allow-Origin": "*" },
+          json: { templates: [{ id: "1", name: "Installation" }] },
+        });
       if (path.endsWith("/job-draft"))
         return route.fulfill({
           headers: { "Access-Control-Allow-Origin": "*" },
@@ -86,6 +91,8 @@ for (const width of [390, 1440]) {
     await signIn(page, "mywork");
     await page.getByRole("button", { name: "Create job Q-A" }).click();
     await page.getByRole("button", { name: "Create vWork job" }).click();
+    await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
+    await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("button", { name: "Create job", exact: true })).toBeDisabled();
     await page.getByLabel("Site address").fill("Example Street");
     await page.getByRole("button", { name: "Create job", exact: true }).click();
@@ -94,7 +101,7 @@ for (const width of [390, 1440]) {
     expect(submitted).toMatchObject({
       reference: "J-A",
       siteAddress: "Example Street",
-      templateId: "mock-template",
+      templateId: "1",
     });
     expect(JSON.stringify(submitted)).not.toMatch(/unitAmount|lineAmount|tax|discount/);
   });

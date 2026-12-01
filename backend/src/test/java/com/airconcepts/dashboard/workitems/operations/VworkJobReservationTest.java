@@ -21,6 +21,17 @@ class VworkJobReservationTest {
   private final StageMachine.State state=new StageMachine.State(WorkItemStage.TO_SCHEDULE, actor, null, null, false, false, Set.of());
   private final StageMachine.Settings settings=new StageMachine.Settings(null, false, actor, true);
 
+  @Test void glTemplate04_rejectsOtherEntityAndAmbiguousGroups() {
+    when(mirror.lock(entity,item,"revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
+        3,"J-1",null,null,null,null,null,state,settings,2)));
+    for (var owners : List.of(Map.of("9001", UUID.randomUUID()), Map.of("9001", entity, "9002", entity))) {
+      when(mirror.groupOwners()).thenReturn(owners);
+      assertThatThrownBy(() -> service.reserveGroup(user,entity,item,3,"revision","9001","J-1","a".repeat(64),null))
+          .isInstanceOf(com.airconcepts.dashboard.web.ApiFailure.class);
+    }
+    verifyNoInteractions(reservations);
+  }
+
   @Test void gl13_reservesOnlyAfterLockingEntityConnectionAndTemplate() {
     when(mirror.lock(entity,item,"revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
         3,"J-1",null,null,null,null,null,state,settings,2)));
