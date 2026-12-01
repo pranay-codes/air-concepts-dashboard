@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Retain Xero and vWork API audit records for 30 days by default, with configurable retention (human correction, 1 December 2026).
 - Forecast Excel export must use the bundled template and must not require a user-uploaded workbook (human clarification, 28 November 2026).
 - Remove the legacy forecast workbook upload endpoint; the grid workbook export is the supported endpoint (human instruction, 28 November 2026).
 - Keep forecast month navigation controls subtle, compact and visually aligned while preserving accessible, usable targets (human correction, 28 November 2026).

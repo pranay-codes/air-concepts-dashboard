@@ -1,6 +1,8 @@
 package com.airconcepts.dashboard.config;
 
 import com.airconcepts.dashboard.vwork.*;
+import com.airconcepts.dashboard.audit.ProviderAuditRecorder;
+import com.airconcepts.dashboard.audit.VworkAuditTransport;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,5 +30,7 @@ public class VworkConfig {
 
   @Bean
   @ConditionalOnProperty(name = "dashboard.vwork.mode", havingValue = "live")
-  VworkClient liveVworkClient(Clock clock) { return VworkLiveClient.production(clock); }
+  VworkClient liveVworkClient(Clock clock, ProviderAuditRecorder audit) {
+    return VworkLiveClient.production(clock, transport -> new VworkAuditTransport(transport, audit));
+  }
 }

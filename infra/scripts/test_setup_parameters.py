@@ -30,6 +30,7 @@ SECRET = "test-only-secret-VALUE-987"
 
 # CFG-05: the keys whose format the script checks, each with a usable and an unusable entry.
 CHECKED = {
+    "backend/audit/retention-days": ("30", "3651"),
     "backend/xero/quote-workflow-enabled": ("true", "yes-please"),
     "backend/xero/invoice-write-enabled": ("false", "1"),
     "backend/xero/attachment-write-enabled": ("TRUE", "on"),

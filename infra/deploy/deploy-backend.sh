@@ -46,6 +46,7 @@ declare -A key_for=(
   [workflow/sync-enabled]=WORKFLOW_SYNC_ENABLED
   [forecast/sync-enabled]=FORECAST_SYNC_ENABLED
   [forecast/financial-year-start-month]=FORECAST_FINANCIAL_YEAR_START_MONTH
+  [audit/retention-days]=DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS
   [cors/allowed-origins]=CORS_ALLOWED_ORIGINS
 )
 # Optional Xero request diagnostics (default off when absent). Read only when the environment allows
@@ -121,6 +122,8 @@ unusable_value() {
       [[ "${2,,}" =~ ^(true|false)$ ]] || echo "true or false" ;;
     FORECAST_FINANCIAL_YEAR_START_MONTH)
       [[ "$2" =~ ^([1-9]|1[0-2])$ ]] || echo "a month number from 1 to 12" ;;
+    DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS)
+      [[ "$2" =~ ^([1-9][0-9]{0,2}|[12][0-9]{3}|3[0-5][0-9]{2}|36[0-4][0-9]|3650)$ ]] || echo "a number from 1 to 3650" ;;
     XERO_DIAGNOSTICS_MAX_BODY_CHARS)
       [[ "$2" =~ ^[0-9]{1,6}$ ]] || echo "a whole number of up to 6 digits" ;;
     VWORK_MODE)

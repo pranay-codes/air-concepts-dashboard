@@ -33,6 +33,7 @@ This page records who and what may read or write each environment's secrets and 
 | `backend/workflow/sync-enabled` | String | API `WORKFLOW_SYNC_ENABLED` | No |
 | `backend/forecast/sync-enabled` | String | API `FORECAST_SYNC_ENABLED` | No |
 | `backend/forecast/financial-year-start-month` | String | API `FORECAST_FINANCIAL_YEAR_START_MONTH` | No |
+| `backend/audit/retention-days` | String | API `DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS` | No |
 | `backend/vwork/credential-encryption-key` | SecureString | API `VWORK_CREDENTIAL_ENCRYPTION_KEY` | When vWork is enabled |
 | `frontend/api-base-url` | String | frontend `VITE_API_BASE_URL` at build time | Yes |
 | `frontend/supabase-url` | String | frontend `VITE_SUPABASE_URL` at build time | Yes |

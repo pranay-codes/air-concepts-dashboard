@@ -44,6 +44,8 @@ dashboard:
     sync:
       enabled: ${FORECAST_SYNC_ENABLED:true}
     financial-year-start-month: ${FORECAST_FINANCIAL_YEAR_START_MONTH:4}
+  provider-audit:
+    retention-days: ${DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS:30}
   diagnostics:
     xero:
       enabled: ${XERO_DIAGNOSTICS_ENABLED:false}

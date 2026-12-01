@@ -27,6 +27,7 @@ class ConfigurationNamesTest {
     {"WORKFLOW_SYNC_ENABLED", "dashboard.workflow.sync.enabled", "true", "false"},
     {"FORECAST_SYNC_ENABLED", "dashboard.forecast.sync.enabled", "true", "false"},
     {"FORECAST_FINANCIAL_YEAR_START_MONTH", "dashboard.forecast.financial-year-start-month", "4", "7"},
+    {"DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS", "dashboard.provider-audit.retention-days", "30", "60"},
     {"VWORK_MODE", "dashboard.vwork.mode", "", "mock"},
     {"VWORK_JOB_CREATION_ENABLED", "dashboard.vwork.job-creation-enabled", "false", "true"},
     {"XERO_DIAGNOSTICS_ENABLED", "dashboard.diagnostics.xero.enabled", "false", "true"},

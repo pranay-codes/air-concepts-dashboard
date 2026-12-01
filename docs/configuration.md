@@ -41,6 +41,7 @@ The API reads these as environment variables. `application.yml` maps each switch
 | `WORKFLOW_SYNC_ENABLED` | No (default `true`) | `GreenLineSyncScheduler`, `GreenLineSettingsController` | commented | `backend/workflow/sync-enabled` (String) | Global switch for automatic Service Jobs sync. Each entity also has to enable it in Settings. `false` stops the scheduler. |
 | `FORECAST_SYNC_ENABLED` | No (default `true`) | `ForecastSyncScheduler` | commented | `backend/forecast/sync-enabled` (String) | Daily forecast sync at 04:30 Pacific/Auckland. |
 | `FORECAST_FINANCIAL_YEAR_START_MONTH` | No (default `4`) | `ForecastCalendar` | commented | `backend/forecast/financial-year-start-month` (String) | First month of the financial year, 1 to 12. |
+| `DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS` | No (default `30`) | `ProviderAuditRecorder` | commented | `backend/audit/retention-days` (String) | Retention of sanitised provider audit records, 1 to 3650 days. |
 | `SPRING_PROFILES_ACTIVE` | Set by the runtime | Spring | `local` for local runs | not in Parameter Store | `local` loads `.env`; `test` and `ci` disable the database health check; compose sets `hosted`. No `hosted` section exists in `application.yml`, so the base settings apply. |
 | `JAVA_TOOL_OPTIONS` | No | JVM | no | none | Set in `infra/deploy/compose.yaml` only. |
 | `API_MEMORY_LIMIT` | No (default `512m`) | compose | no | none | Container memory limit. |
