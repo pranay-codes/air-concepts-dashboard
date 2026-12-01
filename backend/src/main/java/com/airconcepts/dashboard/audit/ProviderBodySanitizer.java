@@ -16,6 +16,8 @@ final class ProviderBodySanitizer {
   private static final Set<String> CONTAINERS = Set.of("Invoices", "Contacts", "Quotes", "Elements", "ValidationErrors", "pagination");
   private static final Set<String> NUMBERS = Set.of("ErrorNumber", "page", "pageSize", "pageCount", "itemCount");
   private static final Set<String> STATUSES = Set.of("AUTHORISED", "DRAFT", "SUBMITTED", "DELETED", "VOIDED", "PAID");
+  private static final Set<String> VWORK_FIELDS = Set.of("template_id", "template_name", "third_party_id",
+      "customer_third_party_id", "customer_id", "customer_name", "group_ids", "notes", "steps", "planned_duration");
 
   private ProviderBodySanitizer() {}
 
@@ -50,6 +52,19 @@ final class ProviderBodySanitizer {
     if (!Set.of("job", "jobs", "errors", "templates", "groups").contains(root.getTagName())) return null;
     var projection = JSON.createObjectNode();
     projection.put("type", root.getTagName());
+    if ("job".equals(root.getTagName())) {
+      var fields = projection.putArray("fields");
+      for (String field : VWORK_FIELDS.stream().sorted().toList()) {
+        var children = root.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+          if (children.item(i) instanceof org.w3c.dom.Element child && field.equals(child.getTagName())) {
+            fields.add(field);
+            break;
+          }
+        }
+      }
+    }
+    if ("errors".equals(root.getTagName())) projection.put("errorCount", root.getElementsByTagName("error").getLength());
     var statuses = root.getElementsByTagName("status");
     if (statuses.getLength() == 1) {
       String value = statuses.item(0).getTextContent();

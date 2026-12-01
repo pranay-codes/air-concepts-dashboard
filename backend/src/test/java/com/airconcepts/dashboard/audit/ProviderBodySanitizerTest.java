@@ -5,6 +5,13 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 class ProviderBodySanitizerTest {
+  @Test void audit02_vworkReportsFieldPresenceAndErrorCountWithoutValues() {
+    String xml = "<job><template_id>42</template_id><third_party_id>private</third_party_id><notes><note><body>secret</body></note></notes></job>";
+    String result = ProviderBodySanitizer.sanitize("application/xml", xml.getBytes(StandardCharsets.UTF_8));
+    assertThat(result).contains("template_id", "third_party_id", "notes").doesNotContain("42", "private", "secret");
+    String errors = ProviderBodySanitizer.sanitize("application/xml", "<errors><error><message>secret</message></error></errors>".getBytes(StandardCharsets.UTF_8));
+    assertThat(errors).contains("errorCount", "1").doesNotContain("secret");
+  }
   @Test void audit02_redactsUntrustedValuesAndSecretsRecursively() {
     var body = "{\"Invoices\":[{\"Name\":\"Synthetic Customer\",\"AccessToken\":\"secret\",\"Status\":\"AUTHORISED\",\"ErrorNumber\":10}]}";
     String result = ProviderBodySanitizer.sanitize("application/json", body.getBytes(StandardCharsets.UTF_8));

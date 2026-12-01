@@ -1,6 +1,8 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- For vWork job creation, use the minimum customer, contact details, address and job description copied from the quote; omit latitude and longitude for now (human clarification, 1 December 2026).
+- For vWork job creation, select a template first, let the user populate standard job fields, submit them to vWork, and display an error when the API call is unsuccessful (human clarification, 1 December 2026).
 - Retain Xero and vWork API audit records for 30 days by default, with configurable retention (human correction, 1 December 2026).
 - Forecast Excel export must use the bundled template and must not require a user-uploaded workbook (human clarification, 28 November 2026).
 - Remove the legacy forecast workbook upload endpoint; the grid workbook export is the supported endpoint (human instruction, 28 November 2026).

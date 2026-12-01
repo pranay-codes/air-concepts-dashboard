@@ -49,6 +49,7 @@ public class VworkJobDraftService {
     var customer = contact == null ? quote.contactName() : contact.name();
     String person = contact == null ? null : person(contact);
     String phone = contact == null ? null : phone(contact);
+    String siteAddress = contact == null ? null : streetAddress(contact);
     String reference = blank(context.reference()) ? context.quoteNumber() : context.reference();
     String defaultTemplate = context.templates().stream().filter(VworkTemplatesRepository.Template::isDefault)
         .map(VworkTemplatesRepository.Template::templateRef).findFirst().orElse(null);
@@ -57,10 +58,10 @@ public class VworkJobDraftService {
     if (blank(customer)) missing.add("customer");
     if (blank(person)) missing.add("contactPerson");
     if (blank(phone)) missing.add("phone");
-    missing.add("siteAddress");
+    if (blank(siteAddress)) missing.add("siteAddress");
     if (scope.isEmpty() || scope.stream().noneMatch(line -> !blank(line.description()) && !blank(line.quantity()))) missing.add("scope");
     if (blank(defaultTemplate)) missing.add("templateRef");
-    return new Draft(entity,item,context.version(),reference,context.quoteNumber(),customer,person,phone,null,
+    return new Draft(entity,item,context.version(),reference,context.quoteNumber(),customer,person,phone,siteAddress,
         scope,context.templates(),defaultTemplate,missing);
   }
   private static TenantAccess sameAccess(TenantAccess expected, TenantAccess actual) {
@@ -79,6 +80,17 @@ public class VworkJobDraftService {
     if (contact.phones() == null) return null;
     for (String type : List.of("DEFAULT", "MOBILE")) for (var p : contact.phones())
       if (p != null && type.equalsIgnoreCase(p.type()) && !blank(p.number())) return join(p.countryCode(),p.areaCode(),p.number());
+    return null;
+  }
+  private static String streetAddress(XeroContactClient.Contact contact) {
+    if (contact.addresses() == null) return null;
+    for (var address : contact.addresses()) {
+      if (address != null && "STREET".equalsIgnoreCase(address.type()) && !blank(address.line1())) {
+        return Arrays.stream(new String[] {address.line1(), address.line2(), address.line3(), address.line4(),
+            address.city(), address.region(), address.postalCode(), address.country()})
+            .filter(value -> !blank(value)).map(String::strip).reduce((a,b) -> a + ", " + b).orElse(null);
+      }
+    }
     return null;
   }
   private static String join(String... values) {

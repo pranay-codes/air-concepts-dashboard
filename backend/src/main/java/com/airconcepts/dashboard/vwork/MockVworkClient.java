@@ -16,7 +16,7 @@ public final class MockVworkClient implements VworkClient {
   @Override public synchronized Job create(VworkCredential credential, NewJob draft) {
     Objects.requireNonNull(credential, "credential");
     if (draft == null || blank(draft.reference()) || draft.reference().length() > 256 || blank(draft.templateId())
-        || blank(draft.description()) || draft.scope().isEmpty()) throw failure("VWORK_INVALID_REQUEST", "Check the job details.", 400);
+        || blank(draft.description())) throw failure("VWORK_INVALID_REQUEST", "Check the job details.", 400);
     if (jobs.values().stream().anyMatch(job -> draft.reference().equals(job.reference())))
       throw failure("VWORK_DUPLICATE_REFERENCE", "A job already uses this reference.", 409);
     return put(new Job(nextId(), draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null,

@@ -83,6 +83,19 @@ class CreateJobServiceTest {
     verify(client,times(1)).create(any(),any());
     verifyNoInteractions(completion);
   }
+  @Test void gl22_providerHttpFailureIsVisibleButOutcomeRemainsUnknown() {
+    setup();
+    doThrow(new VworkFailure("VWORK_PROVIDER_FAILED","secret provider detail",404,null)).when(client).create(any(),any());
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOf(ApiFailure.class)
+        .hasMessageContaining("404").hasMessageNotContaining("secret provider detail");
+    verify(outcomes).markUnknown(entity,item,operation);
+    verify(client,times(1)).create(any(),any());
+  }
+  @Test void gl12_jobDoesNotRequireSeparateScopeLines() {
+    setup();
+    var minimal = new VworkClient.NewJob("J-1","1","Synthetic work",List.of(),"Synthetic customer","Alex","555123","Example Street","");
+    assertThat(service.submit(user,entity,item,4,minimal).outcome()).isEqualTo(OperationState.Result.CREATED);
+  }
   @Test void gl14_searchFailureStopsBeforeCreateAndRecordsNotApplied() {
     setup();
     doThrow(new VworkFailure("VWORK_PROVIDER_FAILED","private detail",503,null)).when(client).findByReference(any(),any());
