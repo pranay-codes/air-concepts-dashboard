@@ -223,7 +223,16 @@ function DraftEditor({
   const update = (patch: Partial<CreateJobRequest>) =>
     setForm((current) => ({ ...current, ...patch }));
   const unknown =
-    action.error instanceof ApiError && action.error.code === "EXTERNAL_OUTCOME_UNKNOWN";
+    action.error instanceof ApiError &&
+    (action.error.code === "EXTERNAL_OUTCOME_UNKNOWN" ||
+      action.error.code === "NETWORK_ERROR" ||
+      action.error.code === "REQUEST_TIMEOUT" ||
+      action.error.code === "INVALID_RESPONSE" ||
+      (action.error.status >= 500 &&
+        action.error.code !== "VWORK_SEARCH_UNAVAILABLE" &&
+        action.error.code !== "VWORK_TEMPLATES_UNAVAILABLE"));
+  const lookupFailed =
+    action.error instanceof ApiError && action.error.code === "VWORK_SEARCH_UNAVAILABLE";
   const valid =
     [
       form.reference,
@@ -238,7 +247,7 @@ function DraftEditor({
     form.scope.every((line) => line.description.trim() && line.quantity.trim());
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || unknown) return;
+    if (!valid || unknown || lookupFailed) return;
     const result = await action.run(
       (signal) =>
         retryOperationId
@@ -285,7 +294,13 @@ function DraftEditor({
         {entity.displayName} · Quote {draft.quoteNumber}
       </p>
       <p>Check the site address and scope before creating the job.</p>
-      {action.error ? <Failure error={action.error} /> : null}
+      {unknown ? (
+        <p role="alert" className="notice warning">
+          The job may have been created. Return to the job and check its status before trying again.
+        </p>
+      ) : action.error ? (
+        <Failure error={action.error} />
+      ) : null}
       <form onSubmit={submit}>
         <label>
           vWork template
@@ -372,7 +387,11 @@ function DraftEditor({
           <button type="button" onClick={onCancel}>
             Back to job
           </button>
-          <button type="submit" className="primary" disabled={!valid || action.busy || unknown}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!valid || action.busy || unknown || lookupFailed}
+          >
             {action.busy ? "Creating job…" : retryOperationId ? "Retry job" : "Create job"}
           </button>
         </div>

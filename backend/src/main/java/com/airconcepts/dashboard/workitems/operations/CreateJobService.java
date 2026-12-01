@@ -134,6 +134,10 @@ public class CreateJobService {
         || request.scope().isEmpty() || request.scope().size() > 200
         || request.scope().stream().anyMatch(line -> line == null || !valid(line.description(), 4000) || !valid(line.quantity(), 80)))
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Complete the job reference, template, description and scope.");
+    try { VworkLiveClient.notesText(request); }
+    catch (IllegalArgumentException invalid) {
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "VWORK_JOB_DETAILS_TOO_LONG", "The combined job description and notes are too long.");
+    }
   }
   private static boolean valid(String value, int max) {
     return value != null && !value.isBlank() && value.length() <= max && value.chars().noneMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t');

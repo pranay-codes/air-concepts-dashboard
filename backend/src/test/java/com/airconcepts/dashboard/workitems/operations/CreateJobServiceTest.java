@@ -95,6 +95,14 @@ class CreateJobServiceTest {
         .isInstanceOf(ApiFailure.class);
     verifyNoInteractions(reservation,completion,outcomes,connections);
   }
+  @Test void glRecovery_oversizedCombinedNotesAreRejectedBeforeReservingOrCallingVwork() {
+    var oversized = new VworkClient.NewJob("J-1", "1", "x".repeat(4000),
+        List.of(new VworkClient.ScopeLine("y".repeat(4000), "1")),
+        "Customer", "Alex", "555123", "Example Street", "extra");
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,oversized))
+        .isInstanceOfSatisfying(ApiFailure.class, failure -> assertThat(failure.code()).isEqualTo("VWORK_JOB_DETAILS_TOO_LONG"));
+    verifyNoInteractions(reservation,completion,outcomes,connections);
+  }
   @Test void glTemplate02_unknownTemplateNeverReservesOrCreates() {
     setup();
     var unknown = new VworkClient.NewJob("J-1", "999", "Synthetic work", List.of(new VworkClient.ScopeLine("Install", "1")),
