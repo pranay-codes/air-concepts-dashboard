@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
@@ -609,5 +609,141 @@ describe("GL-01 and GL-03 Jobs list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm closure" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be completed");
     expect(screen.getByRole("dialog")).toContainElement(screen.getByRole("alert"));
+  });
+});
+
+describe("UI-ALIGN Service jobs matches the forecast screen", () => {
+  const entity = entities[0]!;
+  const handler = (url: URL): unknown => {
+    if (url.pathname.endsWith("/api/v1/staff")) return [financeOwner];
+    if (url.pathname.endsWith("/green-line/sync"))
+      return { entityId: entity.id, xero: {}, vwork: {} };
+    return url.pathname.endsWith("/work-items") ? page(entity.id) : detail(entity.id, 1);
+  };
+  const failure = () =>
+    new Response(JSON.stringify({ code: "UNEXPECTED" }), {
+      status: 500,
+      headers: { "Content-Type": "application/problem+json" },
+    });
+  const serve = (respond: Parameters<typeof testApi>[0] = handler) => {
+    const { api, fetcher } = testApi(respond);
+    render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
+    return { fetcher };
+  };
+
+  it("UI-ALIGN-01 shows the entity, context and page actions in one header", async () => {
+    serve();
+    await screen.findByText("Q-100");
+    const header = screen
+      .getByRole("heading", { level: 1, name: "Service jobs" })
+      .closest("header")!;
+    expect(header).toHaveTextContent("First entity · Quotes and jobs");
+    expect(within(header).getByRole("button", { name: "Sync now" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Refresh jobs" })).toBeInTheDocument();
+    expect(within(header).getByText(/Dashboard updated/)).toBeInTheDocument();
+    expect(screen.queryByText(/Xero sync time is not available/)).toBeNull();
+  });
+
+  it("UI-ALIGN-04 and UI-ALIGN-05 renders one captioned grid with readable statuses", async () => {
+    serve();
+    const table = await screen.findByRole("table", { name: "Service jobs · First entity" });
+    expect(table).toHaveClass("data-grid");
+    expect(within(table).getByRole("cell", { name: "Sent" })).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Follow-up date for Q-100")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Q-100" })).toHaveClass("row-title");
+  });
+
+  it("UI-ALIGN-04 uses cards without a table on a narrow screen", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(width < 48rem)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      serve();
+      expect(await screen.findByRole("list", { name: "Service jobs" })).toBeInTheDocument();
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(screen.getAllByLabelText("Follow-up date for Q-100")).toHaveLength(1);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("UI-ALIGN-03 pages with compact previous and next controls", async () => {
+    serve((url) => {
+      if (!url.pathname.endsWith("/work-items")) return handler(url);
+      const number = Number(url.searchParams.get("page"));
+      const items = Array.from({ length: number === 1 ? 25 : 1 }, (_, index) => ({
+        ...row(entity.id),
+        id: `00000000-0000-4000-8000-${String(number * 100 + index).padStart(12, "0")}`,
+        quoteNumber: `Q-${number * 100 + index}`,
+      }));
+      return { items, page: number, pageSize: 25, total: 26, totalPages: 2 };
+    });
+    const next = await screen.findByRole("button", { name: "Next page" });
+    expect(next).toHaveAttribute("title", "Next page");
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    fireEvent.click(next);
+    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  });
+
+  it("UI-ALIGN-06 reports saving and saved beside the control and keeps focus", async () => {
+    let version = 0;
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    serve(async (url, init) => {
+      if (init?.method === "PATCH") {
+        await held;
+        version = 1;
+        return detail(entity.id, 1);
+      }
+      if (url.pathname.endsWith("/work-items"))
+        return { ...page(entity.id), items: [{ ...row(entity.id), version }] };
+      return handler(url);
+    });
+    const field = await screen.findByLabelText("Follow-up date for Q-100");
+    field.focus();
+    fireEvent.change(field, { target: { value: "2026-12-01" } });
+    expect(await screen.findByText("Saving…")).toHaveAttribute("role", "status");
+    finish();
+    expect(await screen.findByText("Saved")).toHaveAttribute("role", "status");
+    await waitFor(() => expect(screen.getByLabelText("Follow-up date for Q-100")).toHaveFocus());
+  });
+
+  it("UI-ALIGN-06 clears a failed save once a newer version of the row loads", async () => {
+    let version = 0;
+    serve((url, init) => {
+      if (init?.method === "PATCH") return failure();
+      if (url.pathname.endsWith("/work-items"))
+        return { ...page(entity.id), items: [{ ...row(entity.id), version }] };
+      return handler(url);
+    });
+    const field = await screen.findByLabelText("Follow-up date for Q-100");
+    fireEvent.change(field, { target: { value: "2026-12-01" } });
+    await screen.findByRole("alert");
+    version = 1;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    const current = screen.getByLabelText("Follow-up date for Q-100");
+    expect(current).toHaveValue("");
+    expect(current).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("UI-ALIGN-06 links a failed save to its control and returns focus", async () => {
+    serve((url, init) => (init?.method === "PATCH" ? failure() : handler(url)));
+    const select = await screen.findByLabelText("Owner for Q-100");
+    await waitFor(() => expect(select.querySelectorAll("option")).toHaveLength(2));
+    select.focus();
+    fireEvent.change(select, { target: { value: financeOwner.id } });
+    const alert = await screen.findByRole("alert");
+    expect(select).toHaveAttribute("aria-invalid", "true");
+    expect(select).toHaveAttribute("aria-describedby", alert.id);
+    await waitFor(() => expect(select).toHaveFocus());
+    expect(screen.queryByText("Saved")).toBeNull();
   });
 });

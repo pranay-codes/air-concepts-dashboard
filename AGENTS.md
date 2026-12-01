@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Store full provider API request and response payloads in the audit table, excluding credentials and tokens (human instruction, 1 December 2026).
 - For vWork job creation, use the minimum customer, contact details, address and job description copied from the quote; omit latitude and longitude for now (human clarification, 1 December 2026).
 - For vWork job creation, select a template first, let the user populate standard job fields, submit them to vWork, and display an error when the API call is unsuccessful (human clarification, 1 December 2026).
 - Retain Xero and vWork API audit records for 30 days by default, with configurable retention (human correction, 1 December 2026).

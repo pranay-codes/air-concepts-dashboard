@@ -22,6 +22,10 @@ The current audit sanitizer stores XML root type and a limited status, intention
 4. Improve provider error presentation and tests for rejected requests and uncertain outcomes without permitting an unsafe retry. Update generated contracts if changed.
 5. Run targeted backend and frontend checks, API contract checks if applicable, and request independent review. Open a PR against main with the exact verification and outstanding provider-account evidence.
 
+## Full payload follow-up requested 1 December 2026
+
+The human requested full request and response payloads. The current database contract rejects bodies over 100,000 characters, and the interceptors omit larger bodies and OAuth bodies. Full capture therefore requires a reviewed forward-only database migration to replace the two size constraints, changes to both capture paths and bounded streaming, and a clear exception for credentials, tokens, OAuth and binary data. Tests must cover complete large XML/JSON payloads, malformed and compressed responses, credential removal, database permissions and audit failures. These payloads will include customer and financial data, unlike the original approved audit spec; access remains restricted and the 30-day default retention remains. A human must approve the migration plan and database contract before implementation under AGENTS.md sections 1 and 5.
+
 ## Definition of done
 
 Synthetic tests show the selected template and supported standard fields reaching the documented provider payload, safe diagnostics on both success and failure, clear accessible failure states, retained entity isolation, and no automatic retry after an uncertain result. Backend and frontend checks pass; independent review and CI/Test acceptance are recorded or explicitly identified as outstanding. Actual vWork account behaviour remains unverified until a separately authorised Test-account check.

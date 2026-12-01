@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
@@ -121,5 +121,71 @@ describe("job detail layout", () => {
     renderDetail(() => detail({ allowedActions: ["CLOSE_LOST"] }));
     const close = await screen.findByRole("button", { name: "Close as lost" });
     expect(close).toHaveClass("danger");
+  });
+});
+
+describe("UI-ALIGN job detail matches the forecast screen", () => {
+  const writes = (fetcher: ReturnType<typeof renderDetail>["fetcher"]) =>
+    fetcher.mock.calls.filter(([, init]) => init?.method === "PATCH");
+
+  it("UI-ALIGN-01 shows the entity, customer and next action in one header", async () => {
+    renderDetail(() => detail({ allowedActions: ["MARK_ACCEPTED"] }));
+    const header = (await screen.findByRole("heading", { level: 1, name: "Q-100" })).closest(
+      "header",
+    )!;
+    expect(header).toHaveClass("page-header");
+    expect(header).toHaveTextContent("First entity · Example customer");
+    expect(
+      within(header).getByRole("button", { name: "Accept quote in Xero" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to jobs" })).toHaveClass("back-button");
+  });
+
+  it("UI-ALIGN-06 saves changed notes with Ctrl and Enter, and nothing when unchanged", async () => {
+    const { fetcher } = renderDetail((_url, init) =>
+      init?.method === "PATCH" ? detail({ version: 1, notes: "Call back Monday" }) : detail({}),
+    );
+    const notes = await screen.findByLabelText("Notes");
+    fireEvent.keyDown(notes, { key: "Enter", ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(writes(fetcher)).toHaveLength(0);
+    fireEvent.change(notes, { target: { value: "Call back Monday" } });
+    fireEvent.keyDown(notes, { key: "Enter", ctrlKey: true });
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
+    expect(writes(fetcher)).toHaveLength(1);
+  });
+
+  it("UI-ALIGN-06 shows a failed save beside the form, keeps the draft and returns focus", async () => {
+    renderDetail((_url, init) =>
+      init?.method === "PATCH"
+        ? new Response(JSON.stringify({ code: "UNEXPECTED" }), {
+            status: 500,
+            headers: { "Content-Type": "application/problem+json" },
+          })
+        : detail({}),
+    );
+    const notes = await screen.findByLabelText("Notes");
+    fireEvent.change(notes, { target: { value: "Keep me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const form = notes.closest("form")!;
+    expect(await within(form).findByRole("alert")).toBeInTheDocument();
+    expect(notes).toHaveValue("Keep me");
+    await waitFor(() => expect(notes).toHaveFocus());
+  });
+
+  it("UI-ALIGN-07 shows invoice amounts to two decimal places", async () => {
+    renderDetail(() =>
+      detail({
+        invoice: {
+          invoiceId: "00000000-0000-4000-8000-000000000012",
+          invoiceNumber: "INV-1",
+          status: "AUTHORISED",
+          total: "1234.5",
+          amountDue: "1000",
+        },
+      }),
+    );
+    expect(await screen.findByText("1,234.50")).toBeInTheDocument();
+    expect(screen.getByText("1,000.00")).toBeInTheDocument();
   });
 });

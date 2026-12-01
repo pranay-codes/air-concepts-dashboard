@@ -96,6 +96,16 @@ class CreateJobServiceTest {
     var minimal = new VworkClient.NewJob("J-1","1","Synthetic work",List.of(),"Synthetic customer","Alex","555123","Example Street","");
     assertThat(service.submit(user,entity,item,4,minimal).outcome()).isEqualTo(OperationState.Result.CREATED);
   }
+  @Test void glRecovery_createdJobIsNotReportedSuccessfulWhenSavingLinkFails() {
+    setup();
+    doThrow(new IllegalStateException("link failed")).when(completion).complete(eq(entity),eq(item),eq(operation),
+        eq("revision"),any(),eq(OperationState.Result.CREATED));
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
+        error -> assertThat(error.code()).isEqualTo("EXTERNAL_OUTCOME_UNKNOWN"));
+    verify(reservation).reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("J-1"),anyString(),isNull());
+    verify(client,times(1)).create(credential,sent);
+    verify(outcomes).markUnknown(entity,item,operation);
+  }
   @Test void gl14_searchFailureStopsBeforeCreateAndRecordsNotApplied() {
     setup();
     doThrow(new VworkFailure("VWORK_PROVIDER_FAILED","private detail",503,null)).when(client).findByReference(any(),any());
@@ -106,6 +116,14 @@ class CreateJobServiceTest {
   @Test void gl26_invalidOrLiveRequestsCannotCreate() {
     assertThatThrownBy(() -> service.submit(user,entity,item,4,new VworkClient.NewJob("", "1", "Work", List.of())))
         .isInstanceOf(ApiFailure.class);
+    verifyNoInteractions(reservation,completion,outcomes,connections);
+  }
+  @Test void glRecovery_oversizedCombinedNotesAreRejectedBeforeReservingOrCallingVwork() {
+    var oversized = new VworkClient.NewJob("J-1", "1", "x".repeat(4000),
+        List.of(new VworkClient.ScopeLine("y".repeat(4000), "1")),
+        "Customer", "Alex", "555123", "Example Street", "extra");
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,oversized))
+        .isInstanceOfSatisfying(ApiFailure.class, failure -> assertThat(failure.code()).isEqualTo("VWORK_JOB_DETAILS_TOO_LONG"));
     verifyNoInteractions(reservation,completion,outcomes,connections);
   }
   @Test void glTemplate02_unknownTemplateNeverReservesOrCreates() {

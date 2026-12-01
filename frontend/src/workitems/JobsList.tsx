@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile, StaffOption } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -6,10 +6,11 @@ import { useResource } from "../api/useResource";
 import { useAction } from "../api/useAction";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
+import { useMediaQuery } from "../ui/useMediaQuery";
 import type { WorkItem, WorkItemQuery } from "./contracts";
 import { JobDetail } from "./JobDetail";
 import { SyncFreshness } from "./SyncFreshness";
-import { flagLabel, stageLabels } from "./stageText";
+import { flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 
 const initial = (): WorkItemQuery => ({
   page: 1,
@@ -18,22 +19,57 @@ const initial = (): WorkItemQuery => ({
   direction: "ASC",
 });
 const ignoreDirty = () => {};
+/** Below this width the list becomes cards; the table is used from tablet width upward. */
+const compactQuery = "(width < 48rem)";
+const savedNoticeMs = 4000;
+
+interface RowControlProps {
+  item: WorkItem;
+  api: DashboardApi;
+  profile: Profile;
+  /** True shortly after this control saved, so the confirmation survives the list reload. */
+  saved: boolean;
+  onSaved(): void;
+  onChanged(): void;
+  onAccessDenied(): void;
+}
+
+/**
+ * Disabling a control while it saves drops keyboard focus; put it back unless the user has moved on.
+ */
+function restoreFocus(control: HTMLElement | null) {
+  requestAnimationFrame(() => {
+    if (!document.activeElement || document.activeElement === document.body) control?.focus();
+  });
+}
+
+function RowStatus({ busy, saved }: { busy: boolean; saved: boolean }) {
+  return busy || saved ? (
+    <span role="status" className="row-status">
+      {busy ? "Saving…" : "Saved"}
+    </span>
+  ) : null;
+}
 
 function FollowUp({
   item,
   api,
   profile,
+  saved,
+  onSaved,
   onChanged,
   onAccessDenied,
-}: {
-  item: WorkItem;
-  api: DashboardApi;
-  profile: Profile;
-  onChanged(): void;
-  onAccessDenied(): void;
-}) {
-  const [value, setValue] = useState(item.followUpDate ?? "");
-  const action = useAction(`${profile.subject}:${item.entityId}:${item.id}`);
+}: RowControlProps) {
+  const [draft, setDraft] = useState({ version: item.version, value: item.followUpDate ?? "" });
+  // A newer server version replaces the draft without remounting the control, which would lose focus.
+  if (draft.version !== item.version)
+    setDraft({ version: item.version, value: item.followUpDate ?? "" });
+  const value = draft.value;
+  const setValue = (next: string) => setDraft({ version: item.version, value: next });
+  const input = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  // Keyed by version so an earlier failure clears when a newer copy of the row loads.
+  const action = useAction(`${profile.subject}:${item.entityId}:${item.id}:${item.version}`);
   const canEdit =
     item.stage !== "CLOSED" &&
     (profile.role === "DIRECTOR" ||
@@ -69,16 +105,23 @@ function FollowUp({
         ),
       (error) => {
         if (isAccessFailure(error)) onAccessDenied();
+        restoreFocus(input.current);
       },
     );
-    if (result) onChanged();
+    if (result) {
+      onSaved();
+      onChanged();
+      restoreFocus(input.current);
+    }
   }
   return (
-    <div>
+    <div className="row-control">
       {canEdit ? (
         <input
-          className="date-compact"
+          ref={input}
           aria-label={`Follow-up date for ${item.quoteNumber}`}
+          aria-invalid={action.error ? true : undefined}
+          aria-describedby={action.error ? errorId : undefined}
           type="date"
           value={value}
           disabled={action.busy}
@@ -97,7 +140,12 @@ function FollowUp({
       {urgency ? (
         <span className={`badge ${urgency === "Overdue" ? "error" : "warning"}`}>{urgency}</span>
       ) : null}
-      {action.error ? <p role="alert">{apiMessage(action.error)}</p> : null}
+      <RowStatus busy={action.busy} saved={saved} />
+      {action.error ? (
+        <p id={errorId} role="alert" className="row-error">
+          {apiMessage(action.error)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -106,17 +154,14 @@ function OwnerSelect({
   choices,
   api,
   profile,
+  saved,
+  onSaved,
   onChanged,
   onAccessDenied,
-}: {
-  item: WorkItem;
-  choices: StaffOption[];
-  api: DashboardApi;
-  profile: Profile;
-  onChanged(): void;
-  onAccessDenied(): void;
-}) {
-  const action = useAction(`owner:${profile.subject}:${item.entityId}:${item.id}`);
+}: RowControlProps & { choices: StaffOption[] }) {
+  const select = useRef<HTMLSelectElement>(null);
+  const errorId = useId();
+  const action = useAction(`owner:${profile.subject}:${item.entityId}:${item.id}:${item.version}`);
   const current = item.owner?.id ?? "";
   // Keep the current owner selectable even if they are no longer an assignment choice.
   const options =
@@ -137,14 +182,22 @@ function OwnerSelect({
         ),
       (error) => {
         if (isAccessFailure(error)) onAccessDenied();
+        restoreFocus(select.current);
       },
     );
-    if (result) onChanged();
+    if (result) {
+      onSaved();
+      onChanged();
+      restoreFocus(select.current);
+    }
   }
   return (
-    <div>
+    <div className="row-control">
       <select
+        ref={select}
         aria-label={`Owner for ${item.quoteNumber}`}
+        aria-invalid={action.error ? true : undefined}
+        aria-describedby={action.error ? errorId : undefined}
         value={current}
         disabled={action.busy}
         onChange={(event) => void change(event.target.value)}
@@ -156,7 +209,12 @@ function OwnerSelect({
           </option>
         ))}
       </select>
-      {action.error ? <p role="alert">{apiMessage(action.error)}</p> : null}
+      <RowStatus busy={action.busy} saved={saved} />
+      {action.error ? (
+        <p id={errorId} role="alert" className="row-error">
+          {apiMessage(action.error)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -174,6 +232,7 @@ export function JobsList({
   onDirty?(value: boolean): void;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
+  const ids = useId();
   const [state, setState] = useState(() => ({ scope, query: initial(), search: "" }));
   const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -205,19 +264,35 @@ export function JobsList({
   const canAssignOwner = profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN";
   const loadChoices = useCallback((signal: AbortSignal) => api.staff(signal), [api]);
   const choices = useResource(`owner-choices:${profile.subject}`, loadChoices, canAssignOwner);
+  const compact = useMediaQuery(compactQuery);
+  // Which row control last saved, so its confirmation stays visible while the list reloads.
+  const [savedControl, setSavedControl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedControl) return;
+    const timer = setTimeout(() => setSavedControl(null), savedNoticeMs);
+    return () => clearTimeout(timer);
+  }, [savedControl]);
+  const rowControl = (item: WorkItem, field: "owner" | "followUp") => {
+    const control = `${scope}:${item.id}:${field}`;
+    return {
+      item,
+      api,
+      profile,
+      saved: savedControl === control,
+      onSaved: () => setSavedControl(control),
+      onChanged: resource.refresh,
+      onAccessDenied,
+    };
+  };
   const ownerCell = (item: WorkItem) =>
     canAssignOwner && item.stage !== "CLOSED" ? (
-      <OwnerSelect
-        item={item}
-        choices={choices.data ?? []}
-        api={api}
-        profile={profile}
-        onChanged={resource.refresh}
-        onAccessDenied={onAccessDenied}
-      />
+      <OwnerSelect {...rowControl(item, "owner")} choices={choices.data ?? []} />
     ) : (
       (item.owner?.displayName ?? "Unassigned")
     );
+  const followUpCell = (item: WorkItem) => (
+    <FollowUp key={item.id} {...rowControl(item, "followUp")} />
+  );
   const page = state.query.page ?? 1;
   const filtered = Boolean(
     state.query.search ||
@@ -236,6 +311,7 @@ export function JobsList({
   const heading = (text: string, field: NonNullable<WorkItemQuery["sort"]>) => (
     <th
       scope="col"
+      className={field === "total" ? "money" : undefined}
       aria-sort={
         state.query.sort === field
           ? state.query.direction === "DESC"
@@ -277,7 +353,7 @@ export function JobsList({
   const open = (item: WorkItem) => (
     <button
       type="button"
-      className="text-button"
+      className="row-title"
       onClick={(event) => {
         trigger.current = event.currentTarget;
         setSelection({ scope, id: item.id });
@@ -286,33 +362,132 @@ export function JobsList({
       {item.quoteNumber}
     </button>
   );
+  const stage = (item: WorkItem) => (
+    <>
+      <span className="badge information">{stageLabels[item.stage]}</span>{" "}
+      {item.attention.length ? <span className="badge warning">Needs attention</span> : null}
+    </>
+  );
+
+  function table(items: WorkItem[]) {
+    return (
+      <div className="data-grid-scroll" role="region" aria-label="Service jobs table" tabIndex={0}>
+        <table className="data-grid">
+          <caption>Service jobs · {entity.displayName}</caption>
+          <thead>
+            <tr>
+              {heading("Quote", "quoteNumber")}
+              <th scope="col">Job ID</th>
+              {heading("Customer", "customer")}
+              <th scope="col">Entity</th>
+              {heading("Total", "total")}
+              <th scope="col">Xero status</th>
+              <th scope="col">Stage</th>
+              <th scope="col">Owner</th>
+              {heading("Follow-up", "followUpDate")}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id}>
+                <th scope="row">{open(item)}</th>
+                <td>
+                  {item.jobId || "Not recorded"} {flags(item)}
+                </td>
+                <td className="wrap">{item.customerName || "Not recorded"}</td>
+                <td>{item.entityName}</td>
+                <td className="money">{formatMoney(item.quoteTotal, item.currency)}</td>
+                <td>{quoteStatusLabels[item.xeroQuoteStatus]}</td>
+                <td className="badges">{stage(item)}</td>
+                <td>{ownerCell(item)}</td>
+                <td>{followUpCell(item)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  function cards(items: WorkItem[]) {
+    return (
+      <ul className="work-cards" aria-label="Service jobs">
+        {items.map((item) => (
+          <li key={item.id}>
+            <article className="card work-card">
+              <h3>{open(item)}</h3>
+              <p>{item.customerName || "Customer not recorded"}</p>
+              <p className="supporting">
+                {item.entityName} · Job ID: {item.jobId || "Not recorded"} {flags(item)}
+              </p>
+              <p>{stage(item)}</p>
+              <dl className="mywork-facts">
+                <div>
+                  <dt>Total</dt>
+                  <dd className="money">{formatMoney(item.quoteTotal, item.currency)}</dd>
+                </div>
+                <div>
+                  <dt>Xero status</dt>
+                  <dd>{quoteStatusLabels[item.xeroQuoteStatus]}</dd>
+                </div>
+                <div>
+                  <dt>Owner</dt>
+                  <dd>{ownerCell(item)}</dd>
+                </div>
+                <div>
+                  <dt>Follow-up</dt>
+                  <dd>{followUpCell(item)}</dd>
+                </div>
+              </dl>
+            </article>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const busy = resource.status === "loading" || resource.status === "refreshing";
   return (
     <section aria-labelledby="jobs-heading">
-      <h1 id="jobs-heading">Service jobs</h1>
-      <p>Quotes and jobs for {entity.displayName}</p>
       <SyncFreshness
         api={api}
         entity={entity}
         profile={profile}
         onChanged={resource.refresh}
         onAccessDenied={onAccessDenied}
+        header={{
+          title: "Service jobs",
+          headingId: "jobs-heading",
+          context: (
+            <>
+              <strong>{entity.displayName}</strong> · Quotes and jobs
+            </>
+          ),
+          meta: resource.loadedAt ? (
+            <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
+          ) : null,
+          actions: (
+            <button type="button" onClick={resource.refresh} disabled={busy}>
+              Refresh jobs
+            </button>
+          ),
+        }}
       />
-      <p className="supporting">
-        Last dashboard fetch: {formatFetchTime(resource.loadedAt)}. Xero sync time is not available.
-      </p>
-      <div className="filter-grid">
-        <label>
-          Search jobs
+      <div className="work-toolbar">
+        <div className="work-field">
+          <label htmlFor={`${ids}-search`}>Search jobs</label>
           <input
+            id={`${ids}-search`}
             type="search"
             value={state.search}
             maxLength={200}
             onChange={(event) => setState((s) => ({ ...s, search: event.target.value }))}
           />
-        </label>
-        <label>
-          Xero status
+        </div>
+        <div className="work-field">
+          <label htmlFor={`${ids}-status`}>Xero status</label>
           <select
+            id={`${ids}-status`}
             value={state.query.xeroStatus ?? ""}
             onChange={(event) =>
               change({
@@ -321,24 +496,26 @@ export function JobsList({
             }
           >
             <option value="">All statuses</option>
-            {["DRAFT", "SENT", "ACCEPTED", "DECLINED", "INVOICED", "DELETED"].map((status) => (
-              <option key={status} value={status}>
-                {status}
+            {Object.entries(quoteStatusLabels).map(([key, value]) => (
+              <option key={key} value={key}>
+                {value}
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Follow-up due by
+        </div>
+        <div className="work-field">
+          <label htmlFor={`${ids}-due`}>Follow-up due by</label>
           <input
+            id={`${ids}-due`}
             type="date"
             value={state.query.followUpDueBy ?? ""}
             onChange={(event) => change({ followUpDueBy: event.target.value || undefined })}
           />
-        </label>
-        <label>
-          Stage
+        </div>
+        <div className="work-field">
+          <label htmlFor={`${ids}-stage`}>Stage</label>
           <select
+            id={`${ids}-stage`}
             value={state.query.stage ?? ""}
             onChange={(event) =>
               change({ stage: (event.target.value || undefined) as WorkItemQuery["stage"] })
@@ -351,7 +528,7 @@ export function JobsList({
               </option>
             ))}
           </select>
-        </label>
+        </div>
         <label className="checkbox-label">
           <input
             type="checkbox"
@@ -365,13 +542,6 @@ export function JobsList({
             Clear filters
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={resource.refresh}
-          disabled={resource.status === "loading" || resource.status === "refreshing"}
-        >
-          Refresh jobs
-        </button>
       </div>
       {resource.status === "loading" ? <Loading label="Loading jobs…" /> : null}
       {resource.status === "error" ? (
@@ -379,8 +549,8 @@ export function JobsList({
       ) : null}
       {resource.status === "refreshing" ? <p role="status">Refreshing jobs…</p> : null}
       {resource.data ? (
-        <>
-          <p aria-live="polite">
+        <div aria-busy={resource.status === "refreshing"}>
+          <p className="work-count" aria-live="polite">
             {resource.data.total} {resource.data.total === 1 ? "job" : "jobs"} found
           </p>
           {resource.data.total === 0 ? (
@@ -390,116 +560,35 @@ export function JobsList({
                 : "No jobs are available for this entity."}
             </Notice>
           ) : null}
-          {resource.data.items.length ? (
-            <>
-              <div
-                className="invoice-table-wrap"
-                role="region"
-                aria-label="Service jobs table"
-                tabIndex={0}
-              >
-                <table className="financial-table">
-                  <caption>Service jobs</caption>
-                  <thead>
-                    <tr>
-                      {heading("Quote", "quoteNumber")}
-                      <th scope="col">Job ID</th>
-                      {heading("Customer", "customer")}
-                      <th scope="col">Entity</th>
-                      {heading("Total", "total")}
-                      <th scope="col">Xero status</th>
-                      <th scope="col">Stage</th>
-                      <th scope="col">Owner</th>
-                      {heading("Follow-up", "followUpDate")}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {resource.data.items.map((item) => (
-                      <tr key={item.id}>
-                        <th scope="row">{open(item)}</th>
-                        <td>
-                          {item.jobId || "Not recorded"} {flags(item)}
-                        </td>
-                        <td>{item.customerName || "Not recorded"}</td>
-                        <td>{item.entityName}</td>
-                        <td className="money">{formatMoney(item.quoteTotal, item.currency)}</td>
-                        <td>{item.xeroQuoteStatus}</td>
-                        <td>
-                          <span className="badge information">{stageLabels[item.stage]}</span>{" "}
-                          {item.attention.length ? (
-                            <span className="badge warning">Needs attention</span>
-                          ) : null}
-                        </td>
-                        <td>{ownerCell(item)}</td>
-                        <td>
-                          <FollowUp
-                            key={`${item.id}:${item.version}`}
-                            item={item}
-                            api={api}
-                            profile={profile}
-                            onChanged={resource.refresh}
-                            onAccessDenied={onAccessDenied}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="invoice-cards">
-                {resource.data.items.map((item) => (
-                  <article className="card invoice-card" key={item.id}>
-                    <h3>{open(item)}</h3>
-                    <p>{item.customerName || "Customer not recorded"}</p>
-                    <p>
-                      {item.entityName} · {stageLabels[item.stage]}
-                    </p>
-                    {item.attention.length ? (
-                      <p>
-                        <span className="badge warning">Needs attention</span>
-                      </p>
-                    ) : null}
-                    <p>
-                      Job ID: {item.jobId || "Not recorded"} {flags(item)}
-                    </p>
-                    <p>Total: {formatMoney(item.quoteTotal, item.currency)}</p>
-                    <div>Owner: {ownerCell(item)}</div>
-                    <div>
-                      Follow-up:{" "}
-                      <FollowUp
-                        key={`${item.id}:${item.version}`}
-                        item={item}
-                        api={api}
-                        profile={profile}
-                        onChanged={resource.refresh}
-                        onAccessDenied={onAccessDenied}
-                      />
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </>
-          ) : null}
-          <nav className="pagination" aria-label="Jobs pagination">
+          {resource.data.items.length
+            ? compact
+              ? cards(resource.data.items)
+              : table(resource.data.items)
+            : null}
+          <nav className="work-pagination" aria-label="Jobs pagination">
             <button
               type="button"
+              aria-label="Previous page"
+              title="Previous page"
               disabled={page <= 1}
               onClick={() => setState((s) => ({ ...s, query: { ...s.query, page: page - 1 } }))}
             >
-              Previous
+              ‹
             </button>
             <span>
               Page {page} of {Math.max(1, resource.data.totalPages)}
             </span>
             <button
               type="button"
+              aria-label="Next page"
+              title="Next page"
               disabled={page >= resource.data.totalPages}
               onClick={() => setState((s) => ({ ...s, query: { ...s.query, page: page + 1 } }))}
             >
-              Next
+              ›
             </button>
           </nav>
-        </>
+        </div>
       ) : null}
     </section>
   );

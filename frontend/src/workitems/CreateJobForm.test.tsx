@@ -176,6 +176,100 @@ describe("GL-12 create job", () => {
     expect(screen.getByLabelText("Site address")).toHaveValue("Example Street");
     expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
   });
+  it("holds the form when the connection is lost during submission", async () => {
+    let attempts = 0;
+    const { api } = testApi((url, init) => {
+      if (url.pathname.endsWith("/vwork-templates")) return templates;
+      if (init?.method === "POST") {
+        attempts++;
+        throw new TypeError("network unavailable");
+      }
+      return draft;
+    });
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await selectTemplate();
+    fireEvent.change(await screen.findByLabelText("Site address"), {
+      target: { value: "Example Street" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(await screen.findByText(/may have been created/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
+    expect(screen.getByLabelText("Site address")).toHaveValue("Example Street");
+    expect(attempts).toBe(1);
+  });
+  it("explains a pre-write lookup failure without claiming a job may exist", async () => {
+    const { api } = testApi((url, init) =>
+      url.pathname.endsWith("/vwork-templates")
+        ? templates
+        : init?.method === "POST"
+          ? new Response(JSON.stringify({ code: "VWORK_SEARCH_UNAVAILABLE" }), {
+              status: 502,
+              headers: { "Content-Type": "application/json" },
+            })
+          : draft,
+    );
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await selectTemplate();
+    fireEvent.change(await screen.findByLabelText("Site address"), {
+      target: { value: "Example Street" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(await screen.findByText(/vWork job could not be checked/i)).toBeInTheDocument();
+    expect(screen.queryByText(/may have been created/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
+  });
+  it("explains when the combined job details are too long", async () => {
+    const { api } = testApi((url, init) =>
+      url.pathname.endsWith("/vwork-templates")
+        ? templates
+        : init?.method === "POST"
+          ? new Response(JSON.stringify({ code: "VWORK_JOB_DETAILS_TOO_LONG" }), {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            })
+          : draft,
+    );
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await selectTemplate();
+    fireEvent.change(await screen.findByLabelText("Site address"), {
+      target: { value: "Example Street" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create job" }));
+    expect(await screen.findByText(/shorten the combined/i)).toBeInTheDocument();
+  });
   it("rejects a draft from a different entity", async () => {
     const { api } = testApi((url) =>
       url.pathname.endsWith("/vwork-templates")

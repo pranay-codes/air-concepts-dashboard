@@ -68,6 +68,14 @@ class VworkClientTest {
         .satisfies(job -> assertThat(job.templateId()).isNull());
   }
 
+  @Test void glRecovery_pricedLookupCannotBeLinked() {
+    var priced = "<job><id>17</id><status>unassigned</status><third_party_id>J-17</third_party_id><invoice><unit_cost>50</unit_cost></invoice></job>";
+    var client = new VworkLiveClient((uri, headers) -> new VworkLiveClient.Response(200, Map.of(),
+        priced.getBytes(StandardCharsets.UTF_8)), Clock.systemUTC());
+    assertThatThrownBy(() -> client.findByReference(credential, "J-17"))
+        .isInstanceOfSatisfying(VworkFailure.class, failure -> assertThat(failure.code()).isEqualTo("VWORK_PRICE_RETURNED"));
+  }
+
   @Test void gl26_liveErrorsNeverExposeKeysUrlsOrProviderBodies() {
     var client = new VworkLiveClient((uri, headers) -> { throw new IOException("private " + uri); }, Clock.systemUTC());
     assertThatThrownBy(() -> client.job(credential, "17")).isInstanceOfSatisfying(VworkFailure.class, failure -> {

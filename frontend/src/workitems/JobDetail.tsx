@@ -5,22 +5,14 @@ import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
-import { formatDate, formatMoney } from "../ui/format";
+import { formatDate, formatDecimal, formatMoney } from "../ui/format";
 import { Modal } from "../ui/Modal";
+import { PageHeader } from "../ui/PageHeader";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { CreateJobForm } from "./CreateJobForm";
 import { InvoiceReviewDialog } from "./InvoiceReviewDialog";
 import type { WorkItemDetail } from "./contracts";
-import { attentionLabel, flagLabel, stageLabels } from "./stageText";
-
-const quoteStatusLabels: Record<string, string> = {
-  DRAFT: "Draft",
-  SENT: "Sent",
-  ACCEPTED: "Accepted",
-  DECLINED: "Declined",
-  INVOICED: "Invoiced",
-  DELETED: "Deleted",
-};
+import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 
 /** Outcomes where Xero may already have changed: the page must not offer another write until reviewed. */
 const holdCodes = new Set(["EXTERNAL_OUTCOME_UNKNOWN", "QUOTE_ACCEPT_RECORD_FAILED"]);
@@ -137,6 +129,8 @@ function DetailContent({
   const [retryOperationId, setRetryOperationId] = useState<string | undefined>();
   const [jobFormDirty, setJobFormDirty] = useState(false);
   const [jobSubmitted, setJobSubmitted] = useState(false);
+  // A failed notes save is reported beside the form; every other failure is reported at the top.
+  const [notesSaveFailed, setNotesSaveFailed] = useState(false);
   const action = useAction(`${entity.id}:${itemId}`);
   const dirty = notes !== (current.notes ?? "") || date !== (current.summary.followUpDate ?? "");
   const customer = current.summary.customerName || "Customer not recorded";
@@ -176,6 +170,8 @@ function DetailContent({
   }
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (!dirty || action.busy) return;
+    setNotesSaveFailed(false);
     const result = await action.run(
       (signal) =>
         api.updateWorkItem(
@@ -188,7 +184,11 @@ function DetailContent({
           },
           signal,
         ),
-      failure,
+      (error) => {
+        failure(error);
+        setNotesSaveFailed(true);
+        requestAnimationFrame(() => document.getElementById("job-notes")?.focus());
+      },
     );
     if (result) {
       setSaved(result);
@@ -207,6 +207,7 @@ function DetailContent({
       document.getElementById("job-close-reason")?.focus();
       return;
     }
+    setNotesSaveFailed(false);
     const result = await action.run(
       (signal) =>
         api.closeWorkItem(
@@ -227,6 +228,7 @@ function DetailContent({
     }
   }
   async function acceptQuote() {
+    setNotesSaveFailed(false);
     const result = await action.run(
       (signal) => api.markQuoteAccepted(entity.id, itemId, current.summary.version, signal),
       failure,
@@ -240,6 +242,7 @@ function DetailContent({
     }
   }
   async function lookup(operation: string) {
+    setNotesSaveFailed(false);
     const result = await action.run(
       (signal) => api.lookupVworkOperation(entity.id, itemId, operation, signal),
       failure,
@@ -256,6 +259,7 @@ function DetailContent({
     }
   }
   async function markSent() {
+    setNotesSaveFailed(false);
     const result = await action.run(
       (signal) => api.markInvoiceSent(entity.id, itemId, current.summary.version, signal),
       failure,
@@ -314,72 +318,76 @@ function DetailContent({
         : "";
   return (
     <>
-      <button type="button" className="text-button" onClick={back}>
+      <button type="button" className="back-button" onClick={back}>
+        <span aria-hidden="true">‹ </span>
         {backLabel}
       </button>
 
-      <header className="job-header">
-        <div className="job-title">
-          <p className="supporting">{entity.displayName}</p>
-          <h1 id="job-detail-heading" tabIndex={-1}>
-            {current.summary.quoteNumber}
-          </h1>
-          <p>{customer}</p>
-        </div>
-        {hasPrimaryAction ? (
-          <section className="header-actions" aria-label="Next action">
-            {allowed.has("MARK_ACCEPTED") ? (
-              <button
-                type="button"
-                className="primary"
-                disabled={action.busy || dirty}
-                onClick={() => {
-                  setReason("");
-                  setDialog("accept");
-                }}
-              >
-                Accept quote in Xero
-              </button>
-            ) : null}
-            {allowed.has("CREATE_JOB") && !jobSubmitted ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => {
-                  if (dirty && !window.confirm("Discard unsaved changes before creating a job?"))
-                    return;
-                  setNotes(current.notes ?? "");
-                  setDate(current.summary.followUpDate ?? "");
-                  setRetryOperationId(undefined);
-                  setJobFormOpen(true);
-                }}
-              >
-                Create vWork job
-              </button>
-            ) : null}
-            {allowed.has("PREPARE_INVOICE") && !invoiceSubmitted ? (
-              <button
-                type="button"
-                className="primary"
-                disabled={action.busy || dirty}
-                onClick={() => setInvoiceReview(true)}
-              >
-                Prepare invoice
-              </button>
-            ) : null}
-            {allowed.has("MARK_SENT") ? (
-              <button
-                type="button"
-                className="primary"
-                disabled={action.busy || dirty}
-                onClick={() => setConfirmSent(true)}
-              >
-                Mark invoice as sent
-              </button>
-            ) : null}
-          </section>
-        ) : null}
-      </header>
+      <PageHeader
+        title={current.summary.quoteNumber}
+        headingId="job-detail-heading"
+        headingTabIndex={-1}
+        context={
+          <>
+            <strong>{entity.displayName}</strong> · <span>{customer}</span>
+          </>
+        }
+        actions={
+          hasPrimaryAction ? (
+            <section className="header-actions" aria-label="Next action">
+              {allowed.has("MARK_ACCEPTED") ? (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={action.busy || dirty}
+                  onClick={() => {
+                    setReason("");
+                    setDialog("accept");
+                  }}
+                >
+                  Accept quote in Xero
+                </button>
+              ) : null}
+              {allowed.has("CREATE_JOB") && !jobSubmitted ? (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    if (dirty && !window.confirm("Discard unsaved changes before creating a job?"))
+                      return;
+                    setNotes(current.notes ?? "");
+                    setDate(current.summary.followUpDate ?? "");
+                    setRetryOperationId(undefined);
+                    setJobFormOpen(true);
+                  }}
+                >
+                  Create vWork job
+                </button>
+              ) : null}
+              {allowed.has("PREPARE_INVOICE") && !invoiceSubmitted ? (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={action.busy || dirty}
+                  onClick={() => setInvoiceReview(true)}
+                >
+                  Prepare invoice
+                </button>
+              ) : null}
+              {allowed.has("MARK_SENT") ? (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={action.busy || dirty}
+                  onClick={() => setConfirmSent(true)}
+                >
+                  Mark invoice as sent
+                </button>
+              ) : null}
+            </section>
+          ) : null
+        }
+      />
 
       <dl className="status-strip" aria-label="Job summary">
         <div>
@@ -423,7 +431,9 @@ function DetailContent({
           {message}
         </p>
       ) : null}
-      {action.error && !dialog && !confirmSent ? <Failure error={action.error} /> : null}
+      {action.error && !notesSaveFailed && !dialog && !confirmSent ? (
+        <Failure error={action.error} />
+      ) : null}
 
       {attention.length ? (
         <section className="attention-panel" aria-labelledby="job-attention-title">
@@ -499,17 +509,33 @@ function DetailContent({
                     id="job-notes"
                     rows={6}
                     maxLength={4000}
-                    aria-describedby="job-notes-count"
+                    aria-describedby={
+                      notesSaveFailed && action.error
+                        ? "job-notes-count job-notes-error"
+                        : "job-notes-count"
+                    }
                     value={notes}
                     onChange={(event) => {
                       setNotes(event.target.value);
                       setJustSaved(false);
                     }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                      }
+                    }}
                   />
                   <p id="job-notes-count" className="supporting">
                     {notes.length} of 4,000 characters
+                    <span className="visually-hidden">. Press Ctrl or Cmd with Enter to save.</span>
                   </p>
                 </div>
+                {notesSaveFailed && action.error ? (
+                  <div id="job-notes-error" className="form-error">
+                    <Failure error={action.error} />
+                  </div>
+                ) : null}
                 <div className="form-footer">
                   <div className="form-actions">
                     <button type="submit" className="primary" disabled={!dirty || action.busy}>
@@ -553,11 +579,11 @@ function DetailContent({
                 </div>
                 <div>
                   <dt>Total</dt>
-                  <dd className="money">{current.invoice.total ?? "Not recorded"}</dd>
+                  <dd className="money">{formatDecimal(current.invoice.total, 2)}</dd>
                 </div>
                 <div>
                   <dt>Amount due</dt>
-                  <dd className="money">{current.invoice.amountDue ?? "Not recorded"}</dd>
+                  <dd className="money">{formatDecimal(current.invoice.amountDue, 2)}</dd>
                 </div>
                 <div>
                   <dt>Due date</dt>
@@ -637,12 +663,19 @@ function DetailContent({
         >
           {action.error ? <Failure error={action.error} /> : null}
           <p>Confirm that the authorised invoice was sent to the customer from Xero.</p>
-          <button type="button" disabled={action.busy} onClick={() => void markSent()}>
-            {action.busy ? "Saving…" : "Confirm sent"}
-          </button>
-          <button type="button" disabled={action.busy} onClick={() => setConfirmSent(false)}>
-            Cancel
-          </button>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={action.busy}
+              onClick={() => void markSent()}
+            >
+              {action.busy ? "Saving…" : "Confirm sent"}
+            </button>
+            <button type="button" disabled={action.busy} onClick={() => setConfirmSent(false)}>
+              Cancel
+            </button>
+          </div>
         </Modal>
       ) : null}
       {dialog === "accept" ? (
@@ -679,22 +712,24 @@ function DetailContent({
             If Xero&apos;s outcome cannot be confirmed, the job is held for review and is not
             retried automatically.
           </p>
-          <button
-            type="button"
-            className="primary"
-            disabled={action.busy || holdAccept}
-            onClick={() => void acceptQuote()}
-          >
-            {action.busy ? "Accepting…" : "Accept in Xero"}
-          </button>
-          <button
-            type="button"
-            data-autofocus
-            disabled={action.busy}
-            onClick={() => setDialog(null)}
-          >
-            Cancel
-          </button>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={action.busy || holdAccept}
+              onClick={() => void acceptQuote()}
+            >
+              {action.busy ? "Accepting…" : "Accept in Xero"}
+            </button>
+            <button
+              type="button"
+              data-autofocus
+              disabled={action.busy}
+              onClick={() => setDialog(null)}
+            >
+              Cancel
+            </button>
+          </div>
         </Modal>
       ) : null}
       {dialog === "close-lost" || dialog === "no-invoice-needed" ? (
@@ -722,12 +757,14 @@ function DetailContent({
               }}
             />
             {reasonError ? <p role="alert">Enter a reason of 1–500 characters.</p> : null}
-            <button type="submit" disabled={action.busy}>
-              {action.busy ? "Closing…" : "Confirm closure"}
-            </button>
-            <button type="button" disabled={action.busy} onClick={() => setDialog(null)}>
-              Cancel
-            </button>
+            <div className="dialog-actions">
+              <button type="submit" className="primary" disabled={action.busy}>
+                {action.busy ? "Closing…" : "Confirm closure"}
+              </button>
+              <button type="button" disabled={action.busy} onClick={() => setDialog(null)}>
+                Cancel
+              </button>
+            </div>
           </form>
         </Modal>
       ) : null}

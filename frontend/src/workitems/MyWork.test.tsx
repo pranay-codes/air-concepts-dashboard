@@ -254,3 +254,42 @@ describe("GL-10 My Work", () => {
     }
   });
 });
+
+describe("UI-ALIGN My Work matches the forecast screen", () => {
+  it("UI-ALIGN-01 shows the entity, context and page actions in one header", async () => {
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/green-line/sync")
+        ? { entityId: entities[0]!.id, xero: {}, vwork: {} }
+        : result(entities[0]!.id),
+    );
+    render(view(api));
+    await screen.findByText("Q-100");
+    const header = screen.getByRole("heading", { level: 1, name: "My Work" }).closest("header")!;
+    expect(header).toHaveTextContent("First entity · Open work");
+    expect(within(header).getByRole("button", { name: "Refresh My Work" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Sync now" })).toBeInTheDocument();
+    expect(await within(header).findByText("Xero sync time unknown")).toBeInTheDocument();
+    expect(within(header).getByText(/Dashboard updated/)).toBeInTheDocument();
+  });
+
+  it("UI-ALIGN-02 offers no sync action in the aggregate view", async () => {
+    const { api, fetcher } = testApi(() => result(entities[0]!.id));
+    render(view(api, null));
+    expect(
+      await screen.findByText("Select an entity to see its Xero and vWork sync status."),
+    ).toBeInTheDocument();
+    await screen.findByText("Q-100");
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("green-line/sync"))).toBe(false);
+  });
+
+  it("UI-ALIGN-04 and UI-ALIGN-05 shows a captioned grid with subtle row actions", async () => {
+    const { api } = testApi(() => result(entities[0]!.id));
+    render(view(api));
+    const table = await screen.findByRole("table", { name: "My work · First entity" });
+    expect(table).toHaveClass("data-grid");
+    expect(screen.getByRole("region", { name: "My work items" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("button", { name: "Follow up Q-100" })).toHaveClass("row-action");
+    expect(screen.getByRole("button", { name: "Open Q-100" })).toHaveClass("row-title");
+  });
+});

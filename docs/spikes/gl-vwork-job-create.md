@@ -81,3 +81,7 @@ No test account is available. Verification requires either a Test account or a h
 - The live path only runs when `dashboard.vwork.job-creation-enabled` is true. It defaults to false, so nothing is created against a live account until the verification items above are complete on the Test environment.
 - Host corrected to `go.vworkapp.com`, the host both vWork documents give. The earlier value, `api.vworkapp.com`, was not in either document.
 - Status remains **partial**. Nothing in this note has been observed against a vWork account.
+
+## Lookup documentation, 1 December 2026
+
+The official [Jobs API OpenAPI document](https://apidocs.vworkapp.com/_bundle/v5-jobs.json?download) documents `GET /v5/jobs/{id}.xml` with `use_third_party_id=true`; the returned job example contains the vWork ID, third-party ID and group IDs. The operation also documents `with_deleted` and a gzip requirement. This supports a read-only positive lookup followed by existing reference, group ownership and connection checks. The documented 200 response alone does not establish that a negative result is sufficient to repeat an uncertain creation, nor does it verify account-specific behaviour or response pricing. Continue to hold an unconfirmed operation on a negative or ambiguous result. Never retry automatically.

@@ -5,6 +5,12 @@ import { entities, profile } from "../test/fixtures";
 import { SyncFreshness } from "./SyncFreshness";
 
 const entity = entities[0]!;
+const header = { title: "Service jobs" };
+/** The warning raised for one system's failed sync. */
+const warning = (system: "Xero" | "vWork") =>
+  screen
+    .getByText(`The latest ${system} sync did not complete. Showing the last recorded data.`)
+    .closest<HTMLElement>('[role="status"]')!;
 const run = {
   id: "00000000-0000-4000-8000-000000000021",
   status: "SUCCEEDED",
@@ -29,6 +35,7 @@ describe("GL-25 sync freshness", () => {
     render(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entity}
         profile={profile}
         onChanged={vi.fn()}
@@ -37,13 +44,15 @@ describe("GL-25 sync freshness", () => {
     );
     const xero = await screen.findByRole("group", { name: "Xero data" });
     expect(within(xero).getByText("Sync failed")).toBeInTheDocument();
-    expect(within(xero).getByText(/Last successful sync/)).toBeInTheDocument();
+    expect(xero).toHaveTextContent(/Xero data as at 20 Nov 2026/);
     const vwork = screen.getByRole("group", { name: "vWork data" });
     expect(within(vwork).getByText("Not synced")).toBeInTheDocument();
-    expect(within(vwork).getByText("No successful sync recorded")).toBeInTheDocument();
+    expect(within(vwork).getByText("vWork sync time unknown")).toBeInTheDocument();
     expect(screen.queryByText("Synced")).not.toBeInTheDocument();
     expect(
-      within(xero).getByText("Some quotes may be missing. Ask an administrator to check the sync."),
+      within(warning("Xero")).getByText(
+        "Some quotes may be missing. Ask an administrator to check the sync.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/until both systems have synced/)).not.toBeInTheDocument();
     expect(screen.getByText(/QUOTE_SYNC_COMPLETENESS_UNVERIFIED/)).toBeInTheDocument();
@@ -58,19 +67,18 @@ describe("GL-25 sync freshness", () => {
     render(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entity}
         profile={profile}
         onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
-    const vwork = await screen.findByRole("group", { name: "vWork data" });
+    await screen.findByRole("group", { name: "vWork data" });
     expect(
-      within(vwork).getByText("Not connected. Ask a Director to check Settings."),
+      within(warning("vWork")).getByText("Not connected. Ask a Director to check Settings."),
     ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("group", { name: "Xero data" })).getByText(/could not be completed/),
-    ).toBeInTheDocument();
+    expect(within(warning("Xero")).getByText(/could not be completed/)).toBeInTheDocument();
   });
 
   it("runs an explicit entity-scoped refresh and reloads work", async () => {
@@ -79,13 +87,14 @@ describe("GL-25 sync freshness", () => {
     render(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entity}
         profile={profile}
         onChanged={changed}
         onAccessDenied={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: /Refresh sync/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect(
       fetcher.mock.calls.some(
@@ -100,6 +109,7 @@ describe("GL-25 sync freshness", () => {
     render(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entity}
         profile={profile}
         onChanged={vi.fn()}
@@ -127,13 +137,14 @@ describe("GL-25 sync freshness", () => {
     render(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entity}
         profile={profile}
         onChanged={changed}
         onAccessDenied={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Refresh sync" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "could not confirm that all quotes were returned",
     );
@@ -156,6 +167,7 @@ describe("GL-25 sync freshness", () => {
     const view = render(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entity}
         profile={profile}
         onChanged={vi.fn()}
@@ -166,6 +178,7 @@ describe("GL-25 sync freshness", () => {
     view.rerender(
       <SyncFreshness
         api={api}
+        header={header}
         entity={entities[1]!}
         profile={profile}
         onChanged={vi.fn()}
@@ -177,5 +190,63 @@ describe("GL-25 sync freshness", () => {
     finishFirst({ entityId: entity.id, xero: { lastSuccess: run }, vwork: {} });
     await waitFor(() => expect(screen.queryByText("Synced")).not.toBeInTheDocument());
     expect(within(xero).getByText("Not synced")).toBeInTheDocument();
+  });
+});
+
+describe("UI-ALIGN-02 sync status in the page header", () => {
+  const show = (status: object) => {
+    const { api } = testApi(() => ({ entityId: entity.id, ...status }));
+    render(
+      <SyncFreshness
+        api={api}
+        header={header}
+        entity={entity}
+        profile={profile}
+        onChanged={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+  };
+
+  it("shows the data-as-at time without a badge when a system is healthy", async () => {
+    show({ xero: { latest: run, lastSuccess: run }, vwork: { latest: run, lastSuccess: run } });
+    const xero = await screen.findByRole("group", { name: "Xero data" });
+    expect(xero).toHaveTextContent(/Xero data as at 20 Nov 2026/);
+    expect(xero.querySelector(".badge")).toBeNull();
+    expect(screen.queryByText(/did not complete/)).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).closest("header")).toContainElement(xero);
+  });
+
+  it("warns which system failed and that recorded data is still shown", async () => {
+    show({ xero: { latest: run, lastSuccess: run }, vwork: { latest: failure } });
+    expect(
+      await screen.findByText(
+        "The latest vWork sync did not complete. Showing the last recorded data.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/latest Xero sync did not complete/)).toBeNull();
+  });
+
+  it("shows Syncing while the requested refresh is in progress", async () => {
+    let finish!: (value: unknown) => void;
+    const held = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const idle = { entityId: entity.id, xero: {}, vwork: {} };
+    const { api } = testApi((_url, init) => (init?.method === "POST" ? held : idle));
+    render(
+      <SyncFreshness
+        api={api}
+        header={header}
+        entity={entity}
+        profile={profile}
+        onChanged={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
+    expect(await screen.findByRole("button", { name: "Syncing…" })).toBeDisabled();
+    finish(idle);
+    expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
   });
 });

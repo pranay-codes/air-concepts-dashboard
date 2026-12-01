@@ -2,8 +2,18 @@ import type { AuthService } from "../auth/authService";
 
 const messages = {
   CREATE_JOB_INVALID: "Complete the required job fields and choose a template for this entity.",
+  VWORK_JOB_DETAILS_TOO_LONG:
+    "Shorten the combined description, scope and notes before creating the job.",
+  VWORK_TEMPLATES_UNAVAILABLE: "vWork templates could not be read. Try again later.",
   VWORK_CAPABILITY_UNVERIFIED: "Job creation is unavailable until vWork templates are verified.",
-  VWORK_SEARCH_UNAVAILABLE: "The vWork job could not be checked. Review it before trying again.",
+  VWORK_SEARCH_UNAVAILABLE:
+    "The vWork job could not be checked. Return to the job before trying again.",
+  VWORK_SEARCH_UNVERIFIED:
+    "No matching vWork job was confirmed. The previous creation attempt remains on hold for review.",
+  VWORK_MULTIPLE_MATCHES:
+    "Multiple vWork jobs match this reference. Review them before continuing.",
+  VWORK_LINK_UNVERIFIED:
+    "The matching vWork job could not be safely linked. Review its reference and group.",
   EXTERNAL_OUTCOME_UNKNOWN: "The outcome needs review before trying again.",
   QUOTE_ACCEPT_UNAVAILABLE: "Accepting quotes in Xero is unavailable for this connection.",
   QUOTE_ACCEPT_RECORD_FAILED:
