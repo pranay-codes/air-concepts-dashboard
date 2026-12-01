@@ -745,6 +745,7 @@ class QuoteMirrorRepositoryTest {
       jdbc.update("insert into public.green_line_entity_settings(entity_id,enabled,service_manager_id) values (?,true,?)", entity, actor);
       jdbc.update("insert into public.vwork_connection(id,key_ciphertext,status,configured_by) values (1,'synthetic-ciphertext','ACTIVE',?)", actor);
       jdbc.update("insert into public.vwork_entity_templates(template_ref,entity_id,created_by) values ('test-template',?,?)", entity, actor);
+      jdbc.update("insert into public.vwork_entity_groups(group_id,entity_id,created_by) values ('9001',?,?)", entity, actor);
       jdbc.update("insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,job_id,xero_quote_status,stage) "
           + "values (?,?,?,?,'Q-1','J-1','ACCEPTED','TO_SCHEDULE')", item, entity, mapping.tenantId(), UUID.randomUUID());
       jdbc.execute("set local role service_role");
@@ -752,9 +753,9 @@ class QuoteMirrorRepositoryTest {
       var revision = jdbc.queryForObject("select xmin::text from public.vwork_connection where id=1", String.class);
       var reserve = new com.airconcepts.dashboard.workitems.operations.OperationReservationService(new WorkItemRepository(jdbc), operations);
       var reservation = new com.airconcepts.dashboard.workitems.operations.VworkJobReservation(new VworkMirrorRepository(jdbc), reserve)
-          .reserve(new CurrentUser(actor.toString(), Role.DIRECTOR), entity, item, 0, revision, "test-template", "J-1", "a".repeat(64));
+          .reserveGroup(new CurrentUser(actor.toString(), Role.DIRECTOR), entity, item, 0, revision, "9001", "J-1", "a".repeat(64), null);
       var job = new com.airconcepts.dashboard.vwork.VworkClient.Job("mock-confirmed", "J-1", "test-template", null,
-          com.airconcepts.dashboard.vwork.VworkClient.Status.UNASSIGNED, null, null, null);
+          com.airconcepts.dashboard.vwork.VworkClient.Status.UNASSIGNED, null, null, null, Set.of("9001"), List.of());
       var completion = new com.airconcepts.dashboard.workitems.operations.VworkOperationCompletion(new VworkMirrorRepository(jdbc), operations);
       completion.complete(entity, item, reservation.id(), revision, job,
           com.airconcepts.dashboard.workitems.operations.OperationState.Result.CREATED);
