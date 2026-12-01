@@ -16,8 +16,7 @@ import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
 
 /**
- * Documented v5 jobs API. Creation uses the Templated Jobs clone endpoint and carries no prices: the payload has no
- * invoice, pricebook or currency fields, and a response that contains pricing is rejected for review.
+ * Documented v5 jobs API. Creation uses the Templated Jobs clone endpoint.
  */
 public final class VworkLiveClient implements VworkClient {
   /** Documented host for the v5 API (see the v5 API overview and the Templated Jobs OpenAPI servers entry). */
@@ -29,9 +28,6 @@ public final class VworkLiveClient implements VworkClient {
   private static final int SEARCH_PAGE_SIZE = 200;
   private static final DateTimeFormatter QUERY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
   private static final int MAX_NOTES = 8000;
-  /** Elements that would carry prices. A created job must not contain any of them with content. */
-  private static final Set<String> PRICING_ELEMENTS = Set.of("invoice", "line_items", "line_item", "pricebook",
-      "pricebook_id", "unit_cost", "tax_rate", "requested_quantity", "actual_quantity");
   @FunctionalInterface public interface Transport {
     Response send(URI uri, Map<String, String> headers) throws Exception;
     /** Writes need a method and body. Read-only transports keep the default and reject writes. */
@@ -99,7 +95,6 @@ public final class VworkLiveClient implements VworkClient {
     if (reference == null || reference.isBlank() || reference.length() > 256) throw new IllegalArgumentException("Invalid reference");
     try {
       var root = request(credential, "/" + encode(reference) + ".xml", "&use_third_party_id=true");
-      rejectPricing(root);
       var result = parseJob(root);
       if (!reference.equals(result.reference())) throw malformed();
       return List.of(result);
@@ -172,6 +167,61 @@ public final class VworkLiveClient implements VworkClient {
     throw malformed();
   }
 
+  /** Reads the complete paginated customer list; a malformed or inconsistent list is not a negative lookup. */
+  @Override public List<Customer> customers(VworkCredential credential) {
+    var result = new ArrayList<Customer>();
+    var seen = new HashSet<String>();
+    int totalPages = -1, totalEntries = -1;
+    for (int page = 1; page <= 1000; page++) {
+      Element root = requestUrl(credential, HOST + "/customers.xml", "&page=" + page + "&per_page=50");
+      if (!"customers".equals(root.getTagName())) throw malformed();
+      int current = attribute(root, "current_page"), perPage = attribute(root, "per_page");
+      int pages = attribute(root, "total_pages"), entries = attribute(root, "total_entries");
+      if (current != page || perPage < 1 || perPage > 200 || pages < 0 || pages > 1000 || entries < 0 || entries > 200000
+          || (page > 1 && (pages != totalPages || entries != totalEntries))) throw malformed();
+      totalPages = pages; totalEntries = entries;
+      var rows = elements(root, "customer");
+      if (rows.size() > perPage) throw malformed();
+      for (var row : rows) {
+        String id = child(row, "id"), name = child(row, "name");
+        if (id == null || !id.matches("[0-9]{1,32}") || name == null || name.length() > 500 || !seen.add(id)) throw malformed();
+        result.add(new Customer(id, name));
+      }
+      if (page >= pages) {
+        if (result.size() != entries) throw malformed();
+        return List.copyOf(result);
+      }
+    }
+    throw malformed();
+  }
+
+  @Override public Customer createCustomer(VworkCredential credential, String name, String thirdPartyId, String contact, String phone, String address) {
+    String customerName = required(name, 500, "customer name");
+    var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><customer>");
+    element(xml, "name", customerName);
+    if (thirdPartyId != null && !thirdPartyId.isBlank()) element(xml, "third_party_id", required(thirdPartyId, 64, "third-party ID"));
+    xml.append("<delivery_contact>");
+    if (contact != null && !contact.isBlank()) element(xml, "first_name", required(contact, 500, "contact"));
+    if (phone != null && !phone.isBlank()) element(xml, "phone", required(phone, 40, "phone"));
+    if (address != null && !address.isBlank()) {
+      xml.append("<location>"); element(xml, "formatted_address", required(address, 2000, "address")); xml.append("</location>");
+    }
+    xml.append("</delivery_contact></customer>");
+    URI uri = URI.create(HOST + "/customers.xml?api_key=" + encode(credential.value()));
+    Response response;
+    try { response = transport.send("POST", uri, xml.toString().getBytes(StandardCharsets.UTF_8),
+        Map.of("Accept-Encoding", "gzip", "Accept", "application/xml", "Content-Type", "application/xml; charset=utf-8")); }
+    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
+    catch (Exception failure) { throw unavailable(); }
+    if (response == null) throw unavailable();
+    if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
+    var root = document(response);
+    if (!"customer".equals(root.getTagName())) throw malformed();
+    String id = child(root, "id"), returnedName = child(root, "name");
+    if (id == null || !id.matches("[0-9]{1,32}") || returnedName == null || !customerName.equals(returnedName)) throw malformed();
+    return new Customer(id, returnedName);
+  }
+
   private static Page page(Element root, int page, int expectedSize) {
     if (!"jobs".equals(root.getTagName())) throw malformed();
     int current = attribute(root, "current_page"), perPage = attribute(root, "per_page");
@@ -192,7 +242,7 @@ public final class VworkLiveClient implements VworkClient {
     return new Page(jobs, current, perPage, totalPages, totalEntries);
   }
 
-  /** Creates a job from the entity's template with the reference as third-party ID. Unassigned, price-free. */
+  /** Creates a job from the entity's template with the reference as third-party ID. */
   @Override public Job create(VworkCredential credential, NewJob draft) {
     Objects.requireNonNull(credential, "credential");
     Objects.requireNonNull(draft, "draft");
@@ -208,26 +258,24 @@ public final class VworkLiveClient implements VworkClient {
     if (response == null) throw unavailable();
     if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
     Element root = document(response);
-    rejectPricing(root);
     Job result = parseJob(root);
     if (!draft.reference().equals(result.reference())) throw malformed();
     return result;
   }
 
   /**
-   * The clone payload. Only the template reference, third-party ID, Xero contact ID and descriptive notes are sent.
-   * There is no invoice block, pricebook, worker or planned start, so nothing priced reaches vWork from the dashboard.
+   * The clone payload includes the resolved vWork customer ID and descriptive job notes.
    */
   static byte[] clonePayload(NewJob draft) {
     String reference = required(draft.reference(), 255, "reference");
     String template = required(draft.templateId(), 120, "template");
     String customer = required(draft.customerThirdPartyId(), 64, "customer");
-    if (!customer.matches("[A-Za-z0-9-]{1,64}")) throw new IllegalArgumentException("Invalid customer ID");
+    if (!customer.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid customer ID");
     var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<job>");
     if (template.matches("[0-9]{1,32}")) element(xml, "template_id", template);
     else element(xml, "template_name", template);
     element(xml, "third_party_id", reference);
-    element(xml, "customer_third_party_id", customer);
+    element(xml, "customer_id", customer);
     if (draft.groupId() != null) {
       if (!draft.groupId().matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid group ID");
       element(xml, "group_ids", draft.groupId());
@@ -282,15 +330,6 @@ public final class VworkLiveClient implements VworkClient {
     return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;");
   }
 
-  /** A created job must not come back with pricing. If it does, the outcome is unknown and goes to review. */
-  private static void rejectPricing(Element root) {
-    var all = root.getElementsByTagName("*");
-    for (int i = 0; i < all.getLength(); i++) {
-      if (all.item(i) instanceof Element element && PRICING_ELEMENTS.contains(element.getTagName())
-          && !element.getTextContent().isBlank())
-        throw new VworkFailure("VWORK_PRICE_RETURNED", "vWork returned pricing for a job created without prices. Review it in vWork before retrying.", 0, null);
-    }
-  }
 
   private Element request(VworkCredential credential, String path, String query) {
     return requestUrl(credential, BASE + path, query);

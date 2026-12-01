@@ -98,12 +98,34 @@ public class CreateJobService {
       outcomes.markFailed(entity, item, operation, OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE, null);
       throw unavailable();
     }
+    java.util.List<VworkClient.Customer> matches;
     try {
+      var customers = current.provider().customers(current.credential());
+      sameConnection(access);
+      String name = request.customer().strip();
+      matches = customers.stream().filter(customer -> customer.name().strip().equalsIgnoreCase(name)).toList();
+    } catch (RuntimeException failure) {
+      if (failure instanceof VworkFailure provider) connections.recordRateLimit(access, provider);
+      outcomes.markFailed(entity, item, operation, OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE, null);
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_CUSTOMER_LOOKUP_FAILED", "vWork customers could not be checked. Try again later.");
+    }
+    if (matches.size() > 1) {
+      outcomes.markFailed(entity, item, operation, OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE, null);
+      throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_CUSTOMER_MULTIPLE_MATCHES", "Multiple vWork customers have this name. Review them before creating the job.");
+    }
+    try {
+      var customer = matches.isEmpty()
+          ? current.provider().createCustomer(current.credential(), request.customer(), request.customerThirdPartyId(),
+              request.contactPerson(), request.phone(), request.siteAddress())
+          : matches.getFirst();
+      sameConnection(access);
+      request = request.withCustomerThirdPartyId(customer.id());
       var created = current.provider().create(current.credential(), request);
       sameConnection(access);
       completion.complete(entity, item, operation, access.revision(), created, OperationState.Result.CREATED);
       return new Result(operation, OperationState.Result.CREATED);
     } catch (RuntimeException failure) {
+      if (failure instanceof VworkFailure provider) connections.recordRateLimit(access, provider);
       // A request or local confirmation may have succeeded despite an error: never retry automatically.
       outcomes.markUnknown(entity, item, operation);
       String message = failure instanceof VworkFailure provider && provider.upstreamStatus() >= 400 && provider.upstreamStatus() <= 599
@@ -117,9 +139,7 @@ public class CreateJobService {
     var contacts = jdbc.query("select xero_contact_id from public.work_items where entity_id=? and id=?",
         (row, index) -> row.getObject("xero_contact_id", UUID.class), entity, item);
     var contact = contacts.isEmpty() ? null : contacts.getFirst();
-    if (contact == null) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_CUSTOMER_UNLINKED",
-        "This quote has no Xero contact, so the job cannot be linked to a customer.");
-    return contact.toString();
+    return contact == null ? null : contact.toString();
   }
 
   private VworkConnectionService.Access sameConnection(VworkConnectionService.Access expected) {

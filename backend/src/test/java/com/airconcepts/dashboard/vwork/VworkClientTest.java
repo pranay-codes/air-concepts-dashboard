@@ -33,7 +33,7 @@ class VworkClientTest {
   }
   @Test void glTemplate03_cloneIncludesServerSelectedGroup() {
     var draft = new VworkClient.NewJob("J-1", "1", "Task", List.of(new VworkClient.ScopeLine("Work", "1")))
-        .withCustomerThirdPartyId("00000000-0000-4000-8000-000000000001").withGroupId("9001");
+        .withCustomerThirdPartyId("123").withGroupId("9001");
     assertThat(new String(VworkLiveClient.clonePayload(draft), StandardCharsets.UTF_8))
         .contains("<template_id>1</template_id>", "<group_ids>9001</group_ids>");
   }
@@ -68,12 +68,11 @@ class VworkClientTest {
         .satisfies(job -> assertThat(job.templateId()).isNull());
   }
 
-  @Test void glRecovery_pricedLookupCannotBeLinked() {
+  @Test void glRecovery_lookupAcceptsJobResponse() {
     var priced = "<job><id>17</id><status>unassigned</status><third_party_id>J-17</third_party_id><invoice><unit_cost>50</unit_cost></invoice></job>";
     var client = new VworkLiveClient((uri, headers) -> new VworkLiveClient.Response(200, Map.of(),
         priced.getBytes(StandardCharsets.UTF_8)), Clock.systemUTC());
-    assertThatThrownBy(() -> client.findByReference(credential, "J-17"))
-        .isInstanceOfSatisfying(VworkFailure.class, failure -> assertThat(failure.code()).isEqualTo("VWORK_PRICE_RETURNED"));
+    assertThat(client.findByReference(credential, "J-17")).hasSize(1);
   }
 
   @Test void gl26_liveErrorsNeverExposeKeysUrlsOrProviderBodies() {
@@ -152,7 +151,7 @@ class VworkClientTest {
         failure -> assertThat(failure.code()).isEqualTo("VWORK_UNAVAILABLE"));
   }
 
-  @Test void gl26_createPostsAPriceFreeCloneWithReferenceAndXeroContact() {
+  @Test void gl26_createPostsCloneWithReferenceAndVworkCustomer() {
     var calls = new java.util.ArrayList<String>();
     var client = replying(200, "<job><id>77</id><status>unassigned</status><third_party_id>J-1</third_party_id></job>", calls);
     assertThat(client.create(credential, priceFreeDraft()).id()).isEqualTo("77");
@@ -161,22 +160,21 @@ class VworkClientTest {
         .startsWith("POST /api/v5/jobs/clone.xml <?xml")
         .contains("<template_name>template-A</template_name>")
         .contains("<third_party_id>J-1</third_party_id>")
-        .contains("<customer_third_party_id>6f1d2a3b-0000-4000-8000-000000000001</customer_third_party_id>")
+        .contains("<customer_id>123</customer_id>")
         .doesNotContain("invoice", "pricebook", "unit_cost", "line_item", "tax_rate", "planned_start", "worker", "<status>");
   }
   @Test void gl26_createUsesTheTemplateIdWhenTheReferenceIsNumeric() {
     var calls = new java.util.ArrayList<String>();
     var client = replying(200, "<job><id>77</id><status>unassigned</status><third_party_id>J-1</third_party_id></job>", calls);
     var numeric = new VworkClient.NewJob("J-1", "4242", "Task", List.of(new VworkClient.ScopeLine("Work", "1")))
-        .withCustomerThirdPartyId("6f1d2a3b-0000-4000-8000-000000000001");
+        .withCustomerThirdPartyId("123");
     client.create(credential, numeric);
     assertThat(calls.getFirst()).contains("<template_id>4242</template_id>").doesNotContain("<template_name>");
   }
-  @Test void gl26_pricedCreateResponseIsRejectedForReview() {
+  @Test void gl26_createAcceptsJobResponse() {
     var priced = "<job><id>78</id><status>unassigned</status><third_party_id>J-1</third_party_id>"
         + "<invoice><line_items><line_item><unit_cost>100.0</unit_cost></line_item></line_items></invoice></job>";
-    assertThatThrownBy(() -> replying(200, priced, new java.util.ArrayList<>()).create(credential, priceFreeDraft()))
-        .isInstanceOfSatisfying(VworkFailure.class, failure -> assertThat(failure.code()).isEqualTo("VWORK_PRICE_RETURNED"));
+    assertThat(replying(200, priced, new java.util.ArrayList<>()).create(credential, priceFreeDraft()).id()).isEqualTo("78");
   }
   @Test void gl26_createResponseForAnotherReferenceIsMalformed() {
     var other = "<job><id>79</id><status>unassigned</status><third_party_id>J-2</third_party_id></job>";
@@ -193,14 +191,14 @@ class VworkClientTest {
     var calls = new java.util.ArrayList<String>();
     var client = replying(200, "<job><id>77</id><status>unassigned</status><third_party_id>J-1</third_party_id></job>", calls);
     var hostile = new VworkClient.NewJob("J-1", "template-A", "<b>A & B</b>", List.of(new VworkClient.ScopeLine("Work", "1")))
-        .withCustomerThirdPartyId("6f1d2a3b-0000-4000-8000-000000000001");
+        .withCustomerThirdPartyId("123");
     client.create(credential, hostile);
     assertThat(calls.getFirst()).contains("&lt;b&gt;A &amp; B&lt;/b&gt;").doesNotContain("<b>");
   }
 
   private static VworkClient.NewJob priceFreeDraft() {
     return new VworkClient.NewJob("J-1", "template-A", "Task", List.of(new VworkClient.ScopeLine("Work", "1")))
-        .withCustomerThirdPartyId("6f1d2a3b-0000-4000-8000-000000000001");
+        .withCustomerThirdPartyId("123");
   }
   /** Records each write as "METHOD path body" so tests can inspect exactly what would reach vWork. */
   private static VworkLiveClient replying(int status, String xml, java.util.List<String> calls) {
