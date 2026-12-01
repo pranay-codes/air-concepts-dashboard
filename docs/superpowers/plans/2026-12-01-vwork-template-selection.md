@@ -20,3 +20,4 @@
 - Claude Code independently reviewed the change. It reported no critical or high findings; the template re-selection gap and additional group, payload and rate-limit test gaps were addressed. The review identified provider response format and account-specific template pricing as still unverified.
 - No provider account was contacted. Live creation remains gated, PostgreSQL integration runs in CI, and accessibility, performance and Test-environment acceptance remain outstanding.
 - The first backend CI run failed because the existing PostgreSQL creation fixture still used template ownership. Its setup now maps a group and exercises group-based reservation and completion; the corrected database test must run in CI.
+- The first full Playwright CI run found that the quote-to-invoice synthetic journey still skipped template selection. Its API fixture and steps now include the picker; the updated journey passed locally at 390 and 1440 CSS pixels.
