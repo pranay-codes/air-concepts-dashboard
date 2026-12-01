@@ -13,6 +13,31 @@ import org.junit.jupiter.api.Test;
 class VworkClientTest {
   private final VworkCredential credential = new VworkCredential("synthetic-key&private");
 
+  @Test void glTemplate01_listsAllPages() {
+    var client = new VworkLiveClient((uri, headers) -> {
+      int page = uri.getRawQuery().contains("page=2") ? 2 : 1;
+      String xml = "<templates current_page=\"" + page + "\" per_page=\"1\" total_pages=\"2\" total_entries=\"2\">"
+          + "<template><id>" + page + "</id><template_name>Job " + page + "</template_name></template></templates>";
+      return new VworkLiveClient.Response(200, Map.of(), xml.getBytes(StandardCharsets.UTF_8));
+    }, Clock.systemUTC());
+    assertThat(client.templates(credential)).extracting(VworkClient.Template::name).containsExactly("Job 1", "Job 2");
+  }
+  @Test void glTemplate01_rejectsDuplicateTemplateIdsAcrossPages() {
+    var client = new VworkLiveClient((uri, headers) -> {
+      int page = uri.getRawQuery().contains("page=2") ? 2 : 1;
+      String xml = "<templates current_page=\"" + page + "\" per_page=\"1\" total_pages=\"2\" total_entries=\"2\">"
+          + "<template><id>1</id><template_name>Job</template_name></template></templates>";
+      return new VworkLiveClient.Response(200, Map.of(), xml.getBytes(StandardCharsets.UTF_8));
+    }, Clock.systemUTC());
+    assertThatThrownBy(() -> client.templates(credential)).isInstanceOf(VworkFailure.class);
+  }
+  @Test void glTemplate03_cloneIncludesServerSelectedGroup() {
+    var draft = new VworkClient.NewJob("J-1", "1", "Task", List.of(new VworkClient.ScopeLine("Work", "1")))
+        .withCustomerThirdPartyId("00000000-0000-4000-8000-000000000001").withGroupId("9001");
+    assertThat(new String(VworkLiveClient.clonePayload(draft), StandardCharsets.UTF_8))
+        .contains("<template_id>1</template_id>", "<group_ids>9001</group_ids>");
+  }
+
   @Test void gl15_documentedJobReadParsesGzipWithoutInventingTemplateIdentity() throws Exception {
     var calls = new ArrayList<URI>();
     VworkLiveClient.Transport transport = (uri, headers) -> {

@@ -292,6 +292,27 @@ export class DashboardApi {
       throw new ApiError(502, "INVALID_RESPONSE");
     return result;
   }
+  async listJobTemplates(
+    entity: string,
+    item: string,
+    signal?: AbortSignal,
+  ): Promise<components["schemas"]["VworkJobTemplates"]> {
+    return this.client.json(
+      `${root(entity)}/work-items/${id(item)}/vwork-templates`,
+      (value): value is components["schemas"]["VworkJobTemplates"] =>
+        isRecord(value) &&
+        Array.isArray(value.templates) &&
+        value.templates.every(
+          (template: unknown) =>
+            isRecord(template) &&
+            typeof template.id === "string" &&
+            /^[0-9]{1,32}$/.test(template.id) &&
+            typeof template.name === "string" &&
+            template.name.length > 0,
+        ),
+      signal,
+    );
+  }
   async createVworkJob(
     entity: string,
     item: string,

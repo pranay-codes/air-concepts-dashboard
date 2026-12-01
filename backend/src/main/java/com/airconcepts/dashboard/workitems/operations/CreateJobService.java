@@ -28,12 +28,13 @@ public class CreateJobService {
   private final OperationOutcomeService outcomes;
   private final VworkConnectionService connections;
   private final JdbcTemplate jdbc;
+  private final VworkJobDraftContext contexts;
   private final boolean jobCreationEnabled;
   public CreateJobService(VworkJobReservation reservations, VworkOperationCompletion completion,
-      OperationOutcomeService outcomes, VworkConnectionService connections, JdbcTemplate jdbc,
+      OperationOutcomeService outcomes, VworkConnectionService connections, JdbcTemplate jdbc, VworkJobDraftContext contexts,
       @Value("${dashboard.vwork.job-creation-enabled:false}") boolean jobCreationEnabled) {
     this.reservations = reservations; this.completion = completion; this.outcomes = outcomes; this.connections = connections;
-    this.jdbc = jdbc; this.jobCreationEnabled = jobCreationEnabled;
+    this.jdbc = jdbc; this.contexts = contexts; this.jobCreationEnabled = jobCreationEnabled;
   }
 
   public Result submit(CurrentUser user, UUID entity, UUID item, int version, VworkClient.NewJob request) {
@@ -46,15 +47,29 @@ public class CreateJobService {
   private Result submitAttempt(CurrentUser user, UUID entity, UUID item, int version, VworkClient.NewJob request, UUID previous) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     validate(request, version);
-    var access = connections.systemAccess();
+    contexts.load(user, entity, item);
+    var access = connections.syncAccess();
     boolean allowed = access.provider() instanceof MockVworkClient ? access.searchVerified() : jobCreationEnabled;
     if (!allowed)
       throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_CAPABILITY_UNVERIFIED", "Job creation is unavailable until vWork templates are verified.");
     // The Xero contact comes from the stored work item, never from the browser.
     request = request.withCustomerThirdPartyId(xeroContact(entity, item));
-    var operation = (previous == null
-        ? reservations.reserve(user, entity, item, version, access.revision(), request.templateId(), request.reference(), fingerprint(request))
-        : reservations.retry(user, entity, item, version, access.revision(), request.templateId(), request.reference(), fingerprint(request), previous)).id();
+    var groups = jdbc.query("select group_id from public.vwork_entity_groups where entity_id=? order by group_id",
+        (row, index) -> row.getString(1), entity);
+    if (groups.size() != 1) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_GROUP_REQUIRED", "Ask a Director to map exactly one vWork group to this entity.");
+    request = request.withGroupId(groups.getFirst());
+    String selectedTemplate = request.templateId();
+    java.util.List<VworkClient.Template> available;
+    try { available = access.provider().templates(access.credential()); }
+    catch (VworkFailure failure) {
+      connections.recordRateLimit(access, failure);
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_TEMPLATES_UNAVAILABLE", "vWork templates could not be read. Try again later.");
+    }
+    if (!selectedTemplate.matches("[0-9]{1,32}") || available.stream().noneMatch(template -> selectedTemplate.equals(template.id())))
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Choose an available vWork template.");
+    sameConnection(access);
+    var operation = reservations.reserveGroup(user, entity, item, version, access.revision(), request.groupId(),
+        request.reference(), fingerprint(request), previous).id();
 
     VworkClient.Job existing = null;
     try {
@@ -133,6 +148,7 @@ public class CreateJobService {
       part(digest, request.customer()); part(digest, request.contactPerson()); part(digest, request.phone());
       part(digest, request.siteAddress()); part(digest, request.notes() == null ? "" : request.notes());
       part(digest, request.customerThirdPartyId() == null ? "" : request.customerThirdPartyId());
+      part(digest, request.groupId() == null ? "" : request.groupId());
       digest.update(ByteBuffer.allocate(4).putInt(request.scope().size()).array());
       for (var line : request.scope()) { part(digest, line.description()); part(digest, line.quantity()); }
       return HexFormat.of().formatHex(digest.digest());
