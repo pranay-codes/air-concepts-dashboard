@@ -240,7 +240,7 @@ public final class VworkLiveClient implements VworkClient {
     return xml.toString().getBytes(StandardCharsets.UTF_8);
   }
 
-  static String notesText(NewJob draft) {
+  public static String notesText(NewJob draft) {
     var text = new StringBuilder();
     line(text, "Description", draft.description());
     line(text, "Contact", draft.contactPerson());
