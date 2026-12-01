@@ -98,7 +98,9 @@ public final class VworkLiveClient implements VworkClient {
   @Override public List<Job> findByReference(VworkCredential credential, String reference) {
     if (reference == null || reference.isBlank() || reference.length() > 256) throw new IllegalArgumentException("Invalid reference");
     try {
-      var result = parseJob(request(credential, "/" + encode(reference) + ".xml", "&use_third_party_id=true"));
+      var root = request(credential, "/" + encode(reference) + ".xml", "&use_third_party_id=true");
+      rejectPricing(root);
+      var result = parseJob(root);
       if (!reference.equals(result.reference())) throw malformed();
       return List.of(result);
     } catch (VworkFailure failure) {

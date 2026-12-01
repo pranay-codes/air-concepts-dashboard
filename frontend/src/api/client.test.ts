@@ -20,6 +20,15 @@ function json(value: unknown, status = 200) {
 const isString = (value: unknown): value is string => typeof value === "string";
 
 describe("UC5 authenticated API boundary", () => {
+  it("GL-22 explains that a negative vWork lookup remains on hold", async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(json({ code: "VWORK_SEARCH_UNVERIFIED" }, 409));
+    const api = new ApiClient("", auth(), fetcher);
+    await expect(api.json("/api/v1/entities", isString)).rejects.toThrow(
+      "No matching vWork job was confirmed. The previous creation attempt remains on hold for review.",
+    );
+  });
   it("GL-STATUS-05 explains the reserved Xero daily budget", async () => {
     const fetcher = vi
       .fn<typeof fetch>()

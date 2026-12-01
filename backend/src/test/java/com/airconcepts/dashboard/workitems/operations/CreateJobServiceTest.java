@@ -83,6 +83,16 @@ class CreateJobServiceTest {
     verify(client,times(1)).create(any(),any());
     verifyNoInteractions(completion);
   }
+  @Test void glRecovery_createdJobIsNotReportedSuccessfulWhenSavingLinkFails() {
+    setup();
+    doThrow(new IllegalStateException("link failed")).when(completion).complete(eq(entity),eq(item),eq(operation),
+        eq("revision"),any(),eq(OperationState.Result.CREATED));
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
+        error -> assertThat(error.code()).isEqualTo("EXTERNAL_OUTCOME_UNKNOWN"));
+    verify(reservation).reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("J-1"),anyString(),isNull());
+    verify(client,times(1)).create(credential,sent);
+    verify(outcomes).markUnknown(entity,item,operation);
+  }
   @Test void gl14_searchFailureStopsBeforeCreateAndRecordsNotApplied() {
     setup();
     doThrow(new VworkFailure("VWORK_PROVIDER_FAILED","private detail",503,null)).when(client).findByReference(any(),any());
