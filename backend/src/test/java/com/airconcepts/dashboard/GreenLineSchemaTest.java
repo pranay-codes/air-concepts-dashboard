@@ -16,6 +16,65 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class GreenLineSchemaTest {
   private static PostgreSQLContainer postgres;
 
+  @Test void audit01_tableIsRestrictedAndEnforcesProviderAndStatus() throws Exception {
+    try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+         var statement = connection.createStatement()) {
+      try (var result = statement.executeQuery("select has_table_privilege('authenticated','public.provider_api_audit','SELECT'),"
+          + "has_table_privilege('service_role','public.provider_api_audit','INSERT'),"
+          + "(select relrowsecurity from pg_class where oid='public.provider_api_audit'::regclass),"
+          + "has_table_privilege('service_role','public.provider_api_audit','UPDATE'),"
+          + "has_table_privilege('service_role','public.provider_api_audit','TRUNCATE')")) {
+        assertThat(result.next()).isTrue();
+        assertThat(result.getBoolean(1)).isFalse();
+        assertThat(result.getBoolean(2)).isTrue();
+        assertThat(result.getBoolean(3)).isTrue();
+        assertThat(result.getBoolean(4)).isFalse();
+        assertThat(result.getBoolean(5)).isFalse();
+      }
+      statement.execute("insert into public.provider_api_audit(provider,method,operation,status,duration_ms) values ('VWORK','POST','/jobs/clone.xml',200,1)");
+      assertThatThrownBy(() -> statement.execute("insert into public.provider_api_audit(provider,method,operation,status,duration_ms) values ('OTHER','POST','/x',200,1)"))
+          .isInstanceOf(SQLException.class);
+    }
+  }
+
+  @Test void audit05_cleanupDeletesOnlyRecordsOlderThanTheCutoff() throws Exception {
+    var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+    var manager = new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
+    var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+    jdbc.update("insert into public.provider_api_audit(created_at,provider,method,operation,status,duration_ms) values (?,?,?,?,?,?)",
+        java.sql.Timestamp.from(java.time.Instant.parse("2026-10-01T00:00:00Z")), "XERO", "GET", "/old", 200, 1);
+    jdbc.update("insert into public.provider_api_audit(created_at,provider,method,operation,status,duration_ms) values (?,?,?,?,?,?)",
+        java.sql.Timestamp.from(java.time.Instant.parse("2026-11-15T00:00:00Z")), "XERO", "GET", "/recent", 200, 1);
+    new com.airconcepts.dashboard.audit.ProviderAuditRecorder(jdbc, manager, clock, 30).cleanup();
+    assertThat(jdbc.queryForObject("select count(*) from public.provider_api_audit where operation='/old'", Integer.class)).isZero();
+    assertThat(jdbc.queryForObject("select count(*) from public.provider_api_audit where operation='/recent'", Integer.class)).isEqualTo(1);
+  }
+
+  @Test void audit01_serviceRoleCanInsertAndReadASanitisedRecord() throws Exception {
+    try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+         var statement = connection.createStatement()) {
+      statement.execute("alter role service_role bypassrls"); // Matches the managed service role.
+      statement.execute("set role service_role");
+      statement.execute("insert into public.provider_api_audit(provider,method,operation,status,duration_ms,request_body,response_body) values ('VWORK','POST','/jobs/clone.xml',null,1,null,null)");
+      try (var result = statement.executeQuery("select outcome from public.provider_api_audit where operation='/jobs/clone.xml' and status is null")) {
+        assertThat(result.next()).isTrue();
+        assertThat(result.getString(1)).isEqualTo("UNKNOWN");
+      }
+      statement.execute("reset role");
+    }
+  }
+
+  @Test void audit01_asyncRecorderPersistsUnknownOutcome() throws Exception {
+    var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+    var recorder = new com.airconcepts.dashboard.audit.ProviderAuditRecorder(jdbc,
+        new org.springframework.jdbc.datasource.DataSourceTransactionManager(source), java.time.Clock.systemUTC(), 30);
+    recorder.record("VWORK", "POST", "/async-test", null, 1, null, null);
+    recorder.shutdown(); // Drain the bounded queue before checking the committed row.
+    assertThat(jdbc.queryForObject("select count(*) from public.provider_api_audit where operation='/async-test' and status is null and outcome='UNKNOWN'", Integer.class)).isEqualTo(1);
+  }
+
   @BeforeAll static void start() throws Exception {
     DockerRequirement.check("true".equals(System.getenv("CI")), DockerClientFactory.instance().isDockerAvailable());
     postgres = new PostgreSQLContainer("postgres:17-alpine");

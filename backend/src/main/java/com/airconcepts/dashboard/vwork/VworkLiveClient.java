@@ -51,6 +51,10 @@ public final class VworkLiveClient implements VworkClient {
 
   /** A dedicated HTTP client has no redirects, request logging or shared Xero interceptors. */
   public static VworkLiveClient production(Clock clock) {
+    return production(clock, java.util.function.UnaryOperator.identity());
+  }
+
+  public static VworkLiveClient production(Clock clock, java.util.function.UnaryOperator<Transport> wrap) {
     HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
         .followRedirects(HttpClient.Redirect.NEVER).build();
     Transport transport = new Transport() {
@@ -61,16 +65,12 @@ public final class VworkLiveClient implements VworkClient {
         return exchange(http, method, uri, body, headers);
       }
     };
-    return new VworkLiveClient(transport, clock);
+    return new VworkLiveClient(wrap.apply(transport), clock);
   }
 
   private static Response exchange(HttpClient http, String method, URI uri, byte[] body, Map<String, String> headers)
       throws Exception {
-    var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20));
-    if (body == null) request.GET();
-    else request.method(method, HttpRequest.BodyPublishers.ofByteArray(body));
-    headers.forEach(request::header);
-    var response = http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+    var response = http.send(buildRequest(method, uri, body, headers), HttpResponse.BodyHandlers.ofInputStream());
     try (var stream = response.body()) {
       byte[] bytes = stream.readNBytes(MAX_BYTES + 1);
       if (bytes.length > MAX_BYTES) throw new IOException("Response exceeds limit");
@@ -79,6 +79,13 @@ public final class VworkLiveClient implements VworkClient {
       response.headers().firstValue("Retry-After").ifPresent(v -> selected.put("Retry-After", v));
       return new Response(response.statusCode(), selected, bytes);
     }
+  }
+
+  static HttpRequest buildRequest(String method, URI uri, byte[] body, Map<String, String> headers) {
+    var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20));
+    request.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body));
+    headers.forEach(request::header);
+    return request.build();
   }
 
   @Override public Job job(VworkCredential credential, String id) {

@@ -40,6 +40,7 @@ PARAMS = {
 SETUP_SCRIPT = ROOT / "infra/scripts/setup-parameters.py"
 # CFG-05: one unusable value for every setting whose format is checked.
 BAD_VALUES = {
+    "audit/retention-days": "3651",
     "xero/quote-workflow-enabled": "bad-quote-value",
     "xero/invoice-write-enabled": "bad-invoice-value",
     "xero/attachment-write-enabled": "bad-attachment-value",
@@ -271,6 +272,7 @@ class DeployTestScriptTests(unittest.TestCase):
             "workflow/sync-enabled": "WORKFLOW_SYNC_ENABLED=false",
             "forecast/sync-enabled": "FORECAST_SYNC_ENABLED=false",
             "forecast/financial-year-start-month": "FORECAST_FINANCIAL_YEAR_START_MONTH=7",
+            "audit/retention-days": "DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS=30",
             "vwork/mode": "VWORK_MODE=live",
         }
         for environment in ("test", "live"):

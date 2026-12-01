@@ -54,6 +54,7 @@ class Format:
 TRUE_OR_FALSE = Format(r"(?i:true|false)", "true or false")
 MONTH = Format(r"[1-9]|1[0-2]", "a month number from 1 to 12")
 WHOLE_NUMBER = Format(r"[0-9]{1,6}", "a whole number of up to 6 digits")
+RETENTION_DAYS = Format(r"[1-9][0-9]{0,2}|[12][0-9]{3}|3[0-5][0-9]{2}|36[0-4][0-9]|3650", "a number from 1 to 3650")
 VWORK_MODES = Format(r"mock|live", "mock or live")
 
 
@@ -103,6 +104,7 @@ KEYS = (
     Key("backend/workflow/sync-enabled", "String", "API WORKFLOW_SYNC_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/forecast/sync-enabled", "String", "API FORECAST_SYNC_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/forecast/financial-year-start-month", "String", "API FORECAST_FINANCIAL_YEAR_START_MONTH (1 to 12; default 4)", required=False, accepts=MONTH),
+    Key("backend/audit/retention-days", "String", "API DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS (1 to 3650; default 30)", required=False, accepts=RETENTION_DAYS),
     # Frontend. Vite inlines these at build time, so they reach the browser and are not secret.
     Key("frontend/api-base-url", "String", "frontend VITE_API_BASE_URL"),
     Key("frontend/supabase-url", "String", "frontend VITE_SUPABASE_URL"),

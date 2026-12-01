@@ -1,6 +1,8 @@
 package com.airconcepts.dashboard.config;
 
 import com.airconcepts.dashboard.xero.*;
+import com.airconcepts.dashboard.audit.ProviderAuditRecorder;
+import com.airconcepts.dashboard.audit.ProviderAuditInterceptor;
 import com.airconcepts.dashboard.workitems.operations.InvoiceGateway;
 import com.airconcepts.dashboard.workitems.operations.MockInvoiceGateway;
 import java.net.http.HttpClient;
@@ -14,6 +16,7 @@ import org.springframework.web.client.RestClient;
 public class XeroConfig {
   /** Request diagnostics are off unless dashboard.diagnostics.xero.enabled=true (Test environment only). */
   @Bean RestClient xeroAccountingRestClient(
+      ProviderAuditRecorder audit,
       @Value("${dashboard.diagnostics.xero.enabled:false}") boolean diagnostics,
       @Value("${dashboard.diagnostics.xero.include-bodies:false}") boolean includeBodies,
       @Value("${dashboard.diagnostics.xero.max-body-chars:4000}") int maxBodyChars) {
@@ -21,6 +24,7 @@ public class XeroConfig {
     var requests = new JdkClientHttpRequestFactory(http);
     requests.setReadTimeout(Duration.ofSeconds(20));
     return RestClient.builder().baseUrl("https://api.xero.com").requestFactory(requests)
+        .requestInterceptor(new ProviderAuditInterceptor(audit, "XERO", false))
         .requestInterceptor(new XeroRequestDiagnostics(diagnostics, includeBodies, maxBodyChars)).build();
   }
   @Bean XeroInvoiceClient xeroInvoiceClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer) { return new XeroInvoiceClient(xeroAccountingRestClient, clock, pacer); }
@@ -47,11 +51,13 @@ public class XeroConfig {
       @Value("${dashboard.xero.attachment-write-enabled:false}") boolean attachmentWrite) {
     return new XeroSettings(clientId, secret, redirect, frontendCallback, quoteWorkflow, invoiceWrite, attachmentWrite);
   }
-  @Bean XeroOAuthClient xeroOAuthClient(XeroSettings settings, Clock clock) {
+  @Bean XeroOAuthClient xeroOAuthClient(XeroSettings settings, Clock clock, ProviderAuditRecorder audit) {
     var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
     var requests = new JdkClientHttpRequestFactory(http);
     requests.setReadTimeout(Duration.ofSeconds(20));
-    return new XeroOAuthClient(RestClient.builder().baseUrl("https://identity.xero.com").requestFactory(requests).build(),
-        RestClient.builder().baseUrl("https://api.xero.com").requestFactory(requests).build(), settings, clock);
+    return new XeroOAuthClient(RestClient.builder().baseUrl("https://identity.xero.com").requestFactory(requests)
+        .requestInterceptor(new ProviderAuditInterceptor(audit, "XERO", true)).build(),
+        RestClient.builder().baseUrl("https://api.xero.com").requestFactory(requests)
+            .requestInterceptor(new ProviderAuditInterceptor(audit, "XERO", true)).build(), settings, clock);
   }
 }
