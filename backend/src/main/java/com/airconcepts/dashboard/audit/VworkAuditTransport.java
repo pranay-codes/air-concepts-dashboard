@@ -42,7 +42,9 @@ public final class VworkAuditTransport implements VworkLiveClient.Transport {
       if (encoding.equalsIgnoreCase("gzip")) {
         try (var gzip = new GZIPInputStream(new ByteArrayInputStream(bytes))) { bytes = gzip.readNBytes(100_001); }
       } else if (!encoding.isBlank()) return null;
-      return ProviderBodySanitizer.sanitize("application/xml", bytes);
+      String contentType = response.headers().entrySet().stream().filter(e -> e.getKey().equalsIgnoreCase("Content-Type"))
+          .map(Map.Entry::getValue).findFirst().orElse("application/xml");
+      return ProviderBodySanitizer.sanitize(contentType, bytes);
     } catch (Exception failure) { return null; }
   }
 }

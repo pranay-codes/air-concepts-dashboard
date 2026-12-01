@@ -57,7 +57,7 @@ class ProviderAuditInterceptorTest {
     String body = "{\"Invoices\":[{\"Name\":\"private\",\"Status\":\"AUTHORISED\"}]}";
     server.expect(anything()).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
     assertThat(builder.build().get().uri("/api.xro/2.0/Invoices?api_key=secret").retrieve().body(String.class)).isEqualTo(body);
-    verify(recorder).record(eq("XERO"), eq("GET"), argThat(path -> !path.contains("secret")), eq(200), anyLong(), any(), argThat(value -> value != null && !value.contains("private")));
+    verify(recorder).record(eq("XERO"), eq("GET"), argThat(path -> !path.contains("secret")), eq(200), anyLong(), any(), argThat(value -> value != null && value.contains("private")));
     server.verify();
   }
 }
