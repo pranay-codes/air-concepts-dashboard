@@ -11,6 +11,14 @@ export const stageLabels: Record<WorkItem["stage"], string> = {
   INVOICED: "Invoiced",
   CLOSED: "Closed",
 };
+export const quoteStatusLabels: Record<WorkItem["xeroQuoteStatus"], string> = {
+  DRAFT: "Draft",
+  SENT: "Sent",
+  ACCEPTED: "Accepted",
+  DECLINED: "Declined",
+  INVOICED: "Invoiced",
+  DELETED: "Deleted",
+};
 const flags: Record<string, string> = {
   JOB_ID_MISSING: "Needs a Job ID",
   JOB_ID_TOO_LONG: "Job ID too long",

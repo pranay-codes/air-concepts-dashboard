@@ -10,7 +10,7 @@ for (const width of [390, 1440]) {
     await expect(
       page.getByRole("group", { name: "Xero data" }).getByText("Not synced", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Refresh sync" }).click();
+    await page.getByRole("button", { name: "Sync now" }).click();
     await expect
       .poll(() =>
         state.requests.some(

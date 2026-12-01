@@ -144,7 +144,7 @@ for (const width of [390, 1440]) {
     });
     await signIn(page, "mywork");
     await expect(page.getByRole("button", { name: "Follow up Q-A" })).toBeVisible();
-    await page.getByRole("button", { name: "Refresh sync" }).click();
+    await page.getByRole("button", { name: "Sync now" }).click();
     await page.getByRole("button", { name: "Create job Q-A" }).click();
     await page.getByRole("button", { name: "Create vWork job" }).click();
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
@@ -153,7 +153,7 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: "Create job", exact: true }).click();
     await expect(page.getByText("vWork job linked.")).toBeVisible();
     await page.getByRole("button", { name: "Back to My Work" }).click();
-    await page.getByRole("button", { name: "Refresh sync" }).click();
+    await page.getByRole("button", { name: "Sync now" }).click();
     await page.getByRole("button", { name: "Prepare invoice Q-A" }).click();
     await page.getByRole("button", { name: "Prepare invoice", exact: true }).click();
     await expect(page.getByRole("dialog").getByText("Synthetic Xero organisation")).toBeVisible();

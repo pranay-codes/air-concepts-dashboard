@@ -4,21 +4,29 @@ import type { Entity, GreenLineSyncStatus, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
+import { Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
+import { PageHeader, type PageHeaderProps } from "../ui/PageHeader";
 import { syncView } from "./myWorkModel";
 
 type SystemStatus = GreenLineSyncStatus["xero"];
 
+/**
+ * The page header of a work screen together with the selected entity's Xero and vWork freshness:
+ * "data as at" lines and "Sync now" in the header, warnings and technical details below it (UI-ALIGN-02).
+ */
 export function SyncFreshness({
   api,
   entity,
   profile,
+  header,
   onChanged,
   onAccessDenied,
 }: {
   api: DashboardApi;
   entity: Entity;
   profile: Profile;
+  header: PageHeaderProps;
   onChanged(): void;
   onAccessDenied(): void;
 }) {
@@ -50,46 +58,74 @@ export function SyncFreshness({
       onChanged();
     }
   }
-  const views = status.data
-    ? { xero: syncView(status.data.xero), vwork: syncView(status.data.vwork) }
-    : null;
+  const systems: { name: string; system: SystemStatus }[] = status.data
+    ? [
+        { name: "Xero", system: status.data.xero },
+        { name: "vWork", system: status.data.vwork },
+      ]
+    : [];
   return (
-    <section aria-label={`${entity.displayName} data sync`} className="mywork-sync">
-      <div className="mywork-sync-row">
-        {status.status === "loading" ? <p role="status">Loading sync status…</p> : null}
-        {status.status === "error" ? (
-          <div className="mywork-sync-item">
-            <p>Sync status is unavailable. Try again.</p>
-            <button type="button" onClick={status.refresh}>
-              Retry sync status
-            </button>
-          </div>
-        ) : null}
-        {status.data && views ? (
+    <>
+      <PageHeader
+        {...header}
+        meta={
           <>
-            <SystemLine name="Xero" view={views.xero} system={status.data.xero} />
-            <SystemLine name="vWork" view={views.vwork} system={status.data.vwork} />
+            <section aria-label={`${entity.displayName} data sync`} className="page-sync">
+              {status.status === "loading" ? (
+                <p role="status" className="page-sync-line">
+                  Loading sync status…
+                </p>
+              ) : null}
+              {systems.map(({ name, system }) => (
+                <SystemLine key={name} name={name} system={system} />
+              ))}
+            </section>
+            {header.meta}
           </>
-        ) : null}
-        <button type="button" onClick={refresh} disabled={action.busy}>
-          {action.busy ? "Refreshing sync…" : "Refresh sync"}
-        </button>
-      </div>
+        }
+        actions={
+          <>
+            <button type="button" onClick={refresh} disabled={action.busy}>
+              {action.busy ? "Syncing…" : "Sync now"}
+            </button>
+            {header.actions}
+          </>
+        }
+      />
+      {status.status === "error" ? (
+        <div className="notice warning page-alert">
+          <p>Sync status is unavailable. Try again.</p>
+          <button type="button" onClick={status.refresh}>
+            Retry sync status
+          </button>
+        </div>
+      ) : null}
+      {systems
+        .filter(({ system }) => system.latest?.status === "FAILED")
+        .map(({ name, system }) => (
+          <div className="page-alert" key={name}>
+            <Notice tone="warning">
+              <p>The latest {name} sync did not complete. Showing the last recorded data.</p>
+              <p>{syncErrorMessage(system.latest?.errorCode)}</p>
+            </Notice>
+          </div>
+        ))}
       {action.error ? (
-        <p role="alert">
+        <p role="alert" className="notice error page-alert">
           {action.error instanceof ApiError && action.error.status === 403
             ? "Only a Director, Financial Admin or the designated Service Manager can refresh."
             : apiMessage(action.error)}
         </p>
       ) : null}
       {status.data ? (
-        <details className="mywork-details">
+        <details className="sync-details">
           <summary>Sync details</summary>
-          <TechnicalDetails name="Xero" system={status.data.xero} />
-          <TechnicalDetails name="vWork" system={status.data.vwork} />
+          {systems.map(({ name, system }) => (
+            <TechnicalDetails key={name} name={name} system={system} />
+          ))}
         </details>
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -156,28 +192,20 @@ function syncErrorMessage(code: string | null | undefined): string {
   return "The refresh could not be completed. Try again or ask an administrator to review the sync details.";
 }
 
-function SystemLine({
-  name,
-  view,
-  system,
-}: {
-  name: string;
-  view: ReturnType<typeof syncView>;
-  system: SystemStatus;
-}) {
-  const failed = system.latest?.status === "FAILED";
+/** One system's freshness. A badge appears only when there is something to notice. */
+function SystemLine({ name, system }: { name: string; system: SystemStatus }) {
+  const view = syncView(system);
   return (
-    <div role="group" aria-label={`${name} data`} className="mywork-sync-item">
-      <span className="mywork-sync-name">{name}</span>
-      <span className={`badge ${view.tone}`}>{view.label}</span>
-      <span className="supporting">
-        {view.lastSynced
-          ? `Last successful sync ${formatFetchTime(view.lastSynced)}`
-          : "No successful sync recorded"}
-      </span>
-      {failed ? (
-        <p className="mywork-sync-explanation">{syncErrorMessage(system.latest?.errorCode)}</p>
-      ) : null}
+    <div role="group" aria-label={`${name} data`} className="page-sync-line">
+      {view.lastSynced ? (
+        <span>
+          {name} data as at{" "}
+          <time dateTime={view.lastSynced}>{formatFetchTime(view.lastSynced)}</time>
+        </span>
+      ) : (
+        <span>{name} sync time unknown</span>
+      )}
+      {view.label === "Synced" ? null : <span className={`badge ${view.tone}`}>{view.label}</span>}
     </div>
   );
 }
