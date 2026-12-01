@@ -199,18 +199,22 @@ function DraftEditor({
     version: draft.version,
     reference: draft.reference ?? "",
     templateId: selectedTemplate,
-    description: draft.scope[0]?.description || draft.quoteNumber,
+    description:
+      draft.scope
+        .map((line) => line.description)
+        .filter(Boolean)
+        .join("\n") || draft.quoteNumber,
     customer: draft.customer ?? "",
     contactPerson: draft.contactPerson ?? "",
     phone: draft.phone ?? "",
     siteAddress: draft.siteAddress ?? "",
     notes: "",
-    scope: draft.scope.length
-      ? draft.scope.map((line) => ({
-          description: line.description ?? "",
-          quantity: line.quantity ?? "",
-        }))
-      : [{ description: "", quantity: "" }],
+    scope: draft.scope
+      .filter((line) => line.description?.trim() && line.quantity?.trim())
+      .map((line) => ({
+        description: line.description ?? "",
+        quantity: line.quantity ?? "",
+      })),
   });
   const [original] = useState(initial);
   const [form, setForm] = useState(initial);
@@ -243,7 +247,6 @@ function DraftEditor({
       form.phone,
       form.siteAddress,
     ].every((value) => value.trim().length > 0) &&
-    form.scope.length > 0 &&
     form.scope.every((line) => line.description.trim() && line.quantity.trim());
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -293,11 +296,17 @@ function DraftEditor({
       <p>
         {entity.displayName} · Quote {draft.quoteNumber}
       </p>
-      <p>Check the site address and scope before creating the job.</p>
+      <p>
+        Check the address before creating the job. A contact address may not be the job site. The
+        address and contact details will be added to the job notes.
+      </p>
       {unknown ? (
-        <p role="alert" className="notice warning">
-          The job may have been created. Return to the job and check its status before trying again.
-        </p>
+        <div className="notice error">
+          <p role="alert">
+            vWork could not confirm the job. The job may have been created. Return to the job and
+            check its status before trying again.
+          </p>
+        </div>
       ) : action.error ? (
         <Failure error={action.error} />
       ) : null}
@@ -321,68 +330,11 @@ function DraftEditor({
         <button type="button" onClick={refreshTemplates}>
           Refresh templates
         </button>
-        {textField("Job ID", "reference")}
         {textField("Job description", "description")}
         {textField("Customer", "customer")}
         {textField("Contact person", "contactPerson")}
         {textField("Phone", "phone")}
         {textField("Site address", "siteAddress")}
-        <fieldset>
-          <legend>Scope</legend>
-          {form.scope.map((line, index) => (
-            <div key={index}>
-              <label>
-                Scope description {index + 1}
-                <input
-                  required
-                  value={line.description}
-                  onChange={(event) =>
-                    update({
-                      scope: form.scope.map((row, n) =>
-                        n === index ? { ...row, description: event.target.value } : row,
-                      ),
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Quantity {index + 1}
-                <input
-                  required
-                  value={line.quantity}
-                  onChange={(event) =>
-                    update({
-                      scope: form.scope.map((row, n) =>
-                        n === index ? { ...row, quantity: event.target.value } : row,
-                      ),
-                    })
-                  }
-                />
-              </label>
-              <button
-                type="button"
-                disabled={form.scope.length === 1}
-                onClick={() => update({ scope: form.scope.filter((_, n) => n !== index) })}
-              >
-                Remove scope line {index + 1}
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => update({ scope: [...form.scope, { description: "", quantity: "" }] })}
-          >
-            Add scope line
-          </button>
-        </fieldset>
-        <label>
-          Notes (optional)
-          <textarea
-            maxLength={2000}
-            value={form.notes ?? ""}
-            onChange={(event) => update({ notes: event.target.value })}
-          />
-        </label>
         <div className="action-row">
           <button type="button" onClick={onCancel}>
             Back to job

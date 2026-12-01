@@ -32,6 +32,15 @@ class VworkJobDraftServiceTest {
     return new XeroQuoteClient.Quote(quoteId,"Q-1","J-1",XeroQuoteClient.Status.ACCEPTED,contactId,"Synthetic customer",
         null,null,Instant.parse("2026-11-20T00:00:00Z"),new BigDecimal("282.9"),"NZD","EXCLUSIVE",List.of(line));
   }
+  @Test void gl12_prefillsContactStreetAddressForUserReview() {
+    when(contexts.load(user,entity,item)).thenReturn(context);
+    when(connections.authorisedAccess(user,entity)).thenReturn(access);
+    when(quotes.detail(access,quoteId)).thenReturn(quote());
+    var street = new XeroContactClient.Address("STREET", "1 Sample Road", null, null, null, "Auckland", null, "1010", "NZ", null);
+    when(contacts.detail(access,contactId)).thenReturn(new XeroContactClient.Contact(contactId,"Synthetic customer",
+        "Ada","Example",null,List.of(street),List.of(new XeroContactClient.Phone("DEFAULT","555123",null,null)),List.of()));
+    assertThat(service.draft(user,entity,item).siteAddress()).isEqualTo("1 Sample Road, Auckland, 1010, NZ");
+  }
   @Test void gl12_prefillsContactAndPriceFreeScopeWithoutGuessingSiteAddress() {
     when(contexts.load(user,entity,item)).thenReturn(context);
     when(connections.authorisedAccess(user,entity)).thenReturn(access);

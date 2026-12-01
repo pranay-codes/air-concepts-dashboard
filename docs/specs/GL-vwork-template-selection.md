@@ -2,6 +2,8 @@
 
 Status: approved by the human on 1 December 2026.
 
+Follow-up approved 1 December 2026: present the minimum customer, contact details, address and job description, prefilled from the quote and its linked contact where available; omit coordinates. User can correct missing details. Show failures, preserve uncertain-outcome review and avoid automatic retry. The customer street address is a suggested value, not proof of the job site. Until a template step mapping is established, address and contact details are included in the job note; template steps remain inherited.
+
 ## Goal and scope
 
 For an accepted quote at To schedule, Create vWork job first displays the available saved vWork templates. The user selects one, reviews the quote-derived job details, and submits the job using that template. Support templates shared across entities while retaining group-based ownership and the existing price and uncertain-outcome safeguards.

@@ -38,7 +38,7 @@ public class VworkJobController {
       @NotBlank @Size(max=120) String templateId, @NotBlank @Size(max=4000) String description,
       @NotBlank @Size(max=500) String customer, @NotBlank @Size(max=500) String contactPerson,
       @NotBlank @Size(max=40) String phone, @NotBlank @Size(max=2000) String siteAddress,
-      @Size(max=2000) String notes, @NotEmpty @Size(max=200) List<@NotNull @Valid ScopeRequest> scope) {
+      @Size(max=2000) String notes, @NotNull @Size(max=200) List<@NotNull @Valid ScopeRequest> scope) {
     @JsonAnySetter public void rejectUnknown(String name, Object value) { throw new IllegalArgumentException("Unsupported job field"); }
   }
   private final CurrentUserResolver users;

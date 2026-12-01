@@ -31,6 +31,28 @@ const draft = {
   missingFields: ["siteAddress"],
 };
 describe("GL-12 create job", () => {
+  it("shows the minimum quote-derived fields without a separate scope editor", async () => {
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-templates") ? templates : draft,
+    );
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await selectTemplate();
+    expect(await screen.findByLabelText("Customer")).toHaveValue("Synthetic customer");
+    expect(screen.getByLabelText("Contact person")).toHaveValue("Alex");
+    expect(screen.getByLabelText("Job description")).toHaveValue("Install");
+    expect(screen.queryByText("Scope")).not.toBeInTheDocument();
+  });
   it("keeps job details when the user changes the selected template", async () => {
     let submitted: unknown;
     const { api } = testApi((url, init) => {
@@ -106,7 +128,7 @@ describe("GL-12 create job", () => {
     expect(await screen.findByLabelText("vWork template")).toBeInTheDocument();
     expect(screen.queryByLabelText("Site address")).not.toBeInTheDocument();
     await selectTemplate();
-    expect(await screen.findByDisplayValue("J-1")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Job description")).toHaveValue("Install");
     expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Site address"), {
       target: { value: "Example Street" },
@@ -150,7 +172,7 @@ describe("GL-12 create job", () => {
       target: { value: "Example Street" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create job" }));
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("vWork could not confirm the job");
     expect(screen.getByLabelText("Site address")).toHaveValue("Example Street");
     expect(screen.getByRole("button", { name: "Create job" })).toBeDisabled();
   });

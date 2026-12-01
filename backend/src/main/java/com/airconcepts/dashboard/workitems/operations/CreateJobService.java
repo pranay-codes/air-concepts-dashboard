@@ -106,7 +106,10 @@ public class CreateJobService {
     } catch (RuntimeException failure) {
       // A request or local confirmation may have succeeded despite an error: never retry automatically.
       outcomes.markUnknown(entity, item, operation);
-      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", "The job outcome needs review before retrying.");
+      String message = failure instanceof VworkFailure provider && provider.upstreamStatus() >= 400 && provider.upstreamStatus() <= 599
+          ? "vWork returned HTTP " + provider.upstreamStatus() + ". The job outcome needs review before retrying."
+          : "The job outcome needs review before retrying.";
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", message);
     }
   }
 
@@ -131,9 +134,9 @@ public class CreateJobService {
         || !valid(request.description(), 4000) || !valid(request.customer(), 500) || !valid(request.contactPerson(), 500)
         || !valid(request.phone(), 40) || !valid(request.siteAddress(), 2000)
         || (request.notes() != null && request.notes().length() > 2000)
-        || request.scope().isEmpty() || request.scope().size() > 200
+        || request.scope().size() > 200
         || request.scope().stream().anyMatch(line -> line == null || !valid(line.description(), 4000) || !valid(line.quantity(), 80)))
-      throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Complete the job reference, template, description and scope.");
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Complete the required job details.");
     try { VworkLiveClient.notesText(request); }
     catch (IllegalArgumentException invalid) {
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "VWORK_JOB_DETAILS_TOO_LONG", "The combined job description and notes are too long.");
