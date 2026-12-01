@@ -5,6 +5,7 @@ import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatFetchTime } from "../ui/format";
+import { PageHeader, type PageHeaderProps } from "../ui/PageHeader";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { JobDetail } from "./JobDetail";
 import { SyncFreshness } from "./SyncFreshness";
@@ -172,8 +173,9 @@ export function MyWork({
     filters.attention !== defaultFilters.attention ||
     filters.sort !== defaultFilters.sort;
   const counts = data ? categoryCounts(data, rows) : null;
+  const scopeName = entity?.displayName ?? "All entities";
 
-  function actionButton(item: WorkItem, className?: string) {
+  function actionButton(item: WorkItem, className: string) {
     const action = actionLabels[item.nextAction ?? ""] ?? "Review";
     return (
       <button
@@ -215,9 +217,9 @@ export function MyWork({
 
   function table(list: WorkRow[]) {
     return (
-      <div className="mywork-table-wrap" role="region" aria-label="My work items" tabIndex={0}>
-        <table className="mywork-table">
-          <caption className="visually-hidden">Work items, one row per job</caption>
+      <div className="data-grid-scroll" role="region" aria-label="My work items" tabIndex={0}>
+        <table className="data-grid">
+          <caption>My work · {scopeName}</caption>
           <thead>
             <tr>
               <th scope="col">Job</th>
@@ -233,11 +235,11 @@ export function MyWork({
             {list.map((row) => {
               const { item } = row;
               return (
-                <tr key={item.id} className={isUrgent(row) ? "mywork-row urgent" : "mywork-row"}>
+                <tr key={item.id} className={isUrgent(row) ? "urgent" : undefined}>
                   <th scope="row">
                     <button
                       type="button"
-                      className="text-button"
+                      className="row-title"
                       aria-label={`Open ${item.quoteNumber}`}
                       onClick={() => open(item)}
                     >
@@ -247,15 +249,15 @@ export function MyWork({
                       {item.jobId || "Job ID not recorded"} · {item.entityName}
                     </span>
                   </th>
-                  <td>{item.customerName || "Customer not recorded"}</td>
+                  <td className="wrap">{item.customerName || "Customer not recorded"}</td>
                   <td>
                     <span className="badge information">{stageLabels[item.stage]}</span>
                     <span className="supporting">{daysInStage(item)}</span>
                   </td>
                   <td>{item.owner?.displayName ?? "Unassigned"}</td>
                   <td>{followUp(item, today)}</td>
-                  <td>{needs(row)}</td>
-                  <td>{actionButton(item)}</td>
+                  <td className="wrap">{needs(row)}</td>
+                  <td>{actionButton(item, "row-action")}</td>
                 </tr>
               );
             })}
@@ -277,7 +279,7 @@ export function MyWork({
                   <h3>
                     <button
                       type="button"
-                      className="text-button"
+                      className="row-title"
                       aria-label={`Open ${item.quoteNumber}`}
                       onClick={() => open(item)}
                     >
@@ -317,36 +319,46 @@ export function MyWork({
   const countText = filtersActive
     ? `Showing ${shown.length} of ${rows.length} ${rows.length === 1 ? "item" : "items"}`
     : `${rows.length} ${rows.length === 1 ? "item" : "items"}`;
+  const header: PageHeaderProps = {
+    title: "My Work",
+    headingId: "mywork-heading",
+    context: (
+      <>
+        <strong>{scopeName}</strong> · Open work
+      </>
+    ),
+    meta: data ? (
+      <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
+    ) : null,
+    actions: data ? (
+      <button type="button" onClick={resource.refresh} disabled={resource.status === "refreshing"}>
+        Refresh My Work
+      </button>
+    ) : null,
+  };
   return (
     <section aria-labelledby="mywork-heading">
-      <header className="mywork-header">
-        <div>
-          <h1 id="mywork-heading">My Work</h1>
-          <p className="supporting">{entity ? entity.displayName : "All entities"}</p>
-        </div>
-        {data ? (
-          <div className="mywork-header-actions">
-            <p className="supporting">Updated {formatFetchTime(resource.loadedAt)}</p>
-            <button
-              type="button"
-              onClick={resource.refresh}
-              disabled={resource.status === "refreshing"}
-            >
-              Refresh My Work
-            </button>
-          </div>
-        ) : null}
-      </header>
       {entity ? (
         <SyncFreshness
           api={api}
           entity={entity}
           profile={profile}
+          header={header}
           onChanged={resource.refresh}
           onAccessDenied={onAccessDenied}
         />
       ) : (
-        <p className="supporting">Select an entity to see its Xero and vWork sync status.</p>
+        <PageHeader
+          {...header}
+          meta={
+            <>
+              <p className="page-sync-line">
+                Select an entity to see its Xero and vWork sync status.
+              </p>
+              {header.meta}
+            </>
+          }
+        />
       )}
       {resource.status === "loading" ? <Loading label="Loading your work…" /> : null}
       {resource.status === "error" ? (
@@ -373,8 +385,8 @@ export function MyWork({
               </button>
             ))}
           </div>
-          <div className="mywork-toolbar">
-            <div className="mywork-field">
+          <div className="work-toolbar">
+            <div className="work-field">
               <label htmlFor={`${ids}-stage`}>Workflow stage</label>
               <select
                 id={`${ids}-stage`}
@@ -389,7 +401,7 @@ export function MyWork({
                 ))}
               </select>
             </div>
-            <div className="mywork-field">
+            <div className="work-field">
               <label htmlFor={`${ids}-attention`}>Attention status</label>
               <select
                 id={`${ids}-attention`}
@@ -403,7 +415,7 @@ export function MyWork({
                 ))}
               </select>
             </div>
-            <div className="mywork-field">
+            <div className="work-field">
               <label htmlFor={`${ids}-sort`}>Sort by</label>
               <select
                 id={`${ids}-sort`}
@@ -423,7 +435,7 @@ export function MyWork({
               </button>
             ) : null}
           </div>
-          <p className="supporting" aria-live="polite">
+          <p className="work-count" aria-live="polite">
             {countText}
           </p>
           {rows.length === 0 ? (
