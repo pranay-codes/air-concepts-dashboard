@@ -27,7 +27,7 @@ class CreateJobServiceTest {
   private final UUID contact=UUID.fromString("6f1d2a3b-0000-4000-8000-000000000001");
   /** Every test starts with the work item's Xero contact stored; individual tests override it when needed. */
   private final org.springframework.jdbc.core.JdbcTemplate jdbc=contactOn(mock(org.springframework.jdbc.core.JdbcTemplate.class));
-  private final VworkClient.NewJob sent=request.withCustomerThirdPartyId(contact.toString()).withGroupId("9001");
+  private final VworkClient.NewJob sent=request.withCustomerThirdPartyId("1").withGroupId("9001");
   private final CreateJobService service=new CreateJobService(reservation,completion,outcomes,connections,jdbc,contexts,false);
 
   private org.springframework.jdbc.core.JdbcTemplate contactOn(org.springframework.jdbc.core.JdbcTemplate lookup) {
@@ -51,8 +51,40 @@ class CreateJobServiceTest {
     var order=inOrder(reservation,client,completion);
     order.verify(reservation).reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("J-1"),anyString(),isNull());
     order.verify(client).findByReference(credential,"J-1");
+    order.verify(client).createCustomer(eq(credential), eq("Synthetic customer"), eq(contact.toString()), eq("Alex"), eq("555123"), eq("Example Street"));
     order.verify(client).create(credential,sent);
     order.verify(completion).complete(eq(entity),eq(item),eq(operation),eq("revision"),any(),eq(OperationState.Result.CREATED));
+  }
+  @Test void glCustomer_existingNameIsUsedWithoutCreatingAnotherCustomer() {
+    client.createCustomer(credential,"Synthetic customer",null,null,null,null);
+    clearInvocations(client);
+    setup();
+    assertThat(service.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
+    verify(client,never()).createCustomer(any(),any(),any(),any(),any(),any());
+    verify(client).create(credential,sent);
+  }
+  @Test void glCustomer_newCustomerDoesNotRequireXeroContactId() {
+    doReturn(List.of()).when(jdbc).query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any());
+    setup();
+    assertThat(service.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
+    verify(client).createCustomer(eq(credential),eq("Synthetic customer"),isNull(),eq("Alex"),eq("555123"),eq("Example Street"));
+    verify(client).create(credential,sent);
+  }
+  @Test void glCustomer_ambiguousNameDoesNotCreateCustomerOrJob() {
+    doReturn(List.of(new VworkClient.Customer("1","Synthetic customer"),new VworkClient.Customer("2","SYNTHETIC CUSTOMER")))
+        .when(client).customers(credential);
+    setup();
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
+        failure -> assertThat(failure.code()).isEqualTo("VWORK_CUSTOMER_MULTIPLE_MATCHES"));
+    verify(client,never()).createCustomer(any(),any(),any(),any(),any(),any());
+    verify(client,never()).create(any(),any());
+  }
+  @Test void glCustomer_uncertainCustomerCreationHoldsTheOperationAndDoesNotCreateAJob() {
+    setup();
+    doThrow(new VworkFailure("VWORK_UNAVAILABLE","unavailable",0,null)).when(client).createCustomer(any(),any(),any(),any(),any(),any());
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOf(ApiFailure.class);
+    verify(outcomes).markUnknown(entity,item,operation);
+    verify(client,never()).create(any(),any());
   }
   @Test void gl14_existingJobIsLinkedWithoutAnotherCreate() {
     client.create(credential,request.withGroupId("9001"));
@@ -147,6 +179,7 @@ class CreateJobServiceTest {
     var live=mock(VworkClient.class);
     var created=new VworkClient.Job("123","J-1",null,"1",VworkClient.Status.UNASSIGNED,null,null,null);
     when(live.create(eq(credential),any())).thenReturn(created);
+    when(live.customers(credential)).thenReturn(List.of(new VworkClient.Customer("1", "Synthetic customer")));
     when(live.templates(credential)).thenReturn(List.of(new VworkClient.Template("1", "Installation")));
     when(connections.systemAccess()).thenReturn(new VworkConnectionService.Access("revision",credential,live,false));
     when(connections.syncAccess()).thenReturn(new VworkConnectionService.Access("revision",credential,live,false));
@@ -155,15 +188,18 @@ class CreateJobServiceTest {
     verify(live).create(credential,sent);
     verify(completion).complete(eq(entity),eq(item),eq(operation),eq("revision"),eq(created),eq(OperationState.Result.CREATED));
   }
-  @Test void gl26_liveCreationRefusesWhenTheWorkItemHasNoXeroContact() {
+  @Test void glCustomer_jobCanUseExistingCustomerWithoutXeroContactId() {
     doReturn(List.of()).when(jdbc).query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any());
     var live=mock(VworkClient.class);
+    setup();
+    when(live.templates(credential)).thenReturn(List.of(new VworkClient.Template("1", "Installation")));
+    when(live.customers(credential)).thenReturn(List.of(new VworkClient.Customer("1", "Synthetic customer")));
+    when(live.create(eq(credential),any())).thenReturn(new VworkClient.Job("123","J-1",null,"1",VworkClient.Status.UNASSIGNED,null,null,null));
     when(connections.systemAccess()).thenReturn(new VworkConnectionService.Access("revision",credential,live,false));
     when(connections.syncAccess()).thenReturn(new VworkConnectionService.Access("revision",credential,live,false));
     var enabled=new CreateJobService(reservation,completion,outcomes,connections,jdbc,contexts,true);
-    assertThatThrownBy(() -> enabled.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
-        failure -> assertThat(failure.code()).isEqualTo("VWORK_CUSTOMER_UNLINKED"));
-    verifyNoInteractions(reservation,completion,live);
+    assertThat(enabled.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
+    verify(live).create(credential,sent);
   }
   @Test void gl13_mockCreationRunsThroughRealReservationAndConfirmationServices() {
     var mirror=mock(com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository.class);

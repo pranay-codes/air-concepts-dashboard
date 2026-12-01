@@ -12,6 +12,21 @@ public final class MockVworkClient implements VworkClient {
   private final Map<String, Job> jobs = new LinkedHashMap<>();
   private final Map<String, Instant> updated = new HashMap<>();
   private int nextId = 1;
+  private final Map<String, Customer> customers = new LinkedHashMap<>();
+
+  @Override public synchronized List<Customer> customers(VworkCredential credential) {
+    Objects.requireNonNull(credential, "credential");
+    return List.copyOf(customers.values());
+  }
+
+  @Override public synchronized Customer createCustomer(VworkCredential credential, String name, String thirdPartyId,
+      String contact, String phone, String address) {
+    Objects.requireNonNull(credential, "credential");
+    if (blank(name)) throw failure("VWORK_INVALID_REQUEST", "Check the customer details.", 400);
+    var customer = new Customer(Integer.toString(customers.size() + 1), name);
+    customers.put(customer.id(), customer);
+    return customer;
+  }
 
   @Override public synchronized Job create(VworkCredential credential, NewJob draft) {
     Objects.requireNonNull(credential, "credential");

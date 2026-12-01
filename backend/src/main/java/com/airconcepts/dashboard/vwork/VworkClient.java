@@ -24,6 +24,9 @@ public interface VworkClient {
     @Override public String toString() { return "VworkJob[redacted]"; }
   }
   record Group(String id, String name) {}
+  record Customer(String id, String name) {
+    @Override public String toString() { return "VworkCustomer[redacted]"; }
+  }
   @io.swagger.v3.oas.annotations.media.Schema(name = "VworkAvailableTemplate", requiredProperties = {"id", "name"})
   record Template(String id, String name) {}
   record Page(List<Job> jobs, int page, int perPage, int totalPages, int totalEntries) {
@@ -31,7 +34,7 @@ public interface VworkClient {
   }
   /** No financial fields are accepted by the job-creation boundary. */
   record ScopeLine(String description, String quantity) {}
-  /** customerThirdPartyId carries the Xero contact ID; it is derived server-side, never taken from the browser. */
+  /** The server uses customerThirdPartyId for the Xero contact, then replaces it with the resolved vWork ID before posting. */
   record NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
       String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId) {
     public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
@@ -60,6 +63,8 @@ public interface VworkClient {
   Page updatedSince(VworkCredential credential, Set<String> groupIds, Instant after, int page);
   List<Group> groups(VworkCredential credential);
   List<Template> templates(VworkCredential credential);
+  List<Customer> customers(VworkCredential credential);
+  Customer createCustomer(VworkCredential credential, String name, String thirdPartyId, String contact, String phone, String address);
   List<Job> findByReference(VworkCredential credential, String reference);
   Job create(VworkCredential credential, NewJob draft);
 }
