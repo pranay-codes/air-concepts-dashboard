@@ -1,4 +1,4 @@
-﻿package com.airconcepts.dashboard.audit;
+package com.airconcepts.dashboard.audit;
 
 import java.io.ByteArrayInputStream;
 import java.io.StringWriter;
