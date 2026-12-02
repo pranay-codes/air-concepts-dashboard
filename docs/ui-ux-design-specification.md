@@ -53,7 +53,7 @@ Use shared `Intl.NumberFormat` and `Intl.DateTimeFormat` helpers with `en-NZ` de
 
 The desktop shell has a left sidebar, top context bar and scrollable workspace. The sidebar contains the Air Concepts identity, primary navigation, Settings and the signed-in user's identity. The top bar contains the entity selector, connection/freshness information and refresh control.
 
-Use this navigation order: **Overview, Tasks, Invoices, Service jobs, Projects, Payables, Forecast**. Place Settings separately near the bottom. Show authorised destinations only. Mark the active destination using teal text/icon, a tinted background and an accessible current-page state. Counts indicate actionable work and have a consistent meaning.
+Use this navigation order: **Overview, Tasks, Invoices, Service jobs, vWork jobs, Projects, Payables, Forecast**. Place Settings separately near the bottom. Show authorised destinations only. Mark the active destination using teal text/icon, a tinted background and an accessible current-page state. Counts indicate actionable work and have a consistent meaning.
 
 Allow the sidebar to collapse into an icon rail. Preserve destination order and provide accessible labels and focusable tooltips.
 

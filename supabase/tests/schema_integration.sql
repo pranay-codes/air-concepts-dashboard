@@ -104,4 +104,13 @@ select
       or has_table_privilege('authenticated', 'public.entities', 'UPDATE')
       or has_table_privilege('authenticated', 'public.entities', 'DELETE')
     then 'FAIL: anon or authenticated can write to public.entities' end)::int::text,
-    'PASS: anon and authenticated have no write privileges') as no_writes;
+    'PASS: anon and authenticated have no write privileges') as no_writes,
+  coalesce((case when exists (
+      select 1 from unnest(array['vwork_jobs','vwork_job_events','vwork_job_notes','vwork_job_operations',
+        'vwork_job_notifications','vwork_webhook_events','vwork_job_sync_state']) as t(name)
+      where to_regclass('public.' || t.name) is null
+        or not coalesce((select relrowsecurity from pg_class where oid=to_regclass('public.' || t.name)),false)
+        or has_table_privilege('authenticated',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE')
+        or has_table_privilege('anon',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE'))
+    then 'FAIL: a vWork jobs table is missing, lacks RLS or is open to a browser role' end)::int::text,
+    'PASS: vWork jobs tables are server-owned with RLS') as vwork_jobs_security;
