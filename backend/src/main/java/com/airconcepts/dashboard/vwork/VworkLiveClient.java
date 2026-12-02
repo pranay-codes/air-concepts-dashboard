@@ -384,7 +384,36 @@ public final class VworkLiveClient implements VworkClient {
     Instant planned = time(child(root, "planned_start_at"));
     // The documented free-text template_name is not proof of a stable template ID.
     return new Job(id, child(root, "third_party_id"), null, child(root, "template_name"), status,
-        child(root, "worker_name"), planned, completedAt(root), groupIds(child(root, "group_ids")), notes(root));
+        child(root, "worker_name"), planned, completedAt(root), groupIds(child(root, "group_ids")), notes(root),
+        limited(child(root, "customer_name"), 500), limited(child(root, "description"), 2000));
+  }
+
+  private static String limited(String value, int max) {
+    return value == null || value.isBlank() ? null : value.length() > max ? value.substring(0, max) : value;
+  }
+
+  /**
+   * Adds a note with the documented update call. The note array is the documented fragment; its `job` wrapper follows the
+   * Update page examples and is unverified against a live account (docs/spikes/gl-vwork-job-notes.md).
+   */
+  @Override public void addNote(VworkCredential credential, String jobId, String body) {
+    Objects.requireNonNull(credential, "credential");
+    if (jobId == null || !jobId.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid vWork job ID");
+    String text = required(body, 1000, "note");
+    var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<job><notes type=\"array\"><note>");
+    element(xml, "body", text);
+    xml.append("</note></notes></job>");
+    URI uri = URI.create(BASE + "/" + jobId + ".xml?api_key=" + encode(credential.value()));
+    Response response;
+    try {
+      response = transport.send("PUT", uri, xml.toString().getBytes(StandardCharsets.UTF_8), Map.of("Accept-Encoding", "gzip",
+          "Accept", "application/xml", "Content-Type", "application/xml; charset=utf-8"));
+    }
+    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
+    catch (Exception failure) { throw unavailable(); }
+    if (response == null) throw unavailable();
+    if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
+    if (!jobId.equals(parseJob(document(response)).id())) throw malformed();
   }
 
   /** Documented as a time with an offset; GMT applies when none is given. */

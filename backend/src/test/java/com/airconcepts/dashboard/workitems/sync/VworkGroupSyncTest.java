@@ -60,7 +60,8 @@ class VworkGroupSyncTest {
     when(repository.linkedJobs()).thenReturn(Set.of("1"));
     when(repository.unlinkedOpenItems(entity)).thenReturn(List.of(new VworkJobMatcher.OpenItem(second, "QU-7")));
     var result = sync.run(entity, () -> access);
-    verify(mirror, times(1)).apply(entity, item, "revision", linked);
+    // GL-VJ-02: an already linked quote is not rewritten; its job's status lives on the vWork jobs record.
+    verify(mirror, never()).apply(entity, item, "revision", linked);
     verify(mirror).apply(entity, second, "revision", manual);
     assertThat(result).isEqualTo(new VworkSync.Result(2, 1, 0));
     verify(repository).saveCursor(entity, now);

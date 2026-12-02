@@ -92,36 +92,6 @@ public class WorkItemService {
     return new WorkItemRepository.Item(id, entity, WorkItemStage.CLOSED, item.ownerId(), item.followUpDate(), item.notes(), version + 1);
   }
 
-  @Transactional
-  public WorkItemRepository.Item closeNoInvoice(CurrentUser user, UUID entity, UUID id, int version, String reason) {
-    if (reason == null || reason.isBlank() || reason.length() > 500) {
-      throw new ApiFailure(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "Enter a reason of 1 to 500 characters.");
-    }
-    UUID actor = actorId(user);
-    Role role = repository.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
-    if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
-    WorkItemRepository.Item item = item(entity, id);
-    if (item.stage() != WorkItemStage.JOB_COMPLETED) throw stageConflict();
-    requireVersion(item, version);
-    if (repository.hasBlockingOperation(entity, id)) throw operationInProgress();
-    if (repository.closeNoInvoice(entity, id, version, reason) != 1) throw stageConflict();
-    repository.auditNoInvoice(entity, id, actor, reason);
-    return new WorkItemRepository.Item(id, entity, WorkItemStage.CLOSED, item.ownerId(), item.followUpDate(), item.notes(), version + 1);
-  }
-
-  @Transactional
-  public WorkItemRepository.Item markSent(CurrentUser user, UUID entity, UUID id, int version) {
-    UUID actor=actorId(user);
-    Role role=repository.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
-    if (role!=Role.DIRECTOR && role!=Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
-    var item=item(entity,id);
-    if (item.stage()!=WorkItemStage.INVOICE_CREATED) throw stageConflict();
-    requireVersion(item,version);
-    if (repository.markSent(entity,id,version)!=1) throw stageConflict();
-    repository.auditMarkSent(entity,id,actor);
-    return new WorkItemRepository.Item(id,entity,WorkItemStage.INVOICED,item.ownerId(),item.followUpDate(),item.notes(),version+1);
-  }
-
   private WorkItemRepository.Item item(UUID entity, UUID id) {
     return repository.lockItem(entity, id).orElseThrow(() ->
         new ApiFailure(HttpStatus.NOT_FOUND, "WORK_ITEM_NOT_FOUND", "This work item is unavailable."));

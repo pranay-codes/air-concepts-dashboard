@@ -123,14 +123,18 @@ public class XeroInvoiceClient {
 
   /** Minimal linked-invoice observation; a sent flag is not proof of every Xero send path. */
   public record WorkflowInvoice(UUID id, String number, InvoiceStatus status, BigDecimal total,
-      BigDecimal amountDue, LocalDate dueDate, Boolean sentToContact, String reference, UUID contactId) {
+      BigDecimal amountDue, LocalDate dueDate, Boolean sentToContact, String reference, UUID contactId, LocalDate date) {
+    public WorkflowInvoice(UUID id, String number, InvoiceStatus status, BigDecimal total,
+        BigDecimal amountDue, LocalDate dueDate, Boolean sentToContact, String reference, UUID contactId) {
+      this(id,number,status,total,amountDue,dueDate,sentToContact,reference,contactId,null);
+    }
     public WorkflowInvoice(UUID id, String number, InvoiceStatus status, BigDecimal total,
         BigDecimal amountDue, LocalDate dueDate, Boolean sentToContact) {
-      this(id,number,status,total,amountDue,dueDate,sentToContact,null,null);
+      this(id,number,status,total,amountDue,dueDate,sentToContact,null,null,null);
     }
     public WorkflowInvoice(UUID id, String number, InvoiceStatus status, BigDecimal total,
         BigDecimal amountDue, LocalDate dueDate, Boolean sentToContact, String reference) {
-      this(id,number,status,total,amountDue,dueDate,sentToContact,reference,null);
+      this(id,number,status,total,amountDue,dueDate,sentToContact,reference,null,null);
     }
   }
 
@@ -147,7 +151,8 @@ public class XeroInvoiceClient {
     if (invoice == null || !id.equals(invoice.id()) || invoice.type() != InvoiceType.ACCREC || invoice.status() == null) throw malformed();
     return new WorkflowInvoice(invoice.id(),invoice.number(),invoice.status(),invoice.total(),invoice.amountDue(),
         date(invoice.dueString() != null ? invoice.dueString() : invoice.due(), true),invoice.sentToContact(),invoice.reference(),
-        invoice.contact()==null ? null : invoice.contact().id());
+        invoice.contact()==null ? null : invoice.contact().id(),
+        date(invoice.dateString() != null ? invoice.dateString() : invoice.date(), true));
   }
 
   private InvoiceViews.Summary summary(InvoiceBody i, InvoiceType type) {

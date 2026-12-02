@@ -45,7 +45,6 @@ class WorkItemEndpointTest {
     when(reads.get(any(), eq(entity), eq(item))).thenReturn(mock(WorkItemReadService.Detail.class));
     when(actions.edit(any(), any(), any(), anyInt(), anyBoolean(), any(), anyBoolean(), anyBoolean(), any(),
         anyBoolean(), any(), anyBoolean())).thenReturn(mock(WorkItemReadService.Detail.class));
-    when(actions.closeNoInvoice(any(), any(), any(), anyInt(), any())).thenReturn(mock(WorkItemReadService.Detail.class));
   }
   private String path() { return "/api/v1/entities/" + entity + "/work-items/" + item; }
   private String auth() { return "Bearer " + TestJwts.TOKEN; }
@@ -85,17 +84,16 @@ class WorkItemEndpointTest {
 
   @Test void gl05_and_gl20_financeActionsRequireRoleAndValidReason() throws Exception {
     as(Role.STANDARD_USER);
-    mvc.perform(post(path()+"/no-invoice-needed").header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(path()+"/close-lost").header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"version\":1,\"reason\":\"No charge\"}")).andExpect(status().isForbidden());
     verifyNoInteractions(actions);
     as(Role.FINANCIAL_ADMIN);
     mvc.perform(post(path()+"/close-lost").header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"version\":1,\"reason\":\" \"}")).andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+    // GL-VJ-02: invoicing actions no longer exist on Service Jobs.
     mvc.perform(post(path()+"/no-invoice-needed").header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
-        .content("{\"version\":1,\"reason\":\"No charge\"}")).andExpect(status().isOk())
-        .andExpect(header().string("Cache-Control", "no-store"));
-    verify(actions).closeNoInvoice(any(), eq(entity), eq(item), eq(1), eq("No charge"));
+        .content("{\"version\":1,\"reason\":\"No charge\"}")).andExpect(status().is4xxClientError());
   }
 
   @Test void gl04_unknownFieldsAreStillRejectedRatherThanIgnored() throws Exception {
@@ -105,16 +103,11 @@ class WorkItemEndpointTest {
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     verifyNoInteractions(actions);
   }
-  @Test void gl21_markSentRequiresFinanceAndPassesVersion() throws Exception {
-    as(Role.STANDARD_USER);
-    mvc.perform(post(path()+"/mark-sent").header("Authorization",auth()).contentType(MediaType.APPLICATION_JSON)
-        .content("{\"version\":2}")).andExpect(status().isForbidden());
-    verifyNoInteractions(actions);
+  @Test void glvj02_markSentIsNoLongerAServiceJobsAction() throws Exception {
     as(Role.FINANCIAL_ADMIN);
-    when(actions.markSent(any(),eq(entity),eq(item),eq(2))).thenReturn(mock(WorkItemReadService.Detail.class));
     mvc.perform(post(path()+"/mark-sent").header("Authorization",auth()).contentType(MediaType.APPLICATION_JSON)
-        .content("{\"version\":2}")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
-    verify(actions).markSent(any(),eq(entity),eq(item),eq(2));
+        .content("{\"version\":2}")).andExpect(status().is4xxClientError());
+    verifyNoInteractions(actions);
   }
 
   @Test void gl06_detailRequiresActiveUserAndEntityValidation() throws Exception {
@@ -131,18 +124,17 @@ class WorkItemEndpointTest {
 
   @Test void gl01_detailOmitsOptionalNullFieldsForTheGeneratedClient() throws Exception {
     as(Role.STANDARD_USER);
-    var summary = new WorkItemReadService.Summary(item, entity, "Example entity", UUID.randomUUID(), "Q-1", null,
+    var summary = new WorkItemReadService.Summary(item, entity, "Example entity", UUID.randomUUID(), "Q-1", null, null,
         null, "SENT", null, null, WorkItemStage.QUOTED, null, null, null, Instant.EPOCH, 0,
         false, "FOLLOW_UP", Set.of(), Set.of(), 0);
     var view = new WorkItemReadService.Detail(summary, null, null,
         new WorkItemReadService.VworkPanel(null, null, null, null, null, null, null, "NOT_APPLICABLE", "NOT_CHECKED"),
-        new WorkItemReadService.InvoicePanel(null, null, null, null, null, null, null),
         new WorkItemReadService.Links(null, null, null), List.of(), List.of(), Set.of());
     when(reads.get(any(), eq(entity), eq(item))).thenReturn(view);
     mvc.perform(get(path()).header("Authorization", auth())).andExpect(status().isOk())
         .andExpect(jsonPath("$.notes").doesNotHaveJsonPath())
         .andExpect(jsonPath("$.vwork.jobId").doesNotHaveJsonPath())
-        .andExpect(jsonPath("$.invoice.invoiceId").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.invoice").doesNotHaveJsonPath())
         .andExpect(jsonPath("$.links.xeroQuoteUrl").doesNotHaveJsonPath());
   }
 

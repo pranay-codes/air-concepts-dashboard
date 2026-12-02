@@ -23,7 +23,7 @@ class ConfigurationAlignmentTest {
   private static final Set<String> LEGACY = Set.of("DASHBOARD_VWORK_MODE");
   /** Mock providers need the local or test profile; the audience keeps its default everywhere. */
   private static final Set<String> NOT_DEPLOYED =
-      Set.of("XERO_INVOICE_MODE", "XERO_QUOTE_ACCEPT_MODE", "SUPABASE_JWT_AUDIENCE");
+      Set.of("XERO_QUOTE_ACCEPT_MODE", "SUPABASE_JWT_AUDIENCE");
 
   @Test
   void cfg04_everyVariableIsInTheExampleFileAndTheReference() throws IOException {

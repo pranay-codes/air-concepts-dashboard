@@ -18,12 +18,16 @@ import org.springframework.context.annotation.Configuration;
 /** Sync wiring; scheduled execution is separately opt-in. */
 @Configuration
 public class GreenLineSyncConfig {
-  @Bean InvoiceGateway invoiceGateway(@Value("${dashboard.xero.invoice-mode:disabled}") String mode, Environment environment) {
+  /** disabled (default), mock (local and test only) or live, which uses Xero through the documented invoice endpoints. */
+  @Bean InvoiceGateway invoiceGateway(@Value("${dashboard.xero.invoice-mode:disabled}") String mode, Environment environment,
+      XeroInvoiceClient invoices, XeroInvoiceWriteClient writer) {
     if ("mock".equals(mode) && environment.acceptsProfiles(Profiles.of("local","test"))) return new MockInvoiceGateway();
+    if ("live".equals(mode)) return new com.airconcepts.dashboard.vworkjobs.XeroInvoiceGateway(invoices, writer);
     if (!"disabled".equals(mode)) throw new IllegalArgumentException("Unsupported invoice provider mode");
     return new InvoiceGateway() {
       public boolean available() { return false; }
       public Search find(TenantAccess access, String jobId, String quoteNumber) { throw new IllegalStateException("Invoice provider disabled"); }
+      public XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, java.util.UUID invoiceId) { throw new IllegalStateException("Invoice provider disabled"); }
       public XeroInvoiceClient.WorkflowInvoice create(TenantAccess access, DraftInvoice draft, java.util.UUID operation) {
         throw new IllegalStateException("Invoice provider disabled");
       }
@@ -53,20 +57,8 @@ public class GreenLineSyncConfig {
     return new QuoteSync(mirror, new DocumentedQuoteSource(quotes), new InvoiceReferenceLookup(invoices, false));
   }
 
-  @Bean InvoiceSync greenLineInvoiceSync(InvoiceMirrorRepository repository, InvoiceMirrorService mirror, XeroInvoiceClient invoices,
-      InvoiceGateway gateway) {
-    if (gateway instanceof MockInvoiceGateway mock) return new InvoiceSync(repository,mirror,mock::read,true,
-        (access,jobId,quoteNumber) -> mock.find(access,jobId,quoteNumber).matches().stream()
-            .map(XeroInvoiceClient.WorkflowInvoice::id).collect(java.util.stream.Collectors.toUnmodifiableSet()),true);
-    // Xero documents SentToContact as the indicator shown as sent in its interface.
-    // Invoice matching runs for every open work item on every sync, at all times, always in the budgeted mode.
-    return new InvoiceSync(repository,mirror,invoices::workflowInvoice,true,
-        new ManualInvoiceLookup(invoices,true)::find,true,false,true);
-  }
-
   @Bean GreenLineSyncService greenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes,
-      XeroConnectionService connections, EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
-      InvoiceSync invoices) {
-    return new GreenLineSyncService(repository, quotes, connections, entities, clock, vwork, vworkConnections,invoices);
+      XeroConnectionService connections, EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections) {
+    return new GreenLineSyncService(repository, quotes, connections, entities, clock, vwork, vworkConnections);
   }
 }

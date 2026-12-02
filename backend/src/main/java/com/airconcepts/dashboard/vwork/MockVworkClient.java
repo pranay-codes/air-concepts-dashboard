@@ -13,6 +13,9 @@ public final class MockVworkClient implements VworkClient {
   private final Map<String, Instant> updated = new HashMap<>();
   private int nextId = 1;
   private final Map<String, Customer> customers = new LinkedHashMap<>();
+  private VworkFailure noteFailure;
+  private boolean noteAppliedDespiteFailure;
+  private int noteCalls;
 
   @Override public synchronized List<Customer> customers(VworkCredential credential) {
     Objects.requireNonNull(credential, "credential");
@@ -71,20 +74,48 @@ public final class MockVworkClient implements VworkClient {
     Objects.requireNonNull(credential, "credential");
     return jobs.values().stream().filter(job -> Objects.equals(job.reference(), reference)).toList();
   }
+  /** Test hook: the next note call fails; with applied=true the note is still stored, as when a response is lost. */
+  public synchronized void failNextNote(VworkFailure failure, boolean applied) { noteFailure = failure; noteAppliedDespiteFailure = applied; }
+  public synchronized int noteCalls() { return noteCalls; }
+  /** Test hook: the job as vWork would report it after a person completed it, with a customer and description. */
+  public synchronized void describe(String id, String customerName, String description) {
+    var c = get(id);
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(),
+        c.groupIds(), c.notes(), customerName, description));
+  }
+  @Override public synchronized void addNote(VworkCredential credential, String jobId, String body) {
+    Objects.requireNonNull(credential, "credential");
+    noteCalls++;
+    var c = get(jobId);
+    if (blank(body)) throw failure("VWORK_INVALID_REQUEST", "Check the note.", 422);
+    if (noteFailure != null) {
+      var failure = noteFailure;
+      noteFailure = null;
+      if (noteAppliedDespiteFailure) store(c, body);
+      throw failure;
+    }
+    store(c, body);
+  }
+  private void store(Job c, String body) {
+    var notes = new ArrayList<>(c.notes());
+    notes.add(body);
+    put(new Job(c.id(), c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(),
+        c.groupIds(), notes, c.customerName(), c.description()));
+  }
   public synchronized void assignGroups(String id, Set<String> groupIds) {
     var c = get(id);
-    put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(), groupIds, c.notes()));
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(), groupIds, c.notes(), c.customerName(), c.description()));
   }
   public synchronized void schedule(String id, String worker, Instant start) {
     if (blank(worker) || start == null) throw new IllegalArgumentException("Worker and start are required");
     var c = get(id);
-    put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.ASSIGNED, worker, start, null, c.groupIds(), c.notes()));
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.ASSIGNED, worker, start, null, c.groupIds(), c.notes(), c.customerName(), c.description()));
   }
   public synchronized void complete(String id, Instant completedAt) {
     Objects.requireNonNull(completedAt, "completedAt");
     var c = get(id);
     put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.COMPLETED, c.workerName(), c.plannedStart(), completedAt,
-        c.groupIds(), c.notes()));
+        c.groupIds(), c.notes(), c.customerName(), c.description()));
   }
   private Job put(Job job) {
     jobs.put(job.id(), job);

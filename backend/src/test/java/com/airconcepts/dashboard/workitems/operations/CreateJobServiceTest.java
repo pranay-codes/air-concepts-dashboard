@@ -206,11 +206,11 @@ class CreateJobServiceTest {
     var items=mock(com.airconcepts.dashboard.workitems.WorkItemRepository.class);
     var ops=mock(ExternalOperationRepository.class);
     var state=new com.airconcepts.dashboard.workitems.StageMachine.State(
-        com.airconcepts.dashboard.workitems.WorkItemStage.TO_SCHEDULE,actor,null,null,false,false,Set.of());
+        com.airconcepts.dashboard.workitems.WorkItemStage.TO_SCHEDULE,actor,null,null,false,Set.of());
     var settings=new com.airconcepts.dashboard.workitems.StageMachine.Settings(null,false,actor,true);
     when(mirror.lock(entity,item,"revision")).thenReturn(
-        Optional.of(new com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository.Item(4,"J-1",null,null,null,null,null,state,settings,2)),
-        Optional.of(new com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository.Item(5,"J-1",null,null,null,null,null,state,settings,2)));
+        Optional.of(new com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository.Item(4,"J-1",null,state,settings)),
+        Optional.of(new com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository.Item(5,"J-1",null,state,settings)));
     when(mirror.groupOwners()).thenReturn(Map.of("9001",entity));
     when(items.lockActor(actor)).thenReturn(Optional.of(Role.DIRECTOR));
     when(items.lockItem(entity,item)).thenReturn(Optional.of(new com.airconcepts.dashboard.workitems.WorkItemRepository.Item(
@@ -225,7 +225,7 @@ class CreateJobServiceTest {
     when(connections.systemAccess()).thenReturn(access);
     when(connections.syncAccess()).thenReturn(access);
     var realReservation=new VworkJobReservation(mirror,new OperationReservationService(items,ops));
-    var realCompletion=new VworkOperationCompletion(mirror,ops);
+    var realCompletion=new VworkOperationCompletion(mirror,ops,org.mockito.Mockito.mock(com.airconcepts.dashboard.vworkjobs.VworkJobRecorder.class));
     var realService=new CreateJobService(realReservation,realCompletion,new OperationOutcomeService(items,ops),connections,jdbc,contexts,false);
     var result=realService.submit(user,entity,item,4,request);
     assertThat(result.outcome()).isEqualTo(OperationState.Result.CREATED);

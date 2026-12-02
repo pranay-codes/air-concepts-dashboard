@@ -47,8 +47,7 @@ class OverviewEndpointTest {
     var to = LocalDate.parse("2026-11-25");
     signedInAs(Role.DIRECTOR);
     when(overview.get(any(), eq(entity), eq(from), eq(to))).thenReturn(new OverviewService.Overview(Instant.EPOCH,
-        from, to, List.of(), List.of(), List.of(), true, List.of(), false, List.of(), false, List.of(), 0, 0,
-        List.of(), List.of(), new OverviewService.OverviewInvoicesSent(0, List.of(), List.of(), false, 0)));
+        from, to, List.of(), List.of(), List.of(), true, List.of(), false, List.of(), false, List.of(), 0, List.of()));
     mvc.perform(get(PATH).param("entityId", entity.toString()).param("from", "2026-11-01").param("to", "2026-11-25")
             .header("Authorization", "Bearer " + TestJwts.TOKEN))
         .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))

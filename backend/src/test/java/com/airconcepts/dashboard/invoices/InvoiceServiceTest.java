@@ -16,7 +16,7 @@ class InvoiceServiceTest {
   private final XeroReadHealth health = mock(XeroReadHealth.class);
   private final InvoiceAssignmentRepository assignments = mock(InvoiceAssignmentRepository.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
-  private final InvoiceService service = new InvoiceService(connections, provider, health, assignments, clock);
+  private final InvoiceService service = new InvoiceService(connections, provider, health, assignments, mock(InvoiceJobLinks.class), clock);
   private final UUID entity = UUID.randomUUID();
 
   @Test void frUc15_13_deniesSupplierBillsBeforeLookingUpTokensOrCallingProvider() {

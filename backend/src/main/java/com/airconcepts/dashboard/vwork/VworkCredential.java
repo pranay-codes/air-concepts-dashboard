@@ -8,5 +8,7 @@ public final class VworkCredential {
     this.value = value.strip();
   }
   String value() { return value; }
+  /** Only for verifying the HMAC signature on vWork webhooks, which vWork keys with the API key. */
+  public byte[] webhookKey() { return value.getBytes(java.nio.charset.StandardCharsets.UTF_8); }
   @Override public String toString() { return "VworkCredential[redacted]"; }
 }

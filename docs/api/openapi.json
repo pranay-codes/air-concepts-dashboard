@@ -1009,104 +1009,6 @@
         } ]
       }
     },
-    "/api/v1/entities/{entityId}/work-items/{itemId}/no-invoice-needed" : {
-      "post" : {
-        "tags" : [ "work-item-controller" ],
-        "summary" : "Close a work item that needs no invoice",
-        "operationId" : "closeWorkItemNoInvoice",
-        "parameters" : [ {
-          "name" : "entityId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "name" : "itemId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ReasonRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Detail"
-                }
-              }
-            }
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ]
-      }
-    },
-    "/api/v1/entities/{entityId}/work-items/{itemId}/mark-sent" : {
-      "post" : {
-        "tags" : [ "work-item-controller" ],
-        "summary" : "Confirm that an authorised invoice was sent",
-        "operationId" : "markInvoiceSent",
-        "parameters" : [ {
-          "name" : "entityId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "name" : "itemId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/VersionRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Detail"
-                }
-              }
-            }
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ]
-      }
-    },
     "/api/v1/entities/{entityId}/work-items/{itemId}/mark-accepted" : {
       "post" : {
         "tags" : [ "work-item-controller" ],
@@ -1156,55 +1058,6 @@
         } ]
       }
     },
-    "/api/v1/entities/{entityId}/work-items/{itemId}/invoice" : {
-      "post" : {
-        "tags" : [ "invoice-draft-controller" ],
-        "summary" : "Prepare a draft invoice for the job",
-        "operationId" : "prepareInvoice",
-        "parameters" : [ {
-          "name" : "entityId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "name" : "itemId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/PrepareInvoiceRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PrepareInvoiceResult"
-                }
-              }
-            }
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ]
-      }
-    },
     "/api/v1/entities/{entityId}/work-items/{itemId}/close-lost" : {
       "post" : {
         "tags" : [ "work-item-controller" ],
@@ -1244,6 +1097,418 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Detail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/reopen-invoicing" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Return a job closed as needing no invoice to the invoicing queue",
+        "operationId" : "reopenVworkJobInvoicing",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobVersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/refresh" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Read the job from vWork and its invoice from Xero again",
+        "operationId" : "refreshVworkJob",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/notes/{noteId}/retry" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Retry a vWork note that was not delivered",
+        "operationId" : "retryVworkJobNote",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "noteId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/no-invoice-needed" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Record that a completed job needs no invoice",
+        "operationId" : "closeVworkJobNoInvoice",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Create a draft Xero invoice for a completed job, or link the one that exists",
+        "operationId" : "createVworkJobInvoice",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobCreateInvoiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobInvoiceResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice-unlink" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Remove a job's invoice link, keeping the history",
+        "operationId" : "unlinkVworkJobInvoice",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice-review" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Review the draft invoice that would be created for a completed job",
+        "operationId" : "reviewVworkJobInvoice",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobInvoiceReview"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice-link" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Link an existing Xero sales invoice to a completed job",
+        "operationId" : "linkVworkJobInvoice",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/mark-invoiced" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Mark selected completed jobs as invoiced, one result per job",
+        "operationId" : "markVworkJobsInvoiced",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobMarkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarkInvoicedSummary"
                 }
               }
             }
@@ -2054,6 +2319,54 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/assignment" : {
+      "patch" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Assign a job's outstanding action to an active Director or Financial Admin",
+        "operationId" : "assignVworkJob",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobAssignRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/forecast/staffing/{id}" : {
       "patch" : {
         "tags" : [ "forecast-assumption-controller" ],
@@ -2234,7 +2547,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "QUOTED", "TO_SCHEDULE", "SCHEDULED", "WORK_IN_PROGRESS", "JOB_COMPLETED", "INVOICE_CREATED", "INVOICED", "CLOSED" ]
+            "enum" : [ "QUOTED", "TO_SCHEDULE", "JOB_CREATED", "CLOSED" ]
           }
         }, {
           "name" : "xeroStatus",
@@ -2628,11 +2941,11 @@
         } ]
       }
     },
-    "/api/v1/entities/{entityId}/work-items/{itemId}/invoice-draft" : {
+    "/api/v1/entities/{entityId}/vwork-jobs" : {
       "get" : {
-        "tags" : [ "invoice-draft-controller" ],
-        "summary" : "Review invoice details from the Xero quote",
-        "operationId" : "reviewInvoiceDraft",
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "List the entity's vWork jobs with their invoicing status",
+        "operationId" : "listVworkJobs",
         "parameters" : [ {
           "name" : "entityId",
           "in" : "path",
@@ -2642,12 +2955,80 @@
             "format" : "uuid"
           }
         }, {
-          "name" : "itemId",
-          "in" : "path",
-          "required" : true,
+          "name" : "tab",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "ALL",
+            "enum" : [ "ALL", "COMPLETED_NOT_INVOICED", "INVOICE_CREATED_NOT_SENT", "INVOICED" ]
+          }
+        }, {
+          "name" : "invoicingStatus",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "NOT_COMPLETED", "READY_TO_INVOICE", "INVOICE_CREATED", "INVOICED", "NEEDS_REVIEW", "NO_INVOICE_NEEDED" ]
+          }
+        }, {
+          "name" : "vworkStatus",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "ownerId",
+          "in" : "query",
+          "required" : false,
           "schema" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }, {
+          "name" : "search",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "COMPLETED_AT",
+            "enum" : [ "COMPLETED_AT", "SCHEDULED_START", "REFERENCE", "CUSTOMER", "UPDATED" ]
+          }
+        }, {
+          "name" : "direction",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "DESC",
+            "enum" : [ "ASC", "DESC" ]
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 1
+          }
+        }, {
+          "name" : "pageSize",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 25
           }
         } ],
         "responses" : {
@@ -2656,7 +3037,93 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/InvoiceDraftReview"
+                  "$ref" : "#/components/schemas/VworkJobPage"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}" : {
+      "get" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Read a vWork job with its history and notes",
+        "operationId" : "getVworkJob",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/xero-contacts" : {
+      "get" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Search the entity's Xero contacts for a job's billing details",
+        "operationId" : "searchVworkJobXeroContacts",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "search",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/XeroContactOption"
+                  }
                 }
               }
             }
@@ -3905,21 +4372,16 @@
           }
         }
       },
-      "ReasonRequest" : {
+      "VersionRequest" : {
         "type" : "object",
         "properties" : {
           "version" : {
             "type" : "integer",
             "format" : "int32",
             "minimum" : 0
-          },
-          "reason" : {
-            "type" : "string",
-            "maxLength" : 500,
-            "minLength" : 1
           }
         },
-        "required" : [ "reason", "version" ]
+        "required" : [ "version" ]
       },
       "Detail" : {
         "type" : "object",
@@ -3935,9 +4397,6 @@
           },
           "vwork" : {
             "$ref" : "#/components/schemas/VworkPanel"
-          },
-          "invoice" : {
-            "$ref" : "#/components/schemas/InvoicePanel"
           },
           "links" : {
             "$ref" : "#/components/schemas/Links"
@@ -3958,7 +4417,7 @@
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "EDIT_NOTES", "CLOSE_LOST", "CREATE_JOB", "PREPARE_INVOICE", "NO_INVOICE_NEEDED", "MARK_SENT", "MARK_ACCEPTED" ]
+              "enum" : [ "EDIT_NOTES", "CLOSE_LOST", "CREATE_JOB", "MARK_ACCEPTED" ]
             },
             "uniqueItems" : true
           }
@@ -4062,34 +4521,6 @@
           }
         }
       },
-      "InvoicePanel" : {
-        "type" : "object",
-        "properties" : {
-          "invoiceId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "invoiceNumber" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "string"
-          },
-          "sent" : {
-            "type" : "boolean"
-          },
-          "total" : {
-            "type" : "string"
-          },
-          "amountDue" : {
-            "type" : "string"
-          },
-          "dueDate" : {
-            "type" : "string",
-            "format" : "date"
-          }
-        }
-      },
       "Links" : {
         "type" : "object",
         "properties" : {
@@ -4171,6 +4602,9 @@
           "jobId" : {
             "type" : "string"
           },
+          "vworkJobId" : {
+            "type" : "string"
+          },
           "customerName" : {
             "type" : "string"
           },
@@ -4185,7 +4619,7 @@
           },
           "stage" : {
             "type" : "string",
-            "enum" : [ "QUOTED", "TO_SCHEDULE", "SCHEDULED", "WORK_IN_PROGRESS", "JOB_COMPLETED", "INVOICE_CREATED", "INVOICED", "CLOSED" ]
+            "enum" : [ "QUOTED", "TO_SCHEDULE", "JOB_CREATED", "CLOSED" ]
           },
           "closeReason" : {
             "type" : "string"
@@ -4265,7 +4699,23 @@
           }
         }
       },
-      "VersionRequest" : {
+      "ReasonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "reason", "version" ]
+      },
+      "VworkJobVersionRequest" : {
         "type" : "object",
         "properties" : {
           "version" : {
@@ -4276,7 +4726,299 @@
         },
         "required" : [ "version" ]
       },
-      "PrepareInvoiceRequest" : {
+      "VworkJob" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "entityName" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "vworkStatus" : {
+            "type" : "string"
+          },
+          "workerName" : {
+            "type" : "string"
+          },
+          "scheduledStart" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "quote" : {
+            "$ref" : "#/components/schemas/VworkJobQuote"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/VworkJobInvoice"
+          },
+          "invoicingStatus" : {
+            "type" : "string"
+          },
+          "nextAction" : {
+            "type" : "string"
+          },
+          "reviewReason" : {
+            "type" : "string"
+          },
+          "noInvoiceReason" : {
+            "type" : "string"
+          },
+          "owner" : {
+            "$ref" : "#/components/schemas/StaffRef"
+          },
+          "historic" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/VworkJobNote"
+          },
+          "syncedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "vworkUrl" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "deleted", "entityId", "entityName", "historic", "id", "invoicingStatus", "syncedAt", "version", "vworkStatus" ]
+      },
+      "VworkJobDetail" : {
+        "type" : "object",
+        "properties" : {
+          "job" : {
+            "$ref" : "#/components/schemas/VworkJob"
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VworkJobEvent"
+            }
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VworkJobNote"
+            }
+          }
+        },
+        "required" : [ "events", "job", "notes" ]
+      },
+      "VworkJobEvent" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "actor" : {
+            "$ref" : "#/components/schemas/StaffRef"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "eventType" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "eventType", "id", "source" ]
+      },
+      "VworkJobInvoice" : {
+        "type" : "object",
+        "properties" : {
+          "xeroInvoiceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "sentToContact" : {
+            "type" : "boolean"
+          },
+          "total" : {
+            "type" : "string"
+          },
+          "amountDue" : {
+            "type" : "string"
+          },
+          "invoiceDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "dueDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "checkedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "xeroInvoiceId" ]
+      },
+      "VworkJobNote" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "attempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "body" : {
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "postedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "nextAttemptAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "attempts", "body", "id", "kind", "status" ]
+      },
+      "VworkJobQuote" : {
+        "type" : "object",
+        "properties" : {
+          "workItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "xeroQuoteId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quoteNumber" : {
+            "type" : "string"
+          },
+          "xeroQuoteStatus" : {
+            "type" : "string"
+          },
+          "workflowStage" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "quoteNumber", "workItemId", "workflowStage", "xeroQuoteId", "xeroQuoteStatus" ]
+      },
+      "VworkJobReasonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "reason", "version" ]
+      },
+      "VworkJobBilling" : {
+        "type" : "object",
+        "properties" : {
+          "contactId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "lineAmountTypes" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VworkJobBillingLine"
+            }
+          }
+        },
+        "required" : [ "contactId", "currency", "lineAmountTypes", "lines" ]
+      },
+      "VworkJobBillingLine" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "string"
+          },
+          "unitAmount" : {
+            "type" : "string"
+          },
+          "accountCode" : {
+            "type" : "string"
+          },
+          "taxType" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountCode", "description", "quantity", "taxType", "unitAmount" ]
+      },
+      "VworkJobCreateInvoiceRequest" : {
         "type" : "object",
         "properties" : {
           "version" : {
@@ -4286,13 +5028,16 @@
           },
           "fingerprint" : {
             "type" : "string",
-            "minLength" : 1,
-            "pattern" : "[0-9a-f]{64}"
+            "maxLength" : 64,
+            "minLength" : 64
+          },
+          "billing" : {
+            "$ref" : "#/components/schemas/VworkJobBilling"
           }
         },
         "required" : [ "fingerprint", "version" ]
       },
-      "PrepareInvoiceResult" : {
+      "VworkJobInvoiceResult" : {
         "type" : "object",
         "properties" : {
           "operationId" : {
@@ -4300,11 +5045,136 @@
             "format" : "uuid"
           },
           "outcome" : {
-            "type" : "string",
-            "enum" : [ "CREATED", "LINKED_EXISTING", "NOT_FOUND", "ACCEPTED" ]
+            "type" : "string"
           }
         },
         "required" : [ "operationId", "outcome" ]
+      },
+      "VworkJobReviewRequest" : {
+        "type" : "object",
+        "properties" : {
+          "billing" : {
+            "$ref" : "#/components/schemas/VworkJobBilling"
+          }
+        }
+      },
+      "VworkJobInvoiceReview" : {
+        "type" : "object",
+        "properties" : {
+          "jobId" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "billingRequired" : {
+            "type" : "boolean"
+          },
+          "quoteNumber" : {
+            "type" : "string"
+          },
+          "customer" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "lineCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "billingRequired", "jobId", "source" ]
+      },
+      "VworkJobLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "invoiceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "invoiceId", "version" ]
+      },
+      "VworkJobMarkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "jobIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 120,
+              "minLength" : 1
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "jobIds" ]
+      },
+      "MarkInvoicedResult" : {
+        "type" : "object",
+        "properties" : {
+          "jobId" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "jobId", "outcome" ]
+      },
+      "MarkInvoicedSummary" : {
+        "type" : "object",
+        "properties" : {
+          "selected" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updated" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "alreadyInvoiced" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "needsReview" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MarkInvoicedResult"
+            }
+          }
+        },
+        "required" : [ "alreadyInvoiced", "failed", "needsReview", "results", "selected", "updated" ]
       },
       "GreenLineSyncRun" : {
         "type" : "object",
@@ -4732,6 +5602,21 @@
         },
         "required" : [ "version" ]
       },
+      "VworkJobAssignRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "ownerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "version" ]
+      },
       "XeroAuthorizationAttempt" : {
         "type" : "object",
         "properties" : {
@@ -4842,7 +5727,7 @@
           "uninvoiced" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/OverviewItem"
+              "$ref" : "#/components/schemas/OverviewJob"
             }
           },
           "uninvoicedTruncated" : {
@@ -4851,7 +5736,7 @@
           "unsent" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/OverviewItem"
+              "$ref" : "#/components/schemas/OverviewJob"
             }
           },
           "unsentTruncated" : {
@@ -4867,24 +5752,11 @@
             "type" : "integer",
             "format" : "int32"
           },
-          "completedAlreadyWhenFirstSeen" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "completedByOwner" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/OverviewPersonCount"
-            }
-          },
           "completedByTechnician" : {
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/OverviewPersonCount"
             }
-          },
-          "invoicesSent" : {
-            "$ref" : "#/components/schemas/OverviewInvoicesSent"
           }
         }
       },
@@ -4905,7 +5777,7 @@
         "properties" : {
           "step" : {
             "type" : "string",
-            "enum" : [ "QUOTE_TO_ACCEPTED", "ACCEPTED_TO_SCHEDULED", "QUOTE_TO_SCHEDULED", "SCHEDULED_TO_COMPLETED", "COMPLETED_TO_SENT" ]
+            "enum" : [ "QUOTE_TO_ACCEPTED", "ACCEPTED_TO_JOB_CREATED", "QUOTE_TO_JOB_CREATED" ]
           },
           "medianDays" : {
             "type" : "number",
@@ -4927,39 +5799,7 @@
             "type" : "integer",
             "format" : "int32"
           },
-          "excludedAlreadyComplete" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
           "excludedOutOfOrder" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }
-      },
-      "OverviewInvoicesSent" : {
-        "type" : "object",
-        "properties" : {
-          "count" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "totals" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/OverviewMoney"
-            }
-          },
-          "items" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/OverviewItem"
-            }
-          },
-          "truncated" : {
-            "type" : "boolean"
-          },
-          "paidNotSeenSent" : {
             "type" : "integer",
             "format" : "int32"
           }
@@ -4970,19 +5810,43 @@
         "properties" : {
           "summary" : {
             "$ref" : "#/components/schemas/Summary"
+          }
+        }
+      },
+      "OverviewJob" : {
+        "type" : "object",
+        "properties" : {
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
           },
-          "technician" : {
+          "entityName" : {
             "type" : "string"
+          },
+          "vworkJobId" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "invoicingStatus" : {
+            "type" : "string"
+          },
+          "historic" : {
+            "type" : "boolean"
+          },
+          "owner" : {
+            "$ref" : "#/components/schemas/StaffRef"
           },
           "invoiceNumber" : {
             "type" : "string"
-          },
-          "invoiceTotal" : {
-            "type" : "string"
-          },
-          "invoiceSentSeenAt" : {
-            "type" : "string",
-            "format" : "date-time"
           }
         }
       },
@@ -5018,7 +5882,7 @@
         "properties" : {
           "stage" : {
             "type" : "string",
-            "enum" : [ "QUOTED", "TO_SCHEDULE", "SCHEDULED", "WORK_IN_PROGRESS", "JOB_COMPLETED", "INVOICE_CREATED", "INVOICED", "CLOSED" ]
+            "enum" : [ "QUOTED", "TO_SCHEDULE", "JOB_CREATED", "CLOSED" ]
           },
           "count" : {
             "type" : "integer",
@@ -5051,6 +5915,12 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/Summary"
+            }
+          },
+          "vworkJobs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VworkJob"
             }
           },
           "generatedAt" : {
@@ -5323,48 +6193,68 @@
           }
         }
       },
-      "InvoiceDraftReview" : {
+      "VworkJobPage" : {
         "type" : "object",
         "properties" : {
-          "entityId" : {
-            "type" : "string",
-            "format" : "uuid"
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VworkJob"
+            }
           },
-          "itemId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "version" : {
+          "page" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "quoteNumber" : {
-            "type" : "string"
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
           },
-          "organisationName" : {
-            "type" : "string"
+          "pageCount" : {
+            "type" : "integer",
+            "format" : "int32"
           },
-          "customer" : {
+          "itemCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "generatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "generatedAt", "itemCount", "items", "page", "pageCount", "pageSize" ]
+      },
+      "XeroContactOption" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "InvoiceLinkedJob" : {
+        "type" : "object",
+        "properties" : {
+          "vworkJobId" : {
             "type" : "string"
           },
           "reference" : {
             "type" : "string"
           },
-          "lineCount" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "total" : {
+          "quoteNumber" : {
             "type" : "string"
           },
-          "currency" : {
-            "type" : "string"
-          },
-          "fingerprint" : {
+          "invoicingStatus" : {
             "type" : "string"
           }
         },
-        "required" : [ "currency", "customer", "entityId", "fingerprint", "itemId", "lineCount", "organisationName", "quoteNumber", "reference", "total", "version" ]
+        "required" : [ "vworkJobId" ]
       },
       "InvoicePage" : {
         "type" : "object",
@@ -5442,6 +6332,9 @@
           },
           "owner" : {
             "$ref" : "#/components/schemas/InvoiceOwner"
+          },
+          "linkedJob" : {
+            "$ref" : "#/components/schemas/InvoiceLinkedJob"
           }
         },
         "required" : [ "contact", "date", "id", "overdue", "status", "type" ]

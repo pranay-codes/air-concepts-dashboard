@@ -32,6 +32,7 @@ class InvoiceEndpointTest {
   @MockitoBean XeroInvoiceClient provider;
   @MockitoBean XeroReadHealth health;
   @MockitoBean InvoiceAssignmentRepository assignments;
+  @MockitoBean com.airconcepts.dashboard.invoices.InvoiceJobLinks jobLinks;
 
   private void as(Role role) {
     when(jwtDecoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(SUBJECT));

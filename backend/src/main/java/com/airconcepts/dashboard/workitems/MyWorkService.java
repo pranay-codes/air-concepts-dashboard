@@ -3,7 +3,8 @@ package com.airconcepts.dashboard.workitems;
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.time.BusinessTime;
-import java.math.BigDecimal;
+import com.airconcepts.dashboard.vworkjobs.VworkJobQueries;
+import com.airconcepts.dashboard.vworkjobs.VworkJobViews;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,16 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MyWorkService {
+  /** vworkJobs are the user's outstanding invoicing actions on vWork jobs; the other queues are quote work (GL-VJ-08). */
   public record MyWork(List<WorkItemReadService.Summary> needsAction, List<WorkItemReadService.Summary> waiting,
-      List<WorkItemReadService.Summary> needsAttention, Instant generatedAt, boolean truncated) {}
+      List<WorkItemReadService.Summary> needsAttention, List<VworkJobViews.Job> vworkJobs, Instant generatedAt, boolean truncated) {}
   record Candidate(WorkItemReadService.Summary summary, WorkItemStage stage, UUID owner, LocalDate followUp,
-      LocalDate invoiceDue, BigDecimal amountDue, Set<String> attention, boolean designated) {}
+      Set<String> attention, boolean designated) {}
   enum Bucket { NEEDS_ACTION, WAITING, ATTENTION, IGNORE }
   private final JdbcTemplate jdbc;
   private final WorkItemReadService views;
   private final Clock clock;
-  public MyWorkService(JdbcTemplate jdbc, WorkItemReadService views, Clock clock) {
-    this.jdbc = jdbc; this.views = views; this.clock = clock;
+  private final VworkJobQueries jobs;
+  public MyWorkService(JdbcTemplate jdbc, WorkItemReadService views, Clock clock, VworkJobQueries jobs) {
+    this.jdbc = jdbc; this.views = views; this.clock = clock; this.jobs = jobs;
   }
 
   @Transactional
@@ -44,15 +47,14 @@ public class MyWorkService {
         join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
         join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
         left join public.staff_users owner on owner.id=w.owner_id
-        where w.stage<>'CLOSED' and (cast(? as uuid) is null or w.entity_id=?)
+        where w.stage in ('QUOTED','TO_SCHEDULE') and (cast(? as uuid) is null or w.entity_id=?)
           and (w.owner_id=? or (cardinality(w.attention_codes)>0 and
             (?='DIRECTOR' or (w.owner_id is null and (?=s.default_owner_id or ?=s.service_manager_id)))))
         order by w.stage_entered_at,w.id limit 501
         """, (rs, n) -> {
           var summary = views.row(rs, user).summary();
           return new Candidate(summary, summary.stage(), summary.owner() == null ? null : summary.owner().id(),
-              summary.followUpDate(), rs.getObject("invoice_due_date", LocalDate.class), rs.getBigDecimal("invoice_amount_due"),
-              summary.attention(), rs.getBoolean("designated"));
+              summary.followUpDate(), summary.attention(), rs.getBoolean("designated"));
         }, actor, actor, entity, entity, actor, user.role().name(), actor, actor);
     var action = new ArrayList<WorkItemReadService.Summary>();
     var waiting = new ArrayList<WorkItemReadService.Summary>();
@@ -66,21 +68,21 @@ public class MyWorkService {
         case IGNORE -> { }
       }
     }
-    return new MyWork(List.copyOf(action), List.copyOf(waiting), List.copyOf(attention), clock.instant(), rows.size() > 500);
+    var vworkJobs = jobs.myWork(user, actor, entity);
+    return new MyWork(List.copyOf(action), List.copyOf(waiting), List.copyOf(attention), vworkJobs, clock.instant(),
+        rows.size() > 500 || vworkJobs.size() > 200);
   }
 
   static Bucket classify(Candidate item, UUID actor, Role role, LocalDate today) {
-    if (item.stage() == WorkItemStage.CLOSED) return Bucket.IGNORE;
+    if (item.stage() == WorkItemStage.CLOSED || item.stage() == WorkItemStage.JOB_CREATED) return Bucket.IGNORE;
     boolean owner = actor.equals(item.owner());
     if (!item.attention().isEmpty())
       return owner || role == Role.DIRECTOR || (item.owner() == null && item.designated()) ? Bucket.ATTENTION : Bucket.IGNORE;
     if (!owner) return Bucket.IGNORE;
     boolean action = switch (item.stage()) {
       case QUOTED -> item.followUp() == null || !item.followUp().isAfter(today);
-      case TO_SCHEDULE, JOB_COMPLETED, INVOICE_CREATED -> true;
-      case INVOICED -> item.invoiceDue() != null && item.invoiceDue().isBefore(today)
-          && item.amountDue() != null && item.amountDue().signum() > 0;
-      case SCHEDULED, WORK_IN_PROGRESS, CLOSED -> false;
+      case TO_SCHEDULE -> true;
+      case JOB_CREATED, CLOSED -> false;
     };
     return action ? Bucket.NEEDS_ACTION : Bucket.WAITING;
   }

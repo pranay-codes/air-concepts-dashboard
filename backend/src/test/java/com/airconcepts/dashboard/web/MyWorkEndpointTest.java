@@ -36,7 +36,7 @@ class MyWorkEndpointTest {
     var entity = UUID.randomUUID();
     when(jwtDecoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));
     when(roles.findRole(subject)).thenReturn(Optional.of(Role.STANDARD_USER));
-    when(work.get(any(), eq(entity))).thenReturn(new MyWorkService.MyWork(List.of(), List.of(), List.of(), Instant.EPOCH, true));
+    when(work.get(any(), eq(entity))).thenReturn(new MyWorkService.MyWork(List.of(), List.of(), List.of(), List.of(), Instant.EPOCH, true));
     mvc.perform(get("/api/v1/work-items/my-work").param("entityId", entity.toString())
         .header("Authorization", "Bearer " + TestJwts.TOKEN)).andExpect(status().isOk())
         .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.truncated").value(true));

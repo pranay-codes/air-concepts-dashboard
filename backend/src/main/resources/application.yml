@@ -7,6 +7,17 @@ spring:
       file-size-threshold: 6MB
   application:
     name: dashboard-api
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   datasource:
     url: ${DATABASE_URL}
     username: ${DATABASE_USER}
@@ -31,12 +42,31 @@ dashboard:
     invoice-write-enabled: ${XERO_INVOICE_WRITE_ENABLED:false}
     attachment-write-enabled: ${XERO_ATTACHMENT_WRITE_ENABLED:false}
     # "mock" is accepted under the local and test profiles only.
+    # disabled, live, or mock (local and test profiles only). live creates draft sales invoices only when a user asks.
     invoice-mode: ${XERO_INVOICE_MODE:disabled}
+    # Send the documented Idempotency-Key header on invoice creation only after a spike confirms it.
+    invoice-idempotency-verified: ${XERO_INVOICE_IDEMPOTENCY_VERIFIED:false}
     quote-accept-mode: ${XERO_QUOTE_ACCEPT_MODE:disabled}
   vwork:
     # mock or live; blank leaves vWork off. DASHBOARD_VWORK_MODE is the older name.
     mode: ${VWORK_MODE:${DASHBOARD_VWORK_MODE:}}
     job-creation-enabled: ${VWORK_JOB_CREATION_ENABLED:false}
+    # Writes the draft-created and invoiced notes to vWork jobs. Off until verified on Test; notes wait and are sent once on.
+    notes-enabled: ${VWORK_NOTES_ENABLED:false}
+    # https URL with {id}, for links to a vWork job in emails and pages. vWork documents no job URL, so none is assumed.
+    job-url-template: ${VWORK_JOB_URL_TEMPLATE:}
+  vwork-jobs:
+    scheduler-enabled: ${VWORK_JOBS_SCHEDULER_ENABLED:true}
+    # How far back the one-off backfill reads, to include completed jobs that were never invoiced.
+    backfill-days: ${VWORK_JOBS_BACKFILL_DAYS:90}
+    # Jobs completed longer ago than this when first seen are assigned but send no email.
+    notify-max-age-days: ${VWORK_JOBS_NOTIFY_MAX_AGE_DAYS:7}
+    recheck-minutes: ${VWORK_JOBS_RECHECK_MINUTES:30}
+    recheck-batch: ${VWORK_JOBS_RECHECK_BATCH:25}
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:}
+    dashboard-url: ${DASHBOARD_URL:}
   workflow:
     sync:
       enabled: ${WORKFLOW_SYNC_ENABLED:true}
@@ -53,6 +83,10 @@ dashboard:
       max-body-chars: ${XERO_DIAGNOSTICS_MAX_BODY_CHARS:4000}
 
 management:
+  health:
+    # The mail health check would open an SMTP connection on every health request.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

@@ -99,18 +99,6 @@ class GreenLineSettingsServiceTest {
     verify(repository, never()).auditSettings(any(), any(), any(), any());
   }
 
-  @Test void gl11_thresholdChangeRecalculatesExistingInvoiceDeadlines() {
-    when(repository.get(entity)).thenReturn(Optional.of(GreenLineSettingsRepository.Settings.defaults(entity)));
-    var changed = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 4, 90);
-    service.save(director, changed);
-    verify(repository).recalculateLateDates(entity, 4);
-  }
-
-  @Test void gl11_unchangedThresholdDoesNotRecalculateDeadlines() {
-    service.save(director, desired);
-    verify(repository, never()).recalculateLateDates(any(), anyInt());
-  }
-
   @Test void gl06_readDefaultsForActiveEntityAndRejectsMissingEntity() {
     when(repository.entityExists(entity)).thenReturn(true, false);
     assertThat(service.get(new CurrentUser(actor.toString(), Role.STANDARD_USER), entity))

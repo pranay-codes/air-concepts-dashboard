@@ -18,12 +18,12 @@ class VworkJobReservationTest {
   private final VworkMirrorRepository mirror=mock(VworkMirrorRepository.class);
   private final OperationReservationService reservations=mock(OperationReservationService.class);
   private final VworkJobReservation service=new VworkJobReservation(mirror, reservations);
-  private final StageMachine.State state=new StageMachine.State(WorkItemStage.TO_SCHEDULE, actor, null, null, false, false, Set.of());
+  private final StageMachine.State state=new StageMachine.State(WorkItemStage.TO_SCHEDULE, actor, null, null, false, Set.of());
   private final StageMachine.Settings settings=new StageMachine.Settings(null, false, actor, true);
 
   @Test void glTemplate04_rejectsOtherEntityAndAmbiguousGroups() {
     when(mirror.lock(entity,item,"revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
-        3,"J-1",null,null,null,null,null,state,settings,2)));
+        3,"J-1",null,state,settings)));
     for (var owners : List.of(Map.of("9001", UUID.randomUUID()), Map.of("9001", entity, "9002", entity))) {
       when(mirror.groupOwners()).thenReturn(owners);
       assertThatThrownBy(() -> service.reserveGroup(user,entity,item,3,"revision","9001","J-1","a".repeat(64),null))
@@ -34,7 +34,7 @@ class VworkJobReservationTest {
 
   @Test void gl13_reservesOnlyAfterLockingEntityConnectionAndTemplate() {
     when(mirror.lock(entity,item,"revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
-        3,"J-1",null,null,null,null,null,state,settings,2)));
+        3,"J-1",null,state,settings)));
     when(mirror.templateBelongsTo(entity,"template-a")).thenReturn(true);
     var reservation=new OperationReservationService.Reservation(operation,1);
     when(reservations.reserve(user,entity,item,3,ExternalOperationRepository.Kind.VWORK_CREATE_JOB,"J-1","a".repeat(64))).thenReturn(reservation);
@@ -46,7 +46,7 @@ class VworkJobReservationTest {
   }
   @Test void gl06_otherEntityTemplateNeverReservesAnOperation() {
     when(mirror.lock(entity,item,"revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
-        3,"J-1",null,null,null,null,null,state,settings,2)));
+        3,"J-1",null,state,settings)));
     assertThatThrownBy(() -> service.reserve(user,entity,item,3,"revision","other-template","J-1","a".repeat(64)))
         .isInstanceOf(com.airconcepts.dashboard.web.ApiFailure.class);
     verifyNoInteractions(reservations);

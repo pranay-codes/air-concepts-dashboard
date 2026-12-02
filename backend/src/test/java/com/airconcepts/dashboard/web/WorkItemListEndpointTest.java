@@ -66,7 +66,7 @@ class WorkItemListEndpointTest {
     active();
     var entity = UUID.randomUUID();
     var summary = new WorkItemReadService.Summary(UUID.randomUUID(), entity, "Example entity", UUID.randomUUID(),
-        "Q-1", null, null, "SENT", null, null, WorkItemStage.QUOTED, null, null, null,
+        "Q-1", null, null, null, "SENT", null, null, WorkItemStage.QUOTED, null, null, null,
         Instant.EPOCH, 0, false, "FOLLOW_UP", Set.of("JOB_ID_MISSING"), Set.of(), 0);
     when(work.list(any(), any())).thenReturn(new WorkItemListService.Page(List.of(summary), 1, 25, 1, 1));
     mvc.perform(get("/api/v1/work-items").header("Authorization", auth()).param("entityId", entity.toString()))

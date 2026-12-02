@@ -23,10 +23,10 @@ class VworkOperationLookupCommitTest {
   private final VworkOperationLookupCommit service=new VworkOperationLookupCommit(mirror,contexts,completion,operations);
 
   private void item(WorkItemStage stage, String job) {
-    var state=new StageMachine.State(stage,null,null,null,job!=null,false,Set.of("OPERATION_UNKNOWN"));
+    var state=new StageMachine.State(stage,null,null,null,job!=null,Set.of("OPERATION_UNKNOWN"));
     var settings=new StageMachine.Settings(null,false,null,false);
     when(mirror.lock(entity,item,"revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
-        4,"J-1",job,null,null,null,null,state,settings,2)));
+        4,"J-1",job,state,settings)));
   }
   @Test void gl22_notFoundRecordsOutcomeAndAttention() {
     item(WorkItemStage.TO_SCHEDULE,null);
@@ -40,7 +40,7 @@ class VworkOperationLookupCommitTest {
     order.verify(operations).auditOutcome(entity,item,operation,OperationState.Status.FAILED,"NOT_FOUND");
   }
   @Test void gl22_changedOrLinkedItemCannotBecomeNotFound() {
-    item(WorkItemStage.SCHEDULED,"job-1");
+    item(WorkItemStage.JOB_CREATED,"job-1");
     assertThatThrownBy(() -> service.notFound(user,entity,item,operation,"revision")).isInstanceOf(ApiFailure.class);
     verify(operations,never()).markNotFound(any(),any(),any());
   }

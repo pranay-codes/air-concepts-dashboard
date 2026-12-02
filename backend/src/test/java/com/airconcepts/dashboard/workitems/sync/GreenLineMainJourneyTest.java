@@ -15,9 +15,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
-/** Main journey with real domain/services and in-memory providers; persistence is a mock. */
+/** Quote to Job created with real domain/services and in-memory providers; persistence is a mock. */
 class GreenLineMainJourneyTest {
-  @Test void gl_main_acceptedQuoteJobCompletionAndDraftInvoice() {
+  @Test void gl_main_acceptedQuoteToJobCreated() {
     var entity=UUID.randomUUID(); var item=UUID.randomUUID(); var tenant=UUID.randomUUID(); var grant=UUID.randomUUID();
     var actor=UUID.randomUUID(); var quote=UUID.randomUUID(); var jobOperation=UUID.randomUUID(); var invoiceOperation=UUID.randomUUID();
     var user=new CurrentUser(actor.toString(),Role.DIRECTOR);
@@ -51,12 +51,9 @@ class GreenLineMainJourneyTest {
     when(vworkConnections.systemAccess()).thenReturn(vworkAccess);
     var jobs=mock(VworkMirrorRepository.class);
     when(jobs.lock(entity,item,"revision")).thenAnswer(call -> Optional.of(new VworkMirrorRepository.Item(
-        1,"J-1",jobId.get(),null,null,null,null,state.get(),settings,2)));
+        1,"J-1",jobId.get(),state.get(),settings)));
     when(jobs.templateBelongsTo(entity,"1")).thenReturn(true);
     when(jobs.groupOwners()).thenReturn(Map.of("9001",entity));
-    when(jobs.update(eq(entity),eq(item),any(),any(),any(),anyInt(),any(),any())).thenAnswer(call -> {
-      state.set(call.getArgument(3)); return 1;
-    });
     var operations=mock(ExternalOperationRepository.class);
     when(operations.lockOperation(entity,item,jobOperation)).thenReturn(Optional.of(new ExternalOperationRepository.Locked(
         ExternalOperationRepository.Kind.VWORK_CREATE_JOB,OperationState.Status.PENDING,"J-1")));
@@ -72,44 +69,15 @@ class GreenLineMainJourneyTest {
     var contactLookup=mock(org.springframework.jdbc.core.JdbcTemplate.class);
     doReturn(List.of(UUID.randomUUID())).when(contactLookup).query(anyString(),any(org.springframework.jdbc.core.RowMapper.class),any(),any());
     doReturn(List.of("9001")).when(contactLookup).query(anyString(),any(org.springframework.jdbc.core.RowMapper.class),eq(entity));
-    var jobService=new CreateJobService(jobReservation,new VworkOperationCompletion(jobs,operations),outcomes,vworkConnections,contactLookup,mock(VworkJobDraftContext.class),false);
+    var jobService=new CreateJobService(jobReservation,new VworkOperationCompletion(jobs,operations,org.mockito.Mockito.mock(com.airconcepts.dashboard.vworkjobs.VworkJobRecorder.class)),outcomes,vworkConnections,contactLookup,mock(VworkJobDraftContext.class),false);
     var jobRequest=new VworkClient.NewJob("J-1","1","Work",List.of(new VworkClient.ScopeLine("Install","1")),
         "Customer","Alex","555123","Example Street","");
     assertThat(jobService.submit(user,entity,item,0,jobRequest).outcome()).isEqualTo(OperationState.Result.CREATED);
-    var mirror=new VworkMirrorService(jobs,clock);
-    vwork.schedule(jobId.get(),"Technician",now);
-    mirror.apply(entity,item,"revision",vwork.job(credential,jobId.get()));
-    assertThat(state.get().stage()).isEqualTo(WorkItemStage.SCHEDULED);
-    vwork.complete(jobId.get(),now.plusSeconds(3600));
-    mirror.apply(entity,item,"revision",vwork.job(credential,jobId.get()));
-    assertThat(state.get().stage()).isEqualTo(WorkItemStage.JOB_COMPLETED);
-
-    var context=new InvoiceDraftContext.Context(quote,"Q-1","J-1",4,tenant,grant,"Example Xero");
-    var draft=DraftInvoice.fromQuote(quoteData,"J-1",LocalDate.of(2026,11,21));
-    var draftContexts=mock(InvoiceDraftContext.class);
-    when(draftContexts.load(user,entity,item)).thenReturn(context);
-    var reservation=mock(InvoiceReservation.class);
-    when(reservation.reserve(user,entity,item,context,draft.fingerprint())).thenReturn(new OperationReservationService.Reservation(invoiceOperation,1));
-    var connections=mock(XeroConnectionService.class);
-    when(connections.authorisedAccess(user,entity)).thenReturn(access);
-    var drafts=new InvoiceDraftService(draftContexts,connections,quoteClient,clock);
-    var mappings=mock(QuoteMirrorRepository.class); var mapping=new QuoteMirrorService.Mapping(entity,tenant,grant);
-    when(mappings.lockConfig(entity)).thenReturn(Optional.of(new QuoteMirrorRepository.Config(false,30,2,settings)));
-    when(mappings.lockMapping(mapping)).thenReturn(true);
-    var invoices=mock(InvoiceMirrorRepository.class);
-    when(invoices.lock(mapping,item)).thenAnswer(call -> Optional.of(new InvoiceMirrorRepository.Stored(5,null,state.get())));
-    when(invoices.referenceMatches(eq(mapping),any())).thenReturn(true);
-    when(invoices.link(eq(mapping),any(),any(),any(),eq(5),any(),any())).thenAnswer(call -> {
-      XeroInvoiceClient.WorkflowInvoice invoice=call.getArgument(2); invoiceId.set(invoice.id());
-      state.set(call.getArgument(3)); return 1;
-    });
-    when(operations.lockOperation(entity,item,invoiceOperation)).thenReturn(Optional.of(new ExternalOperationRepository.Locked(
-        ExternalOperationRepository.Kind.XERO_CREATE_INVOICE,OperationState.Status.PENDING,"J-1")));
-    var invoiceCompletion=new InvoiceOperationCompletion(mappings,invoices,operations,clock);
-    var prepare=new PrepareInvoiceService(drafts,reservation,invoiceCompletion,outcomes,connections,new MockInvoiceGateway());
-    assertThat(prepare.submit(user,entity,item,4,draft.fingerprint()).outcome()).isEqualTo(OperationState.Result.CREATED);
-    assertThat(state.get().stage()).isEqualTo(WorkItemStage.INVOICE_CREATED);
-    assertThat(invoiceId.get()).isNotNull();
-    verify(operations).complete(entity,item,invoiceOperation,OperationState.Result.CREATED,invoiceId.get().toString());
+    // GL-VJ-02: once vWork confirms the job the Service Jobs workflow is finished; scheduling, completion and invoicing
+    // are tracked on the vWork Jobs page (see CompletedJobWorkflowTest).
+    assertThat(state.get().stage()).isEqualTo(WorkItemStage.JOB_CREATED);
+    assertThat(state.get().jobLinked()).isTrue();
+    assertThat(jobId.get()).isNotNull();
+    verify(operations).complete(eq(entity),eq(item),eq(jobOperation),eq(OperationState.Result.CREATED),eq(jobId.get()));
   }
 }

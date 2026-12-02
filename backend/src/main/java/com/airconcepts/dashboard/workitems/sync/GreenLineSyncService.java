@@ -24,20 +24,14 @@ public class GreenLineSyncService {
   private final Clock clock;
   private final VworkSync vwork;
   private final VworkConnectionService vworkConnections;
-  private final InvoiceSync invoices;
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock) {
-    this(repository, quotes, connections, entities, clock, null, null, null);
+    this(repository, quotes, connections, entities, clock, null, null);
   }
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections) {
-    this(repository,quotes,connections,entities,clock,vwork,vworkConnections,null);
-  }
-  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
-      EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections, InvoiceSync invoices) {
     this.repository = repository; this.quotes = quotes; this.connections = connections; this.entities = entities; this.clock = clock;
     this.vwork = vwork; this.vworkConnections = vworkConnections;
-    this.invoices = invoices;
   }
 
   public UUID runManual(CurrentUser user, UUID entity) {
@@ -108,16 +102,7 @@ public class GreenLineSyncService {
     UUID run = repository.begin(entity, trigger, actor, clock.instant());
     try {
       var access = resolve.get();
-      ApiFailure invoiceFailure = null;
-      if (invoices != null) {
-        try { invoices.run(entity,resolve); }
-        catch (ApiFailure failure) {
-          if (!"INVOICE_SYNC_PARTIAL".equals(failure.code())) throw failure;
-          invoiceFailure = failure;
-        }
-      }
       var result = quotes.run(entity, resolve, null);
-      if (invoiceFailure != null) throw invoiceFailure;
       repository.succeed(entity, run, access, result, clock.instant());
       return run;
     } catch (ApiFailure failure) {

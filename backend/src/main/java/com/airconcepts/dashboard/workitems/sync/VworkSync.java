@@ -23,13 +23,19 @@ public class VworkSync {
   static final Duration FIRST_RUN_LOOKBACK = Duration.ofDays(30);
   /** 25 pages of 200 jobs. A larger backlog needs review rather than an unbounded run. */
   static final int MAX_PAGES = 25;
+  /** The one-off backfill reads further back than an incremental run, so it may span more pages. */
+  static final int MAX_BACKFILL_PAGES = 100;
   private final VworkMirrorRepository repository;
   private final VworkMirrorService mirror;
   private final Clock clock;
+  private final VworkJobSink jobs;
   public VworkSync(VworkMirrorRepository repository, VworkMirrorService mirror) { this(repository, mirror, Clock.systemUTC()); }
-  @Autowired
   public VworkSync(VworkMirrorRepository repository, VworkMirrorService mirror, Clock clock) {
-    this.repository = repository; this.mirror = mirror; this.clock = clock;
+    this(repository, mirror, clock, VworkJobSink.NONE);
+  }
+  @Autowired
+  public VworkSync(VworkMirrorRepository repository, VworkMirrorService mirror, Clock clock, VworkJobSink jobs) {
+    this.repository = repository; this.mirror = mirror; this.clock = clock; this.jobs = jobs;
   }
 
   public Result run(UUID entity, Supplier<VworkConnectionService.Access> resolve) {
@@ -43,28 +49,32 @@ public class VworkSync {
   private Result runByGroups(UUID entity, Supplier<VworkConnectionService.Access> resolve, VworkConnectionService.Access original,
       Map<String, UUID> owners, Set<String> groups) {
     Instant started = clock.instant();
+    // GL-VJ-04: the first run after the vWork Jobs table exists reads back far enough to include completed, uninvoiced jobs.
+    var backfillFrom = jobs.backfillFrom(entity, started);
     Instant after = repository.cursor(entity).map(cursor -> cursor.minus(OVERLAP)).orElse(started.minus(FIRST_RUN_LOOKBACK));
+    if (backfillFrom.isPresent() && backfillFrom.get().isBefore(after)) after = backfillFrom.get();
+    int maxPages = backfillFrom.isPresent() ? MAX_BACKFILL_PAGES : MAX_PAGES;
+    boolean sinkFailed = false;
     var seen = new HashSet<String>();
     List<VworkJobMatcher.OpenItem> unlinked = null;
     Set<String> linkedJobs = null;
     int observed = 0, linked = 0, ignored = 0, page = 1, totalPages;
     do {
       var current = requireAccess(resolve.get(), original);
+      Instant readAt = clock.instant();
       var result = current.provider().updatedSince(current.credential(), groups, after, page);
       requireAccess(resolve.get(), original);
       totalPages = result.totalPages();
-      if (totalPages > MAX_PAGES) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_SYNC_TOO_MANY_CHANGES",
+      if (totalPages > maxPages) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_SYNC_TOO_MANY_CHANGES",
           "Too many vWork job changes to read in one run. Ask an administrator to review the vWork sync.");
       for (var job : result.jobs()) {
         if (job == null || job.id() == null || !seen.add(job.id())) continue;
         var ownership = VworkJobMatcher.ownerOf(job.groupIds(), owners);
         if (ownership.owner() != VworkJobMatcher.Owner.OWNED || !entity.equals(ownership.entity())) { ignored++; continue; }
+        try { jobs.observe(entity, job, readAt, backfillFrom.isPresent() ? VworkJobSink.Source.BACKFILL : VworkJobSink.Source.SYNC); }
+        catch (RuntimeException failure) { sinkFailed = true; }
         var existing = repository.openItemForJob(entity, job.id());
-        if (existing.isPresent()) {
-          mirror.apply(entity, existing.get(), current.revision(), job);
-          observed++;
-          continue;
-        }
+        if (existing.isPresent()) { observed++; continue; }
         if (linkedJobs == null) linkedJobs = repository.linkedJobs();
         if (linkedJobs.contains(job.id())) { ignored++; continue; }
         if (unlinked == null) unlinked = new ArrayList<>(repository.unlinkedOpenItems(entity));
@@ -77,34 +87,28 @@ public class VworkSync {
       page++;
     } while (page <= totalPages);
     requireAccess(resolve.get(), original);
+    // A job that could not be recorded keeps the cursor where it was, so the next run reads it again.
+    if (sinkFailed) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_JOBS_PARTIAL", "Some vWork jobs could not be recorded. Retry the refresh.");
     repository.saveCursor(entity, started);
+    jobs.backfillComplete(entity, started);
     return new Result(observed, linked, ignored);
   }
 
   private Result runByJob(UUID entity, Supplier<VworkConnectionService.Access> resolve, VworkConnectionService.Access original) {
     int observed = 0, linked = 0, ignored = 0;
-    var candidates = new ArrayList<>(repository.candidates(entity));
-    if (original.searchVerified()) candidates.addAll(repository.additionalTrackingCandidates(entity));
-    for (var item : candidates) {
+    for (var item : repository.candidates(entity)) {
       var current = requireAccess(resolve.get(), original);
-      if (item.jobId() != null) {
-        var job = current.provider().job(current.credential(), item.jobId());
-        requireAccess(resolve.get(), original);
-        mirror.apply(entity, item.id(), current.revision(), job);
-        observed++;
-      } else {
-        if (!current.searchVerified()) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_SEARCH_UNVERIFIED",
-            "vWork reference search needs verification before automatic linking.");
-        var jobs = current.provider().findByReference(current.credential(), item.reference());
-        requireAccess(resolve.get(), original);
-        var match = VworkJobMatcher.match(entity, item.reference(), jobs, repository.templateOwners(), repository.linkedJobs());
-        if (match.outcome() == VworkJobMatcher.Outcome.MATCH) {
-          mirror.apply(entity, item.id(), current.revision(), match.job());
-          linked++; observed++;
-        } else if (match.outcome() == VworkJobMatcher.Outcome.NO_MATCH || match.outcome() == VworkJobMatcher.Outcome.OTHER_ENTITY
-            || match.outcome() == VworkJobMatcher.Outcome.UNMAPPED_TEMPLATE) ignored++;
-        else throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_LINK_UNVERIFIED", "The vWork job needs review before linking.");
-      }
+      if (!current.searchVerified()) throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_SEARCH_UNVERIFIED",
+          "vWork reference search needs verification before automatic linking.");
+      var found = current.provider().findByReference(current.credential(), item.reference());
+      requireAccess(resolve.get(), original);
+      var match = VworkJobMatcher.match(entity, item.reference(), found, repository.templateOwners(), repository.linkedJobs());
+      if (match.outcome() == VworkJobMatcher.Outcome.MATCH) {
+        mirror.apply(entity, item.id(), current.revision(), match.job());
+        linked++; observed++;
+      } else if (match.outcome() == VworkJobMatcher.Outcome.NO_MATCH || match.outcome() == VworkJobMatcher.Outcome.OTHER_ENTITY
+          || match.outcome() == VworkJobMatcher.Outcome.UNMAPPED_TEMPLATE) ignored++;
+      else throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_LINK_UNVERIFIED", "The vWork job needs review before linking.");
     }
     requireAccess(resolve.get(), original);
     return new Result(observed, linked, ignored);

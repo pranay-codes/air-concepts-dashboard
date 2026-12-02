@@ -14,7 +14,7 @@ class InvoiceAssignmentTest {
   private final XeroInvoiceClient provider = mock(XeroInvoiceClient.class);
   private final XeroReadHealth health = mock(XeroReadHealth.class);
   private final InvoiceAssignmentRepository assignments = mock(InvoiceAssignmentRepository.class);
-  private final InvoiceService service = new InvoiceService(connections, provider, health, assignments, Clock.systemUTC());
+  private final InvoiceService service = new InvoiceService(connections, provider, health, assignments, mock(InvoiceJobLinks.class), Clock.systemUTC());
 
   @Test void frUc15_07_32_standardUsersCannotAssignAndBillsCannotBeAssigned() {
     var entity = UUID.randomUUID(); var invoice = UUID.randomUUID();

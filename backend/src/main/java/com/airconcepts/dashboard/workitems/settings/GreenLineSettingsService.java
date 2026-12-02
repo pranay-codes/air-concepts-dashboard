@@ -54,9 +54,6 @@ public class GreenLineSettingsService {
     if (!before.equals(settings)) {
       repository.save(settings, actor);
       repository.auditSettings(settings.entityId(), actor, before, settings);
-      if (before.lateThresholdWorkingDays() != settings.lateThresholdWorkingDays()) {
-        repository.recalculateLateDates(settings.entityId(), settings.lateThresholdWorkingDays());
-      }
     }
     repository.fillUnowned(settings.entityId(), actor, settings.defaultOwnerId(), settings.serviceManagerId());
     return settings;

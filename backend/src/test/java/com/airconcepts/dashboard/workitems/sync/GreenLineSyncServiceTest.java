@@ -69,33 +69,6 @@ class GreenLineSyncServiceTest {
     verify(repository, never()).succeed(any(), any(), any(), any(), any());
   }
 
-  @Test void gl21_linkedInvoicesRefreshBeforeAnIncompleteQuoteRun() {
-    var invoices=mock(InvoiceSync.class);
-    var connected=new GreenLineSyncService(repository,sync,connections,entities,Clock.fixed(now,ZoneOffset.UTC),null,null,invoices);
-    when(repository.begin(entity,"MANUAL",actor,now)).thenReturn(run);
-    when(connections.authorisedAccess(user,entity)).thenReturn(access);
-    when(sync.run(eq(entity),any(),isNull())).thenThrow(new ApiFailure(HttpStatus.CONFLICT,"QUOTE_SYNC_COMPLETENESS_UNVERIFIED","Not verified."));
-    assertThatThrownBy(() -> connected.runManual(user,entity)).isInstanceOf(ApiFailure.class);
-    var order=inOrder(invoices,sync);
-    order.verify(invoices).run(eq(entity),any());
-    order.verify(sync).run(eq(entity),any(),isNull());
-    verify(repository).fail(entity,run,"QUOTE_SYNC_COMPLETENESS_UNVERIFIED",null,now);
-    verify(repository,never()).succeed(any(),any(),any(),any(),any());
-  }
-  @Test void gl_status_01_partialInvoiceFailureDoesNotPreventQuoteRefresh() {
-    var invoices=mock(InvoiceSync.class);
-    var connected=new GreenLineSyncService(repository,sync,connections,entities,Clock.fixed(now,ZoneOffset.UTC),null,null,invoices);
-    when(repository.begin(entity,"MANUAL",actor,now)).thenReturn(run);
-    when(connections.authorisedAccess(user,entity)).thenReturn(access);
-    when(invoices.run(eq(entity),any())).thenThrow(new ApiFailure(HttpStatus.CONFLICT,"INVOICE_SYNC_PARTIAL","Some invoices need review."));
-    when(sync.run(eq(entity),any(),isNull())).thenReturn(new QuoteSync.Result(1,1,0,0,0,0,true));
-    assertThatThrownBy(() -> connected.runManual(user,entity)).isInstanceOfSatisfying(ApiFailure.class,
-        failure -> assertThat(failure.code()).isEqualTo("INVOICE_SYNC_PARTIAL"));
-    verify(sync).run(eq(entity),any(),isNull());
-    verify(repository).fail(entity,run,"INVOICE_SYNC_PARTIAL",null,now);
-    verify(repository,never()).succeed(any(),any(),any(),any(),any());
-  }
-
   @Test void gl25_unexpectedErrorsAreRedactedAndRecorded() {
     when(repository.begin(entity, "MANUAL", actor, now)).thenReturn(run);
     when(connections.authorisedAccess(user, entity)).thenReturn(access);
@@ -147,7 +120,7 @@ class GreenLineSyncServiceTest {
     when(repository.begin(entity, "MANUAL", actor, now)).thenReturn(run);
     when(connections.authorisedAccess(user, entity)).thenReturn(access);
     assertThat(connected.runManual(user, entity)).isEqualTo(run);
-    var state = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, Set.of());
     verify(mirrorRepository).insert(eq(mapping), eq(quote), eq(state), eq(now), isNull(), eq("BACKFILL"));
     verify(repository).succeed(eq(entity), eq(run), eq(access), argThat(result -> result.created() == 1), eq(now));
   }

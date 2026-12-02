@@ -10,5 +10,7 @@ public interface InvoiceGateway {
   }
   boolean available();
   Search find(TenantAccess access, String jobId, String quoteNumber);
+  /** The current Xero view of one sales invoice; a missing or deleted invoice fails with a provider failure. */
+  XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, UUID invoiceId);
   XeroInvoiceClient.WorkflowInvoice create(TenantAccess access, DraftInvoice draft, UUID operation);
 }
