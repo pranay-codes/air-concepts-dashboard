@@ -32,7 +32,6 @@ SECRET = "test-only-secret-VALUE-987"
 CHECKED = {
     "backend/audit/retention-days": ("30", "3651"),
     "backend/xero/quote-workflow-enabled": ("true", "yes-please"),
-    "backend/xero/invoice-write-enabled": ("false", "1"),
     "backend/xero/attachment-write-enabled": ("TRUE", "on"),
     "backend/diagnostics/xero-enabled": ("true", "switched-on"),
     "backend/diagnostics/xero-include-bodies": ("False", "no-thanks"),
@@ -42,7 +41,6 @@ CHECKED = {
     "backend/workflow/sync-enabled": ("true", "sometimes"),
     "backend/forecast/sync-enabled": ("false", "daily"),
     "backend/forecast/financial-year-start-month": ("4", "13"),
-    "backend/xero/invoice-mode": ("live", "mock"),
     "backend/xero/invoice-idempotency-verified": ("false", "maybe"),
     "backend/vwork/notes-enabled": ("false", "later"),
     "backend/vwork-jobs/scheduler-enabled": ("true", "sometimes"),
@@ -74,7 +72,7 @@ def test_gl26_vwork_configuration_uses_separate_secure_key_and_retires_placehold
 @pytest.mark.parametrize("environment", ["test", "live"])
 def test_cfg03_workflow_switches_are_offered_for_both_environments(environment):
     offered = {key.path for key in setup.keys_for(environment)}
-    assert {"backend/xero/quote-workflow-enabled", "backend/xero/invoice-write-enabled",
+    assert {"backend/xero/quote-workflow-enabled",
             "backend/xero/attachment-write-enabled", "backend/vwork/job-creation-enabled",
             "backend/workflow/sync-enabled", "backend/forecast/sync-enabled",
             "backend/forecast/financial-year-start-month"} <= offered

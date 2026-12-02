@@ -21,9 +21,7 @@ Several backend switches used dotted internal names, were missing from `.env.EXA
 | Old name | Variable | Default | Parameter Store, under `backend/` |
 |---|---|---|---|
 | `dashboard.green-line.xero.read-enabled` | `XERO_QUOTE_WORKFLOW_ENABLED` | `false` | `xero/quote-workflow-enabled` |
-| `dashboard.green-line.xero.write-enabled` | `XERO_INVOICE_WRITE_ENABLED` | `false` | `xero/invoice-write-enabled` |
 | `dashboard.green-line.xero.attachments-write-enabled` | `XERO_ATTACHMENT_WRITE_ENABLED` | `false` | `xero/attachment-write-enabled` |
-| `dashboard.green-line.xero.invoice-mode` | `XERO_INVOICE_MODE` | `disabled` | none: `mock` needs the `local` or `test` profile |
 | `dashboard.green-line.xero.quote-accept-mode` | `XERO_QUOTE_ACCEPT_MODE` | `disabled` | none: same reason |
 | `dashboard.green-line.sync.enabled` | `WORKFLOW_SYNC_ENABLED` | `true` | `workflow/sync-enabled` |
 | `dashboard.forecast.sync.enabled` | `FORECAST_SYNC_ENABLED` | `true` | `forecast/sync-enabled` |
@@ -51,8 +49,8 @@ Several backend switches used dotted internal names, were missing from `.env.EXA
 
 ## Release gate
 
-The new mappings let a human enable Xero write permissions and live vWork job creation on Live. `GL-status-tracking.md` keeps live job creation off until the vWork spike items are verified on Test. This change does not remove that gate: a human must complete the verification before setting `vwork/job-creation-enabled` on Live.
+The remaining Xero write mapping controls attachment writes. Draft invoice writes are no longer configurable: deployed profiles use Xero, request the `accounting.invoices` scope, and retain user initiation and grant checks. `GL-status-tracking.md` keeps live vWork job creation off until the vWork spike items are verified on Test. A human must complete that verification before setting `vwork/job-creation-enabled` on Live.
 
 ## Out of scope
 
-API contract, migrations, frontend behaviour, real Xero invoice or quote-acceptance providers, and the Settings screen showing no Reconnect button while quote access is off.
+API contract, migrations, frontend behaviour, real Xero quote-acceptance providers, and the Settings screen showing no Reconnect button while quote access is off.

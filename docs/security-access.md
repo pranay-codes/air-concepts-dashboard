@@ -26,7 +26,6 @@ This page records who and what may read or write each environment's secrets and 
 | `backend/xero/frontend-callback-uri` | String | API `XERO_FRONTEND_CALLBACK_URI` | No |
 | `backend/xero/token-encryption-key` | SecureString | API `XERO_TOKEN_ENCRYPTION_KEY` | No |
 | `backend/xero/quote-workflow-enabled` | String | API `XERO_QUOTE_WORKFLOW_ENABLED` | No |
-| `backend/xero/invoice-write-enabled` | String | API `XERO_INVOICE_WRITE_ENABLED` (grants Xero write access) | No |
 | `backend/xero/attachment-write-enabled` | String | API `XERO_ATTACHMENT_WRITE_ENABLED` (grants Xero write access) | No |
 | `backend/vwork/mode` | String | API `VWORK_MODE` | No |
 | `backend/vwork/job-creation-enabled` | String | API `VWORK_JOB_CREATION_ENABLED` (creates real jobs in live mode) | No |

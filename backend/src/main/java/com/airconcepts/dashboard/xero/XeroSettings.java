@@ -12,15 +12,15 @@ public final class XeroSettings {
   private final Set<String> requestedScopes;
 
   public XeroSettings(String clientId, String clientSecret, String redirectUri, String frontendCallback) {
-    this(clientId, clientSecret, redirectUri, frontendCallback, false, false, false);
+    this(clientId, clientSecret, redirectUri, frontendCallback, false, false);
   }
   public XeroSettings(String clientId, String clientSecret, String redirectUri, String frontendCallback,
-      boolean quoteWorkflow, boolean invoiceWrite, boolean attachmentWrite) {
+      boolean quoteWorkflow, boolean attachmentWrite) {
     this.clientId = clientId;
     this.clientSecret = clientSecret;
     this.redirectUri = redirectUri;
     this.frontendCallback = frontendCallback;
-    this.requestedScopes = XeroScopes.requested(quoteWorkflow, invoiceWrite, attachmentWrite);
+    this.requestedScopes = XeroScopes.requested(quoteWorkflow, attachmentWrite);
   }
   public String clientId() { return clientId; }
   public String clientSecret() { return clientSecret; }

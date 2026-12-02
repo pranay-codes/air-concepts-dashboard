@@ -56,7 +56,6 @@ MONTH = Format(r"[1-9]|1[0-2]", "a month number from 1 to 12")
 WHOLE_NUMBER = Format(r"[0-9]{1,6}", "a whole number of up to 6 digits")
 RETENTION_DAYS = Format(r"[1-9][0-9]{0,2}|[12][0-9]{3}|3[0-5][0-9]{2}|36[0-4][0-9]|3650", "a number from 1 to 3650")
 VWORK_MODES = Format(r"mock|live", "mock or live")
-INVOICE_MODES = Format(r"disabled|live", "disabled or live")
 
 
 @dataclass(frozen=True)
@@ -94,9 +93,7 @@ KEYS = (
     Key("backend/xero/frontend-callback-uri", "String", "API XERO_FRONTEND_CALLBACK_URI", required=False),
     Key("backend/xero/token-encryption-key", "SecureString", "API XERO_TOKEN_ENCRYPTION_KEY (base64 32-byte key)", required=False),
     Key("backend/xero/quote-workflow-enabled", "String", "API XERO_QUOTE_WORKFLOW_ENABLED (true or false; adds contact access, then reconnect)", required=False, accepts=TRUE_OR_FALSE),
-    Key("backend/xero/invoice-write-enabled", "String", "API XERO_INVOICE_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/xero/attachment-write-enabled", "String", "API XERO_ATTACHMENT_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
-    Key("backend/xero/invoice-mode", "String", "API XERO_INVOICE_MODE (disabled or live; live creates draft invoices when a user asks)", required=False, accepts=INVOICE_MODES),
     Key("backend/xero/invoice-idempotency-verified", "String", "API XERO_INVOICE_IDEMPOTENCY_VERIFIED (true or false; only after a spike confirms Idempotency-Key)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-enabled", "String", "API XERO_DIAGNOSTICS_ENABLED (true or false; Test only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-include-bodies", "String", "API XERO_DIAGNOSTICS_INCLUDE_BODIES (true or false; synthetic Test data only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),

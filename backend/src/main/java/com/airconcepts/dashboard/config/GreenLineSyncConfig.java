@@ -18,20 +18,10 @@ import org.springframework.context.annotation.Configuration;
 /** Sync wiring; scheduled execution is separately opt-in. */
 @Configuration
 public class GreenLineSyncConfig {
-  /** disabled (default), mock (local and test only) or live, which uses Xero through the documented invoice endpoints. */
-  @Bean InvoiceGateway invoiceGateway(@Value("${dashboard.xero.invoice-mode:disabled}") String mode, Environment environment,
-      XeroInvoiceClient invoices, XeroInvoiceWriteClient writer) {
-    if ("mock".equals(mode) && environment.acceptsProfiles(Profiles.of("local","test"))) return new MockInvoiceGateway();
-    if ("live".equals(mode)) return new com.airconcepts.dashboard.vworkjobs.XeroInvoiceGateway(invoices, writer);
-    if (!"disabled".equals(mode)) throw new IllegalArgumentException("Unsupported invoice provider mode");
-    return new InvoiceGateway() {
-      public boolean available() { return false; }
-      public Search find(TenantAccess access, String jobId, String quoteNumber) { throw new IllegalStateException("Invoice provider disabled"); }
-      public XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, java.util.UUID invoiceId) { throw new IllegalStateException("Invoice provider disabled"); }
-      public XeroInvoiceClient.WorkflowInvoice create(TenantAccess access, DraftInvoice draft, java.util.UUID operation) {
-        throw new IllegalStateException("Invoice provider disabled");
-      }
-    };
+  /** Real Xero writes are available in deployed profiles; local/test profiles use a synthetic tenant-scoped gateway. */
+  @Bean InvoiceGateway invoiceGateway(Environment environment, XeroInvoiceClient invoices, XeroInvoiceWriteClient writer) {
+    if (environment.acceptsProfiles(Profiles.of("local", "test"))) return new MockInvoiceGateway();
+    return new com.airconcepts.dashboard.vworkjobs.XeroInvoiceGateway(invoices, writer);
   }
   /** Quote acceptance is off unless a mock mode is chosen for local or test profiles; live Xero writes stay disabled. */
   @Bean QuoteAcceptGateway quoteAcceptGateway(@Value("${dashboard.xero.quote-accept-mode:disabled}") String mode, Environment environment) {

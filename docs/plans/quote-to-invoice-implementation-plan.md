@@ -1814,7 +1814,7 @@ flowchart LR
 
 #### GL-T27 Prepare invoice backend [S]
 - **Requirements:** GL-06, 17, 19, 22.
-- **Files (new):** `xero/{XeroInvoiceWriteClient, XeroWriteErrors, DraftInvoice}.java`, `workitems/operations/PrepareInvoiceService.java`, the `POST …/invoice` route; scope flag `dashboard.green-line.xero.write-enabled`.
+- **Files (new):** `xero/{XeroInvoiceWriteClient, XeroWriteErrors, DraftInvoice}.java`, `workitems/operations/PrepareInvoiceService.java`, the `POST …/invoice` route; OAuth consent always requests `accounting.invoices` for draft creation.
 - **Instructions:** follow §8.1.3. The tenant comes only from `authorisedAccess(user, item.entityId)`.
 - **Acceptance:**
   - The draft has the same lines, quantities and prices as the quote, and Reference `"<Job ID> / <QuoteNumber>"`.

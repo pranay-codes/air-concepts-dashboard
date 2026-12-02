@@ -9,14 +9,14 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class XeroScopesTest {
-  @Test void gl01_quoteWorkflowAddsContactReadWithoutWriteAccess() {
-    var baseline = XeroScopes.requested(false, false, false);
-    var quoteWorkflow = XeroScopes.requested(true, false, false);
+  @Test void gl01_invoiceWriteIsAlwaysRequestedAndOtherOptionalScopesStayIndependent() {
+    var baseline = XeroScopes.requested(false, false);
+    var quoteWorkflow = XeroScopes.requested(true, false);
     assertThat(baseline).contains("offline_access", "accounting.invoices.read", "accounting.attachments.read")
-        .doesNotContain("accounting.contacts.read", "accounting.invoices", "accounting.attachments");
+        .contains("accounting.invoices").doesNotContain("accounting.contacts.read", "accounting.attachments");
     assertThat(quoteWorkflow).contains("accounting.invoices.read", "accounting.contacts.read")
-        .doesNotContain("accounting.invoices", "accounting.attachments");
-    assertThat(XeroScopes.requested(true, true, true)).contains("accounting.invoices", "accounting.attachments");
+        .contains("accounting.invoices").doesNotContain("accounting.attachments");
+    assertThat(XeroScopes.requested(true, true)).contains("accounting.invoices", "accounting.attachments");
   }
 
   @Test void gl06_missingOrUnknownGrantScopesFailClosed() {
@@ -30,8 +30,9 @@ class XeroScopesTest {
 
   @Test void gl01_authorizationUrlUsesEnabledWorkflowScopes() {
     var settings = new XeroSettings("client", "synthetic-secret", "https://example.invalid/api/v1/xero/callback",
-        "https://example.invalid/settings", true, false, false);
+        "https://example.invalid/settings", true, false);
     var url = URLDecoder.decode(settings.authorizationUrl("synthetic-state"), StandardCharsets.UTF_8);
-    assertThat(url).contains("accounting.contacts.read", "accounting.invoices.read").doesNotContain("synthetic-secret");
+    assertThat(url).contains("accounting.contacts.read", "accounting.invoices.read", "accounting.invoices")
+        .doesNotContain("synthetic-secret");
   }
 }

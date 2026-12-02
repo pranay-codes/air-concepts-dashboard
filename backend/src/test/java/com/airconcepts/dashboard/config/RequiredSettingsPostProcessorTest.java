@@ -46,9 +46,7 @@ class RequiredSettingsPostProcessorTest {
   void cfg01_refusesEveryRenamedSettingAndNamesTheReplacementWithoutValues() {
     var renamed = java.util.Map.of(
         "dashboard.green-line.xero.read-enabled", "XERO_QUOTE_WORKFLOW_ENABLED",
-        "dashboard.green-line.xero.write-enabled", "XERO_INVOICE_WRITE_ENABLED",
         "dashboard.green-line.xero.attachments-write-enabled", "XERO_ATTACHMENT_WRITE_ENABLED",
-        "dashboard.green-line.xero.invoice-mode", "XERO_INVOICE_MODE",
         "dashboard.green-line.xero.quote-accept-mode", "XERO_QUOTE_ACCEPT_MODE",
         "dashboard.green-line.sync.enabled", "WORKFLOW_SYNC_ENABLED");
     renamed.forEach((old, replacement) -> {

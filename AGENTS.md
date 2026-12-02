@@ -45,6 +45,7 @@
 - For Quote-to-Invoice, the human considers the goal complete when the main flow is working; document deferred edge cases and external verification (human instruction, 20 November 2026).
 - For this task, focus on completing the Green Line quote-to-invoice use case and avoid unrelated dashboard work (human reminder, 21 November 2026).
 - For the Green Line main flow, defer edge-case work unless it is needed for safe invoice handling (human reminder, 21 November 2026).
+- In deployed profiles, user-initiated draft invoice creation must use Xero without a mode or write-enable flag; retain the draft-only and explicit-action safeguards (human instruction, 2 December 2026).
 - Finish the Green Line invoice review and mock submission, link the created invoice, and verify the synthetic quote-to-job-to-invoice journey before marking the goal complete; document CI and provider verification as follow-up (human instruction, 21 November 2026).
 
 ## 1. Core rules
