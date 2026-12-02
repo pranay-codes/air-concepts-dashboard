@@ -23,6 +23,10 @@ interface Props {
   profile: Profile;
   onAccessDenied(): void;
   onSettings(): void;
+  /** An invoice to open straight away, from a link on another page. */
+  target?: string | null;
+  onTargetShown?(): void;
+  onOpenVworkJob?(vworkJobId: string): void;
 }
 type State = {
   scope: string;
@@ -38,7 +42,16 @@ const initial = (scope: string): State => ({
   preset: "ALL_DATES",
   selected: null,
 });
-export function Invoices({ api, entity, profile, onAccessDenied, onSettings }: Props) {
+export function Invoices({
+  api,
+  entity,
+  profile,
+  onAccessDenied,
+  onSettings,
+  target,
+  onTargetShown,
+  onOpenVworkJob,
+}: Props) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const [state, setState] = useState(() => initial(scope));
   const [assignmentVersion, setAssignmentVersion] = useState(0);
@@ -49,6 +62,19 @@ export function Invoices({ api, entity, profile, onAccessDenied, onSettings }: P
   const assignment = useAction(`assignment:${scope}`);
   const assignmentFocus = useRef<{ id: string; detail: boolean } | null>(null);
   if (state.scope !== scope) setState(initial(scope));
+  // A new link target opens that invoice; later renders must not reopen one the user has closed.
+  const [seenTarget, setSeenTarget] = useState<string | null>(null);
+  if (target && target !== seenTarget) {
+    setSeenTarget(target);
+    setState((current) => ({
+      ...current,
+      query: current.query.type === "ACCREC" ? current.query : defaultQuery("ACCREC"),
+      selected: target,
+    }));
+  }
+  useEffect(() => {
+    if (target) onTargetShown?.();
+  }, [target, onTargetShown]);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const scroll = useRef(0);
   const frame = useRef<number | undefined>(undefined);
@@ -319,6 +345,7 @@ export function Invoices({ api, entity, profile, onAccessDenied, onSettings }: P
               sort={state.query.sort ?? "DATE"}
               direction={state.query.direction ?? "DESC"}
               selected={state.selected}
+              onOpenJob={onOpenVworkJob}
               pending={resource.status === "loading"}
               onSort={(sort) =>
                 change({
@@ -413,6 +440,7 @@ export function Invoices({ api, entity, profile, onAccessDenied, onSettings }: P
             assignmentDisabled={assignment.busy || staff.status !== "success"}
             onAssign={canAssign ? (id, target) => void assign(id, target) : undefined}
             onReady={restoreAssignmentFocus}
+            onOpenVworkJob={onOpenVworkJob}
           />
         ) : null}
       </div>

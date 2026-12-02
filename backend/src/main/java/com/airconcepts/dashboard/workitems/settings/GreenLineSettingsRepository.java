@@ -95,31 +95,27 @@ public class GreenLineSettingsRepository {
   public void fillUnowned(UUID entity, UUID actor, UUID defaultOwner, UUID serviceManager) {
     lockCurrentMapping(entity);
     if (serviceManager != null) assignUnowned(entity, actor, serviceManager, true);
-    if (defaultOwner != null) assignUnowned(entity, actor, defaultOwner, false);
-  }
-
-  /** Derived deadlines use the Auckland calendar date on which the current stage began. */
-  public void recalculateLateDates(UUID entity, int threshold) {
-    lockCurrentMapping(entity);
-    record Entry(UUID id, java.time.LocalDate entered) {}
-    var entries = jdbc.query("""
-        select w.id,w.stage_entered_at from public.work_items w
-        join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
-        where w.entity_id=? and w.stage in ('JOB_COMPLETED','INVOICE_CREATED') for update of w
-        """, (row, index) -> new Entry(row.getObject("id", UUID.class),
-        row.getObject("stage_entered_at", OffsetDateTime.class).atZoneSameInstant(ZoneId.of("Pacific/Auckland")).toLocalDate()), entity);
-    var workingDays = new WorkingDays(Set.of());
-    for (var entry : entries) {
-      var deadline = workingDays.addWorkingDays(entry.entered(), threshold);
-      jdbc.update("""
-          update public.work_items set late_after=?,version=version+1,updated_at=now()
-          where entity_id=? and id=? and late_after is distinct from ?
-          """, deadline, entity, entry.id(), deadline);
+    if (defaultOwner != null) {
+      assignUnowned(entity, actor, defaultOwner, false);
+      assignUnownedJobs(entity, actor, defaultOwner);
     }
   }
 
+  /** GL-VJ-04: outstanding invoicing actions with no assignee go to the Financial admin, each with an audit event. */
+  private void assignUnownedJobs(UUID entity, UUID actor, UUID owner) {
+    jdbc.update("""
+        with assigned as (
+          update public.vwork_jobs set owner_id=?,review_reason=case when review_reason='NO_FINANCIAL_ADMIN' then null else review_reason end,
+            version=version+1,updated_at=now()
+          where entity_id=? and owner_id is null and invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED') returning id
+        )
+        insert into public.vwork_job_events(entity_id,job_id,actor_id,source,event_type,result,after)
+        select ?,id,?,'USER','OWNER_ASSIGNED','ASSIGNED',jsonb_build_object('value',cast(? as text)) from assigned
+        """, owner, entity, entity, actor, owner.toString());
+  }
+
   private void assignUnowned(UUID entity, UUID actor, UUID owner, boolean manager) {
-    String stages = manager ? "('TO_SCHEDULE','SCHEDULED','WORK_IN_PROGRESS')" : "('QUOTED','JOB_COMPLETED','INVOICE_CREATED','INVOICED')";
+    String stages = manager ? "('TO_SCHEDULE')" : "('QUOTED')";
     // The stage list is a fixed server-side constant; no user-controlled SQL is interpolated.
     jdbc.update("""
         with assigned as (

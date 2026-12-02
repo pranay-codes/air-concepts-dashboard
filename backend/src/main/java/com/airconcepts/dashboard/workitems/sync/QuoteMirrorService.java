@@ -1,15 +1,12 @@
 package com.airconcepts.dashboard.workitems.sync;
 
 import com.airconcepts.dashboard.time.BusinessTime;
-import com.airconcepts.dashboard.time.WorkingDays;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.workitems.StageMachine;
-import com.airconcepts.dashboard.workitems.WorkItemStage;
 import com.airconcepts.dashboard.xero.XeroQuoteClient;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,7 +23,6 @@ public class QuoteMirrorService {
   }
   private final QuoteMirrorRepository repository;
   private final Clock clock;
-  private final WorkingDays workingDays = new WorkingDays(Set.of());
   public QuoteMirrorService(QuoteMirrorRepository repository, Clock clock) {
     this.repository = repository; this.clock = clock;
   }
@@ -64,7 +60,7 @@ public class QuoteMirrorService {
       if (created.isEmpty()) return Outcome.SKIPPED;
       var next = created.get().state();
       String origin = config.get().firstSync() && status == StageMachine.QuoteStatus.ACCEPTED ? "BACKFILL" : "SYNC";
-      UUID id = repository.insert(mapping, quote, next, now, lateAfter(next.stage(), now, config.get().threshold()), origin);
+      UUID id = repository.insert(mapping, quote, next, now, null, origin);
       repository.audit(entity, id, null, next, "ITEM_CREATED");
       return Outcome.CREATED;
     }
@@ -80,17 +76,13 @@ public class QuoteMirrorService {
           "Resolve the existing operation before synchronising this quote.");
     }
     boolean stageChanged = transition.state().stage() != stored.state().stage();
-    var deadline = stageChanged ? lateAfter(transition.state().stage(), now, config.get().threshold()) : stored.lateAfter();
+    // GL-VJ-02: the quote workflow has no finance deadline; late dates belong to completed vWork jobs.
+    LocalDate deadline = null;
     if (repository.update(entity, stored.id(), quote, transition.state(), stored.version(), now, stageChanged, deadline) != 1) {
       throw new ApiFailure(HttpStatus.CONFLICT, "WORK_ITEM_CHANGED", "This work item changed during synchronisation. Retry.");
     }
     if (transition.event() != null) repository.audit(entity, stored.id(), stored.state(), transition.state(), transition.event());
     return Outcome.UPDATED;
-  }
-
-  private LocalDate lateAfter(WorkItemStage stage, Instant entered, int threshold) {
-    return stage.awaitsFinance()
-        ? workingDays.addWorkingDays(BusinessTime.dateOf(entered), threshold) : null;
   }
 
   private static boolean sameMirror(XeroQuoteClient.Quote a, XeroQuoteClient.Quote b) {

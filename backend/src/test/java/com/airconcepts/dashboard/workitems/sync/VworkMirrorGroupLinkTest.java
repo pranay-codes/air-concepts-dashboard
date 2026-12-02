@@ -20,7 +20,7 @@ class VworkMirrorGroupLinkTest {
   private final VworkMirrorRepository repository = mock(VworkMirrorRepository.class);
   private final VworkMirrorService service = new VworkMirrorService(repository, Clock.fixed(now, ZoneOffset.UTC));
   private final StageMachine.Settings settings = new StageMachine.Settings(owner, true, manager, true);
-  private final StageMachine.State scheduled = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, false, Set.of());
+  private final StageMachine.State scheduled = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, Set.of());
 
   private static VworkClient.Job completed(String reference, Set<String> groups, List<String> notes) {
     return new VworkClient.Job("55", reference, null, "Heat pump service", VworkClient.Status.COMPLETED, "Worker", null,
@@ -28,18 +28,18 @@ class VworkMirrorGroupLinkTest {
   }
   private void unlinkedItem() {
     when(repository.lock(entity, item, "revision")).thenReturn(Optional.of(
-        new VworkMirrorRepository.Item(1, "QU-7", null, null, null, null, null, scheduled, settings, 2)));
-    when(repository.update(eq(entity), eq(item), any(), any(), any(), anyInt(), any(), any())).thenReturn(1);
+        new VworkMirrorRepository.Item(1, "QU-7", null, scheduled, settings)));
+    when(repository.link(eq(entity), eq(item), any(), any(), anyInt(), any())).thenReturn(1);
   }
 
-  @Test void gl_complete_05_manualJobLinkedByNoteMovesToReadyToInvoiceAndAssignsFinancialAdmin() {
+  @Test void gl_complete_05_manualJobLinkedByNoteEndsTheQuoteWorkflowAtJobCreated() {
     unlinkedItem();
     when(repository.groupOwners()).thenReturn(Map.of("101", entity));
     var job = completed(null, Set.of("101"), List.of("Ref: QU-7"));
     service.apply(entity, item, "revision", job);
-    var ready = new StageMachine.State(WorkItemStage.JOB_COMPLETED, owner, null, null, true, false, Set.of());
-    verify(repository).update(eq(entity), eq(item), eq(job), eq(ready), eq(scheduled), eq(1), eq(now), any());
-    verify(repository).audit(eq(entity), eq(item), eq("JOB_LINKED"), any(), any(), isNull(), any());
+    var created = new StageMachine.State(WorkItemStage.JOB_CREATED, manager, null, null, true, Set.of());
+    verify(repository).link(entity, item, job, created, 1, now);
+    verify(repository).audit(eq(entity), eq(item), eq("JOB_CREATED"), any(), eq(created), isNull(), any());
     verify(repository, never()).templateBelongsTo(any(), any());
   }
 
@@ -53,7 +53,7 @@ class VworkMirrorGroupLinkTest {
         .isInstanceOf(ApiFailure.class);
     assertThatThrownBy(() -> service.apply(entity, item, "revision", completed("QU-7", Set.of(), List.of())))
         .isInstanceOf(ApiFailure.class);
-    verify(repository, never()).update(any(), any(), any(), any(), any(), anyInt(), any(), any());
+    verify(repository, never()).link(any(), any(), any(), any(), anyInt(), any());
   }
 
   @Test void gl_complete_04_referenceMustMatchTheLockedItem() {
@@ -61,7 +61,7 @@ class VworkMirrorGroupLinkTest {
     when(repository.groupOwners()).thenReturn(Map.of("101", entity));
     assertThatThrownBy(() -> service.apply(entity, item, "revision", completed("QU-8", Set.of("101"), List.of("Ref: QU-77"))))
         .isInstanceOf(ApiFailure.class);
-    verify(repository, never()).update(any(), any(), any(), any(), any(), anyInt(), any(), any());
+    verify(repository, never()).link(any(), any(), any(), any(), anyInt(), any());
   }
 
   @Test void gl_complete_02_withoutAnyGroupMappingTheTemplateCheckStillApplies() {

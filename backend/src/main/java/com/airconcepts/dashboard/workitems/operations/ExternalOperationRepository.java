@@ -69,10 +69,13 @@ public class ExternalOperationRepository {
         OperationState.Status.valueOf(row.getString("status")), row.getString("lookup_reference")), entity, item, operation).stream().findFirst();
   }
 
+  /** vWork confirmed the job, so the Service Jobs workflow ends: the item moves to Job created (GL-VJ-02). */
   public int linkVwork(UUID entity, UUID item, int version, String reference, VworkClient.Job job) {
     return jdbc.update("""
         update public.work_items set job_id=?,vwork_job_id=?,vwork_status=?,technician_name=?,scheduled_start=?,completed_at=?,
-          vwork_search_state='FOUND',version=version+1,updated_at=now()
+          vwork_search_state='FOUND',stage='JOB_CREATED',stage_entered_at=now(),late_after=null,
+          attention_codes=array_remove(array_remove(array_remove(attention_codes,'NO_SERVICE_MANAGER'),'NO_DEFAULT_OWNER'),'OWNER_INACTIVE'),
+          version=version+1,updated_at=now()
         where entity_id=? and id=? and version=? and stage='TO_SCHEDULE' and vwork_job_id is null
         """, reference, job.id(), job.status().name(), job.workerName(),
         job.plannedStart() == null ? null : Timestamp.from(job.plannedStart()),
@@ -86,8 +89,8 @@ public class ExternalOperationRepository {
   }
   public void auditCompleted(UUID entity, UUID item, UUID operation, OperationState.Result result) {
     jdbc.update("""
-        insert into public.work_item_events(entity_id,work_item_id,source,event_type,after)
-        values (?,?,'SYSTEM','JOB_LINKED',jsonb_build_object('operationId',cast(? as uuid),'outcome',cast(? as text)))
+        insert into public.work_item_events(entity_id,work_item_id,source,event_type,from_stage,to_stage,after)
+        values (?,?,'SYSTEM','JOB_CREATED','TO_SCHEDULE','JOB_CREATED',jsonb_build_object('operationId',cast(? as uuid),'outcome',cast(? as text)))
         """, entity, item, operation, result.name());
   }
   /** Work item facts needed to accept its quote. Read-only; the reservation re-checks them under the item lock. */

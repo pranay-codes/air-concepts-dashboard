@@ -15,6 +15,7 @@ function detail(overrides: {
   attention?: string[];
   allowedActions?: string[];
   invoice?: Record<string, unknown>;
+  summary?: Record<string, unknown>;
 }) {
   return {
     summary: {
@@ -37,6 +38,7 @@ function detail(overrides: {
       attention: overrides.attention ?? [],
       version: overrides.version ?? 0,
       ...(overrides.followUpDate ? { followUpDate: overrides.followUpDate } : {}),
+      ...overrides.summary,
     },
     notes: overrides.notes ?? "Original note",
     vwork: { reportStatus: "NOT_APPLICABLE", searchState: "NOT_CHECKED" },
@@ -112,9 +114,10 @@ describe("job detail layout", () => {
     expect(JSON.parse(String(write?.[1]?.body)).notes).toBe("Call back Monday");
   });
 
-  it("shows a clear empty state when no invoice is linked", async () => {
-    renderDetail(() => detail({}));
-    expect(await screen.findByText("No invoice is linked to this job yet.")).toBeInTheDocument();
+  it("GL-VJ-02 says invoicing is managed on the vWork jobs page and shows no invoice card", async () => {
+    renderDetail(() => detail({ summary: { stage: "JOB_CREATED", vworkJobId: "8001" } }));
+    expect(await screen.findByText(/managed on the vWork jobs page/)).toBeInTheDocument();
+    expect(screen.queryByText("No invoice is linked to this job yet.")).not.toBeInTheDocument();
   });
 
   it("keeps Close as lost visually separate with a destructive style", async () => {
@@ -171,21 +174,5 @@ describe("UI-ALIGN job detail matches the forecast screen", () => {
     expect(await within(form).findByRole("alert")).toBeInTheDocument();
     expect(notes).toHaveValue("Keep me");
     await waitFor(() => expect(notes).toHaveFocus());
-  });
-
-  it("UI-ALIGN-07 shows invoice amounts to two decimal places", async () => {
-    renderDetail(() =>
-      detail({
-        invoice: {
-          invoiceId: "00000000-0000-4000-8000-000000000012",
-          invoiceNumber: "INV-1",
-          status: "AUTHORISED",
-          total: "1234.5",
-          amountDue: "1000",
-        },
-      }),
-    );
-    expect(await screen.findByText("1,234.50")).toBeInTheDocument();
-    expect(screen.getByText("1,000.00")).toBeInTheDocument();
   });
 });

@@ -41,7 +41,7 @@ class QuoteMirrorServiceTest {
   @Test void gl01_and_gl02_createsSentQuoteWithDefaultOwnerAndAudit() {
     var quote = quote(XeroQuoteClient.Status.SENT, "J-1", Instant.parse("2026-11-18T00:00:00Z"));
     assertThat(service.apply(mapping, quote, QuoteMirrorService.InvoiceMatch.UNCHECKED)).isEqualTo(QuoteMirrorService.Outcome.CREATED);
-    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, Set.of());
     verify(repository).insert(eq(mapping), eq(quote), eq(state), eq(clock.instant()), isNull(), eq("SYNC"));
     verify(repository).audit(eq(entity), any(), isNull(), eq(state), eq("ITEM_CREATED"));
     var order = inOrder(repository);
@@ -54,19 +54,19 @@ class QuoteMirrorServiceTest {
 
   @Test void gl08_existingAcceptedQuoteHandsOffWithoutTouchingNotes() {
     var before = quote(XeroQuoteClient.Status.SENT, "J-1", Instant.parse("2026-11-17T00:00:00Z"));
-    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, Set.of());
     var id = UUID.randomUUID();
     when(repository.lockQuote(entity, quoteId)).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(id, 4, state, before, null)));
     var accepted = quote(XeroQuoteClient.Status.ACCEPTED, "J-1", Instant.parse("2026-11-18T00:00:00Z"));
     assertThat(service.apply(mapping, accepted, QuoteMirrorService.InvoiceMatch.UNCHECKED)).isEqualTo(QuoteMirrorService.Outcome.UPDATED);
-    var next = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, false, Set.of());
+    var next = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, Set.of());
     verify(repository).update(eq(entity), eq(id), eq(accepted), eq(next), eq(4), eq(clock.instant()), eq(true), isNull());
     verify(repository).audit(entity, id, state, next, "STAGE_CHANGED");
   }
 
   @Test void gl02_repeatedAndOlderObservationsDoNotWriteOrAudit() {
     var quote = quote(XeroQuoteClient.Status.SENT, "J-1", Instant.parse("2026-11-18T00:00:00Z"));
-    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, Set.of());
     when(repository.lockQuote(entity, quoteId)).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(UUID.randomUUID(), 3, state, quote, null)));
     assertThat(service.apply(mapping, quote, QuoteMirrorService.InvoiceMatch.UNCHECKED)).isEqualTo(QuoteMirrorService.Outcome.UNCHANGED);
     assertThat(service.apply(mapping, quote(XeroQuoteClient.Status.DECLINED, "J-1", Instant.parse("2026-11-17T00:00:00Z")),
@@ -77,7 +77,7 @@ class QuoteMirrorServiceTest {
 
   @Test void gl22_quoteChangesAreDeferredWhileAnyExternalOperationIsUnresolved() {
     var before = quote(XeroQuoteClient.Status.ACCEPTED, "J-1", Instant.parse("2026-11-17T00:00:00Z"));
-    var state = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, Set.of());
     var id = UUID.randomUUID();
     when(repository.lockQuote(entity, quoteId)).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(id, 4, state, before, null)));
     when(repository.hasUnresolvedOperation(entity, id)).thenReturn(true);
@@ -116,7 +116,7 @@ class QuoteMirrorServiceTest {
 
   @Test void gl05_closedItemsRefreshMirrorWithoutReopeningOrCreatingAnEvent() {
     var before = quote(XeroQuoteClient.Status.SENT, "J-1", Instant.parse("2026-11-17T00:00:00Z"));
-    var state = new StageMachine.State(WorkItemStage.CLOSED, owner, "LOST", "Customer declined", false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.CLOSED, owner, "LOST", "Customer declined", false, Set.of());
     var id = UUID.randomUUID();
     when(repository.lockQuote(entity, quoteId)).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(id, 4, state, before, null)));
     var accepted = quote(XeroQuoteClient.Status.ACCEPTED, "J-1", Instant.parse("2026-11-18T00:00:00Z"));
@@ -129,7 +129,7 @@ class QuoteMirrorServiceTest {
     var quote = quote(XeroQuoteClient.Status.SENT, "J-1", Instant.parse("2026-11-18T00:00:00Z"));
     var fromDatabase = new XeroQuoteClient.Quote(quote.id(), quote.number(), quote.reference(), quote.status(), quote.contactId(),
         quote.contactName(), quote.date(), quote.expiryDate(), quote.updatedAt(), new BigDecimal("100.0000"), quote.currency(), null, null);
-    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, false, Set.of());
+    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, Set.of());
     when(repository.lockQuote(entity, quoteId)).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(UUID.randomUUID(), 1, state, fromDatabase, null)));
     assertThat(service.apply(mapping, quote, QuoteMirrorService.InvoiceMatch.UNCHECKED)).isEqualTo(QuoteMirrorService.Outcome.UNCHANGED);
     verify(repository, never()).update(any(), any(), any(), any(), anyInt(), any(), anyBoolean(), any());

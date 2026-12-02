@@ -31,7 +31,7 @@ public final class MockInvoiceGateway implements InvoiceGateway {
     rows.put(id,invoice);
     return invoice;
   }
-  public synchronized XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, UUID invoiceId) {
+  @Override public synchronized XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, UUID invoiceId) {
     var invoice=invoices.getOrDefault(access.tenantId(),new LinkedHashMap<>()).get(invoiceId);
     if (invoice==null) throw new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.NOT_FOUND,
         "INVOICE_NOT_FOUND","The test invoice is unavailable.");

@@ -66,4 +66,28 @@ public class XeroContactClient {
     if (contact.name() == null || contact.name().isBlank()) throw XeroReadErrors.malformed("contact name missing");
     return contact;
   }
+
+  /** Up to 20 contacts whose name, email or number matches the term (documented `searchTerm`, `pageSize` and `summaryOnly`). */
+  public List<Contact> search(TenantAccess access, String term) {
+    Objects.requireNonNull(term, "term");
+    XeroScopes.require(access.grantedScopes(), XeroScopes.CONTACTS_READ);
+    String text = term.strip();
+    if (text.length() < 2 || text.length() > 100 || text.chars().anyMatch(Character::isISOControl))
+      throw new IllegalArgumentException("Search for 2 to 100 characters");
+    pacer.await(access.tenantId());
+    var response = XeroReadErrors.call(() -> api.get().uri(builder -> builder.path("/api.xro/2.0/Contacts")
+            .queryParam("searchTerm", "{term}").queryParam("page", 1).queryParam("pageSize", 20).queryParam("summaryOnly", true)
+            .build(text))
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.accessToken())
+        .header("xero-tenant-id", access.tenantId().toString()).accept(MediaType.APPLICATION_JSON)
+        .retrieve().toEntity(Envelope.class), clock);
+    if (response.getBody() == null || response.getBody().contacts() == null) throw XeroReadErrors.malformed("contact search returned no list");
+    var result = new java.util.ArrayList<Contact>();
+    for (var contact : response.getBody().contacts()) {
+      if (contact == null || contact.id() == null || contact.name() == null || contact.name().isBlank())
+        throw XeroReadErrors.malformed("contact search returned an incomplete record");
+      result.add(contact);
+    }
+    return List.copyOf(result);
+  }
 }

@@ -62,45 +62,52 @@ class OverviewServicePostgresTest {
       var owner = staff("FINANCIAL_ADMIN", "Synthetic finance");
       item(organisation, "QUOTED", null, owner, null);
       item(organisation, "QUOTED", null, null, null);
-      item(organisation, "JOB_COMPLETED", null, owner, null);
-      item(organisation, "INVOICE_CREATED", null, owner, UUID.randomUUID());
+      item(organisation, "TO_SCHEDULE", null, owner, null);
+      // A created job is finished Service Jobs work, so it is not open quote work.
+      item(organisation, "JOB_CREATED", null, owner, null);
       jdbc.execute("set local role service_role");
       var result = service.get(director, null, null, null);
       assertThat(result.stages()).filteredOn(s -> s.stage() == WorkItemStage.QUOTED).singleElement().satisfies(s -> {
         assertThat(s.count()).isEqualTo(2);
         assertThat(s.totals()).containsExactly(new OverviewService.OverviewMoney("NZD", "200.0000"));
       });
-      assertThat(result.stages().stream().mapToInt(OverviewService.OverviewStageTotal::count).sum()).isEqualTo(4);
-      assertThat(result.openItems()).hasSize(4);
+      assertThat(result.stages().stream().mapToInt(OverviewService.OverviewStageTotal::count).sum()).isEqualTo(3);
+      assertThat(result.openItems()).hasSize(3);
       assertThat(result.openItems()).filteredOn(i -> i.summary().owner() == null).hasSize(1);
-      assertThat(result.uninvoiced()).hasSize(1);
-      assertThat(result.unsent()).hasSize(1);
     });
   }
 
-  @Test void glDir04_glDir05_countsCompletionsAndSentInvoicesWithCredit() {
+  @Test void glvj03_completedUninvoicedJobsComeFromTheVworkJobsTable() {
     rolledBack(director -> {
       var organisation = organisation(true);
-      var manager = staff("STANDARD_USER", "Synthetic manager");
       var finance = staff("FINANCIAL_ADMIN", "Synthetic finance");
-      var invoiced = item(organisation, "INVOICED", null, finance, UUID.randomUUID());
-      jdbc.update("update public.work_items set technician_name='Synthetic technician' where id=?", invoiced);
-      event(organisation, invoiced, "VWORK_SYNC", "SCHEDULED", "JOB_COMPLETED", manager, "2026-11-10T00:00:00Z");
-      event(organisation, invoiced, "XERO_SYNC", "JOB_COMPLETED", "INVOICED", finance, "2026-11-12T00:00:00Z");
-      var paid = item(organisation, "CLOSED", "PAID", finance, UUID.randomUUID());
-      event(organisation, paid, "XERO_SYNC", "INVOICE_CREATED", "CLOSED", finance, "2026-11-13T00:00:00Z");
+      job(organisation, "10001", "READY_TO_INVOICE", finance, null, "Synthetic technician", "2026-11-10T00:00:00Z");
+      job(organisation, "10002", "INVOICE_CREATED", finance, UUID.randomUUID(), "Synthetic technician", "2026-11-11T00:00:00Z");
+      job(organisation, "10003", "INVOICED", null, UUID.randomUUID(), "Another technician", "2026-11-12T00:00:00Z");
       jdbc.execute("set local role service_role");
       var result = service.get(director, organisation.id(), LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-25"));
-      assertThat(result.completedByOwner()).containsExactly(
-          new OverviewService.OverviewPersonCount(manager, "Synthetic manager", 1));
-      assertThat(result.completedByTechnician()).containsExactly(
-          new OverviewService.OverviewPersonCount(null, "Synthetic technician", 1));
-      assertThat(result.invoicesSent().count()).isEqualTo(1);
-      assertThat(result.invoicesSent().paidNotSeenSent()).isEqualTo(1);
-      assertThat(result.closed()).containsExactly(new OverviewService.OverviewClosedTotal("PAID", 1));
+      assertThat(result.uninvoiced()).singleElement().satisfies(job -> {
+        assertThat(job.vworkJobId()).isEqualTo("10001");
+        assertThat(job.owner().displayName()).isEqualTo("Synthetic finance");
+      });
+      assertThat(result.unsent()).extracting(OverviewService.OverviewJob::vworkJobId).containsExactly("10002");
+      assertThat(result.completedTotal()).isEqualTo(3);
+      assertThat(result.completedByTechnician()).extracting(OverviewService.OverviewPersonCount::name)
+          .containsExactly("Synthetic technician", "Another technician");
       var earlier = service.get(director, organisation.id(), LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-31"));
-      assertThat(earlier.invoicesSent().count()).isZero();
       assertThat(earlier.completedTotal()).isZero();
+    });
+  }
+
+  @Test void glvj02_countsClosedQuotesInThePeriod() {
+    rolledBack(director -> {
+      var organisation = organisation(true);
+      var finance = staff("FINANCIAL_ADMIN", "Synthetic finance");
+      var lost = item(organisation, "CLOSED", "LOST", finance, null);
+      event(organisation, lost, "XERO_SYNC", "QUOTED", "CLOSED", finance, "2026-11-13T00:00:00Z");
+      jdbc.execute("set local role service_role");
+      var result = service.get(director, organisation.id(), LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-25"));
+      assertThat(result.closed()).containsExactly(new OverviewService.OverviewClosedTotal("LOST", 1));
     });
   }
 
@@ -160,11 +167,19 @@ class OverviewServicePostgresTest {
     var id = UUID.randomUUID();
     jdbc.update("""
         insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,xero_quote_status,quote_total,
-          quote_currency,quote_date,stage,close_reason,owner_id,xero_invoice_id,invoice_total)
-        values (?,?,?,?,'Q-1','ACCEPTED',100,'NZD','2026-11-01',?,?,?,?,?)
-        """, id, organisation.id(), organisation.tenant(), UUID.randomUUID(), stage, closeReason, owner, invoice,
-        invoice == null ? null : new java.math.BigDecimal("115"));
+          quote_currency,quote_date,stage,close_reason,closing_note,owner_id,xero_invoice_id,invoice_total)
+        values (?,?,?,?,'Q-1','ACCEPTED',100,'NZD','2026-11-01',?,?,?,?,?,?)
+        """, id, organisation.id(), organisation.tenant(), UUID.randomUUID(), stage, closeReason, closeReason == null ? null : "Synthetic note",
+        owner, invoice, invoice == null ? null : new java.math.BigDecimal("115"));
     return id;
+  }
+
+  private static void job(Organisation organisation, String id, String invoicing, UUID owner, UUID invoice, String worker, String completed) {
+    jdbc.update("""
+        insert into public.vwork_jobs(entity_id,vwork_job_id,reference,customer_name,vwork_status,worker_name,completed_at,xero_invoice_id,
+          invoicing_status,owner_id,fetched_at)
+        values (?,?,?,?,'COMPLETED',?,?,?,?,?,now())
+        """, organisation.id(), id, "REF-" + id, "Synthetic customer", worker, Timestamp.from(Instant.parse(completed)), invoice, invoicing, owner);
   }
 
   private static void event(Organisation organisation, UUID item, String source, String from, String to, UUID owner, String at) {

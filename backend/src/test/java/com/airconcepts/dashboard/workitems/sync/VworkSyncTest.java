@@ -17,31 +17,13 @@ class VworkSyncTest {
   private final VworkCredential credential = new VworkCredential("synthetic");
   private final VworkConnectionService.Access access = new VworkConnectionService.Access("revision", credential, client, true);
 
-  @Test void gl_status_03_additionalTrackingRequiresVerifiedSearch() {
-    new VworkSync(repository, mirror).run(entity, () -> access);
-    verify(repository).additionalTrackingCandidates(entity);
-    reset(repository);
-    var unverified = new VworkConnectionService.Access("revision", credential, client, false);
-    new VworkSync(repository, mirror).run(entity, () -> unverified);
-    verify(repository, never()).additionalTrackingCandidates(entity);
-  }
-
-  @Test void gl14_gl15_gl16_deterministicMockLinksSchedulesAndCompletes() {
+  @Test void gl14_deterministicMockLinksAJobCreatedInVwork() {
     var job = client.create(credential, new VworkClient.NewJob("J-1", "template-a", "Synthetic job", List.of(new VworkClient.ScopeLine("Work", "1"))));
     when(repository.candidates(entity)).thenReturn(List.of(new VworkMirrorRepository.Candidate(item, "J-1", null)));
     when(repository.templateOwners()).thenReturn(Map.of("template-a", entity));
     when(repository.linkedJobs()).thenReturn(Set.of());
-    var sync = new VworkSync(repository, mirror);
-    sync.run(entity, () -> access);
+    new VworkSync(repository, mirror).run(entity, () -> access);
     verify(mirror).apply(entity, item, "revision", job);
-    when(repository.candidates(entity)).thenReturn(List.of(new VworkMirrorRepository.Candidate(item, "J-1", job.id())));
-    var start = Instant.parse("2026-11-20T00:00:00Z");
-    client.schedule(job.id(), "Worker", start);
-    sync.run(entity, () -> access);
-    client.complete(job.id(), start.plusSeconds(3600));
-    sync.run(entity, () -> access);
-    verify(mirror).apply(eq(entity), eq(item), eq("revision"), argThat(value -> value.status() == VworkClient.Status.ASSIGNED));
-    verify(mirror).apply(eq(entity), eq(item), eq("revision"), argThat(value -> value.status() == VworkClient.Status.COMPLETED));
   }
 
   @Test void gl06_otherEntityTemplateNeverLinks() {
@@ -71,37 +53,67 @@ class VworkSyncTest {
             failure -> assertThat(failure.code()).isEqualTo("VWORK_CONNECTION_CHANGED"));
     verifyNoInteractions(mirror);
   }
-  @Test void gl14_gl16_mockSyncFeedsRealMirrorAndStageMachine() {
+  @Test void gl14_mockSyncFeedsRealMirrorAndEndsTheQuoteWorkflowAtJobCreated() {
     var manager = UUID.randomUUID(); var owner = UUID.randomUUID();
     var settings = new com.airconcepts.dashboard.workitems.StageMachine.Settings(owner, true, manager, true);
-    var stage = com.airconcepts.dashboard.workitems.WorkItemStage.TO_SCHEDULE;
-    var initial = new com.airconcepts.dashboard.workitems.StageMachine.State(stage, manager, null, null, false, false, Set.of());
-    var linked = new com.airconcepts.dashboard.workitems.StageMachine.State(stage, manager, null, null, true, false, Set.of());
-    var scheduled = new com.airconcepts.dashboard.workitems.StageMachine.State(com.airconcepts.dashboard.workitems.WorkItemStage.SCHEDULED,
-        manager, null, null, true, false, Set.of());
-    var ready = new com.airconcepts.dashboard.workitems.StageMachine.State(com.airconcepts.dashboard.workitems.WorkItemStage.JOB_COMPLETED,
-        owner, null, null, true, false, Set.of());
+    var initial = new com.airconcepts.dashboard.workitems.StageMachine.State(
+        com.airconcepts.dashboard.workitems.WorkItemStage.TO_SCHEDULE, manager, null, null, false, Set.of());
+    var created = new com.airconcepts.dashboard.workitems.StageMachine.State(
+        com.airconcepts.dashboard.workitems.WorkItemStage.JOB_CREATED, manager, null, null, true, Set.of());
     var job = client.create(credential, new VworkClient.NewJob("J-1", "template-a", "Synthetic", List.of(new VworkClient.ScopeLine("Work", "1"))));
     var at = Instant.parse("2026-11-20T00:00:00Z");
-    when(repository.candidates(entity)).thenReturn(List.of(new VworkMirrorRepository.Candidate(item, "J-1", null)),
-        List.of(new VworkMirrorRepository.Candidate(item, "J-1", job.id())));
+    when(repository.candidates(entity)).thenReturn(List.of(new VworkMirrorRepository.Candidate(item, "J-1", null)));
     when(repository.templateOwners()).thenReturn(Map.of("template-a", entity));
     when(repository.linkedJobs()).thenReturn(Set.of());
     when(repository.templateBelongsTo(entity, "template-a")).thenReturn(true);
-    when(repository.lock(entity, item, "revision")).thenReturn(
-        Optional.of(new VworkMirrorRepository.Item(0, "J-1", null, null, null, null, null, initial, settings, 2)),
-        Optional.of(new VworkMirrorRepository.Item(1, "J-1", job.id(), "UNASSIGNED", null, null, null, linked, settings, 2)),
-        Optional.of(new VworkMirrorRepository.Item(2, "J-1", job.id(), "ASSIGNED", "Worker", at, null, scheduled, settings, 2)));
-    when(repository.update(eq(entity), eq(item), any(), any(), any(), anyInt(), any(), any())).thenReturn(1);
+    when(repository.lock(entity, item, "revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(0, "J-1", null, initial, settings)));
+    when(repository.link(eq(entity), eq(item), any(), any(), anyInt(), any())).thenReturn(1);
     var realMirror = new VworkMirrorService(repository, java.time.Clock.fixed(at, java.time.ZoneOffset.UTC));
-    var sync = new VworkSync(repository, realMirror);
-    sync.run(entity, () -> access);
-    client.schedule(job.id(), "Worker", at);
-    sync.run(entity, () -> access);
-    client.complete(job.id(), at.plusSeconds(3600));
-    sync.run(entity, () -> access);
-    verify(repository).audit(eq(entity), eq(item), eq("JOB_LINKED"), eq(initial), eq(linked), isNull(), any());
-    verify(repository).audit(eq(entity), eq(item), eq("STAGE_CHANGED"), eq(linked), eq(scheduled), any(), any());
-    verify(repository).audit(eq(entity), eq(item), eq("STAGE_CHANGED"), eq(scheduled), eq(ready), any(), any());
+    new VworkSync(repository, realMirror).run(entity, () -> access);
+    verify(repository).link(entity, item, job, created, 0, at);
+    verify(repository).audit(eq(entity), eq(item), eq("JOB_CREATED"), eq(initial), eq(created), isNull(), any());
+  }
+
+  /** GL-VJ-03: every job in the entity's groups is recorded, linked to a quote or not. */
+  @Test void glvj03_everyOwnedJobReachesTheVworkJobsSinkAndForeignGroupsDoNot() {
+    var sink = mock(VworkJobSink.class);
+    var other = UUID.randomUUID();
+    var ours = client.manualJob(Set.of("9001"), List.of());
+    client.manualJob(Set.of("9002"), List.of());
+    when(repository.groupOwners()).thenReturn(Map.of("9001", entity, "9002", other));
+    when(repository.cursor(entity)).thenReturn(Optional.empty());
+    when(sink.backfillFrom(eq(entity), any())).thenReturn(Optional.empty());
+    new VworkSync(repository, mirror, java.time.Clock.systemUTC(), sink).run(entity, () -> access);
+    verify(sink).observe(eq(entity), eq(ours), any(), eq(VworkJobSink.Source.SYNC));
+    verify(sink, times(1)).observe(any(), any(), any(), any());
+    verify(repository).saveCursor(eq(entity), any());
+    verify(sink).backfillComplete(eq(entity), any());
+  }
+
+  @Test void glvj03_aJobTheSinkCannotRecordKeepsTheCursorSoItIsReadAgain() {
+    var sink = mock(VworkJobSink.class);
+    client.manualJob(Set.of("9001"), List.of());
+    when(repository.groupOwners()).thenReturn(Map.of("9001", entity));
+    when(repository.cursor(entity)).thenReturn(Optional.empty());
+    when(sink.backfillFrom(eq(entity), any())).thenReturn(Optional.empty());
+    doThrow(new IllegalStateException("database unavailable")).when(sink).observe(any(), any(), any(), any());
+    assertThatThrownBy(() -> new VworkSync(repository, mirror, java.time.Clock.systemUTC(), sink).run(entity, () -> access))
+        .isInstanceOfSatisfying(com.airconcepts.dashboard.web.ApiFailure.class,
+            failure -> assertThat(failure.code()).isEqualTo("VWORK_JOBS_PARTIAL"));
+    verify(repository, never()).saveCursor(any(), any());
+    verify(sink, never()).backfillComplete(any(), any());
+  }
+
+  @Test void glvj03_theFirstRunReadsBackToTheBackfillStartAndMarksItDone() {
+    var sink = mock(VworkJobSink.class);
+    var from = Instant.parse("2026-09-01T00:00:00Z");
+    var job = client.manualJob(Set.of("9001"), List.of());
+    client.complete(job.id(), Instant.parse("2026-11-01T00:00:00Z"));
+    when(repository.groupOwners()).thenReturn(Map.of("9001", entity));
+    when(repository.cursor(entity)).thenReturn(Optional.of(Instant.parse("2026-11-30T00:00:00Z")));
+    when(sink.backfillFrom(eq(entity), any())).thenReturn(Optional.of(from));
+    new VworkSync(repository, mirror, java.time.Clock.systemUTC(), sink).run(entity, () -> access);
+    verify(sink).observe(eq(entity), any(), any(), eq(VworkJobSink.Source.BACKFILL));
+    verify(sink).backfillComplete(eq(entity), any());
   }
 }

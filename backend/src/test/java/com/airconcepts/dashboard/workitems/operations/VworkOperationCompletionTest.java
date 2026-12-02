@@ -15,15 +15,16 @@ class VworkOperationCompletionTest {
   private final UUID entity = UUID.randomUUID(), item = UUID.randomUUID(), operation = UUID.randomUUID();
   private final VworkMirrorRepository mirror = mock(VworkMirrorRepository.class);
   private final ExternalOperationRepository operations = mock(ExternalOperationRepository.class);
-  private final VworkOperationCompletion service = new VworkOperationCompletion(mirror, operations);
+  private final com.airconcepts.dashboard.vworkjobs.VworkJobRecorder jobs = mock(com.airconcepts.dashboard.vworkjobs.VworkJobRecorder.class);
+  private final VworkOperationCompletion service = new VworkOperationCompletion(mirror, operations, jobs);
   private final VworkClient.Job job = new VworkClient.Job("mock-1", "J-1", "template-a", null,
       VworkClient.Status.UNASSIGNED, null, null, null, Set.of("9001"), List.of());
-  private final StageMachine.State state = new StageMachine.State(WorkItemStage.TO_SCHEDULE, null, null, null, false, false, Set.of());
+  private final StageMachine.State state = new StageMachine.State(WorkItemStage.TO_SCHEDULE, null, null, null, false, Set.of());
   private final StageMachine.Settings settings = new StageMachine.Settings(null, false, null, false);
 
   private void setup(OperationState.Status status) {
     when(mirror.lock(entity, item, "revision")).thenReturn(Optional.of(new VworkMirrorRepository.Item(
-        4, "J-1", null, null, null, null, null, state, settings, 2)));
+        4, "J-1", null, state, settings)));
     when(mirror.groupOwners()).thenReturn(Map.of("9001", entity));
     when(operations.lockOperation(entity, item, operation)).thenReturn(Optional.of(
         new ExternalOperationRepository.Locked(ExternalOperationRepository.Kind.VWORK_CREATE_JOB, status, "J-1")));

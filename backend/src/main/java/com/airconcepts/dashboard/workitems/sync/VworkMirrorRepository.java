@@ -13,36 +13,22 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class VworkMirrorRepository {
   public record Candidate(UUID id, String reference, String jobId) {}
-  public record Item(int version, String reference, String jobId, String status, String worker,
-      Instant planned, Instant completed, StageMachine.State state, StageMachine.Settings settings, int threshold) {}
+  public record Item(int version, String reference, String jobId, StageMachine.State state, StageMachine.Settings settings) {}
   /** The vWork facts kept with each history record; technician notes are deliberately excluded. */
   public record JobSnapshot(String status, String technician, Instant scheduledStart, Instant completedAt) {}
   private final JdbcTemplate jdbc;
   public VworkMirrorRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+  /** Quote items still waiting for a vWork job to be found by reference (hand-created jobs). */
   public List<Candidate> candidates(UUID entity) {
-    String base = "select w.id,w.job_id,w.vwork_job_id from public.work_items w "
-        + "join public.entities e on e.id=w.entity_id and e.archived_at is null "
-        + "join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled "
-        + "join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id "
-        + "where w.entity_id=? and w.stage in ('TO_SCHEDULE','SCHEDULED','WORK_IN_PROGRESS','INVOICE_CREATED') ";
-    var mapper = (org.springframework.jdbc.core.RowMapper<Candidate>) (r, n) -> new Candidate(
-        r.getObject("id", UUID.class), r.getString("job_id"), r.getString("vwork_job_id"));
-    var result = new ArrayList<>(jdbc.query(base + "and w.vwork_job_id is not null order by w.stage_entered_at,w.id", mapper, entity));
-    result.addAll(jdbc.query(base + "and w.vwork_job_id is null and w.stage='TO_SCHEDULE' and w.job_id is not null "
-        + "order by w.stage_entered_at,w.id limit 50", mapper, entity));
-    return List.copyOf(result);
-  }
-  public List<Candidate> additionalTrackingCandidates(UUID entity) {
     return jdbc.query("""
         select w.id,w.job_id,w.vwork_job_id from public.work_items w
         join public.entities e on e.id=w.entity_id and e.archived_at is null
         join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
         join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
-        where w.entity_id=? and w.stage in ('QUOTED','JOB_COMPLETED','INVOICE_CREATED','INVOICED')
-          and (w.vwork_job_id is not null or w.job_id is not null)
-        order by w.stage_entered_at,w.id
-        """, (r,n) -> new Candidate(r.getObject("id",UUID.class),r.getString("job_id"),r.getString("vwork_job_id")),entity);
+        where w.entity_id=? and w.vwork_job_id is null and w.stage in ('QUOTED','TO_SCHEDULE') and w.job_id is not null
+        order by w.stage_entered_at,w.id limit 50
+        """, (r, n) -> new Candidate(r.getObject("id", UUID.class), r.getString("job_id"), r.getString("vwork_job_id")), entity);
   }
   public Map<String, UUID> templateOwners() {
     var result = new HashMap<String, UUID>();
@@ -113,13 +99,10 @@ public class VworkMirrorRepository {
         """, (r, n) -> {
       var codes = (String[]) r.getArray("attention_codes").getArray();
       var state = new StageMachine.State(WorkItemStage.valueOf(r.getString("stage")), r.getObject("owner_id", UUID.class),
-          r.getString("close_reason"), r.getString("closing_note"), r.getString("vwork_job_id") != null,
-          r.getObject("xero_invoice_id", UUID.class) != null, Set.of(codes));
+          r.getString("close_reason"), r.getString("closing_note"), r.getString("vwork_job_id") != null, Set.of(codes));
       var settings = new StageMachine.Settings(r.getObject("default_owner_id", UUID.class), r.getBoolean("owner_active"),
           r.getObject("service_manager_id", UUID.class), r.getBoolean("manager_active"));
-      return new Item(r.getInt("version"), r.getString("job_id"), r.getString("vwork_job_id"), r.getString("vwork_status"),
-          r.getString("technician_name"), instant(r.getTimestamp("scheduled_start")), instant(r.getTimestamp("completed_at")),
-          state, settings, r.getInt("late_threshold_working_days"));
+      return new Item(r.getInt("version"), r.getString("job_id"), r.getString("vwork_job_id"), state, settings);
     }, revision, entity, item).stream().findFirst();
   }
 
@@ -136,18 +119,16 @@ public class VworkMirrorRepository {
     return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.external_operations "
         + "where entity_id=? and work_item_id=? and status in ('PENDING','UNKNOWN'))", Boolean.class, entity, item));
   }
-  public int update(UUID entity, UUID item, VworkClient.Job job, StageMachine.State next, StageMachine.State before,
-      int version, Instant now, LocalDate lateAfter) {
-    boolean stageChanged = next.stage() != before.stage();
+  /** Records the confirmed job and moves the item to Job created. The job's own status is kept on the vWork job. */
+  public int link(UUID entity, UUID item, VworkClient.Job job, StageMachine.State next, int version, Instant now) {
     return jdbc.update("""
-        update public.work_items set vwork_job_id=?,vwork_status=?,technician_name=?,scheduled_start=?,completed_at=?,vwork_search_state='FOUND',
-          stage=?,owner_id=?,attention_codes=string_to_array(?,','),
-          stage_entered_at=case when ? then ? else stage_entered_at end,
-          late_after=case when ? then ? else late_after end,updated_at=now(),version=version+1
-        where entity_id=? and id=? and version=?
-        """, job.id(), job.status().name(), job.workerName(), timestamp(job.plannedStart()), timestamp(job.completedAt()),
-        next.stage().name(), next.ownerId(), String.join(",", next.attention().stream().sorted().toList()),
-        stageChanged, Timestamp.from(now), stageChanged, lateAfter, entity, item, version);
+        update public.work_items set job_id=coalesce(job_id,?),vwork_job_id=?,vwork_status=?,technician_name=?,scheduled_start=?,completed_at=?,
+          vwork_search_state='FOUND',stage=?,owner_id=?,attention_codes=string_to_array(?,','),stage_entered_at=?,late_after=null,
+          updated_at=now(),version=version+1
+        where entity_id=? and id=? and version=? and vwork_job_id is null
+        """, job.reference(), job.id(), job.status().name(), job.workerName(), timestamp(job.plannedStart()), timestamp(job.completedAt()),
+        next.stage().name(), next.ownerId(), String.join(",", next.attention().stream().sorted().toList()), Timestamp.from(now),
+        entity, item, version);
   }
   /** A null previous snapshot means the job was not linked before this observation. */
   public void audit(UUID entity, UUID item, String event, StageMachine.State before, StageMachine.State after,
@@ -165,6 +146,5 @@ public class VworkMirrorRepository {
         toJob.status(), toJob.technician(), text(toJob.scheduledStart()), text(toJob.completedAt()));
   }
   private static String text(Instant value) { return value == null ? null : value.toString(); }
-  private static Instant instant(Timestamp value) { return value == null ? null : value.toInstant(); }
   private static Timestamp timestamp(Instant value) { return value == null ? null : Timestamp.from(value); }
 }

@@ -15,12 +15,13 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await decisions.getByRole("link", { name: "See uninvoiced jobs" }).click();
     const waiting = page.getByRole("region", { name: "Completed, not invoiced" });
     await expect(waiting).toBeFocused();
-    await waiting.getByRole("button", { name: "Open Q-B" }).click();
-    await expect(page.getByRole("heading", { name: "Q-B", level: 1 })).toBeVisible();
+    // A completed job opens on the vWork jobs page, in its own entity.
+    await waiting.getByRole("button", { name: "Open vWork job JOB-B" }).click();
+    await expect(page.getByRole("heading", { name: "JOB-B", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Entity", { exact: true })).toHaveValue(ENTITY_B);
-    await page.getByRole("button", { name: "Back to Overview" }).click();
-    await expect(page.getByLabel("Entity", { exact: true })).toHaveValue("__all__");
-    await expect(waiting).toBeFocused();
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByLabel("Entity", { exact: true }).selectOption("__all__");
+    await expect(page.getByRole("region", { name: "Needs your decision" })).toBeVisible();
     const people = page.getByRole("region", { name: "Who has what" });
     await people.getByText("Unassigned: 2 open").click();
     await expect(people.getByText("Q-B").filter({ visible: true })).toBeVisible();

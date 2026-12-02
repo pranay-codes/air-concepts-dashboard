@@ -5,19 +5,18 @@ import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
-import { formatDate, formatDecimal, formatMoney } from "../ui/format";
+import { formatDate, formatMoney } from "../ui/format";
 import { Modal } from "../ui/Modal";
 import { PageHeader } from "../ui/PageHeader";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { CreateJobForm } from "./CreateJobForm";
-import { InvoiceReviewDialog } from "./InvoiceReviewDialog";
 import type { WorkItemDetail } from "./contracts";
 import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 
 /** Outcomes where Xero may already have changed: the page must not offer another write until reviewed. */
 const holdCodes = new Set(["EXTERNAL_OUTCOME_UNKNOWN", "QUOTE_ACCEPT_RECORD_FAILED"]);
 
-type Dialog = "accept" | "close-lost" | "no-invoice-needed" | null;
+type Dialog = "accept" | "close-lost" | null;
 
 export function JobDetail({
   api,
@@ -30,6 +29,7 @@ export function JobDetail({
   onAccessDenied,
   backLabel = "Back to jobs",
   focusFollowUp = false,
+  onOpenVworkJob,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -41,6 +41,7 @@ export function JobDetail({
   onAccessDenied(): void;
   backLabel?: string;
   focusFollowUp?: boolean;
+  onOpenVworkJob?(vworkJobId: string): void;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}:${itemId}`;
   const load = useCallback(
@@ -80,6 +81,7 @@ export function JobDetail({
           onAccessDenied={onAccessDenied}
           backLabel={backLabel}
           focusFollowUp={focusFollowUp}
+          onOpenVworkJob={onOpenVworkJob}
         />
       ) : null}
     </section>
@@ -99,6 +101,7 @@ function DetailContent({
   onAccessDenied,
   backLabel,
   focusFollowUp,
+  onOpenVworkJob,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -112,6 +115,7 @@ function DetailContent({
   onAccessDenied(): void;
   backLabel: string;
   focusFollowUp: boolean;
+  onOpenVworkJob?(vworkJobId: string): void;
 }) {
   const [saved, setSaved] = useState<WorkItemDetail | null>(null);
   const current = saved && saved.summary.version >= value.summary.version ? saved : value;
@@ -121,9 +125,6 @@ function DetailContent({
   const [dialog, setDialog] = useState<Dialog>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState(false);
-  const [confirmSent, setConfirmSent] = useState(false);
-  const [invoiceReview, setInvoiceReview] = useState(false);
-  const [invoiceSubmitted, setInvoiceSubmitted] = useState(false);
   const [message, setMessage] = useState("");
   const [jobFormOpen, setJobFormOpen] = useState(false);
   const [retryOperationId, setRetryOperationId] = useState<string | undefined>();
@@ -258,20 +259,6 @@ function DetailContent({
       onChanged();
     }
   }
-  async function markSent() {
-    setNotesSaveFailed(false);
-    const result = await action.run(
-      (signal) => api.markInvoiceSent(entity.id, itemId, current.summary.version, signal),
-      failure,
-    );
-    if (result) {
-      setSaved(result);
-      setConfirmSent(false);
-      setMessage("Invoice marked as sent.");
-      onChanged();
-      requestAnimationFrame(() => document.getElementById("job-detail-heading")?.focus());
-    }
-  }
   const allowed = new Set(current.allowedActions);
   if (jobFormOpen)
     return (
@@ -293,7 +280,7 @@ function DetailContent({
           setJobFormDirty(false);
           setJobFormOpen(false);
           setJobSubmitted(true);
-          setMessage("vWork job linked.");
+          setMessage("vWork job created. It is now managed on the vWork jobs page.");
           onReload();
           onChanged();
         }}
@@ -305,10 +292,7 @@ function DetailContent({
   const quoteStatus =
     quoteStatusLabels[current.summary.xeroQuoteStatus] ?? current.summary.xeroQuoteStatus;
   const hasPrimaryAction =
-    allowed.has("MARK_ACCEPTED") ||
-    (allowed.has("CREATE_JOB") && !jobSubmitted) ||
-    (allowed.has("PREPARE_INVOICE") && !invoiceSubmitted) ||
-    allowed.has("MARK_SENT");
+    allowed.has("MARK_ACCEPTED") || (allowed.has("CREATE_JOB") && !jobSubmitted);
   const noteStatus = action.busy
     ? "Saving…"
     : dirty
@@ -364,26 +348,6 @@ function DetailContent({
                   Create vWork job
                 </button>
               ) : null}
-              {allowed.has("PREPARE_INVOICE") && !invoiceSubmitted ? (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={action.busy || dirty}
-                  onClick={() => setInvoiceReview(true)}
-                >
-                  Prepare invoice
-                </button>
-              ) : null}
-              {allowed.has("MARK_SENT") ? (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={action.busy || dirty}
-                  onClick={() => setConfirmSent(true)}
-                >
-                  Mark invoice as sent
-                </button>
-              ) : null}
             </section>
           ) : null
         }
@@ -431,9 +395,7 @@ function DetailContent({
           {message}
         </p>
       ) : null}
-      {action.error && !notesSaveFailed && !dialog && !confirmSent ? (
-        <Failure error={action.error} />
-      ) : null}
+      {action.error && !notesSaveFailed && !dialog ? <Failure error={action.error} /> : null}
 
       {attention.length ? (
         <section className="attention-panel" aria-labelledby="job-attention-title">
@@ -565,37 +527,44 @@ function DetailContent({
         </div>
 
         <aside className="job-side">
-          <section className="card" aria-labelledby="job-invoice-title">
-            <h2 id="job-invoice-title">Invoice</h2>
-            {current.invoice?.invoiceId ? (
-              <dl className="compact-list">
-                <div>
-                  <dt>Number</dt>
-                  <dd>{current.invoice.invoiceNumber || "Not recorded"}</dd>
+          <section className="card" aria-labelledby="job-vwork-title">
+            <h2 id="job-vwork-title">vWork job</h2>
+            {current.summary.vworkJobId ? (
+              <>
+                <p className="supporting">
+                  This quote's workflow is complete. The job's status, invoicing and notes are
+                  managed on the vWork jobs page.
+                </p>
+                <div className="stack-actions">
+                  {onOpenVworkJob ? (
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => onOpenVworkJob(current.summary.vworkJobId as string)}
+                    >
+                      View in vWork jobs
+                    </button>
+                  ) : null}
+                  {current.links?.vworkJobUrl ? (
+                    <a href={current.links.vworkJobUrl} target="_blank" rel="noopener noreferrer">
+                      Open in vWork
+                    </a>
+                  ) : null}
                 </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{current.invoice.status || "Not recorded"}</dd>
-                </div>
-                <div>
-                  <dt>Total</dt>
-                  <dd className="money">{formatDecimal(current.invoice.total, 2)}</dd>
-                </div>
-                <div>
-                  <dt>Amount due</dt>
-                  <dd className="money">{formatDecimal(current.invoice.amountDue, 2)}</dd>
-                </div>
-                <div>
-                  <dt>Due date</dt>
-                  <dd>{formatDate(current.invoice.dueDate)}</dd>
-                </div>
-              </dl>
+              </>
             ) : (
-              <p className="supporting">No invoice is linked to this job yet.</p>
+              <p className="supporting">No vWork job has been created for this quote yet.</p>
             )}
+            {current.links?.xeroQuoteUrl ? (
+              <p>
+                <a href={current.links.xeroQuoteUrl} target="_blank" rel="noopener noreferrer">
+                  Open quote in Xero
+                </a>
+              </p>
+            ) : null}
           </section>
 
-          {allowed.has("CLOSE_LOST") || allowed.has("NO_INVOICE_NEEDED") ? (
+          {allowed.has("CLOSE_LOST") ? (
             <section className="card" aria-labelledby="job-close-title">
               <h2 id="job-close-title">Close this job</h2>
               <p className="supporting">Closing needs a reason.</p>
@@ -614,70 +583,12 @@ function DetailContent({
                     Close as lost
                   </button>
                 ) : null}
-                {allowed.has("NO_INVOICE_NEEDED") ? (
-                  <button
-                    type="button"
-                    disabled={action.busy || dirty}
-                    onClick={() => {
-                      setReason("");
-                      setReasonError(false);
-                      setDialog("no-invoice-needed");
-                    }}
-                  >
-                    No invoice needed
-                  </button>
-                ) : null}
               </div>
             </section>
           ) : null}
         </aside>
       </div>
 
-      {invoiceReview ? (
-        <InvoiceReviewDialog
-          api={api}
-          entity={entity}
-          profile={profile}
-          itemId={itemId}
-          onClose={() => setInvoiceReview(false)}
-          onAccessDenied={onAccessDenied}
-          onCompleted={(outcome) => {
-            setSaved(null);
-            setInvoiceReview(false);
-            setInvoiceSubmitted(true);
-            setMessage(
-              outcome === "CREATED" ? "Test invoice created." : "Existing test invoice linked.",
-            );
-            onReload();
-            onChanged();
-            requestAnimationFrame(() => document.getElementById("job-detail-heading")?.focus());
-          }}
-        />
-      ) : null}
-      {confirmSent ? (
-        <Modal
-          title="Mark invoice as sent"
-          onClose={() => {
-            if (!action.busy) setConfirmSent(false);
-          }}
-        >
-          {action.error ? <Failure error={action.error} /> : null}
-          <p>Confirm that the authorised invoice was sent to the customer from Xero.</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={action.busy}
-              onClick={() => void markSent()}
-            >
-              {action.busy ? "Saving…" : "Confirm sent"}
-            </button>
-            <button type="button" disabled={action.busy} onClick={() => setConfirmSent(false)}>
-              Cancel
-            </button>
-          </div>
-        </Modal>
-      ) : null}
       {dialog === "accept" ? (
         <Modal
           title="Accept quote in Xero"
@@ -732,9 +643,9 @@ function DetailContent({
           </div>
         </Modal>
       ) : null}
-      {dialog === "close-lost" || dialog === "no-invoice-needed" ? (
+      {dialog === "close-lost" ? (
         <Modal
-          title={dialog === "close-lost" ? "Close as lost" : "No invoice needed"}
+          title="Close as lost"
           onClose={() => {
             if (!action.busy) setDialog(null);
           }}

@@ -28,6 +28,11 @@ public class XeroConfig {
         .requestInterceptor(new XeroRequestDiagnostics(diagnostics, includeBodies, maxBodyChars)).build();
   }
   @Bean XeroInvoiceClient xeroInvoiceClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer) { return new XeroInvoiceClient(xeroAccountingRestClient, clock, pacer); }
+  /** The documented Idempotency-Key header is only sent once a spike confirms its behaviour for this app. */
+  @Bean XeroInvoiceWriteClient xeroInvoiceWriteClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer,
+      @Value("${dashboard.xero.invoice-idempotency-verified:false}") boolean idempotencyVerified) {
+    return new XeroInvoiceWriteClient(xeroAccountingRestClient, clock, pacer, idempotencyVerified);
+  }
   @Bean XeroQuoteClient xeroQuoteClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer, InvoiceGateway gateway) {
     return gateway instanceof MockInvoiceGateway ? new MockXeroQuoteClient(xeroAccountingRestClient,clock,pacer)
         : new XeroQuoteClient(xeroAccountingRestClient, clock, pacer);

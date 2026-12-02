@@ -22,3 +22,13 @@ No live-write compatibility or duplicate prevention has been demonstrated. Requi
 The human requested documentation-based testing. Xero's [invoice API reference](https://developer.xero.com/documentation/api/accounting/invoices) describes `SentToContact` as whether the invoice is displayed as sent in Xero, and `SearchTerm` as case-insensitive across invoice number and reference. This confirms the documented meaning of the field, not customer delivery, actual account behaviour, or the completeness of a specific search.
 
 Xero's [quote-to-invoice instructions](https://central.xero.com/0/article/Create-an-invoice-from-a-quote) state that creating an invoice copies the quote details; when the quote has no reference, its quote number is copied into the invoice reference. The new invoice can be edited, so the copied reference alone is not an immutable or globally unique link. Duplicate, missing or changed references still require safe review. These are documentation findings, not a Demo-account test.
+
+## Addendum, 2 December 2026: invoices for completed vWork jobs
+
+Reviewed the official [Xero accounting OpenAPI file](https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml) (version 20.1.0) for the completed-job invoicing workflow. No demo or live account was accessed, so everything below is documentation only.
+
+- **Documented:** `PUT /Invoices` accepts an `Idempotency-Key` header. The dashboard sends it only when `XERO_INVOICE_IDEMPOTENCY_VERIFIED=true`. Creation is otherwise protected by a lookup-first ledger: search Xero by reference, require a complete result, reserve the operation, create once, and settle an unknown outcome by a lookup rather than a retry.
+- **Documented:** `SentToContact` on an invoice is the signal that it has been sent. The dashboard treats `AUTHORISED` or `PAID` with `SentToContact` as invoiced, and never marks a `DRAFT`, `SUBMITTED` or unsent `AUTHORISED` invoice as invoiced.
+- **Documented:** a quote has an `INVOICED` status, but no endpoint transitions it and no field links a quote to the invoice created from it. The dashboard never writes a quote status; the Xero quote status is mirrored and shown beside the workflow status.
+- **Not confirmed:** whether the idempotency header is honoured on the account, the rate limits observed on the three organisations, and the line-field fidelity of invoices created without a quote. Verify on Test before enabling `XERO_INVOICE_MODE=live`.
+- **Decision:** partial. `live` mode creates draft sales invoices only (never approves or sends), only for the entity's own organisation, and only when a user asks.

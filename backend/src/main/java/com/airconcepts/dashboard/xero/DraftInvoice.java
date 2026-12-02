@@ -58,6 +58,29 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
     return new DraftInvoice(quote.contactId(),quote.contactName(),quote.number(),reference,date,quote.currency(),
         quote.lineAmountTypes(),quote.brandingThemeId(),quote.total(),lines);
   }
+  /**
+   * A draft for a job with no quote. Every value is supplied or confirmed by the user; nothing is defaulted or invented
+   * (GL-VJ-05). The total is the sum of quantity times unit amount before tax and discount, for the review screen only.
+   */
+  public static DraftInvoice fromBilling(UUID contactId, String customer, String jobReference, LocalDate date, String currency,
+      String lineAmountTypes, List<Line> lines) {
+    if (contactId==null || blank(customer) || date==null || blank(currency) || currency.strip().length()!=3
+        || lines==null || lines.isEmpty() || lines.size()>100 || !List.of("Exclusive","Inclusive","NoTax").contains(lineAmountTypes))
+      throw billingIncomplete();
+    BigDecimal total=BigDecimal.ZERO;
+    for (var line : lines) {
+      if (line==null || blank(line.description()) || line.quantity()==null || line.quantity().signum()<=0
+          || line.unitAmount()==null || line.unitAmount().signum()<0 || blank(line.accountCode()) || blank(line.taxType()))
+        throw billingIncomplete();
+      total=total.add(line.quantity().multiply(line.unitAmount()));
+    }
+    String reference=blank(jobReference)?null:jobReference.strip();
+    if (reference==null) throw billingIncomplete();
+    if (reference.codePointCount(0,reference.length())>255) reference=reference.substring(0,reference.offsetByCodePoints(0,255));
+    return new DraftInvoice(contactId,customer.strip(),null,reference,date,currency.strip().toUpperCase(Locale.ROOT),lineAmountTypes,
+        null,total,lines);
+  }
+  private static ApiFailure billingIncomplete() { return new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY,"INVOICE_BILLING_INCOMPLETE","Enter the contact, currency and every line with its quantity, unit amount, account code and tax type."); }
   private static boolean blank(String text) { return text==null || text.isBlank(); }
   private static ApiFailure incomplete() { return new ApiFailure(HttpStatus.CONFLICT,"QUOTE_INVOICE_DATA_INCOMPLETE","The quote is missing information needed to prepare an invoice."); }
 }

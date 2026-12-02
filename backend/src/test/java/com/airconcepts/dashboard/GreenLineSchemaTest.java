@@ -93,15 +93,15 @@ class GreenLineSchemaTest {
 
   @AfterAll static void stop() { if (postgres != null) postgres.stop(); }
 
-  /** GL-STATUS-07: the database enforces the approved stage set and rejects the retired stages. */
+  /** GL-VJ-02: the database enforces the Service Jobs stage set, which ends at Job created, and rejects every retired stage. */
   @Test void gl_status_07_approvedStageSetIsEnforcedAndRetiredStagesAreRejected() throws Exception {
     try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
          var statement = connection.createStatement()) {
       statement.execute("insert into public.entities(id, code, display_name) values "
           + "('00000000-0000-0000-0000-000000000011','green-line-stage-test','Stage test')");
-      for (var stage : new String[]{"QUOTED", "TO_SCHEDULE", "SCHEDULED", "WORK_IN_PROGRESS", "JOB_COMPLETED", "INVOICE_CREATED", "INVOICED"})
+      for (var stage : new String[]{"QUOTED", "TO_SCHEDULE", "JOB_CREATED"})
         statement.execute(insertAtStage(stage));
-      for (var retired : new String[]{"TO_INVOICE", "INVOICE_DRAFTED"})
+      for (var retired : new String[]{"SCHEDULED", "WORK_IN_PROGRESS", "JOB_COMPLETED", "INVOICE_CREATED", "INVOICED", "TO_INVOICE", "INVOICE_DRAFTED"})
         assertThatThrownBy(() -> statement.execute(insertAtStage(retired))).isInstanceOf(SQLException.class);
     }
   }

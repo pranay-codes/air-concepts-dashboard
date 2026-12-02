@@ -60,8 +60,7 @@ public class QuoteMirrorRepository {
     return jdbc.query("select * from public.work_items where entity_id=? and xero_quote_id=? for update", (r, n) -> {
       String[] codes = (String[]) r.getArray("attention_codes").getArray();
       var state = new StageMachine.State(WorkItemStage.valueOf(r.getString("stage")), r.getObject("owner_id", UUID.class),
-          r.getString("close_reason"), r.getString("closing_note"), r.getString("vwork_job_id") != null,
-          r.getObject("xero_invoice_id", UUID.class) != null, Set.of(codes));
+          r.getString("close_reason"), r.getString("closing_note"), r.getString("vwork_job_id") != null, Set.of(codes));
       Timestamp updated = r.getTimestamp("xero_quote_updated_at");
       var quote = new XeroQuoteClient.Quote(r.getObject("xero_quote_id", UUID.class), r.getString("quote_number"),
           r.getString("xero_quote_reference"), XeroQuoteClient.Status.valueOf(r.getString("xero_quote_status")),

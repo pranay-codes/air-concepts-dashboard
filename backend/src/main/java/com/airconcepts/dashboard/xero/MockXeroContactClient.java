@@ -19,4 +19,9 @@ public final class MockXeroContactClient extends XeroContactClient {
     if (contact==null) throw new ApiFailure(HttpStatus.NOT_FOUND,"CONTACT_NOT_FOUND","The test contact is unavailable.");
     return contact;
   }
+  @Override public synchronized List<Contact> search(TenantAccess access, String term) {
+    String needle=term==null?"":term.strip().toLowerCase(Locale.ROOT);
+    return rows.getOrDefault(access.tenantId(),Map.of()).values().stream()
+        .filter(contact -> contact.name()!=null && contact.name().toLowerCase(Locale.ROOT).contains(needle)).limit(20).toList();
+  }
 }

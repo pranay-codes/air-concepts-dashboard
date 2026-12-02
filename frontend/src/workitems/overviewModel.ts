@@ -1,5 +1,11 @@
 import { formatMoney } from "../ui/format";
-import type { Overview, OverviewCycleTime, OverviewItem, OverviewMoney } from "./overviewContracts";
+import type {
+  Overview,
+  OverviewCycleTime,
+  OverviewItem,
+  OverviewJob,
+  OverviewMoney,
+} from "./overviewContracts";
 
 /**
  * Display rules for the Director overview (GL-24). Money is never added here: values are the server's totals.
@@ -46,6 +52,14 @@ export const quoted = (totals: OverviewMoney[]) =>
 
 const longestDays = (items: OverviewItem[]) =>
   items.reduce((most, item) => Math.max(most, item.summary.daysInStage), 0);
+/** Whole days a completed job has waited, counted from its completion to when the overview was read. */
+export function waitingDays(job: OverviewJob, generatedAt: string): number {
+  if (!job.completedAt) return 0;
+  const days = Math.floor((Date.parse(generatedAt) - Date.parse(job.completedAt)) / 86_400_000);
+  return Number.isFinite(days) && days > 0 ? days : 0;
+}
+const longestWait = (jobs: OverviewJob[], generatedAt: string) =>
+  jobs.reduce((most, job) => Math.max(most, waitingDays(job, generatedAt)), 0);
 const isFlagged = (item: OverviewItem) => item.summary.attention.length > 0;
 
 /** Open jobs that are late or flagged: flagged first, then late, then longest in stage. */
@@ -83,24 +97,32 @@ export function decisions(data: Overview): Decision[] {
     const count = atLeast ? `At least ${size}` : String(size);
     found.push({ ...row, count, title: `${count} ${nouns[size === 1 ? 0 : 1]}` });
   };
-  const money = (items: OverviewItem[], totals: OverviewMoney[]) =>
-    `${quoted(totals)} · longest wait ${dayText(longestDays(items))}`;
-  const completed = stageOf(data, "JOB_COMPLETED");
-  add(completed.count, false, ["completed job not invoiced", "completed jobs not invoiced"], {
-    key: "uninvoiced",
-    detail: money(data.uninvoiced, completed.totals),
-    nextStep: "Ask each job owner to raise the invoice.",
-    target: "overview-uninvoiced",
-    linkLabel: "See uninvoiced jobs",
-  });
-  const created = stageOf(data, "INVOICE_CREATED");
-  add(created.count, false, ["invoice created but not sent", "invoices created but not sent"], {
-    key: "unsent",
-    detail: money(data.unsent, created.totals),
-    nextStep: "Ask each job owner to review and send the invoice.",
-    target: "overview-unsent",
-    linkLabel: "See unsent invoices",
-  });
+  const waiting = (jobs: OverviewJob[]) =>
+    `Longest wait ${dayText(longestWait(jobs, data.generatedAt))}`;
+  add(
+    data.uninvoiced.length,
+    data.uninvoicedTruncated,
+    ["completed job not invoiced", "completed jobs not invoiced"],
+    {
+      key: "uninvoiced",
+      detail: waiting(data.uninvoiced),
+      nextStep: "Open the vWork jobs page to create or link each invoice.",
+      target: "overview-uninvoiced",
+      linkLabel: "See uninvoiced jobs",
+    },
+  );
+  add(
+    data.unsent.length,
+    data.unsentTruncated,
+    ["invoice created but not sent", "invoices created but not sent"],
+    {
+      key: "unsent",
+      detail: waiting(data.unsent),
+      nextStep: "Ask the Financial admin to review and send each invoice in Xero.",
+      target: "overview-unsent",
+      linkLabel: "See unsent invoices",
+    },
+  );
   const openRow = (
     key: Decision["key"],
     items: OverviewItem[],
@@ -172,10 +194,10 @@ export function owners(items: OverviewItem[]) {
 /** Below this many measured jobs a median is shown with a caution. A reading aid, not a business rule. */
 export const FEW_JOBS = 5;
 
-/** The one single step with the longest median. The combined quote-to-scheduled span is not a single step. */
+/** The one single step with the longest median. The combined quote-to-job-created span is not a single step. */
 export function slowestStep(rows: OverviewCycleTime[]): OverviewCycleTime["step"] | null {
   const measured = rows
-    .filter((row) => row.step !== "QUOTE_TO_SCHEDULED" && row.medianDays != null)
+    .filter((row) => row.step !== "QUOTE_TO_JOB_CREATED" && row.medianDays != null)
     .sort((a, b) => b.medianDays! - a.medianDays!);
   const [first, second] = measured;
   return first && second && first.medianDays! > second.medianDays! ? first.step : null;

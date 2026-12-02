@@ -224,19 +224,35 @@ export function JobsList({
   profile,
   onAccessDenied,
   onDirty = ignoreDirty,
+  target,
+  onTargetShown,
+  onOpenVworkJob,
 }: {
   api: DashboardApi;
   entity: Entity;
   profile: Profile;
   onAccessDenied(): void;
   onDirty?(value: boolean): void;
+  /** A quote record to open straight away, from a link on another page. */
+  target?: string | null;
+  onTargetShown?(): void;
+  onOpenVworkJob?(vworkJobId: string): void;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const ids = useId();
   const [state, setState] = useState(() => ({ scope, query: initial(), search: "" }));
-  const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null);
+  const [selection, setSelection] = useState<{ scope: string; id: string } | null>(
+    target ? { scope: `${profile.subject}:${profile.role}:${entity.id}`, id: target } : null,
+  );
   const trigger = useRef<HTMLButtonElement | null>(null);
   if (state.scope !== scope) setState({ scope, query: initial(), search: "" });
+  useEffect(() => {
+    if (!target) return;
+    setSelection({ scope, id: target });
+    onTargetShown?.();
+    // Only a new link target opens a record; later renders must not reopen a closed one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
   useEffect(() => {
     const timer = setTimeout(
       () =>
@@ -344,6 +360,7 @@ export function JobsList({
         onDirty={onDirty}
         onAccessDenied={onAccessDenied}
         onChanged={resource.refresh}
+        onOpenVworkJob={onOpenVworkJob}
         onBack={() => {
           setSelection(null);
           requestAnimationFrame(() => trigger.current?.focus());

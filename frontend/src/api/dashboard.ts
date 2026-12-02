@@ -2,6 +2,7 @@ import { ApiClient, ApiError, isRecord } from "./client";
 import * as c from "./contracts";
 import * as f from "../forecast/contracts";
 import * as w from "../workitems/contracts";
+import * as v from "../vworkjobs/contracts";
 import { isOverview, type Overview } from "../workitems/overviewContracts";
 import type { components } from "./generated/schema";
 
@@ -91,6 +92,11 @@ function isGridGeneration(value: unknown): value is {
 
 function id(value: string): string {
   if (!c.isUuid(value)) throw new ApiError(400, "INVALID_REQUEST");
+  return encodeURIComponent(value);
+}
+/** vWork job IDs are provider identifiers, not UUIDs. */
+function jobKey(value: string): string {
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(value)) throw new ApiError(400, "INVALID_REQUEST");
   return encodeURIComponent(value);
 }
 const root = (entity: string) => `/api/v1/entities/${id(entity)}`;
@@ -193,12 +199,13 @@ export class DashboardApi {
     );
     const ids = new Set(authorised);
     if (
-      [result.openItems, result.uninvoiced, result.unsent, result.invoicesSent.items]
-        .flat()
-        .some(
-          ({ summary }) =>
-            !ids.has(summary.entityId) || (entity !== null && summary.entityId !== entity),
-        )
+      result.openItems.some(
+        ({ summary }) =>
+          !ids.has(summary.entityId) || (entity !== null && summary.entityId !== entity),
+      ) ||
+      [...result.uninvoiced, ...result.unsent].some(
+        (job) => !ids.has(job.entityId) || (entity !== null && job.entityId !== entity),
+      )
     )
       throw new ApiError(502, "INVALID_RESPONSE");
     return result;
@@ -214,9 +221,12 @@ export class DashboardApi {
     const result = await this.client.json(`/api/v1/work-items/my-work${query}`, w.isMyWork, signal);
     const ids = new Set(authorised);
     if (
-      [...result.needsAction, ...result.waiting, ...result.needsAttention].some(
-        (row) => !ids.has(row.entityId) || (entity !== null && row.entityId !== entity),
-      )
+      [
+        ...result.needsAction,
+        ...result.waiting,
+        ...result.needsAttention,
+        ...result.vworkJobs,
+      ].some((row) => !ids.has(row.entityId) || (entity !== null && row.entityId !== entity))
     )
       throw new ApiError(502, "INVALID_RESPONSE");
     return result;
@@ -249,34 +259,6 @@ export class DashboardApi {
     if (result.summary.entityId !== entity || result.summary.id !== item)
       throw new ApiError(502, "INVALID_RESPONSE");
     return result;
-  }
-  async invoiceDraftReview(
-    entity: string,
-    item: string,
-    signal?: AbortSignal,
-  ): Promise<w.InvoiceDraftReview> {
-    const result = await this.client.json(
-      `${root(entity)}/work-items/${id(item)}/invoice-draft`,
-      w.isInvoiceDraftReview,
-      signal,
-    );
-    if (result.entityId !== entity || result.itemId !== item)
-      throw new ApiError(502, "INVALID_RESPONSE");
-    return result;
-  }
-  async prepareInvoice(
-    entity: string,
-    item: string,
-    version: number,
-    fingerprint: string,
-    signal?: AbortSignal,
-  ) {
-    return this.client.json(
-      `${root(entity)}/work-items/${id(item)}/invoice`,
-      w.isCreateJobResult,
-      signal,
-      { method: "POST", body: { version, fingerprint } },
-    );
   }
   async createJobDraft(
     entity: string,
@@ -387,21 +369,183 @@ export class DashboardApi {
       throw new ApiError(502, "INVALID_RESPONSE");
     return result;
   }
-  async markInvoiceSent(entity: string, item: string, version: number, signal?: AbortSignal) {
+  async vworkJobs(
+    entity: string,
+    query: v.VworkJobQuery,
+    signal?: AbortSignal,
+  ): Promise<v.VworkJobPage> {
+    id(entity);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query))
+      if (value !== undefined && value !== "") params.set(key, String(value));
+    const page = await this.client.json(
+      `${root(entity)}/vwork-jobs?${params}`,
+      v.isVworkJobPage,
+      signal,
+    );
+    if (
+      page.page !== (query.page ?? 1) ||
+      page.pageSize !== (query.pageSize ?? 25) ||
+      page.items.some((job) => job.entityId !== entity)
+    )
+      throw new ApiError(502, "INVALID_RESPONSE");
+    return page;
+  }
+  async vworkJob(entity: string, job: string, signal?: AbortSignal): Promise<v.VworkJobDetail> {
+    return this.vworkJobDetail(entity, job, `${root(entity)}/vwork-jobs/${jobKey(job)}`, signal);
+  }
+  private async vworkJobDetail(
+    entity: string,
+    job: string,
+    path: string,
+    signal?: AbortSignal,
+    init?: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown },
+  ): Promise<v.VworkJobDetail> {
+    const result = await this.client.json(path, v.isVworkJobDetail, signal, init);
+    if (result.job.entityId !== entity || result.job.id !== job)
+      throw new ApiError(502, "INVALID_RESPONSE");
+    return result;
+  }
+  async markVworkJobsInvoiced(entity: string, jobIds: string[], signal?: AbortSignal) {
     const result = await this.client.json(
-      `${root(entity)}/work-items/${id(item)}/mark-sent`,
-      w.isWorkItemDetail,
+      `${root(entity)}/vwork-jobs/mark-invoiced`,
+      v.isMarkSummary,
+      signal,
+      { method: "POST", body: { jobIds } },
+    );
+    if (result.results.some((row) => !jobIds.includes(row.jobId)))
+      throw new ApiError(502, "INVALID_RESPONSE");
+    return result;
+  }
+  async reviewVworkJobInvoice(
+    entity: string,
+    job: string,
+    billing: v.Billing | undefined,
+    signal?: AbortSignal,
+  ) {
+    const result = await this.client.json(
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/invoice-review`,
+      v.isInvoiceReview,
+      signal,
+      { method: "POST", body: billing ? { billing } : {} },
+    );
+    if (result.jobId !== job) throw new ApiError(502, "INVALID_RESPONSE");
+    return result;
+  }
+  async createVworkJobInvoice(
+    entity: string,
+    job: string,
+    body: { version: number; fingerprint: string; billing?: v.Billing },
+    signal?: AbortSignal,
+  ) {
+    return this.client.json(
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/invoice`,
+      v.isInvoiceResult,
+      signal,
+      { method: "POST", body },
+    );
+  }
+  async searchXeroContacts(entity: string, job: string, search: string, signal?: AbortSignal) {
+    return this.client.json(
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/xero-contacts?search=${encodeURIComponent(search)}`,
+      v.isContactOptions,
+      signal,
+    );
+  }
+  async linkVworkJobInvoice(
+    entity: string,
+    job: string,
+    body: { version: number; invoiceId: string },
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/invoice-link`,
+      signal,
+      { method: "POST", body: { version: body.version, invoiceId: id(body.invoiceId) } },
+    );
+  }
+  async unlinkVworkJobInvoice(
+    entity: string,
+    job: string,
+    body: { version: number; reason: string },
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/invoice-unlink`,
+      signal,
+      { method: "POST", body },
+    );
+  }
+  async closeVworkJobNoInvoice(
+    entity: string,
+    job: string,
+    body: { version: number; reason: string },
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/no-invoice-needed`,
+      signal,
+      { method: "POST", body },
+    );
+  }
+  async reopenVworkJobInvoicing(
+    entity: string,
+    job: string,
+    version: number,
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/reopen-invoicing`,
       signal,
       { method: "POST", body: { version } },
     );
-    if (result.summary.entityId !== entity || result.summary.id !== item)
-      throw new ApiError(502, "INVALID_RESPONSE");
-    return result;
+  }
+  async assignVworkJob(
+    entity: string,
+    job: string,
+    body: { version: number; ownerId?: string },
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/assignment`,
+      signal,
+      { method: "PATCH", body },
+    );
+  }
+  async refreshVworkJob(entity: string, job: string, signal?: AbortSignal) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/refresh`,
+      signal,
+      {
+        method: "POST",
+      },
+    );
+  }
+  async retryVworkJobNote(entity: string, job: string, note: string, signal?: AbortSignal) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/notes/${id(note)}/retry`,
+      signal,
+      { method: "POST" },
+    );
   }
   async closeWorkItem(
     entity: string,
     item: string,
-    kind: "close-lost" | "no-invoice-needed",
+    kind: "close-lost",
     body: { version: number; reason: string },
     signal?: AbortSignal,
   ) {

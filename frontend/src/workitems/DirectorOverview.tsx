@@ -21,6 +21,7 @@ export function DirectorOverview({
   onAccessDenied,
   onDirty,
   onSelectEntity,
+  onOpenVworkJob,
 }: {
   api: DashboardApi;
   entity: Entity | null;
@@ -29,6 +30,7 @@ export function DirectorOverview({
   onAccessDenied(): void;
   onDirty(value: boolean): void;
   onSelectEntity(id: string): void;
+  onOpenVworkJob(entityId: string, vworkJobId: string): void;
 }) {
   const ids = useId();
   const narrow = useMediaQuery("(width < 48rem)");
@@ -88,6 +90,7 @@ export function DirectorOverview({
         onAccessDenied={onAccessDenied}
         onChanged={resource.refresh}
         backLabel="Back to Overview"
+        onOpenVworkJob={(jobId) => onOpenVworkJob(chosen.id, jobId)}
         onBack={() => {
           restore.current = selection.section;
           if (selection.wasAll) onSelectEntity("__all__");
@@ -190,7 +193,11 @@ export function DirectorOverview({
       {resource.status === "refreshing" ? <p role="status">Refreshing the overview…</p> : null}
       {resource.data ? (
         <div aria-busy={resource.status === "refreshing"}>
-          <OverviewReport data={resource.data} onOpen={open} />
+          <OverviewReport
+            data={resource.data}
+            onOpen={open}
+            onOpenJob={(job) => onOpenVworkJob(job.entityId, job.vworkJobId)}
+          />
         </div>
       ) : null}
     </div>

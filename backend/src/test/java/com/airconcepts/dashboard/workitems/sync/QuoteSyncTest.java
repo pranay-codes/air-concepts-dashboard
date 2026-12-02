@@ -197,11 +197,11 @@ class QuoteSyncTest {
     var realMirror = new QuoteMirrorService(repository, Clock.fixed(modified.plusSeconds(60), ZoneOffset.UTC));
     var sync = new QuoteSync(realMirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND);
     assertThat(sync.run(entity, () -> access, null).created()).isEqualTo(1);
-    var quoted = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, false, Set.of());
+    var quoted = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, Set.of());
     when(repository.lockQuote(entity, original.id())).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(itemId, 0, quoted, original, null)));
     observed.set(accepted);
     assertThat(sync.run(entity, () -> access, modified).updated()).isEqualTo(1);
-    var scheduled = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, false, Set.of());
+    var scheduled = new StageMachine.State(WorkItemStage.TO_SCHEDULE, manager, null, null, false, Set.of());
     verify(repository).audit(entity, itemId, quoted, scheduled, "STAGE_CHANGED");
   }
 }

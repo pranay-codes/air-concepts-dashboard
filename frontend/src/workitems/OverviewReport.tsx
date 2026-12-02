@@ -1,11 +1,12 @@
 import { Notice } from "../ui/Feedback";
-import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
+import { formatDate } from "../ui/format";
 import type { WorkItem } from "./contracts";
 import { Bar, Records, Section, type Column } from "./OverviewParts";
 import type {
   Overview,
   OverviewCycleTime,
   OverviewItem,
+  OverviewJob,
   OverviewPersonCount,
 } from "./overviewContracts";
 import {
@@ -16,18 +17,15 @@ import {
   FEW_JOBS,
   owners,
   plural,
-  quoted,
   slowestStep,
-  stageOf,
+  waitingDays,
 } from "./overviewModel";
 import { attentionLabel, stageLabels } from "./stageText";
 
 const stepLabels: Record<OverviewCycleTime["step"], string> = {
   QUOTE_TO_ACCEPTED: "Quote dated to accepted",
-  ACCEPTED_TO_SCHEDULED: "Accepted to job scheduled",
-  QUOTE_TO_SCHEDULED: "Quote dated to job scheduled",
-  SCHEDULED_TO_COMPLETED: "Job scheduled to completed",
-  COMPLETED_TO_SENT: "Job completed to invoice sent",
+  ACCEPTED_TO_JOB_CREATED: "Accepted to vWork job created",
+  QUOTE_TO_JOB_CREATED: "Quote dated to vWork job created",
 };
 const closeLabels: Record<string, string> = {
   PAID: "Paid",
@@ -44,12 +42,12 @@ const jumps = [
 ] as const;
 
 type Open = (item: WorkItem, section: string) => void;
+type OpenJob = (job: OverviewJob) => void;
 
 function excluded(row: OverviewCycleTime): string {
   const reasons = [
     [row.excludedBackfilled, "imported"],
     [row.excludedNoStart, "with no start date"],
-    [row.excludedAlreadyComplete, "already complete when first seen"],
     [row.excludedOutOfOrder, "out of order"],
   ] as const;
   return (
@@ -63,31 +61,26 @@ function excluded(row: OverviewCycleTime): string {
 function Headlines({ data }: { data: Overview }) {
   const open = data.stages.reduce((total, stage) => total + stage.count, 0);
   const late = data.openItems.filter((item) => item.summary.late).length;
-  const completed = stageOf(data, "JOB_COMPLETED");
-  const created = stageOf(data, "INVOICE_CREATED");
-  const sent = data.invoicesSent;
-  const waiting = (count: number, totals: Overview["stages"][number]["totals"]) =>
-    count ? quoted(totals) : "Nothing waiting";
   const groups = [
     {
       title: "Open now",
       tiles: [
         {
-          label: "Open work",
+          label: "Open quote work",
           value: open,
           detail: `${data.openTruncated ? "At least " : ""}${late} late`,
           target: "overview-pipeline",
         },
         {
           label: "Completed, not invoiced",
-          value: completed.count,
-          detail: waiting(completed.count, completed.totals),
+          value: data.uninvoiced.length,
+          detail: data.uninvoiced.length ? "Waiting for an invoice" : "Nothing waiting",
           target: "overview-uninvoiced",
         },
         {
           label: "Invoices not sent",
-          value: created.count,
-          detail: waiting(created.count, created.totals),
+          value: data.unsent.length,
+          detail: data.unsent.length ? "Waiting to be sent" : "Nothing waiting",
           target: "overview-unsent",
         },
       ],
@@ -100,12 +93,6 @@ function Headlines({ data }: { data: Overview }) {
           value: data.completedTotal,
           detail: `${formatDate(data.from)} to ${formatDate(data.to)}`,
           target: "overview-completed",
-        },
-        {
-          label: "Invoices sent",
-          value: sent.count,
-          detail: sent.count ? amounts(sent.totals) : "None sent",
-          target: "overview-sent",
         },
       ],
     },
@@ -230,41 +217,60 @@ function Waiting({
   title,
   rows,
   truncated,
-  amountHeader,
-  amount,
+  generatedAt,
+  showInvoice,
   onOpen,
 }: {
   id: string;
   title: string;
-  rows: OverviewItem[];
+  rows: OverviewJob[];
   truncated: boolean;
-  amountHeader: string;
-  amount(item: OverviewItem): string | undefined;
-  onOpen: Open;
+  generatedAt: string;
+  showInvoice: boolean;
+  onOpen: OpenJob;
 }) {
   return (
-    <Section id={id} title={title} note="Open now, longest waiting first.">
-      {truncated ? <Notice tone="warning">Only the oldest 500 are listed.</Notice> : null}
+    <Section id={id} title={title} note="Open now on the vWork jobs page, longest waiting first.">
+      {truncated ? <Notice tone="warning">Only the first 500 are listed.</Notice> : null}
       {rows.length ? (
         <Records
           label={title}
           collapsible
           columns={[
-            ...jobColumns(id, onOpen),
             {
-              header: amountHeader,
-              numeric: true,
-              cell: (item) => formatMoney(amount(item), item.summary.currency),
+              header: "Job",
+              cell: (job) => (
+                <>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`Open vWork job ${job.reference || job.vworkJobId}`}
+                    onClick={() => onOpen(job)}
+                  >
+                    {job.reference || `vWork job ${job.vworkJobId}`}
+                  </button>
+                  <span className="supporting">{job.entityName}</span>
+                </>
+              ),
             },
+            { header: "Customer", cell: (job) => job.customerName || "Customer not recorded" },
+            ...(showInvoice
+              ? [
+                  {
+                    header: "Invoice",
+                    cell: (job: OverviewJob) => job.invoiceNumber ?? "Not recorded",
+                  },
+                ]
+              : []),
             {
               header: "Waiting",
               numeric: true,
-              cell: ({ summary }) => dayText(summary.daysInStage),
+              cell: (job) => dayText(waitingDays(job, generatedAt)),
             },
-            ownerColumn,
+            { header: "Assigned to", cell: (job) => job.owner?.displayName ?? "Unassigned" },
           ]}
           rows={rows}
-          rowKey={(row) => row.summary.id}
+          rowKey={(row) => `${row.entityId}:${row.vworkJobId}`}
         />
       ) : (
         <p>Nothing is waiting here.</p>
@@ -334,12 +340,7 @@ function Team({ data, onOpen }: { data: Overview; onOpen: Open }) {
             <Records
               label={`Open work for ${group.name}`}
               collapsible
-              columns={[
-                ...jobColumns("overview-team", onOpen),
-                stageColumn,
-                { header: "Technician", cell: (item) => item.technician ?? "Not recorded" },
-                flagColumn("Flags"),
-              ]}
+              columns={[...jobColumns("overview-team", onOpen), stageColumn, flagColumn("Flags")]}
               rows={group.items}
               rowKey={(row) => row.summary.id}
             />
@@ -470,8 +471,7 @@ function PeopleCounts({
   );
 }
 
-function Performance({ data, onOpen }: { data: Overview; onOpen: Open }) {
-  const sent = data.invoicesSent;
+function Performance({ data }: { data: Overview }) {
   return (
     <Section
       id="overview-performance"
@@ -496,64 +496,14 @@ function Performance({ data, onOpen }: { data: Overview; onOpen: Open }) {
         id="overview-completed"
         level={3}
         title="Jobs completed"
-        note="Office owner is whoever held the job before it passed on. Counts do not reflect job size."
+        note="From the vWork jobs page. Counts do not reflect job size."
       >
-        <p>
-          {plural(data.completedTotal, "job")} completed in this period.
-          {data.completedAlreadyWhenFirstSeen
-            ? ` ${data.completedAlreadyWhenFirstSeen} of these were already complete when first seen, so their completion date is approximate.`
-            : ""}
-        </p>
+        <p>{plural(data.completedTotal, "job")} completed in this period.</p>
         {data.completedTotal ? (
-          <div className="overview-pair">
-            <PeopleCounts
-              label="Jobs completed by office owner"
-              header="Office owner"
-              rows={data.completedByOwner}
-            />
-            <PeopleCounts
-              label="Jobs completed by technician"
-              header="Technician"
-              rows={data.completedByTechnician}
-            />
-          </div>
-        ) : null}
-      </Section>
-      <Section
-        id="overview-sent"
-        level={3}
-        title="Invoices sent"
-        note="Only invoices linked to a tracked quote. Sent means marked as sent, not proof of delivery."
-      >
-        <p>
-          {plural(sent.count, "invoice")} sent in this period
-          {sent.count ? `, totalling ${amounts(sent.totals)}` : ""}.
-          {sent.paidNotSeenSent
-            ? ` A further ${sent.paidNotSeenSent} were paid without being seen as sent.`
-            : ""}
-        </p>
-        {sent.truncated ? (
-          <Notice tone="warning">Only the latest 500 invoices are listed.</Notice>
-        ) : null}
-        {sent.items.length ? (
-          <Records
-            label="Invoices sent in this period"
-            collapsible
-            columns={[
-              ...jobColumns("overview-sent", onOpen),
-              { header: "Invoice", cell: (item) => item.invoiceNumber ?? "Not recorded" },
-              {
-                header: "Total",
-                numeric: true,
-                cell: (item) => formatMoney(item.invoiceTotal, item.summary.currency),
-              },
-              {
-                header: "First seen as sent",
-                cell: (item) => formatFetchTime(item.invoiceSentSeenAt),
-              },
-            ]}
-            rows={sent.items}
-            rowKey={(row) => row.summary.id}
+          <PeopleCounts
+            label="Jobs completed by technician"
+            header="Technician"
+            rows={data.completedByTechnician}
           />
         ) : null}
       </Section>
@@ -562,7 +512,15 @@ function Performance({ data, onOpen }: { data: Overview; onOpen: Open }) {
 }
 
 /** Reading order: headline figures, decisions, the records behind them, then performance. */
-export function OverviewReport({ data, onOpen }: { data: Overview; onOpen: Open }) {
+export function OverviewReport({
+  data,
+  onOpen,
+  onOpenJob,
+}: {
+  data: Overview;
+  onOpen: Open;
+  onOpenJob: OpenJob;
+}) {
   return (
     <>
       <nav className="overview-jumps" aria-label="On this page">
@@ -580,23 +538,23 @@ export function OverviewReport({ data, onOpen }: { data: Overview; onOpen: Open 
         title="Completed, not invoiced"
         rows={data.uninvoiced}
         truncated={data.uninvoicedTruncated}
-        amountHeader="Quoted value"
-        amount={(item) => item.summary.quoteTotal}
-        onOpen={onOpen}
+        generatedAt={data.generatedAt}
+        showInvoice={false}
+        onOpen={onOpenJob}
       />
       <Waiting
         id="overview-unsent"
         title="Invoices created, not sent"
         rows={data.unsent}
         truncated={data.unsentTruncated}
-        amountHeader="Invoice total"
-        amount={(item) => item.invoiceTotal}
-        onOpen={onOpen}
+        generatedAt={data.generatedAt}
+        showInvoice
+        onOpen={onOpenJob}
       />
       <Attention data={data} onOpen={onOpen} />
       <Team data={data} onOpen={onOpen} />
       <Pipeline data={data} />
-      <Performance data={data} onOpen={onOpen} />
+      <Performance data={data} />
     </>
   );
 }

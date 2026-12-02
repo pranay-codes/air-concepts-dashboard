@@ -7,7 +7,7 @@ public final class WorkItemPolicy {
   private WorkItemPolicy() {}
 
   public static boolean allowed(WorkItemAction action, Role role, boolean active, boolean owner,
-      boolean serviceManager, WorkItemStage stage, boolean hasJob, boolean hasInvoice) {
+      boolean serviceManager, WorkItemStage stage, boolean hasJob) {
     if (!active || role == null || action == null || stage == null) return false;
     boolean finance = role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN;
     return switch (action) {
@@ -15,9 +15,7 @@ public final class WorkItemPolicy {
       case CLOSE_LOST -> stage == WorkItemStage.QUOTED && finance;
       case CREATE_JOB -> stage == WorkItemStage.TO_SCHEDULE && !hasJob
           && (role == Role.DIRECTOR || serviceManager);
-      case PREPARE_INVOICE, NO_INVOICE_NEEDED -> stage == WorkItemStage.JOB_COMPLETED && !hasInvoice && finance;
-      case MARK_SENT -> stage == WorkItemStage.INVOICE_CREATED && hasInvoice && finance;
-      case MARK_ACCEPTED -> stage == WorkItemStage.QUOTED && !hasJob && !hasInvoice && finance;
+      case MARK_ACCEPTED -> stage == WorkItemStage.QUOTED && !hasJob && finance;
     };
   }
 }

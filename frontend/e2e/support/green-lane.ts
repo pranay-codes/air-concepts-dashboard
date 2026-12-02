@@ -15,6 +15,9 @@ export const ATTEMPT = "00000000-0000-4000-8000-000000000090";
 export const CONNECTION = "00000000-0000-4000-8000-000000000091";
 export const JOB_A = "00000000-0000-4000-8000-000000000110";
 export const JOB_B = "00000000-0000-4000-8000-000000000111";
+/** The vWork job ids the synthetic vWork jobs endpoints know about, one per entity. */
+export const VJOB_A = "8001";
+export const VJOB_B = "8002";
 /** Synthetic boundaries; the production UI and Supabase browser adapter run unchanged. */
 export async function greenLane(page: Page, role: Role = "DIRECTOR") {
   const state = {
@@ -143,7 +146,35 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
       };
     else if (path.endsWith("/green-line/sync"))
       result = { entityId: path.split("/")[4], xero: {}, vwork: {} };
-    else if (path === "/api/v1/work-items/my-work" || path.includes("/work-items/")) {
+    else if (path.includes("/vwork-jobs")) {
+      const entity = path.split("/")[4]!;
+      const vjob = {
+        id: entity === ENTITY_A ? VJOB_A : VJOB_B,
+        entityId: entity,
+        entityName: state.entities.find((item) => item.id === entity)?.displayName ?? "Unknown",
+        reference: entity === ENTITY_A ? "JOB-A" : "JOB-B",
+        customerName: entity === ENTITY_A ? "Customer A" : "Customer B",
+        description: "Synthetic service visit",
+        vworkStatus: "COMPLETED",
+        completedAt: "2026-11-20T00:00:00Z",
+        deleted: false,
+        invoicingStatus: "READY_TO_INVOICE",
+        nextAction: "READY_TO_INVOICE",
+        historic: false,
+        syncedAt: "2026-11-25T00:00:00Z",
+        version: 1,
+      };
+      result = path.endsWith("/vwork-jobs")
+        ? {
+            items: [vjob],
+            page: 1,
+            pageSize: 25,
+            pageCount: 1,
+            itemCount: 1,
+            generatedAt: "2026-11-25T00:00:00Z",
+          }
+        : { job: vjob, notes: [], events: [] };
+    } else if (path === "/api/v1/work-items/my-work" || path.includes("/work-items/")) {
       const job = (entityId: string) => ({
         id: entityId === ENTITY_A ? JOB_A : JOB_B,
         entityId,
@@ -167,32 +198,41 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
       });
       if (path.endsWith("/overview")) {
         const entity = url.searchParams.get("entityId");
-        const rows = (entity ? [entity] : [ENTITY_A, ENTITY_B]).map((id) => ({
-          summary: { ...job(id), stage: "JOB_COMPLETED", quoteTotal: "100.00", currency: "NZD" },
-          technician: "Taylor Technician",
+        const ids = entity ? [entity] : [ENTITY_A, ENTITY_B];
+        const rows = ids.map((id) => ({
+          summary: { ...job(id), quoteTotal: "100.00", currency: "NZD" },
         }));
-        const sum = `${rows.length * 100}.00`;
+        const waiting = ids.map((id) => ({
+          entityId: id,
+          entityName: state.entities.find((item) => item.id === id)?.displayName ?? "Unknown",
+          vworkJobId: id === ENTITY_A ? VJOB_A : VJOB_B,
+          reference: id === ENTITY_A ? "JOB-A" : "JOB-B",
+          customerName: id === ENTITY_A ? "Customer A" : "Customer B",
+          completedAt: "2026-11-20T00:00:00Z",
+          invoicingStatus: "READY_TO_INVOICE",
+          historic: false,
+        }));
         result = {
           generatedAt: "2026-11-25T00:00:00Z",
           from: url.searchParams.get("from"),
           to: url.searchParams.get("to"),
           stages: [
             {
-              stage: "JOB_COMPLETED",
+              stage: "QUOTED",
               count: rows.length,
-              totals: [{ currency: "NZD", amount: sum }],
+              totals: [{ currency: "NZD", amount: `${rows.length * 100}.00` }],
             },
           ],
           closed: [],
           openItems: rows,
           openTruncated: false,
-          uninvoiced: rows,
+          uninvoiced: waiting,
           uninvoicedTruncated: false,
           unsent: [],
           unsentTruncated: false,
           cycleTimes: [
             {
-              step: "COMPLETED_TO_SENT",
+              step: "ACCEPTED_TO_JOB_CREATED",
               medianDays: 2,
               averageDays: 2.5,
               sampleSize: 2,
@@ -203,16 +243,7 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
             },
           ],
           completedTotal: rows.length,
-          completedAlreadyWhenFirstSeen: 0,
-          completedByOwner: [{ name: "Unattributed", count: rows.length }],
           completedByTechnician: [{ name: "Taylor Technician", count: rows.length }],
-          invoicesSent: {
-            count: 0,
-            totals: [],
-            items: [],
-            truncated: false,
-            paidNotSeenSent: 0,
-          },
         };
       } else if (path.endsWith("/my-work")) {
         const entity = url.searchParams.get("entityId");
@@ -220,6 +251,7 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
           needsAction: (entity ? [entity] : [ENTITY_A, ENTITY_B]).map(job),
           waiting: [],
           needsAttention: [],
+          vworkJobs: [],
           generatedAt: "2026-11-19T00:00:00Z",
           truncated: false,
         };

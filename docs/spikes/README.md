@@ -13,6 +13,8 @@
 | Green-line vWork job creation from accepted quotes, price-free templates and third-party ID | partial (implemented, disabled by flag; documentation only) | [gl-vwork-job-create.md](gl-vwork-job-create.md) |
 | Green-line Xero quote and contact reads | partial (documentation only) | [gl-xero-quotes-contacts.md](gl-xero-quotes-contacts.md) |
 | Green-line Xero invoice writes and attachments | partial (documentation only) | [gl-xero-invoice-write.md](gl-xero-invoice-write.md) |
+| vWork webhooks: signature, events and delivery guarantees | partial (documentation only) | [gl-vwork-webhooks.md](gl-vwork-webhooks.md) |
+| vWork job note append (`PUT /v5/jobs/{id}.xml` with a `notes` array) | partial (documentation only; implemented, disabled by flag) | [gl-vwork-job-notes.md](gl-vwork-job-notes.md) |
 | Xero quote send, invoice recipient override and invoice attachments | not started | |
 | Xero API tier and limits for three organisations | not started | |
 | Supabase email passcode login with a 6-digit code, single use and 10-minute expiry | not started | |

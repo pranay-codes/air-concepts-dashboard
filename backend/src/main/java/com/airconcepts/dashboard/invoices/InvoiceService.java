@@ -15,10 +15,12 @@ public class InvoiceService {
   private final XeroInvoiceClient provider;
   private final XeroReadHealth health;
   private final InvoiceAssignmentRepository assignments;
+  private final InvoiceJobLinks jobLinks;
   private final Clock clock;
   public InvoiceService(XeroConnectionService connections, XeroInvoiceClient provider, XeroReadHealth health,
-      InvoiceAssignmentRepository assignments, Clock clock) {
-    this.connections = connections; this.provider = provider; this.health = health; this.assignments = assignments; this.clock = clock;
+      InvoiceAssignmentRepository assignments, InvoiceJobLinks jobLinks, Clock clock) {
+    this.connections = connections; this.provider = provider; this.health = health; this.assignments = assignments;
+    this.jobLinks = jobLinks; this.clock = clock;
   }
 
   public InvoiceViews.Page list(CurrentUser user, UUID entity, InvoiceQuery query) {
@@ -26,8 +28,10 @@ public class InvoiceService {
     return read(user, entity, access -> {
       var page = provider.list(access, query);
       if (query.type() != InvoiceType.ACCREC || page.items().isEmpty()) return page;
-      var owners = assignments.owners(entity, page.items().stream().map(InvoiceViews.Summary::id).toList());
-      return new InvoiceViews.Page(page.items().stream().map(i -> i.withOwner(owners.get(i.id()))).toList(),
+      var ids = page.items().stream().map(InvoiceViews.Summary::id).toList();
+      var owners = assignments.owners(entity, ids);
+      var jobs = jobLinks.forInvoices(entity, ids);
+      return new InvoiceViews.Page(page.items().stream().map(i -> i.withOwner(owners.get(i.id())).withLinkedJob(jobs.get(i.id()))).toList(),
           page.page(), page.pageSize(), page.pageCount(), page.itemCount());
     });
   }
@@ -38,7 +42,8 @@ public class InvoiceService {
       var detail = provider.detail(access, type, id);
       if (type != InvoiceType.ACCREC) return detail;
       var owner = assignments.owners(entity, java.util.List.of(id)).get(id);
-      return new InvoiceViews.Detail(detail.invoice().withOwner(owner), detail.subtotal(), detail.tax(),
+      var job = jobLinks.forInvoices(entity, java.util.List.of(id)).get(id);
+      return new InvoiceViews.Detail(detail.invoice().withOwner(owner).withLinkedJob(job), detail.subtotal(), detail.tax(),
           detail.amountPaid(), detail.amountCredited(), detail.lines(), detail.payments(), detail.taxBasis());
     });
   }

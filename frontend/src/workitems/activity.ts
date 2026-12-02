@@ -1,6 +1,6 @@
 import { formatDate, formatFetchTime } from "../ui/format";
 import type { WorkItemDetail } from "./contracts";
-import { eventLabel, stageLabels } from "./stageText";
+import { anyStageLabel, eventLabel } from "./stageText";
 
 export type ActivityEvent = WorkItemDetail["events"][number];
 type Job = NonNullable<NonNullable<ActivityEvent["details"]>["toJob"]>;
@@ -14,9 +14,21 @@ export type ActivityEntry = {
 };
 type Move = { from?: string; to: string };
 
-const stageOrder = Object.keys(stageLabels);
+/** Retired stages stay in the order so older history still reads correctly. */
+const stageOrder = [
+  "QUOTED",
+  "TO_SCHEDULE",
+  "SCHEDULED",
+  "WORK_IN_PROGRESS",
+  "JOB_COMPLETED",
+  "INVOICE_CREATED",
+  "INVOICED",
+  "JOB_CREATED",
+  "CLOSED",
+];
 const milestones: Record<string, string> = {
   TO_SCHEDULE: "Ready to schedule",
+  JOB_CREATED: "vWork job created",
   SCHEDULED: "Job scheduled",
   WORK_IN_PROGRESS: "Work started",
   JOB_COMPLETED: "Job completed",
@@ -43,7 +55,7 @@ const jobStatuses: Record<string, string> = {
 };
 const syncSources: Record<string, string> = { XERO_SYNC: "Xero sync", VWORK_SYNC: "vWork sync" };
 
-const stageName = (stage: string) => stageLabels[stage as keyof typeof stageLabels] ?? stage;
+const stageName = (stage: string) => anyStageLabel(stage);
 const time = (value: string | undefined) => (value ? formatFetchTime(value) : undefined);
 
 function stageTitle({ from, to }: Move, closeReason: string | undefined): string {

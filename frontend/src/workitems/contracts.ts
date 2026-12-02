@@ -1,12 +1,12 @@
 import { isRecord } from "../api/client";
 import { isUuid } from "../api/contracts";
 import type { components, operations } from "../api/generated/schema";
+import { isVworkJob, type VworkJob } from "../vworkjobs/contracts";
 
 type Summary = components["schemas"]["Summary"];
 export type CreateJobDraft = components["schemas"]["CreateJobDraft"];
 export type CreateJobRequest = components["schemas"]["CreateJobRequest"];
 export type CreateJobResult = components["schemas"]["CreateJobResult"];
-export type InvoiceDraftReview = components["schemas"]["InvoiceDraftReview"];
 export type OperationView = components["schemas"]["OperationView"] &
   Required<
     Pick<
@@ -48,6 +48,7 @@ export type MyWork = {
   needsAction: WorkItem[];
   waiting: WorkItem[];
   needsAttention: WorkItem[];
+  vworkJobs: VworkJob[];
   generatedAt: string;
   truncated: boolean;
 };
@@ -60,16 +61,7 @@ export type WorkItemDetail = Omit<
   operations: OperationView[];
   allowedActions: NonNullable<components["schemas"]["Detail"]["allowedActions"]>;
 };
-const stages = new Set([
-  "QUOTED",
-  "TO_SCHEDULE",
-  "SCHEDULED",
-  "WORK_IN_PROGRESS",
-  "JOB_COMPLETED",
-  "INVOICE_CREATED",
-  "INVOICED",
-  "CLOSED",
-]);
+const stages = new Set(["QUOTED", "TO_SCHEDULE", "JOB_CREATED", "CLOSED"]);
 const quotes = new Set(["DRAFT", "SENT", "ACCEPTED", "DECLINED", "DELETED", "INVOICED"]);
 const int = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const optionalText = (v: unknown) => v === undefined || typeof v === "string";
@@ -94,30 +86,6 @@ function isEventDetails(v: unknown) {
     ]) &&
     optionalFields(v.fromJob, job) &&
     optionalFields(v.toJob, job)
-  );
-}
-export function isInvoiceDraftReview(v: unknown): v is InvoiceDraftReview {
-  return (
-    isRecord(v) &&
-    isUuid(v.entityId) &&
-    isUuid(v.itemId) &&
-    int(v.version) &&
-    typeof v.quoteNumber === "string" &&
-    v.quoteNumber.length > 0 &&
-    typeof v.organisationName === "string" &&
-    v.organisationName.length > 0 &&
-    typeof v.customer === "string" &&
-    v.customer.length > 0 &&
-    typeof v.reference === "string" &&
-    v.reference.length > 0 &&
-    int(v.lineCount) &&
-    v.lineCount > 0 &&
-    typeof v.total === "string" &&
-    /^[+-]?\d+(?:\.\d+)?$/.test(v.total) &&
-    typeof v.currency === "string" &&
-    /^[A-Z]{3}$/.test(v.currency) &&
-    typeof v.fingerprint === "string" &&
-    /^[0-9a-f]{64}$/.test(v.fingerprint)
   );
 }
 export function isLookupResult(v: unknown): v is LookupResult {
@@ -234,22 +202,13 @@ export function isWorkItemPage(v: unknown): v is WorkItemPage {
   );
 }
 export function isWorkItemDetail(v: unknown): v is WorkItemDetail {
-  const allowed = new Set([
-    "EDIT_NOTES",
-    "CLOSE_LOST",
-    "CREATE_JOB",
-    "PREPARE_INVOICE",
-    "NO_INVOICE_NEEDED",
-    "MARK_SENT",
-    "MARK_ACCEPTED",
-  ]);
+  const allowed = new Set(["EDIT_NOTES", "CLOSE_LOST", "CREATE_JOB", "MARK_ACCEPTED"]);
   return (
     isRecord(v) &&
     isWorkItem(v.summary) &&
     optionalText(v.notes) &&
     optionalText(v.closingNote) &&
     isRecord(v.vwork) &&
-    isRecord(v.invoice) &&
     isRecord(v.links) &&
     Array.isArray(v.operations) &&
     v.operations.every(isOperation) &&
@@ -283,6 +242,8 @@ export function isMyWork(v: unknown): v is MyWork {
     !v.needsAction.every(isWorkItem) ||
     !v.waiting.every(isWorkItem) ||
     !v.needsAttention.every(isWorkItem) ||
+    !Array.isArray(v.vworkJobs) ||
+    !v.vworkJobs.every(isVworkJob) ||
     typeof v.generatedAt !== "string" ||
     !v.generatedAt.endsWith("Z") ||
     !Number.isFinite(Date.parse(v.generatedAt)) ||
@@ -290,5 +251,10 @@ export function isMyWork(v: unknown): v is MyWork {
   )
     return false;
   const rows: WorkItem[] = [...v.needsAction, ...v.waiting, ...v.needsAttention];
-  return rows.length <= 500 && new Set(rows.map((row) => row.id)).size === rows.length;
+  return (
+    rows.length <= 500 &&
+    new Set(rows.map((row) => row.id)).size === rows.length &&
+    v.vworkJobs.length <= 200 &&
+    new Set(v.vworkJobs.map((job: VworkJob) => job.id)).size === v.vworkJobs.length
+  );
 }

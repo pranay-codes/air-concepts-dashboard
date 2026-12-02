@@ -85,25 +85,6 @@ public class WorkItemController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
         .body(actions.closeLost(user, entityId, itemId, request.version(), request.reason()));
   }
-  @PostMapping("/no-invoice-needed")
-  @Operation(operationId = "closeWorkItemNoInvoice", summary = "Close a work item that needs no invoice")
-  public ResponseEntity<WorkItemReadService.Detail> closeNoInvoice(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entityId,
-      @PathVariable UUID itemId, @Valid @RequestBody ReasonRequest request) {
-    var user = users.from(jwt);
-    user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN);
-    requireReason(request.reason());
-    entities.get(user, entityId);
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(actions.closeNoInvoice(user, entityId, itemId, request.version(), request.reason()));
-  }
-  @PostMapping("/mark-sent") @Operation(operationId="markInvoiceSent",summary="Confirm that an authorised invoice was sent")
-  public ResponseEntity<WorkItemReadService.Detail> markSent(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,
-      @PathVariable UUID itemId,@Valid @RequestBody VersionRequest request) {
-    var user=users.from(jwt);
-    user.requireRole(Role.DIRECTOR,Role.FINANCIAL_ADMIN);
-    entities.get(user,entityId);
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(actions.markSent(user,entityId,itemId,request.version()));
-  }
   @PostMapping("/mark-accepted") @Operation(operationId="markQuoteAccepted",summary="Accept the quote in Xero and move the job to To schedule")
   public ResponseEntity<WorkItemReadService.Detail> markAccepted(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,
       @PathVariable UUID itemId,@Valid @RequestBody VersionRequest request) {

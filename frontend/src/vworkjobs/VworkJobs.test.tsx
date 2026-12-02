@@ -1,0 +1,321 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { testApi } from "../test/api";
+import { entities, profile } from "../test/fixtures";
+import { VworkJobs } from "./VworkJobs";
+
+const entity = entities[0]!;
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const job = (id: string, overrides: object = {}) => ({
+  id,
+  entityId: entity.id,
+  entityName: entity.displayName,
+  reference: `JOB-${id}`,
+  customerName: "Example customer",
+  description: "Heat pump service",
+  vworkStatus: "COMPLETED",
+  completedAt: "2026-12-01T01:00:00Z",
+  deleted: false,
+  invoicingStatus: "READY_TO_INVOICE",
+  nextAction: "READY_TO_INVOICE",
+  historic: false,
+  syncedAt: "2026-12-02T01:00:00Z",
+  version: 1,
+  ...overrides,
+});
+const page = (items: object[], extra: object = {}) => ({
+  items,
+  page: 1,
+  pageSize: 25,
+  pageCount: 1,
+  itemCount: items.length,
+  generatedAt: "2026-12-02T01:00:00Z",
+  ...extra,
+});
+const detail = (j: object) => ({ job: j, notes: [], events: [] });
+const view = (api: ReturnType<typeof testApi>["api"], role = profile.role, extra = {}) => (
+  <VworkJobs
+    api={api}
+    entity={entity}
+    profile={{ ...profile, role }}
+    onAccessDenied={vi.fn()}
+    {...extra}
+  />
+);
+const ok = (url: URL) =>
+  url.pathname.endsWith("/staff") ? [{ id: uuid(30), displayName: "Finance Person" }] : null;
+
+describe("GL-VJ-03 vWork jobs page", () => {
+  it("shows the four tabs and sends the chosen tab to the server", async () => {
+    const { api, fetcher } = testApi((url) => ok(url) ?? page([job("1")]));
+    render(view(api));
+    await screen.findByText("1 job found");
+    for (const name of [
+      "All Jobs",
+      "Completed, Not Invoiced",
+      "Invoice Created — Not Sent",
+      "Invoiced",
+    ])
+      expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Invoiced" }));
+    await waitFor(() => expect(String(fetcher.mock.calls.at(-1)![0])).toContain("tab=INVOICED"));
+  });
+
+  it("shows vWork status apart from invoicing status with the required columns", async () => {
+    const { api } = testApi(() => page([job("1", { invoicingStatus: "INVOICE_CREATED" })]));
+    render(view(api));
+    await screen.findByText("1 job found");
+    const table = within(screen.getByRole("table"));
+    for (const header of [
+      "Reference",
+      "Customer",
+      "Description",
+      "Entity",
+      "vWork status",
+      "Quote",
+      "Invoice",
+      "Invoicing status",
+      "Assigned to",
+      "Next action",
+      "Note sync",
+    ])
+      expect(table.getByRole("columnheader", { name: new RegExp(header) })).toBeInTheDocument();
+    expect(table.getAllByText("Completed").length).toBeGreaterThanOrEqual(2);
+    expect(table.getByText("Invoice Created")).toBeInTheDocument();
+  });
+
+  it("explains an empty view", async () => {
+    const { api } = testApi(() => page([]));
+    render(view(api));
+    expect(await screen.findByText(/No vWork jobs have been synced/)).toBeInTheDocument();
+  });
+
+  it("offers a retry when loading fails", async () => {
+    const { api } = testApi(
+      () => new Response(JSON.stringify({ code: "XERO_UNAVAILABLE" }), { status: 503 }),
+    );
+    render(view(api));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry jobs" })).toBeInTheDocument();
+  });
+
+  it("refuses a page containing another entity's job", async () => {
+    const { api } = testApi(() => page([job("1", { entityId: uuid(99) })]));
+    render(view(api));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("JOB-1")).not.toBeInTheDocument();
+  });
+
+  it("shows no selection controls to a standard user", async () => {
+    const { api } = testApi(() => page([job("1")]));
+    render(view(api, "STANDARD_USER"));
+    await screen.findByText("1 job found");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as Invoiced" })).not.toBeInTheDocument();
+  });
+});
+
+describe("GL-VJ-06 bulk Mark as Invoiced", () => {
+  const jobs = [job("1"), job("2"), job("3")];
+
+  it("selects one job, all on the page and shows the count", async () => {
+    const { api } = testApi((url) => ok(url) ?? page(jobs));
+    render(view(api));
+    await screen.findByText("3 jobs found");
+    expect(screen.getByRole("button", { name: "Mark as Invoiced" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select JOB-1" }));
+    expect(screen.getByText("1 job selected")).toBeInTheDocument();
+    const all = screen.getByRole("checkbox", { name: "Select all jobs on this page" });
+    expect(all).toHaveAttribute("aria-checked", "mixed");
+    fireEvent.click(all);
+    expect(screen.getByText("3 jobs selected")).toBeInTheDocument();
+    expect(all).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(all);
+    expect(screen.getByText("0 jobs selected")).toBeInTheDocument();
+  });
+
+  it("asks for confirmation, sends the selected ids once and lists each result", async () => {
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/mark-invoiced"))
+        return {
+          selected: 3,
+          updated: 1,
+          alreadyInvoiced: 1,
+          needsReview: 0,
+          failed: 1,
+          results: [
+            { jobId: "1", outcome: "UPDATED", reference: "INV-001234" },
+            { jobId: "2", outcome: "ALREADY_INVOICED" },
+            { jobId: "3", outcome: "FAILED", reason: "INVOICE_NOT_SENT" },
+          ],
+        };
+      return ok(url) ?? page(jobs);
+    });
+    render(view(api));
+    await screen.findByText("3 jobs found");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all jobs on this page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as Invoiced" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Mark 3 selected jobs as Invoiced?")).toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/mark-invoiced"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark 3 jobs as Invoiced" }));
+    const summary = await within(dialog).findByLabelText("Results summary");
+    expect(within(summary).getByText("Selected").nextSibling).toHaveTextContent("3");
+    expect(within(summary).getByText("Failed").nextSibling).toHaveTextContent("1");
+    expect(within(dialog).getByText("The invoice has not been sent.")).toBeInTheDocument();
+    const calls = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/mark-invoiced"));
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0]![1]?.body))).toEqual({ jobIds: ["1", "2", "3"] });
+  });
+
+  it("keeps a failed request visible and does not claim success", async () => {
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/mark-invoiced")
+        ? new Response(JSON.stringify({ code: "XERO_UNAVAILABLE" }), { status: 503 })
+        : (ok(url) ?? page(jobs)),
+    );
+    render(view(api));
+    await screen.findByText("3 jobs found");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select JOB-2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as Invoiced" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark as Invoiced" }));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Results summary")).not.toBeInTheDocument();
+  });
+
+  it("clears the selection when the tab changes", async () => {
+    const { api } = testApi((url) => ok(url) ?? page(jobs));
+    render(view(api));
+    await screen.findByText("3 jobs found");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select JOB-1" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Invoiced" }));
+    await waitFor(() => expect(screen.getByText("0 jobs selected")).toBeInTheDocument());
+  });
+});
+
+describe("GL-VJ-05 vWork job record", () => {
+  it("opens a job from a link target and shows its quote, invoice and separate statuses", async () => {
+    const full = job("7", {
+      invoicingStatus: "INVOICE_CREATED",
+      nextAction: "REVIEW_AND_SEND",
+      quote: {
+        workItemId: uuid(5),
+        xeroQuoteId: uuid(6),
+        quoteNumber: "Q-100",
+        xeroQuoteStatus: "ACCEPTED",
+        workflowStage: "JOB_CREATED",
+      },
+      invoice: { xeroInvoiceId: uuid(7), number: "INV-001234", status: "DRAFT", total: "115.00" },
+    });
+    const shown = vi.fn();
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-jobs/7") ? detail(full) : (ok(url) ?? page([full])),
+    );
+    render(view(api, profile.role, { target: "7", onTargetShown: shown }));
+    expect(await screen.findByRole("heading", { name: "JOB-7" })).toBeInTheDocument();
+    expect(shown).toHaveBeenCalled();
+    expect(screen.getByText("Review and Send Invoice")).toBeInTheDocument();
+    expect(screen.getByText("Xero quote status: ACCEPTED")).toBeInTheDocument();
+    expect(screen.getByText("INV-001234")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create draft invoice" })).not.toBeInTheDocument();
+  });
+
+  it("offers Create draft invoice for a ready job and never auto-creates one", async () => {
+    const ready = job("8");
+    const { api, fetcher } = testApi((url) =>
+      url.pathname.endsWith("/vwork-jobs/8") ? detail(ready) : (ok(url) ?? page([ready])),
+    );
+    render(view(api, profile.role, { target: "8" }));
+    expect(await screen.findByRole("button", { name: "Create draft invoice" })).toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it("asks for billing details when the job has no quote and invents none", async () => {
+    const ready = job("9");
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/invoice-review"))
+        return { jobId: "9", source: "BILLING", billingRequired: true, lineCount: 0 };
+      return url.pathname.endsWith("/vwork-jobs/9") ? detail(ready) : (ok(url) ?? page([ready]));
+    });
+    render(view(api, profile.role, { target: "9" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create draft invoice" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Billing details")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Review invoice" })).toBeDisabled();
+    expect(
+      within(dialog).queryByRole("button", { name: "Create draft invoice" }),
+    ).not.toBeInTheDocument();
+    expect((within(dialog).getByLabelText("Unit amount") as HTMLInputElement).value).toBe("");
+  });
+
+  it("creates the draft only after the review is shown and the user confirms", async () => {
+    const ready = job("10");
+    let created = false;
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/invoice-review"))
+        return {
+          jobId: "10",
+          source: "QUOTE",
+          billingRequired: false,
+          customer: "Example customer",
+          reference: "J-10 / Q-100",
+          quoteNumber: "Q-100",
+          lineCount: 2,
+          total: "100.00",
+          currency: "NZD",
+          fingerprint: "a".repeat(64),
+        };
+      if (url.pathname.endsWith("/invoice")) {
+        created = true;
+        return { operationId: uuid(77), outcome: "CREATED" };
+      }
+      return url.pathname.endsWith("/vwork-jobs/10")
+        ? detail(created ? job("10", { invoicingStatus: "INVOICE_CREATED" }) : ready)
+        : (ok(url) ?? page([ready]));
+    });
+    render(view(api, profile.role, { target: "10" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create draft invoice" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("J-10 / Q-100")).toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/invoice"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create draft invoice" }));
+    expect(await screen.findByText("Draft invoice created in Xero.")).toBeInTheDocument();
+    const write = fetcher.mock.calls.find(([url]) => String(url).endsWith("/invoice"))!;
+    expect(JSON.parse(String(write[1]?.body))).toEqual({ version: 1, fingerprint: "a".repeat(64) });
+  });
+
+  it("shows nothing to act on for a standard user", async () => {
+    const ready = job("11");
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-jobs/11") ? detail(ready) : page([ready]),
+    );
+    render(view(api, "STANDARD_USER", { target: "11" }));
+    await screen.findByRole("heading", { name: "JOB-11" });
+    expect(screen.queryByRole("button", { name: "Create draft invoice" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh from vWork" })).not.toBeInTheDocument();
+  });
+
+  it("offers a retry for a failed note and reports it separately from the invoice", async () => {
+    const invoiced = job("12", { invoicingStatus: "INVOICED", nextAction: undefined });
+    const note = {
+      id: uuid(40),
+      kind: "INVOICED",
+      status: "FAILED",
+      attempts: 2,
+      body: "Invoiced in Xero: INV-001234 on 02 December 2026.",
+      error: "vWork unavailable",
+    };
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/retry"))
+        return { ...detail(invoiced), notes: [{ ...note, status: "PENDING" }] };
+      return url.pathname.endsWith("/vwork-jobs/12")
+        ? { ...detail({ ...invoiced, note }), notes: [note] }
+        : (ok(url) ?? page([invoiced]));
+    });
+    render(view(api, profile.role, { target: "12" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry vWork note" }));
+    expect(await screen.findByText("Note retry requested.")).toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/notes/"))).toBe(true);
+  });
+});

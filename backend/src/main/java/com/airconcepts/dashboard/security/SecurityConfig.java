@@ -34,6 +34,8 @@ class SecurityConfig {
             // QA-001 AC-4: exact path only. requestMatchers("/api/hello") does not match /api/hello/extra.
             .requestMatchers(HttpMethod.GET, "/api/hello").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/v1/xero/callback").permitAll()
+            // vWork webhooks carry no bearer token. The controller authenticates each request by its HMAC signature.
+            .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/vwork").permitAll()
             .requestMatchers("/api/v1/forecast/**", "/api/v1/entities/*/forecast", "/api/v1/entities/*/forecast/**")
             .access((authentication, context) -> {
               var principal = authentication.get().getPrincipal();

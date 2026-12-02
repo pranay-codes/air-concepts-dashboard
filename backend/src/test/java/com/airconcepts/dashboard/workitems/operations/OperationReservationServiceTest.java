@@ -95,9 +95,13 @@ class OperationReservationServiceTest {
     when(operations.context(entity, item)).thenReturn(new ExternalOperationRepository.Context(null, null, UUID.randomUUID()));
     assertThatThrownBy(() -> service.reserve(director, entity, item, 7, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, "J-1", hash))
         .isInstanceOf(AccessDeniedException.class);
-    when(items.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(item, entity, WorkItemStage.JOB_COMPLETED, actor, null, null, 7)));
-    when(operations.latest(entity, item, ExternalOperationRepository.Kind.XERO_CREATE_INVOICE)).thenReturn(Optional.empty());
-    assertThat(service.reserve(director, entity, item, 7, ExternalOperationRepository.Kind.XERO_CREATE_INVOICE, "J-1", hash).attempt()).isEqualTo(1);
+    when(items.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(item, entity, WorkItemStage.TO_SCHEDULE, actor, null, null, 7)));
+    when(operations.latest(entity, item, ExternalOperationRepository.Kind.VWORK_CREATE_JOB)).thenReturn(Optional.empty());
+    when(operations.context(entity, item)).thenReturn(new ExternalOperationRepository.Context(null, null, actor));
+    assertThat(service.reserve(director, entity, item, 7, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, "J-1", hash).attempt()).isEqualTo(1);
+    // GL-VJ-05: invoices are created from vWork jobs now, so a work item never reserves an invoice operation.
+    assertThatThrownBy(() -> service.reserve(director, entity, item, 7, ExternalOperationRepository.Kind.XERO_CREATE_INVOICE, "J-1", hash))
+        .isInstanceOf(com.airconcepts.dashboard.web.ApiFailure.class);
   }
 
   @Test void gl22_invalidInputsAndAlreadyLinkedItemNeverReserve() {

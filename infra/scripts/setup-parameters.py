@@ -56,6 +56,7 @@ MONTH = Format(r"[1-9]|1[0-2]", "a month number from 1 to 12")
 WHOLE_NUMBER = Format(r"[0-9]{1,6}", "a whole number of up to 6 digits")
 RETENTION_DAYS = Format(r"[1-9][0-9]{0,2}|[12][0-9]{3}|3[0-5][0-9]{2}|36[0-4][0-9]|3650", "a number from 1 to 3650")
 VWORK_MODES = Format(r"mock|live", "mock or live")
+INVOICE_MODES = Format(r"disabled|live", "disabled or live")
 
 
 @dataclass(frozen=True)
@@ -95,12 +96,28 @@ KEYS = (
     Key("backend/xero/quote-workflow-enabled", "String", "API XERO_QUOTE_WORKFLOW_ENABLED (true or false; adds contact access, then reconnect)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/xero/invoice-write-enabled", "String", "API XERO_INVOICE_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/xero/attachment-write-enabled", "String", "API XERO_ATTACHMENT_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/xero/invoice-mode", "String", "API XERO_INVOICE_MODE (disabled or live; live creates draft invoices when a user asks)", required=False, accepts=INVOICE_MODES),
+    Key("backend/xero/invoice-idempotency-verified", "String", "API XERO_INVOICE_IDEMPOTENCY_VERIFIED (true or false; only after a spike confirms Idempotency-Key)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-enabled", "String", "API XERO_DIAGNOSTICS_ENABLED (true or false; Test only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-include-bodies", "String", "API XERO_DIAGNOSTICS_INCLUDE_BODIES (true or false; synthetic Test data only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-max-body-chars", "String", "API XERO_DIAGNOSTICS_MAX_BODY_CHARS (integer; Test only)", required=False, test_only=True, accepts=WHOLE_NUMBER),
     Key("backend/vwork/mode", "String", "API VWORK_MODE (mock or live; optional)", required=False, accepts=VWORK_MODES),
     Key("backend/vwork/credential-encryption-key", "SecureString", "API VWORK_CREDENTIAL_ENCRYPTION_KEY (separate base64 32-byte key)", required=False),
     Key("backend/vwork/job-creation-enabled", "String", "API VWORK_JOB_CREATION_ENABLED (true or false; creates real jobs in live mode)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/vwork/notes-enabled", "String", "API VWORK_NOTES_ENABLED (true or false; writes invoice notes to vWork jobs)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/vwork/job-url-template", "String", "API VWORK_JOB_URL_TEMPLATE (https URL containing {id}; optional)", required=False),
+    Key("backend/vwork-jobs/scheduler-enabled", "String", "API VWORK_JOBS_SCHEDULER_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/vwork-jobs/backfill-days", "String", "API VWORK_JOBS_BACKFILL_DAYS (integer; default 90)", required=False, accepts=WHOLE_NUMBER),
+    Key("backend/vwork-jobs/notify-max-age-days", "String", "API VWORK_JOBS_NOTIFY_MAX_AGE_DAYS (integer; default 7)", required=False, accepts=WHOLE_NUMBER),
+    Key("backend/vwork-jobs/recheck-minutes", "String", "API VWORK_JOBS_RECHECK_MINUTES (integer; default 30)", required=False, accepts=WHOLE_NUMBER),
+    Key("backend/vwork-jobs/recheck-batch", "String", "API VWORK_JOBS_RECHECK_BATCH (integer; default 25)", required=False, accepts=WHOLE_NUMBER),
+    Key("backend/mail/enabled", "String", "API MAIL_ENABLED (true or false; sends job emails)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/mail/from", "String", "API MAIL_FROM (sender address for job emails)", required=False),
+    Key("backend/mail/dashboard-url", "String", "API DASHBOARD_URL (public dashboard address used in emails)", required=False),
+    Key("backend/mail/host", "String", "API MAIL_HOST (SMTP server)", required=False),
+    Key("backend/mail/port", "String", "API MAIL_PORT (integer; default 587)", required=False, accepts=WHOLE_NUMBER),
+    Key("backend/mail/username", "String", "API MAIL_USERNAME (SMTP user)", required=False),
+    Key("backend/mail/password", "SecureString", "API MAIL_PASSWORD (SMTP password)", required=False),
     Key("backend/workflow/sync-enabled", "String", "API WORKFLOW_SYNC_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/forecast/sync-enabled", "String", "API FORECAST_SYNC_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/forecast/financial-year-start-month", "String", "API FORECAST_FINANCIAL_YEAR_START_MONTH (1 to 12; default 4)", required=False, accepts=MONTH),

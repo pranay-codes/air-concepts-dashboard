@@ -20,6 +20,7 @@ interface Props {
   invoiceId: string;
   onBack(): void;
   onAccessDenied(): void;
+  onOpenVworkJob?(vworkJobId: string): void;
 }
 export function InvoiceDetailPanel({
   api,
@@ -34,6 +35,7 @@ export function InvoiceDetailPanel({
   assignmentDisabled = true,
   onAssign,
   onReady,
+  onOpenVworkJob,
 }: Props) {
   const allowed = type === "ACCREC" || profile.role !== "STANDARD_USER";
   const title = useRef<HTMLHeadingElement>(null);
@@ -114,6 +116,34 @@ export function InvoiceDetailPanel({
               <dt>Reference</dt>
               <dd>{data.invoice.reference || "Not recorded"}</dd>
             </div>
+            {type === "ACCREC" ? (
+              <div>
+                <dt>Linked job / quote</dt>
+                <dd>
+                  {data.invoice.linkedJob ? (
+                    <>
+                      {onOpenVworkJob ? (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => onOpenVworkJob(data.invoice.linkedJob!.vworkJobId)}
+                        >
+                          {data.invoice.linkedJob.reference ||
+                            `vWork job ${data.invoice.linkedJob.vworkJobId}`}
+                        </button>
+                      ) : (
+                        (data.invoice.linkedJob.reference ?? data.invoice.linkedJob.vworkJobId)
+                      )}
+                      {data.invoice.linkedJob.quoteNumber
+                        ? ` · Quote ${data.invoice.linkedJob.quoteNumber}`
+                        : ""}
+                    </>
+                  ) : (
+                    "Not linked to a job"
+                  )}
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>Invoice date</dt>
               <dd>{formatDate(data.invoice.date)}</dd>

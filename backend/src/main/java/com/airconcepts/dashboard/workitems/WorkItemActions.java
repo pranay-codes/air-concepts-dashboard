@@ -35,14 +35,4 @@ public class WorkItemActions {
     writes.closeLost(user, entity, item, version, reason);
     return reads.get(user, entity, item);
   }
-  @Transactional
-  public WorkItemReadService.Detail closeNoInvoice(CurrentUser user, UUID entity, UUID item, int version, String reason) {
-    writes.closeNoInvoice(user, entity, item, version, reason);
-    return reads.get(user, entity, item);
-  }
-  @Transactional
-  public WorkItemReadService.Detail markSent(CurrentUser user, UUID entity, UUID item, int version) {
-    writes.markSent(user,entity,item,version);
-    return reads.get(user,entity,item);
-  }
 }

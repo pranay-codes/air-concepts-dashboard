@@ -16,11 +16,11 @@ for (const width of [390, 1440]) {
       jobId: "J-A",
       customerName: "Customer A",
       xeroQuoteStatus: "ACCEPTED",
-      stage: "TO_SCHEDULE",
+      stage: created ? "JOB_CREATED" : "TO_SCHEDULE",
       stageEnteredAt: "2026-11-19T00:00:00Z",
       daysInStage: 2,
       late: false,
-      nextAction: created ? "SCHEDULE_IN_VWORK" : "CREATE_JOB",
+      ...(created ? {} : { nextAction: "CREATE_JOB" }),
       flags: [],
       attention: [],
       version: created ? 1 : 0,
@@ -33,6 +33,7 @@ for (const width of [390, 1440]) {
           needsAction: [summary()],
           waiting: [],
           needsAttention: [],
+          vworkJobs: [],
           generatedAt: "2026-11-19T00:00:00Z",
           truncated: false,
         },
@@ -89,14 +90,16 @@ for (const width of [390, 1440]) {
       });
     });
     await signIn(page, "mywork");
-    await page.getByRole("button", { name: "Create job Q-A" }).click();
+    await page.getByRole("button", { name: "Create vWork Job Q-A" }).click();
     await page.getByRole("button", { name: "Create vWork job" }).click();
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("button", { name: "Create job", exact: true })).toBeDisabled();
     await page.getByLabel("Site address").fill("Example Street");
     await page.getByRole("button", { name: "Create job", exact: true }).click();
-    await expect(page.getByText("vWork job linked.")).toBeVisible();
+    await expect(
+      page.getByText("vWork job created. It is now managed on the vWork jobs page."),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Create vWork job" })).toHaveCount(0);
     expect(submitted).toMatchObject({
       reference: "J-A",

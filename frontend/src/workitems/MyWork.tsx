@@ -3,6 +3,7 @@ import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
+import { VworkJobWork } from "../vworkjobs/VworkJobWork";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatFetchTime } from "../ui/format";
 import { PageHeader, type PageHeaderProps } from "../ui/PageHeader";
@@ -27,15 +28,10 @@ import {
 } from "./myWorkModel";
 import { attentionLabel, flagLabel, stageLabels } from "./stageText";
 
+/** GL-VJ-08: quote work has two actions. Invoicing actions on vWork jobs are listed in their own section. */
 const actionLabels: Record<string, string> = {
-  FOLLOW_UP: "Follow up",
-  CREATE_JOB: "Create job",
-  SCHEDULE_IN_VWORK: "Schedule in vWork",
-  AWAIT_COMPLETION: "Waiting for technician",
-  PREPARE_INVOICE: "Prepare invoice",
-  REVIEW_AND_SEND: "Review and send",
-  CHASE_PAYMENT: "Chase payment",
-  AWAIT_PAYMENT: "Waiting for payment",
+  FOLLOW_UP: "Follow Up Quote",
+  CREATE_JOB: "Create vWork Job",
   RESOLVE: "Resolve",
 };
 const categoryTiles: { key: CategoryFilter; label: string }[] = [
@@ -92,6 +88,7 @@ export function MyWork({
   onDirty,
   onAccessDenied,
   onSelectEntity,
+  onOpenVworkJob,
 }: {
   api: DashboardApi;
   entity: Entity | null;
@@ -100,6 +97,7 @@ export function MyWork({
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   onSelectEntity(id: string): void;
+  onOpenVworkJob(entityId: string, vworkJobId: string): void;
 }) {
   const [selection, setSelection] = useState<{ item: WorkItem; wasAll: boolean } | null>(null);
   const [filters, setFilters] = useState<WorkFilters>(defaultFilters);
@@ -153,6 +151,7 @@ export function MyWork({
         onChanged={resource.refresh}
         backLabel="Back to My Work"
         focusFollowUp={selection.item.nextAction === "FOLLOW_UP"}
+        onOpenVworkJob={(jobId) => onOpenVworkJob(chosen.id, jobId)}
         onBack={() => {
           restore.current = selection.item.id;
           if (selection.wasAll) onSelectEntity("__all__");
@@ -317,8 +316,8 @@ export function MyWork({
   }
 
   const countText = filtersActive
-    ? `Showing ${shown.length} of ${rows.length} ${rows.length === 1 ? "item" : "items"}`
-    : `${rows.length} ${rows.length === 1 ? "item" : "items"}`;
+    ? `Showing ${shown.length} of ${rows.length} quote ${rows.length === 1 ? "item" : "items"}`
+    : `${rows.length} quote ${rows.length === 1 ? "item" : "items"}`;
   const header: PageHeaderProps = {
     title: "My Work",
     headingId: "mywork-heading",
@@ -438,8 +437,17 @@ export function MyWork({
           <p className="work-count" aria-live="polite">
             {countText}
           </p>
+          {data.vworkJobs.length > 0 ? (
+            <VworkJobWork
+              jobs={data.vworkJobs}
+              scopeName={scopeName}
+              onOpen={(job) => onOpenVworkJob(job.entityId, job.id)}
+            />
+          ) : null}
           {rows.length === 0 ? (
-            <Notice>No open work{entity ? ` in ${entity.displayName}` : ""} right now.</Notice>
+            data.vworkJobs.length > 0 ? null : (
+              <Notice>No open work{entity ? ` in ${entity.displayName}` : ""} right now.</Notice>
+            )
           ) : shown.length === 0 ? (
             <Notice>
               No work matches these filters.{" "}

@@ -86,16 +86,6 @@ class WorkItemServiceTest {
     verify(repository, never()).auditEdit(any(), any(), any(), any(), any(), any());
   }
 
-  @Test void gl20_financeCanCloseWithoutInvoiceAndAuditTheReason() {
-    when(repository.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
-    when(repository.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(
-        item, entity, WorkItemStage.JOB_COMPLETED, actor, null, null, 2)));
-    when(repository.closeNoInvoice(entity, item, 2, "No charge")).thenReturn(1);
-    var result = service.closeNoInvoice(user, entity, item, 2, "No charge");
-    assertThat(result.stage()).isEqualTo(WorkItemStage.CLOSED);
-    assertThat(result.version()).isEqualTo(3);
-    verify(repository).auditNoInvoice(entity, item, actor, "No charge");
-  }
   @Test void owner_financeAssignsActiveDirectorOrFinancialAdminAndAudits() {
     var previous = UUID.randomUUID();
     var newOwner = UUID.randomUUID();
@@ -139,60 +129,10 @@ class WorkItemServiceTest {
         .extracting(e -> ((ApiFailure) e).code()).isEqualTo("INVALID_WORK_ITEM_UPDATE");
   }
 
-  @Test void gl21_financeCanConfirmAuthorisedInvoiceWasSent() {
-    when(repository.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
-    when(repository.lockItem(entity,item)).thenReturn(Optional.of(new WorkItemRepository.Item(
-        item,entity,WorkItemStage.INVOICE_CREATED,actor,null,null,2)));
-    when(repository.markSent(entity,item,2)).thenReturn(1);
-    assertThat(service.markSent(user,entity,item,2).stage()).isEqualTo(WorkItemStage.INVOICED);
-    verify(repository).auditMarkSent(entity,item,actor);
-  }
-  @Test void gl21_markSentRejectsUnauthorisedRoleOrUnapprovedInvoice() {
-    assertThatThrownBy(() -> service.markSent(user,entity,item,2)).isInstanceOf(AccessDeniedException.class);
-    when(repository.lockActor(actor)).thenReturn(Optional.of(Role.DIRECTOR));
-    when(repository.lockItem(entity,item)).thenReturn(Optional.of(new WorkItemRepository.Item(
-        item,entity,WorkItemStage.JOB_COMPLETED,actor,null,null,2)));
-    when(repository.markSent(entity,item,2)).thenReturn(0);
-    assertThatThrownBy(() -> service.markSent(user,entity,item,2)).isInstanceOf(ApiFailure.class);
-    verify(repository,never()).auditMarkSent(any(),any(),any());
-  }
-
-  @Test void gl20_noInvoiceRequiresFinanceCorrectStageReasonAndVersion() {
-    assertThatThrownBy(() -> service.closeNoInvoice(user, entity, item, 2, "No charge"))
-        .isInstanceOf(AccessDeniedException.class);
-    when(repository.lockActor(actor)).thenReturn(Optional.of(Role.DIRECTOR));
-    assertThatThrownBy(() -> service.closeNoInvoice(user, entity, item, 2, " "))
-        .isInstanceOf(ApiFailure.class).extracting(e -> ((ApiFailure) e).code()).isEqualTo("REASON_REQUIRED");
-    assertThatThrownBy(() -> service.closeNoInvoice(user, entity, item, 2, "No charge"))
-        .isInstanceOf(ApiFailure.class).extracting(e -> ((ApiFailure) e).code()).isEqualTo("STAGE_ACTION_NOT_ALLOWED");
-    when(repository.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(
-        item, entity, WorkItemStage.JOB_COMPLETED, actor, null, null, 2)));
-    assertThatThrownBy(() -> service.closeNoInvoice(user, entity, item, 1, "No charge"))
-        .isInstanceOf(ApiFailure.class).extracting(e -> ((ApiFailure) e).code()).isEqualTo("WORK_ITEM_CHANGED");
-    verify(repository, never()).closeNoInvoice(any(), any(), anyInt(), any());
-    verify(repository, never()).auditNoInvoice(any(), any(), any(), any());
-  }
-
-  @Test void gl20_linkedInvoiceCannotBeClosedWithoutInvoice() {
-    when(repository.lockActor(actor)).thenReturn(Optional.of(Role.DIRECTOR));
-    when(repository.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(
-        item, entity, WorkItemStage.JOB_COMPLETED, actor, null, null, 2)));
-    when(repository.closeNoInvoice(entity, item, 2, "No charge")).thenReturn(0);
-    assertThatThrownBy(() -> service.closeNoInvoice(user, entity, item, 2, "No charge"))
-        .isInstanceOf(ApiFailure.class).extracting(e -> ((ApiFailure) e).code()).isEqualTo("STAGE_ACTION_NOT_ALLOWED");
-    verify(repository, never()).auditNoInvoice(any(), any(), any(), any());
-  }
-
   @Test void gl22_unresolvedExternalOperationBlocksManualClosureWithoutAudit() {
     when(repository.lockActor(actor)).thenReturn(Optional.of(Role.DIRECTOR));
-    when(repository.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(
-        item, entity, WorkItemStage.JOB_COMPLETED, actor, null, null, 2)));
-    when(repository.hasBlockingOperation(entity, item)).thenReturn(true);
-    assertThatThrownBy(() -> service.closeNoInvoice(user, entity, item, 2, "No charge"))
-        .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("OPERATION_IN_PROGRESS"));
-    verify(repository, never()).closeNoInvoice(any(), any(), anyInt(), any());
-    verify(repository, never()).auditNoInvoice(any(), any(), any(), any());
     when(repository.lockItem(entity, item)).thenReturn(Optional.of(open(actor, 2)));
+    when(repository.hasBlockingOperation(entity, item)).thenReturn(true);
     assertThatThrownBy(() -> service.closeLost(user, entity, item, 2, "Customer declined"))
         .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("OPERATION_IN_PROGRESS"));
     verify(repository, never()).closeLost(any(), any(), anyInt(), any());

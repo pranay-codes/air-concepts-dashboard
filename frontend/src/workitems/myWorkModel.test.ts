@@ -35,6 +35,7 @@ const work = (
   needsAction: [],
   waiting: [],
   needsAttention: [],
+  vworkJobs: [],
   generatedAt: "2026-11-19T00:00:00Z",
   truncated: false,
   ...parts,
@@ -72,7 +73,7 @@ describe("GL-10 My Work model", () => {
   it("filters by category, stage and attention status", () => {
     const rows = collectRows(
       work({
-        needsAction: [item(1, { stage: "QUOTED" }), item(2, { stage: "SCHEDULED", late: true })],
+        needsAction: [item(1, { stage: "QUOTED" }), item(2, { stage: "TO_SCHEDULE", late: true })],
         needsAttention: [item(3, { attention: ["NO_DEFAULT_OWNER"] })],
       }),
     );
@@ -80,7 +81,7 @@ describe("GL-10 My Work model", () => {
       visibleRows(rows, filters({ category: "ACTION" })).map((r) => r.item.quoteNumber),
     ).toEqual(["Q-1", "Q-2"]);
     expect(
-      visibleRows(rows, filters({ stage: "SCHEDULED" })).map((r) => r.item.quoteNumber),
+      visibleRows(rows, filters({ stage: "TO_SCHEDULE" })).map((r) => r.item.quoteNumber),
     ).toEqual(["Q-2"]);
     expect(
       visibleRows(rows, filters({ attention: "LATE" })).map((r) => r.item.quoteNumber),

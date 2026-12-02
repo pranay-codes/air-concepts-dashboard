@@ -12,10 +12,15 @@ public interface VworkClient {
    * (GL-COMPLETE-04). completedAt is the latest step completion, because vWork documents no job-level completion time.
    */
   record Job(String id, String reference, String templateId, String templateName, Status status,
-      String workerName, Instant plannedStart, Instant completedAt, Set<String> groupIds, List<String> notes) {
+      String workerName, Instant plannedStart, Instant completedAt, Set<String> groupIds, List<String> notes,
+      String customerName, String description) {
     public Job {
       groupIds = groupIds == null ? Set.of() : Set.copyOf(groupIds);
       notes = notes == null ? List.of() : List.copyOf(notes);
+    }
+    public Job(String id, String reference, String templateId, String templateName, Status status,
+        String workerName, Instant plannedStart, Instant completedAt, Set<String> groupIds, List<String> notes) {
+      this(id, reference, templateId, templateName, status, workerName, plannedStart, completedAt, groupIds, notes, null, null);
     }
     public Job(String id, String reference, String templateId, String templateName, Status status,
         String workerName, Instant plannedStart, Instant completedAt) {
@@ -67,4 +72,11 @@ public interface VworkClient {
   Customer createCustomer(VworkCredential credential, String name, String thirdPartyId, String contact, String phone, String address);
   List<Job> findByReference(VworkCredential credential, String reference);
   Job create(VworkCredential credential, NewJob draft);
+  /**
+   * Appends one note to an existing job without touching its other fields (documented `PUT /v5/jobs/{id}.xml`). A failure
+   * whose upstream status is 0 or 5xx leaves the outcome unknown; the caller re-reads the job before trying again.
+   */
+  default void addNote(VworkCredential credential, String jobId, String body) {
+    throw new UnsupportedOperationException("This vWork provider cannot add notes");
+  }
 }

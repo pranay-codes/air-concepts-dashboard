@@ -18,11 +18,23 @@ public final class InvoiceViews {
       LocalDate date, LocalDate dueDate,
       @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal") BigDecimal total,
       @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal") BigDecimal amountDue, String currency,
-      InvoiceStatus status, boolean overdue, @JsonInclude(JsonInclude.Include.NON_NULL) Owner owner) {
+      InvoiceStatus status, boolean overdue, @JsonInclude(JsonInclude.Include.NON_NULL) Owner owner,
+      @JsonInclude(JsonInclude.Include.NON_NULL) LinkedJob linkedJob) {
+    public Summary(UUID id, InvoiceType type, String number, String reference, String contact, LocalDate date, LocalDate dueDate,
+        BigDecimal total, BigDecimal amountDue, String currency, InvoiceStatus status, boolean overdue, Owner owner) {
+      this(id, type, number, reference, contact, date, dueDate, total, amountDue, currency, status, overdue, owner, null);
+    }
     public Summary withOwner(Owner value) {
-      return new Summary(id, type, number, reference, contact, date, dueDate, total, amountDue, currency, status, overdue, value);
+      return new Summary(id, type, number, reference, contact, date, dueDate, total, amountDue, currency, status, overdue, value, linkedJob);
+    }
+    public Summary withLinkedJob(LinkedJob value) {
+      return new Summary(id, type, number, reference, contact, date, dueDate, total, amountDue, currency, status, overdue, owner, value);
     }
   }
+  /** The vWork job (and its quote, if any) that holds this invoice, so the page can navigate to the dashboard record (GL-VJ-07). */
+  @Schema(name = "InvoiceLinkedJob", requiredProperties = {"vworkJobId"})
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record LinkedJob(String vworkJobId, String reference, String quoteNumber, String invoicingStatus) {}
   @Schema(name = "InvoiceOwner", requiredProperties = {"id", "displayName", "active"})
   public record Owner(UUID id, String displayName, boolean active) {}
   @Schema(name = "SalesAssignment", requiredProperties = {"invoiceId"})
