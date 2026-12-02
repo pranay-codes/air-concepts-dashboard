@@ -120,13 +120,22 @@ public class VworkJobInvoiceService {
     XeroInvoiceClient.WorkflowInvoice created;
     try { created = gateway.create(prepared.access(), prepared.draft(), operation); }
     catch (RuntimeException failure) {
-      tx.executeWithoutResult(status -> operations.unknown(operation));
+      if (failure instanceof XeroInvoiceValidationFailure validation) {
+        tx.executeWithoutResult(status -> operations.fail(operation, validation.code(), null));
+        throw validation;
+      }
+      if (failure instanceof com.airconcepts.dashboard.web.ProviderFailure provider
+          && provider.upstreamStatus() >= 400 && provider.upstreamStatus() < 500) {
+        tx.executeWithoutResult(status -> operations.fail(operation, safeProviderCode(provider.code()), provider.upstreamStatus()));
+        throw provider;
+      }
+      tx.executeWithoutResult(status -> operations.unknown(operation, diagnosticCode(failure), upstreamStatus(failure)));
       throw new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", "The invoice outcome needs review before retrying.");
     }
     try { return finish(entity, jobId, operation, "CREATED", created, prepared, actor); }
     catch (RuntimeException failure) {
       // The invoice exists in Xero but could not be recorded: leave the operation unknown so the next attempt links it.
-      tx.executeWithoutResult(status -> operations.unknown(operation));
+      tx.executeWithoutResult(status -> operations.unknown(operation, "INVOICE_LINK_FAILED", null));
       throw new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", "The invoice outcome needs review before retrying.");
     }
   }
@@ -239,4 +248,14 @@ public class VworkJobInvoiceService {
   }
   private static ApiFailure notFound() { return new ApiFailure(HttpStatus.NOT_FOUND, "VWORK_JOB_NOT_FOUND", "This vWork job is unavailable."); }
   private static ApiFailure changed() { return new ApiFailure(HttpStatus.CONFLICT, "VWORK_JOB_CHANGED", "The job, quote or Xero connection changed. Review the invoice again."); }
+  private static String diagnosticCode(RuntimeException failure) {
+    if (failure instanceof com.airconcepts.dashboard.web.ProviderFailure provider) return safeProviderCode(provider.code());
+    return "XERO_CREATE_UNCONFIRMED";
+  }
+  private static Integer upstreamStatus(RuntimeException failure) {
+    return failure instanceof com.airconcepts.dashboard.web.ProviderFailure provider ? provider.upstreamStatus() : null;
+  }
+  private static String safeProviderCode(String code) {
+    return code != null && code.matches("[A-Z0-9_]{1,80}") ? code : "XERO_PROVIDER_FAILED";
+  }
 }

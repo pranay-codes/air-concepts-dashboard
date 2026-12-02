@@ -86,6 +86,9 @@ const messages = {
   XERO_PROVIDER_FAILED: "Xero could not confirm this request. Retry or check the connection.",
   XERO_UNAVAILABLE: "Xero is unavailable. Retry when the connection is restored.",
   XERO_INVALID_RESPONSE: "Xero returned incomplete data. Retry this request.",
+  XERO_INVOICE_REJECTED: "Xero rejected the draft invoice. Check its details and retry.",
+  XERO_INVOICE_VALIDATION_FAILED:
+    "Xero rejected the draft invoice. Correct the invoice details and try again.",
   XERO_CONFIGURATION_ERROR: "The Xero setup needs attention from the setup owner.",
   XERO_CONNECTION_CHANGED: "This entity's connection changed. Refresh before trying again.",
   XERO_TENANT_CHANGED:
@@ -145,8 +148,9 @@ export class ApiError extends Error {
     readonly retryAfterSeconds?: number,
     readonly problems: TemplateProblem[] = [],
     readonly fieldErrors: Record<string, string> = {},
+    message?: string,
   ) {
-    super(messages[code]);
+    super(message ?? messages[code]);
     this.retryAt =
       retryAfterSeconds === undefined ? undefined : Date.now() + retryAfterSeconds * 1000;
   }
@@ -414,6 +418,10 @@ async function problem(response: Response): Promise<ApiError> {
     values.upstreamStatus <= 599
       ? values.upstreamStatus
       : undefined;
+  const detail =
+    knownCode === "XERO_INVOICE_VALIDATION_FAILED" && typeof values.detail === "string"
+      ? values.detail.replace(/\s+/g, " ").trim().slice(0, 1000)
+      : undefined;
   const retry =
     typeof values.retryAfterSeconds === "number"
       ? values.retryAfterSeconds
@@ -441,5 +449,6 @@ async function problem(response: Response): Promise<ApiError> {
           ),
         )
       : {},
+    detail,
   );
 }

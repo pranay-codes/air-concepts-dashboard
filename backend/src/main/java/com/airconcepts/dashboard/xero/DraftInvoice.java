@@ -44,8 +44,9 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
     digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array()); digest.update(bytes);
   }
   public static DraftInvoice fromQuote(XeroQuoteClient.Quote quote, String jobId, LocalDate date) {
+    String lineAmountTypes = quote == null ? null : lineAmountTypes(quote.lineAmountTypes());
     if (quote==null || quote.contactId()==null || blank(quote.contactName()) || blank(quote.number())
-        || quote.total()==null || blank(quote.currency()) || blank(quote.lineAmountTypes())
+        || quote.total()==null || blank(quote.currency()) || lineAmountTypes == null
         || quote.lines()==null || quote.lines().isEmpty() || date==null) throw incomplete();
     var lines=new ArrayList<Line>();
     for (var line : quote.lines()) {
@@ -56,7 +57,7 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
     String reference=blank(jobId)?quote.number():jobId.strip()+" / "+quote.number();
     if (reference.codePointCount(0,reference.length())>255) reference=reference.substring(0,reference.offsetByCodePoints(0,255));
     return new DraftInvoice(quote.contactId(),quote.contactName(),quote.number(),reference,date,quote.currency(),
-        quote.lineAmountTypes(),quote.brandingThemeId(),quote.total(),lines);
+        lineAmountTypes,quote.brandingThemeId(),quote.total(),lines);
   }
   /**
    * A draft for a job with no quote. Every value is supplied or confirmed by the user; nothing is defaulted or invented
@@ -81,6 +82,15 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
         null,total,lines);
   }
   private static ApiFailure billingIncomplete() { return new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY,"INVOICE_BILLING_INCOMPLETE","Enter the contact, currency and every line with its quantity, unit amount, account code and tax type."); }
+  static String lineAmountTypes(String value) {
+    if (value == null) return null;
+    return switch (value.strip().toUpperCase(Locale.ROOT)) {
+      case "EXCLUSIVE" -> "Exclusive";
+      case "INCLUSIVE" -> "Inclusive";
+      case "NOTAX", "NO_TAX" -> "NoTax";
+      default -> null;
+    };
+  }
   private static boolean blank(String text) { return text==null || text.isBlank(); }
   private static ApiFailure incomplete() { return new ApiFailure(HttpStatus.CONFLICT,"QUOTE_INVOICE_DATA_INCOMPLETE","The quote is missing information needed to prepare an invoice."); }
 }

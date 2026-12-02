@@ -42,4 +42,11 @@ class DraftInvoiceTest {
     assertThat(first.fingerprint()).isEqualTo(DraftInvoice.fromQuote(quote(List.of(line)),"J-1",date).fingerprint());
     assertThat(first.fingerprint()).isNotEqualTo(DraftInvoice.fromQuote(quote(List.of(changed)),"J-1",date).fingerprint());
   }
+  @Test void glvj05_normalisesXeroQuoteTaxBasisEnumsBeforeInvoiceCreation() {
+    var line=new XeroQuoteClient.Line("Work",BigDecimal.ONE,new BigDecimal("40"),null,null,null,"200","OUTPUT2",null,List.of());
+    var source=quote(List.of(line));
+    var uppercase=new XeroQuoteClient.Quote(source.id(),source.number(),source.reference(),source.status(),source.contactId(),source.contactName(),
+        source.date(),source.expiryDate(),source.updatedAt(),source.total(),source.currency(),"EXCLUSIVE",source.lines(),source.brandingThemeId());
+    assertThat(DraftInvoice.fromQuote(uppercase,"J-1",LocalDate.of(2026,11,21)).lineAmountTypes()).isEqualTo("Exclusive");
+  }
 }

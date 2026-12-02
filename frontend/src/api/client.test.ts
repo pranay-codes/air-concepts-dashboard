@@ -47,6 +47,18 @@ describe("UC5 authenticated API boundary", () => {
       "Some invoice checks could not be completed. Retry or ask an administrator to review.",
     );
   });
+  it("GL-VJ-05 shows the field validation message returned by Xero", async () => {
+    const detail =
+      "Xero rejected the draft invoice: EXCLUSIVE is not a valid value for LineAmountTypes";
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(json({ code: "XERO_INVOICE_VALIDATION_FAILED", detail }, 422));
+    const api = new ApiClient("", auth(), fetcher);
+    await expect(api.json("/api/v1/entities", isString)).rejects.toMatchObject({
+      code: "XERO_INVOICE_VALIDATION_FAILED",
+      message: detail,
+    });
+  });
   it("FR-UC15-05 calls fetch without binding the API client as its browser receiver", async () => {
     const fetcher: typeof fetch = async function (this: unknown) {
       if (this !== undefined) throw new TypeError("Illegal invocation");

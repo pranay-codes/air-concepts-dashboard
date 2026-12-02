@@ -144,6 +144,21 @@ class VworkJobInvoiceServiceTest {
     verify(repository).event(entity, job.id(), actor, "USER", "INVOICE_CREATED", "CREATED", null, invoice.id().toString());
   }
 
+  @Test void glvj05_aFailedVworkNoteDeliveryDoesNotTurnAConfirmedXeroDraftIntoAnUnknownInvoiceOutcome() {
+    job(InvoicingStatus.READY_TO_INVOICE, true);
+    var fingerprint = fingerprint();
+    search(new InvoiceGateway.Search(List.of(), true));
+    var invoice = created(InvoiceStatus.DRAFT);
+    when(gateway.create(eq(access), any(), any())).thenReturn(invoice);
+    doThrow(new IllegalStateException("simulated vWork note transport failure")).when(notes).deliver(any());
+
+    var result = service.create(user, entity, "55", 3, fingerprint, null);
+
+    assertThat(result.outcome()).isEqualTo("CREATED");
+    verify(operations).complete(any(), eq("CREATED"), eq(invoice.id()));
+    verify(operations, never()).unknown(any(), any(), any());
+  }
+
   @Test void glvj05_anExistingInvoiceIsLinkedInsteadOfCreatingAnother() {
     job(InvoicingStatus.READY_TO_INVOICE, true);
     var fingerprint = fingerprint();
@@ -176,9 +191,40 @@ class VworkJobInvoiceServiceTest {
     when(gateway.create(eq(access), any(), any())).thenThrow(new com.airconcepts.dashboard.web.ProviderFailure("XERO_UNAVAILABLE", "timeout", 0, null));
     assertThatThrownBy(() -> service.create(user, entity, "55", 3, fingerprint, null)).isInstanceOfSatisfying(ApiFailure.class,
         failure -> assertThat(failure.code()).isEqualTo("EXTERNAL_OUTCOME_UNKNOWN"));
-    verify(operations).unknown(any());
+    verify(operations).unknown(any(), eq("XERO_UNAVAILABLE"), eq(0));
     verify(operations, never()).fail(any(), any());
     verify(gateway, times(1)).create(any(), any(), any());
+  }
+
+  @Test void glvj05_aConfirmedXeroRejectionIsFailedRatherThanReportedAsAnUnknownOutcome() {
+    job(InvoicingStatus.READY_TO_INVOICE, true);
+    var fingerprint = fingerprint();
+    search(new InvoiceGateway.Search(List.of(), true));
+    when(gateway.create(eq(access), any(), any())).thenThrow(
+        new com.airconcepts.dashboard.web.ProviderFailure("XERO_INVOICE_REJECTED", "Xero rejected the invoice.", 400));
+
+    assertThatThrownBy(() -> service.create(user, entity, "55", 3, fingerprint, null))
+        .isInstanceOfSatisfying(com.airconcepts.dashboard.web.ProviderFailure.class, failure -> {
+          assertThat(failure.code()).isEqualTo("XERO_INVOICE_REJECTED");
+          assertThat(failure.upstreamStatus()).isEqualTo(400);
+        });
+
+    verify(operations).fail(any(), eq("XERO_INVOICE_REJECTED"), eq(400));
+    verify(operations, never()).unknown(any());
+  }
+
+  @Test void glvj05_aXeroValidationResponseIsVisibleAndDoesNotLeaveTheOperationUnknown() {
+    job(InvoicingStatus.READY_TO_INVOICE, true);
+    var fingerprint = fingerprint();
+    search(new InvoiceGateway.Search(List.of(), true));
+    var rejection = new XeroInvoiceValidationFailure(List.of("EXCLUSIVE is not a valid value for LineAmountTypes"));
+    when(gateway.create(eq(access), any(), any())).thenThrow(rejection);
+
+    assertThatThrownBy(() -> service.create(user, entity, "55", 3, fingerprint, null))
+        .isSameAs(rejection);
+
+    verify(operations).fail(any(), eq("XERO_INVOICE_VALIDATION_FAILED"), isNull());
+    verify(operations, never()).unknown(any(), any(), any());
   }
 
   @Test void glvj05_anInvoiceCreatedButNotRecordedIsLeftUnknownSoTheNextAttemptLinksIt() {
@@ -189,7 +235,7 @@ class VworkJobInvoiceServiceTest {
     when(workflow.apply(eq(entity), eq("55"), anyInt(), any())).thenReturn(null);
     assertThatThrownBy(() -> service.create(user, entity, "55", 3, fingerprint, null)).isInstanceOfSatisfying(ApiFailure.class,
         failure -> assertThat(failure.code()).isEqualTo("EXTERNAL_OUTCOME_UNKNOWN"));
-    verify(operations).unknown(any());
+    verify(operations).unknown(any(), eq("INVOICE_LINK_FAILED"), isNull());
   }
 
   @Test void glvj05_aRetryAfterAnUnknownOutcomeLinksTheInvoiceXeroAlreadyHasWithoutCreatingAgain() {
