@@ -1,7 +1,6 @@
 package com.airconcepts.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -80,6 +79,14 @@ class VworkJobsMigrationTest {
         + (close == null ? "null" : "'No charge'") + "," + (vwork == null ? "null" : "now()") + ")");
   }
 
+  /** The statement must fail. The savepoint keeps the open transaction usable afterwards, as Postgres aborts it otherwise. */
+  private static void rejected(Connection connection, java.sql.Statement statement, String sql) throws SQLException {
+    var savepoint = connection.setSavepoint();
+    try { statement.execute(sql); }
+    catch (SQLException expected) { connection.rollback(savepoint); return; }
+    throw new AssertionError("Expected the database to reject: " + sql);
+  }
+
   private static String text(String sql) throws SQLException {
     try (var connection = connect(); var statement = connection.createStatement(); var result = statement.executeQuery(sql)) {
       return result.next() ? result.getString(1) : null;
@@ -112,49 +119,53 @@ class VworkJobsMigrationTest {
 
   @Test void glvj01_aXeroInvoiceBelongsToOneJobPerEntityAndAVworkJobIsRecordedOnce() throws Exception {
     try (var connection = connect(); var statement = connection.createStatement()) {
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,xero_invoice_id,invoicing_status)"
-          + " values ('" + ENTITY + "','20001','COMPLETED',now(),'" + INVOICE_A + "','INVOICE_CREATED')")).isInstanceOf(SQLException.class);
+      connection.setAutoCommit(false); // Nothing here is committed, so the cases stay independent.
+      rejected(connection, statement, "insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,xero_invoice_id,invoicing_status)"
+          + " values ('" + ENTITY + "','20001','COMPLETED',now(),'" + INVOICE_A + "','INVOICE_CREATED')");
       statement.execute("insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,xero_invoice_id,invoicing_status)"
           + " values ('" + OTHER + "','20002','COMPLETED',now(),'" + INVOICE_A + "','INVOICE_CREATED')");
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at)"
-          + " values ('" + OTHER + "','10001','COMPLETED',now())")).isInstanceOf(SQLException.class);
+      rejected(connection, statement, "insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at)"
+          + " values ('" + OTHER + "','10001','COMPLETED',now())");
     }
   }
 
   @Test void glvj06_aJobIsOnlyInvoicedOrCreatedWithAnInvoiceAndNoInvoiceNeedsAReason() throws Exception {
     try (var connection = connect(); var statement = connection.createStatement()) {
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,invoicing_status)"
-          + " values ('" + ENTITY + "','30001','COMPLETED',now(),'INVOICED')")).isInstanceOf(SQLException.class);
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,invoicing_status)"
-          + " values ('" + ENTITY + "','30002','COMPLETED',now(),'NO_INVOICE_NEEDED')")).isInstanceOf(SQLException.class);
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at)"
-          + " values ('" + ENTITY + "','30003','NOT_A_STATUS',now())")).isInstanceOf(SQLException.class);
+      connection.setAutoCommit(false); // Nothing here is committed, so the cases stay independent.
+      rejected(connection, statement, "insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,invoicing_status)"
+          + " values ('" + ENTITY + "','30001','COMPLETED',now(),'INVOICED')");
+      rejected(connection, statement, "insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at,invoicing_status)"
+          + " values ('" + ENTITY + "','30002','COMPLETED',now(),'NO_INVOICE_NEEDED')");
+      rejected(connection, statement, "insert into public.vwork_jobs(entity_id,vwork_job_id,vwork_status,fetched_at)"
+          + " values ('" + ENTITY + "','30003','NOT_A_STATUS',now())");
     }
   }
 
   @Test void glvj05_oneNoteOneEmailAndOneActiveOperationPerJob() throws Exception {
     try (var connection = connect(); var statement = connection.createStatement()) {
+      connection.setAutoCommit(false);
       var job = text("select id::text from public.vwork_jobs where vwork_job_id='10002'");
       var invoice = INVOICE_A;
       statement.execute("insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body) values ('" + ENTITY + "','" + job
           + "','DRAFT_CREATED','" + invoice + "','Draft Xero invoice created: INV-1 on 02 December 2026.')");
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body) values ('" + ENTITY
-          + "','" + job + "','DRAFT_CREATED','" + invoice + "','again')")).isInstanceOf(SQLException.class);
+      rejected(connection, statement, "insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body) values ('" + ENTITY
+          + "','" + job + "','DRAFT_CREATED','" + invoice + "','again')");
       statement.execute("insert into public.vwork_job_notifications(entity_id,job_id,kind,recipient_id) values ('" + ENTITY + "','" + job + "','READY_TO_INVOICE','" + FINANCE + "')");
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_job_notifications(entity_id,job_id,kind,recipient_id) values ('" + ENTITY
-          + "','" + job + "','READY_TO_INVOICE','" + FINANCE + "')")).isInstanceOf(SQLException.class);
+      rejected(connection, statement, "insert into public.vwork_job_notifications(entity_id,job_id,kind,recipient_id) values ('" + ENTITY
+          + "','" + job + "','READY_TO_INVOICE','" + FINANCE + "')");
       var hash = "a".repeat(64);
       statement.execute("insert into public.vwork_job_operations(id,entity_id,job_id,kind,status,attempt,lookup_reference,request_fingerprint)"
           + " values (gen_random_uuid(),'" + ENTITY + "','" + job + "','XERO_CREATE_INVOICE','PENDING',1,'J-1','" + hash + "')");
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_job_operations(id,entity_id,job_id,kind,status,attempt,lookup_reference,request_fingerprint)"
-          + " values (gen_random_uuid(),'" + ENTITY + "','" + job + "','XERO_CREATE_INVOICE','UNKNOWN',2,'J-1','" + hash + "')")).isInstanceOf(SQLException.class);
+      rejected(connection, statement, "insert into public.vwork_job_operations(id,entity_id,job_id,kind,status,attempt,lookup_reference,request_fingerprint)"
+          + " values (gen_random_uuid(),'" + ENTITY + "','" + job + "','XERO_CREATE_INVOICE','UNKNOWN',2,'J-1','" + hash + "')");
     }
   }
 
   @Test void glvj09_webhookEventsAreDeduplicatedAndTheTablesAreClosedToBrowserRoles() throws Exception {
     try (var connection = connect(); var statement = connection.createStatement()) {
+      connection.setAutoCommit(false);
       statement.execute("insert into public.vwork_webhook_events(dedupe_key,payload) values ('t:1','{}')");
-      assertThatThrownBy(() -> statement.execute("insert into public.vwork_webhook_events(dedupe_key,payload) values ('t:1','{}')")).isInstanceOf(SQLException.class);
+      rejected(connection, statement, "insert into public.vwork_webhook_events(dedupe_key,payload) values ('t:1','{}')");
       for (var table : new String[]{"vwork_jobs", "vwork_job_events", "vwork_job_notes", "vwork_job_operations", "vwork_job_notifications", "vwork_webhook_events", "vwork_job_sync_state"}) {
         assertThat(text("select has_table_privilege('authenticated','public." + table + "','SELECT')||'/'||has_table_privilege('anon','public." + table
             + "','SELECT')||'/'||(select relrowsecurity from pg_class where oid='public." + table + "'::regclass)")).isEqualTo("false/false/true");

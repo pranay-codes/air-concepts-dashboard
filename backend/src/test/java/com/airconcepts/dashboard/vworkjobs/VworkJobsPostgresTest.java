@@ -113,7 +113,8 @@ class VworkJobsPostgresTest {
   private static final class World {
     final Clock clock = Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC);
     final UUID entity = UUID.randomUUID(), tenant = UUID.randomUUID(), grant = UUID.randomUUID();
-    final UUID admin = staff("FINANCIAL_ADMIN", "Synthetic finance"), director = staff("DIRECTOR", "Synthetic director");
+    final UUID admin = staff("FINANCIAL_ADMIN", "Synthetic finance"), director = staff("DIRECTOR", "Synthetic director"),
+        otherAdmin = staff("FINANCIAL_ADMIN", "Another admin");
     final VworkJobRepository repository = new VworkJobRepository(jdbc);
     final VworkJobRecorder recorder = new VworkJobRecorder(repository, 7);
     final MockVworkClient vwork = new MockVworkClient();
@@ -343,7 +344,7 @@ class VworkJobsPostgresTest {
       assertThat(mineAndReview).extracting(VworkJobViews.Job::id).contains(mine.id());
       assertThat(mineAndReview).filteredOn(job -> job.id().equals(mine.id())).singleElement()
           .satisfies(job -> assertThat(job.nextAction()).isEqualTo("READY_TO_INVOICE"));
-      var other = staff("FINANCIAL_ADMIN", "Another admin");
+      var other = world.otherAdmin;
       assertThat(queries.myWork(new CurrentUser(other.toString(), Role.FINANCIAL_ADMIN), other, world.entity)).extracting(VworkJobViews.Job::id).doesNotContain(mine.id());
       var directorUser = new CurrentUser(world.director.toString(), Role.DIRECTOR);
       assertThat(queries.myWork(directorUser, world.director, world.entity)).extracting(VworkJobViews.Job::id).contains(review.id()).doesNotContain(mine.id());
