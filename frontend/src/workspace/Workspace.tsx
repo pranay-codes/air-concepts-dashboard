@@ -18,10 +18,15 @@ const DirectorOverview = lazy(() =>
     default: module.DirectorOverview,
   })),
 );
+const VworkJobs = lazy(() =>
+  import("../vworkjobs/VworkJobs").then((module) => ({ default: module.VworkJobs })),
+);
 const MyWork = lazy(() =>
   import("../workitems/MyWork").then((module) => ({ default: module.MyWork })),
 );
-type Route = "overview" | "mywork" | "invoices" | "jobs" | "forecast" | "settings";
+type Route = "overview" | "mywork" | "invoices" | "jobs" | "vworkjobs" | "forecast" | "settings";
+/** A record on another page that a link asked to open; consumed by that page once it has shown it. */
+type Target = { route: Route; entityId: string; id: string };
 interface Props {
   api: DashboardApi;
   profile: Profile;
@@ -73,6 +78,7 @@ export function Workspace({
   );
   const [collapsed, setCollapsed] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [pending, setPending] = useState<Target | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
   const aggregate =
     choice.id === "__all__" &&
@@ -136,6 +142,20 @@ export function Workspace({
     (route === "forecast" && profile.role === "STANDARD_USER")
       ? "mywork"
       : route;
+  /** Opens a record on another page, switching to its entity first. The entity must be one this user is authorised for. */
+  function openTarget(next: Target) {
+    if (!entities.some((entity) => entity.id === next.entityId)) return;
+    if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
+    setDirty(false);
+    if (next.entityId !== selected?.id) changeChoice(next.entityId);
+    setPending(next);
+    setRoute(next.route);
+    document.getElementById("workspace-main")?.focus();
+  }
+  const targetFor = (wanted: Route) =>
+    pending && pending.route === wanted && pending.entityId === entityId ? pending.id : null;
+  const openVworkJob = (entity: string, id: string) =>
+    openTarget({ route: "vworkjobs", entityId: entity, id });
   function changeChoice(id: string) {
     setChoice((current) => ({ ...current, id, generation: current.generation + 1 }));
     try {
@@ -196,6 +216,13 @@ export function Workspace({
             onClick={() => navigate("jobs")}
           >
             Service jobs
+          </button>
+          <button
+            type="button"
+            aria-current={currentRoute === "vworkjobs" ? "page" : undefined}
+            onClick={() => navigate("vworkjobs")}
+          >
+            vWork jobs
           </button>
           {profile.role !== "STANDARD_USER" ? (
             <button
@@ -324,6 +351,7 @@ export function Workspace({
                 entities={entities}
                 onDirty={setDirty}
                 onAccessDenied={onAccessDenied}
+                onOpenVworkJob={openVworkJob}
                 onSelectEntity={(id) => {
                   setDirty(false);
                   changeChoice(id);
@@ -340,6 +368,7 @@ export function Workspace({
                 entities={entities}
                 onDirty={setDirty}
                 onAccessDenied={onAccessDenied}
+                onOpenVworkJob={openVworkJob}
                 onSelectEntity={(id) => {
                   setDirty(false);
                   changeChoice(id);
@@ -368,6 +397,24 @@ export function Workspace({
                 profile={profile}
                 onAccessDenied={onAccessDenied}
                 onDirty={setDirty}
+                target={targetFor("jobs")}
+                onTargetShown={() => setPending(null)}
+                onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
+              />
+            </Suspense>
+          ) : currentRoute === "vworkjobs" && selected ? (
+            <Suspense fallback={<Loading label="Opening vWork jobs…" />}>
+              <VworkJobs
+                key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
+                api={api}
+                entity={selected}
+                profile={profile}
+                target={targetFor("vworkjobs")}
+                onTargetShown={() => setPending(null)}
+                onAccessDenied={onAccessDenied}
+                onDirty={setDirty}
+                onOpenInvoice={(id) => openTarget({ route: "invoices", entityId: selected.id, id })}
+                onOpenQuote={(id) => openTarget({ route: "jobs", entityId: selected.id, id })}
               />
             </Suspense>
           ) : selected ? (
@@ -378,17 +425,22 @@ export function Workspace({
               profile={profile}
               onAccessDenied={onAccessDenied}
               onSettings={() => navigate("settings")}
+              target={targetFor("invoices")}
+              onTargetShown={() => setPending(null)}
+              onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
             />
           ) : (
             <>
               <h1>
                 {currentRoute === "jobs"
                   ? "Service jobs"
-                  : currentRoute === "mywork"
-                    ? "My Work"
-                    : currentRoute === "overview"
-                      ? "Overview"
-                      : "Invoices"}
+                  : currentRoute === "vworkjobs"
+                    ? "vWork jobs"
+                    : currentRoute === "mywork"
+                      ? "My Work"
+                      : currentRoute === "overview"
+                        ? "Overview"
+                        : "Invoices"}
               </h1>
               <Notice>
                 No entities are available.{" "}

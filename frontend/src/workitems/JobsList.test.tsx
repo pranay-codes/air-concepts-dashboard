@@ -166,84 +166,32 @@ describe("GL-01 and GL-03 Jobs list", () => {
     );
   });
 
-  it("GL-17 reviews the entity and quote before explicitly creating a test invoice", async () => {
+  it("GL-VJ-02 offers no invoicing actions on a service job and links to its vWork job", async () => {
     const entity = entities[0]!;
-    let created = false;
-    const operationId = "00000000-0000-4000-8000-000000000099";
-    const { api, fetcher } = testApi((url) => {
-      if (url.pathname.endsWith("/invoice-draft"))
-        return {
-          entityId: entity.id,
-          itemId: row(entity.id).id,
-          version: 1,
-          quoteNumber: "Q-100",
-          organisationName: "Example Xero",
-          customer: "Example customer",
-          reference: "J-1 / Q-100",
-          lineCount: 2,
-          total: "123.45",
-          currency: "NZD",
-          fingerprint: "a".repeat(64),
-        };
-      if (url.pathname.endsWith("/invoice")) {
-        created = true;
-        return { operationId, outcome: "CREATED" };
-      }
-      if (url.pathname.endsWith("/work-items")) return page(entity.id);
-      return {
-        ...detail(entity.id, created ? 2 : 1),
-        summary: {
-          ...row(entity.id),
-          stage: created ? "INVOICE_CREATED" : "JOB_COMPLETED",
-          version: created ? 2 : 1,
-        },
-        invoice: created
-          ? {
-              invoiceId: "00000000-0000-4000-8000-000000000098",
-              invoiceNumber: "MOCK-000001",
-              status: "DRAFT",
-            }
-          : {},
-        allowedActions: created ? [] : ["PREPARE_INVOICE"],
-      };
-    });
-    render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
+    const open = vi.fn();
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/work-items")
+        ? page(entity.id)
+        : {
+            ...detail(entity.id),
+            summary: { ...row(entity.id), stage: "JOB_CREATED", vworkJobId: "8001" },
+            allowedActions: ["EDIT_NOTES"],
+          },
+    );
+    render(
+      <JobsList
+        api={api}
+        entity={entity}
+        profile={profile}
+        onAccessDenied={vi.fn()}
+        onOpenVworkJob={open}
+      />,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Q-100" }))[0]!);
-    fireEvent.click(await screen.findByRole("button", { name: "Prepare invoice" }));
-    expect(await screen.findByText("Example Xero")).toBeInTheDocument();
-    expect(screen.getByText("J-1 / Q-100")).toBeInTheDocument();
-    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/invoice"))).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Create test invoice" }));
-    expect(await screen.findByText("Test invoice created.")).toBeInTheDocument();
-    expect(await screen.findByText("MOCK-000001")).toBeInTheDocument();
-  });
-  it("GL-21 confirms an authorised invoice was sent before updating the stage", async () => {
-    const entity = entities[0]!;
-    const { api, fetcher } = testApi((url) => {
-      if (url.pathname.endsWith("/work-items")) return page(entity.id);
-      const sent = url.pathname.endsWith("/mark-sent");
-      return {
-        ...detail(entity.id, sent ? 2 : 1),
-        summary: {
-          ...row(entity.id),
-          stage: sent ? "INVOICED" : "INVOICE_CREATED",
-          version: sent ? 2 : 1,
-        },
-        invoice: {
-          invoiceId: "00000000-0000-4000-8000-000000000098",
-          invoiceNumber: "INV-1",
-          status: "AUTHORISED",
-        },
-        allowedActions: sent ? [] : ["MARK_SENT"],
-      };
-    });
-    render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Q-100" }))[0]!);
-    fireEvent.click(await screen.findByRole("button", { name: "Mark invoice as sent" }));
-    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/mark-sent"))).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm sent" }));
-    expect(await screen.findByText("Invoice marked as sent.")).toBeInTheDocument();
-    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/mark-sent"))).toBe(true);
+    for (const name of ["Prepare invoice", "Mark invoice as sent", "No invoice needed"])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "View in vWork jobs" }));
+    expect(open).toHaveBeenCalledWith("8001");
   });
   it("GL-19 explains when multiple Xero invoices need review", async () => {
     const entity = entities[0]!;
@@ -258,28 +206,6 @@ describe("GL-01 and GL-03 Jobs list", () => {
     render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Q-100" }))[0]!);
     expect(await screen.findByText(/Multiple Xero invoices match this job/)).toBeInTheDocument();
-  });
-  it("GL-21 shows the linked invoice and remaining balance", async () => {
-    const entity = entities[0]!;
-    const { api } = testApi((url) =>
-      url.pathname.endsWith("/work-items")
-        ? page(entity.id)
-        : {
-            ...detail(entity.id),
-            invoice: {
-              invoiceId: "00000000-0000-4000-8000-000000000098",
-              invoiceNumber: "INV-1",
-              status: "AUTHORISED",
-              total: "100.00",
-              amountDue: "40.00",
-              dueDate: "2026-12-01",
-            },
-          },
-    );
-    render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Q-100" }))[0]!);
-    expect(await screen.findByText("INV-1")).toBeInTheDocument();
-    expect(screen.getByText(/40\.00/)).toBeInTheDocument();
   });
   it("GL-22 retries only after lookup confirms the job was not created", async () => {
     let state: "unknown" | "failed" | "created" = "unknown";
@@ -341,7 +267,9 @@ describe("GL-01 and GL-03 Jobs list", () => {
       target: { value: "Example Street" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Retry job" }));
-    expect(await screen.findByText("vWork job linked.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("vWork job created. It is now managed on the vWork jobs page."),
+    ).toBeInTheDocument();
     expect(
       fetcher.mock.calls.some(([url]) => String(url).includes(`/operations/${operationId}/retry`)),
     ).toBe(true);
@@ -431,7 +359,9 @@ describe("GL-01 and GL-03 Jobs list", () => {
       target: { value: "Example Street" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create job" }));
-    expect(await screen.findByText("vWork job linked.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("vWork job created. It is now managed on the vWork jobs page."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create vWork job" })).not.toBeInTheDocument();
   });
   it("shows quote data and flags and sends entity-scoped filters", async () => {

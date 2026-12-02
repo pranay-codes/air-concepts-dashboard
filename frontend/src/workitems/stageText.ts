@@ -1,16 +1,29 @@
 import type { WorkItem } from "./contracts";
 
-/** Labels follow the approved stage set: Quoted, To schedule, Job scheduled, Work in progress, Job completed, Invoice created, Invoiced. */
+/** GL-VJ-02: the Service Jobs workflow is Quoted, To schedule, Job created, plus Closed. Job created ends it. */
 export const stageLabels: Record<WorkItem["stage"], string> = {
   QUOTED: "Quoted",
   TO_SCHEDULE: "To schedule",
+  JOB_CREATED: "Job created",
+  CLOSED: "Closed",
+};
+/** Stages recorded in history before the workflow ended at Job created. */
+const retiredStageLabels: Record<string, string> = {
   SCHEDULED: "Job scheduled",
   WORK_IN_PROGRESS: "Work in progress",
   JOB_COMPLETED: "Job completed",
   INVOICE_CREATED: "Invoice created",
   INVOICED: "Invoiced",
-  CLOSED: "Closed",
 };
+/** A readable stage name for history events, including stages that no longer exist. */
+export function anyStageLabel(stage: string | undefined): string {
+  if (!stage) return "";
+  return (
+    (stageLabels as Record<string, string>)[stage] ??
+    retiredStageLabels[stage] ??
+    stage.replaceAll("_", " ").toLowerCase()
+  );
+}
 export const quoteStatusLabels: Record<WorkItem["xeroQuoteStatus"], string> = {
   DRAFT: "Draft",
   SENT: "Sent",
@@ -39,6 +52,7 @@ export function eventLabel(event: string): string {
     CLOSED_LOST: "Closed as lost",
     CLOSED_NO_INVOICE: "Closed without invoice",
     JOB_LINKED: "Job linked",
+    JOB_CREATED: "Job created",
     INVOICE_LINKED: "Invoice linked",
     INVOICE_UNLINKED: "Invoice unlinked",
     ATTENTION_RAISED: "Attention required",

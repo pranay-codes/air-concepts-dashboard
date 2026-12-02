@@ -131,7 +131,15 @@ export function isInvoice(value: unknown): value is Invoice {
     text(value.status) &&
     statuses.has(value.status) &&
     typeof value.overdue === "boolean" &&
-    (value.owner === undefined || (value.type === "ACCREC" && isOwner(value.owner)))
+    (value.owner === undefined || (value.type === "ACCREC" && isOwner(value.owner))) &&
+    (value.linkedJob === undefined ||
+      (value.type === "ACCREC" &&
+        isRecord(value.linkedJob) &&
+        typeof value.linkedJob.vworkJobId === "string" &&
+        /^[A-Za-z0-9_-]{1,120}$/.test(value.linkedJob.vworkJobId) &&
+        optionalText(value.linkedJob.reference) &&
+        optionalText(value.linkedJob.quoteNumber) &&
+        optionalText(value.linkedJob.invoicingStatus)))
   );
 }
 export function isPage(value: unknown): value is InvoicePage {

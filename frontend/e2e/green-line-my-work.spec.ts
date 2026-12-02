@@ -6,7 +6,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const state = await greenLane(page, "STANDARD_USER");
     await signIn(page, "mywork");
-    await expect(page.getByRole("button", { name: "Follow up Q-A" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toBeVisible();
     await expect(
       page.getByRole("group", { name: "Xero data" }).getByText("Not synced", { exact: true }),
     ).toBeVisible();
@@ -22,14 +22,14 @@ for (const width of [390, 1440]) {
       )
       .toBe(true);
     await page.getByLabel("Entity", { exact: true }).selectOption("__all__");
-    await expect(page.getByRole("button", { name: "Follow up Q-B" })).toBeVisible();
-    await page.getByRole("button", { name: "Follow up Q-B" }).click();
+    await expect(page.getByRole("button", { name: "Follow Up Quote Q-B" })).toBeVisible();
+    await page.getByRole("button", { name: "Follow Up Quote Q-B" }).click();
     await expect(page.getByLabel("Entity", { exact: true })).toHaveValue(ENTITY_B);
     await expect(page.getByRole("heading", { name: "Q-B", exact: true })).toBeVisible();
     await expect(page.getByLabel("Follow-up date")).toBeFocused();
     await page.getByRole("button", { name: "Back to My Work" }).click();
     await expect(page.getByLabel("Entity", { exact: true })).toHaveValue("__all__");
-    await expect(page.getByRole("button", { name: "Follow up Q-B" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Follow Up Quote Q-B" })).toBeFocused();
     expect(
       state.requests
         .filter((request) => request.path.includes("work-items"))

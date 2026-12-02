@@ -27,6 +27,7 @@ const result = (entityId: string) => ({
   needsAction: [summary(entityId, "Q-100")],
   waiting: [],
   needsAttention: [],
+  vworkJobs: [],
   generatedAt: "2026-11-19T00:00:00Z",
   truncated: false,
 });
@@ -44,6 +45,7 @@ const work = (overrides: object) => ({
   needsAction: [],
   waiting: [],
   needsAttention: [],
+  vworkJobs: [],
   generatedAt: "2026-11-19T00:00:00Z",
   truncated: false,
   ...overrides,
@@ -60,6 +62,7 @@ const view = (
     profile={profile}
     onDirty={vi.fn()}
     onAccessDenied={vi.fn()}
+    onOpenVworkJob={vi.fn()}
     onSelectEntity={select}
   />
 );
@@ -96,7 +99,7 @@ describe("GL-10 My Work", () => {
     );
     const table = screen.getByRole("region", { name: "My work items" });
     expect(within(table).getByText("Q-100")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Follow up Q-100" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Follow Up Quote Q-100" })).toBeInTheDocument();
     expect(screen.getByText("2 days in stage")).toBeInTheDocument();
     expect(within(table).getByText("Late")).toBeInTheDocument();
     expect(
@@ -133,7 +136,7 @@ describe("GL-10 My Work", () => {
           },
     );
     const rendered = render(view(api, null, select));
-    fireEvent.click(await screen.findByRole("button", { name: "Follow up Q-100" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Follow Up Quote Q-100" }));
     expect(select).toHaveBeenCalledWith(entities[0]!.id);
     rendered.rerender(view(api, entities[0]!, select));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Q-100" })).toBeInTheDocument());
@@ -157,10 +160,10 @@ describe("GL-10 My Work", () => {
           },
     );
     render(view(api));
-    fireEvent.click(await screen.findByRole("button", { name: "Follow up Q-100" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Follow Up Quote Q-100" }));
     fireEvent.click(await screen.findByRole("button", { name: "Back to My Work" }));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Follow up Q-100" })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: "Follow Up Quote Q-100" })).toHaveFocus(),
     );
   });
 
@@ -213,7 +216,7 @@ describe("GL-10 My Work", () => {
     expect(screen.getByText("Past due")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Attention status"), { target: { value: "NONE" } });
     expect(openRows()).toEqual(["Q-B"]);
-    expect(screen.getByText("Showing 1 of 3 items")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 3 quote items")).toBeInTheDocument();
   });
 
   it("explains an empty filter result and clears the filters", async () => {
@@ -248,7 +251,7 @@ describe("GL-10 My Work", () => {
       render(view(api));
       expect(await screen.findByRole("list", { name: "My work items" })).toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Follow up Q-100" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Follow Up Quote Q-100" })).toBeInTheDocument();
     } finally {
       window.matchMedia = original;
     }
@@ -289,7 +292,7 @@ describe("UI-ALIGN My Work matches the forecast screen", () => {
     const table = await screen.findByRole("table", { name: "My work · First entity" });
     expect(table).toHaveClass("data-grid");
     expect(screen.getByRole("region", { name: "My work items" })).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("button", { name: "Follow up Q-100" })).toHaveClass("row-action");
+    expect(screen.getByRole("button", { name: "Follow Up Quote Q-100" })).toHaveClass("row-action");
     expect(screen.getByRole("button", { name: "Open Q-100" })).toHaveClass("row-title");
   });
 });

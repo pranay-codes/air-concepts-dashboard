@@ -1,21 +1,22 @@
 import { expect, test } from "@playwright/test";
-import { ENTITY_A, JOB_A, greenLane, signIn } from "./support/green-lane";
+import { ENTITY_A, JOB_A, VJOB_A, greenLane, signIn } from "./support/green-lane";
 
 for (const width of [390, 1440]) {
-  test(`GL main flow from quote to test invoice at ${width}px`, async ({ page }) => {
+  test(`GL main flow from quote to vWork job to draft invoice at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await greenLane(page, "DIRECTOR");
-    let stage: "QUOTED" | "TO_SCHEDULE" | "SCHEDULED" | "JOB_COMPLETED" | "INVOICE_CREATED" =
-      "QUOTED";
-    let invoiceDrafted = false;
+    let stage: "QUOTED" | "TO_SCHEDULE" | "JOB_CREATED" = "QUOTED";
+    let invoiced = false;
     let invoiceSubmitted: unknown;
+    const headers = { "Access-Control-Allow-Origin": "*" };
     const summary = () => ({
       id: JOB_A,
       entityId: ENTITY_A,
       entityName: "First entity",
       xeroQuoteId: "00000000-0000-4000-8000-000000000120",
       quoteNumber: "Q-A",
-      jobId: "J-A",
+      jobId: stage === "JOB_CREATED" ? "J-A" : undefined,
+      ...(stage === "JOB_CREATED" ? { vworkJobId: VJOB_A } : {}),
       customerName: "Customer A",
       xeroQuoteStatus: stage === "QUOTED" ? "SENT" : "ACCEPTED",
       quoteTotal: "115.00",
@@ -24,38 +25,62 @@ for (const width of [390, 1440]) {
       stageEnteredAt: "2026-11-19T00:00:00Z",
       daysInStage: 1,
       late: false,
-      nextAction: {
-        QUOTED: "FOLLOW_UP",
-        TO_SCHEDULE: "CREATE_JOB",
-        SCHEDULED: "AWAIT_COMPLETION",
-        JOB_COMPLETED: "PREPARE_INVOICE",
-        INVOICE_CREATED: "REVIEW_AND_SEND",
-      }[stage],
+      ...(stage === "JOB_CREATED"
+        ? {}
+        : { nextAction: stage === "QUOTED" ? "FOLLOW_UP" : "CREATE_JOB" }),
       flags: [],
       attention: [],
-      version: { QUOTED: 0, TO_SCHEDULE: 1, SCHEDULED: 2, JOB_COMPLETED: 3, INVOICE_CREATED: 4 }[
-        stage
-      ],
+      version: { QUOTED: 0, TO_SCHEDULE: 1, JOB_CREATED: 2 }[stage],
+    });
+    const vworkJob = () => ({
+      id: VJOB_A,
+      entityId: ENTITY_A,
+      entityName: "First entity",
+      reference: "J-A",
+      customerName: "Customer A",
+      vworkStatus: "COMPLETED",
+      completedAt: "2026-11-20T00:00:00Z",
+      deleted: false,
+      quote: {
+        workItemId: JOB_A,
+        xeroQuoteId: "00000000-0000-4000-8000-000000000120",
+        quoteNumber: "Q-A",
+        xeroQuoteStatus: "ACCEPTED",
+        workflowStage: "JOB_CREATED",
+      },
+      ...(invoiced
+        ? {
+            invoice: {
+              xeroInvoiceId: "00000000-0000-4000-8000-000000000197",
+              number: "INV-001234",
+              status: "DRAFT",
+              total: "115.00",
+            },
+          }
+        : {}),
+      invoicingStatus: invoiced ? "INVOICE_CREATED" : "READY_TO_INVOICE",
+      nextAction: invoiced ? "REVIEW_AND_SEND" : "READY_TO_INVOICE",
+      historic: false,
+      syncedAt: "2026-11-20T01:00:00Z",
+      version: invoiced ? 2 : 1,
     });
     await page.route(`**/api/v1/entities/${ENTITY_A}/green-line/sync`, async (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback();
-      if (route.request().method() === "POST") {
-        if (stage === "QUOTED") stage = "TO_SCHEDULE";
-        else if (stage === "SCHEDULED") stage = "JOB_COMPLETED";
-      }
+      if (route.request().method() === "POST" && stage === "QUOTED") stage = "TO_SCHEDULE";
       await route.fulfill({
-        headers: { "Access-Control-Allow-Origin": "*" },
+        headers,
         json: { entityId: ENTITY_A, xero: {}, vwork: {} },
       });
     });
     await page.route("**/api/v1/work-items/my-work**", async (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback();
       await route.fulfill({
-        headers: { "Access-Control-Allow-Origin": "*" },
+        headers,
         json: {
-          needsAction: [summary()],
+          needsAction: stage === "JOB_CREATED" ? [] : [summary()],
           waiting: [],
           needsAttention: [],
+          vworkJobs: [],
           generatedAt: "2026-11-19T00:00:00Z",
           truncated: false,
         },
@@ -64,7 +89,6 @@ for (const width of [390, 1440]) {
     await page.route(`**/api/v1/entities/${ENTITY_A}/work-items/${JOB_A}**`, async (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback();
       const path = new URL(route.request().url()).pathname;
-      const headers = { "Access-Control-Allow-Origin": "*" };
       if (path.endsWith("/vwork-templates"))
         return route.fulfill({ headers, json: { templates: [{ id: "1", name: "Installation" }] } });
       if (path.endsWith("/job-draft"))
@@ -86,23 +110,38 @@ for (const width of [390, 1440]) {
           },
         });
       if (path.endsWith("/vwork-job")) {
-        stage = "SCHEDULED";
+        stage = "JOB_CREATED";
         return route.fulfill({
           headers,
           json: { operationId: "00000000-0000-4000-8000-000000000199", outcome: "CREATED" },
         });
       }
-      if (path.endsWith("/invoice-draft"))
+      return route.fulfill({
+        headers,
+        json: {
+          summary: summary(),
+          vwork: stage === "JOB_CREATED" ? { jobId: "mock-000001" } : {},
+          invoice: {},
+          links: {},
+          events: [],
+          operations: [],
+          allowedActions: stage === "TO_SCHEDULE" ? ["CREATE_JOB"] : [],
+        },
+      });
+    });
+    await page.route(`**/api/v1/entities/${ENTITY_A}/vwork-jobs**`, async (route) => {
+      if (route.request().method() === "OPTIONS") return route.fallback();
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/invoice-review"))
         return route.fulfill({
           headers,
           json: {
-            entityId: ENTITY_A,
-            itemId: JOB_A,
-            version: 3,
-            quoteNumber: "Q-A",
-            organisationName: "Synthetic Xero organisation",
+            jobId: VJOB_A,
+            source: "QUOTE",
+            billingRequired: false,
             customer: "Customer A",
             reference: "J-A / Q-A",
+            quoteNumber: "Q-A",
             lineCount: 1,
             total: "115.00",
             currency: "NZD",
@@ -111,55 +150,50 @@ for (const width of [390, 1440]) {
         });
       if (path.endsWith("/invoice")) {
         invoiceSubmitted = route.request().postDataJSON();
-        invoiceDrafted = true;
-        stage = "INVOICE_CREATED";
+        invoiced = true;
         return route.fulfill({
           headers,
           json: { operationId: "00000000-0000-4000-8000-000000000198", outcome: "CREATED" },
         });
       }
-      return route.fulfill({
-        headers,
-        json: {
-          summary: summary(),
-          vwork: stage === "QUOTED" || stage === "TO_SCHEDULE" ? {} : { jobId: "mock-000001" },
-          invoice: invoiceDrafted
-            ? {
-                invoiceId: "00000000-0000-4000-8000-000000000197",
-                invoiceNumber: "MOCK-000001",
-                status: "DRAFT",
-              }
-            : {},
-          links: {},
-          events: [],
-          operations: [],
-          allowedActions:
-            stage === "TO_SCHEDULE"
-              ? ["CREATE_JOB"]
-              : stage === "JOB_COMPLETED" && !invoiceDrafted
-                ? ["PREPARE_INVOICE"]
-                : [],
-        },
-      });
+      if (path.endsWith("/vwork-jobs"))
+        return route.fulfill({
+          headers,
+          json: {
+            items: [vworkJob()],
+            page: 1,
+            pageSize: 25,
+            pageCount: 1,
+            itemCount: 1,
+            generatedAt: "2026-11-20T01:00:00Z",
+          },
+        });
+      return route.fulfill({ headers, json: { job: vworkJob(), notes: [], events: [] } });
     });
     await signIn(page, "mywork");
-    await expect(page.getByRole("button", { name: "Follow up Q-A" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toBeVisible();
     await page.getByRole("button", { name: "Sync now" }).click();
-    await page.getByRole("button", { name: "Create job Q-A" }).click();
+    await page.getByRole("button", { name: "Create vWork Job Q-A" }).click();
     await page.getByRole("button", { name: "Create vWork job" }).click();
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Site address").fill("Example Street");
     await page.getByRole("button", { name: "Create job", exact: true }).click();
-    await expect(page.getByText("vWork job linked.")).toBeVisible();
-    await page.getByRole("button", { name: "Back to My Work" }).click();
-    await page.getByRole("button", { name: "Sync now" }).click();
-    await page.getByRole("button", { name: "Prepare invoice Q-A" }).click();
-    await page.getByRole("button", { name: "Prepare invoice", exact: true }).click();
-    await expect(page.getByRole("dialog").getByText("Synthetic Xero organisation")).toBeVisible();
-    await page.getByRole("button", { name: "Create test invoice" }).click();
-    await expect(page.getByText("Test invoice created.")).toBeVisible();
-    await expect(page.getByText("MOCK-000001")).toBeVisible();
-    expect(invoiceSubmitted).toEqual({ version: 3, fingerprint: "a".repeat(64) });
+    await expect(
+      page.getByText("vWork job created. It is now managed on the vWork jobs page."),
+    ).toBeVisible();
+    // The quote workflow ends here: it links to the job and offers no invoicing.
+    await expect(page.getByRole("button", { name: "Prepare invoice" })).toHaveCount(0);
+    await page.getByRole("button", { name: "View in vWork jobs" }).click();
+    await expect(page.getByRole("heading", { name: "J-A", level: 1 })).toBeVisible();
+    await expect(page.getByText("Xero quote status: ACCEPTED")).toBeVisible();
+    await page.getByRole("button", { name: "Create draft invoice" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("J-A / Q-A")).toBeVisible();
+    expect(invoiceSubmitted).toBeUndefined();
+    await dialog.getByRole("button", { name: "Create draft invoice" }).click();
+    await expect(page.getByText("Draft invoice created in Xero.")).toBeVisible();
+    await expect(page.getByText("INV-001234")).toBeVisible();
+    expect(invoiceSubmitted).toEqual({ version: 1, fingerprint: "a".repeat(64) });
   });
 }

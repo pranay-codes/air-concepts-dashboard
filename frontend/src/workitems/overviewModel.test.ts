@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Overview, OverviewCycleTime, OverviewItem } from "./overviewContracts";
+import type { Overview, OverviewCycleTime, OverviewItem, OverviewJob } from "./overviewContracts";
 import {
   attentionItems,
   decisions,
@@ -13,6 +13,14 @@ const item = (id: string, summary: object = {}) =>
   ({
     summary: { id, daysInStage: 1, late: false, attention: [], ...summary },
   }) as unknown as OverviewItem;
+const job = (id: string, completedAt: string): OverviewJob => ({
+  entityId: "e",
+  entityName: "Entity",
+  vworkJobId: id,
+  completedAt,
+  invoicingStatus: "READY_TO_INVOICE",
+  historic: false,
+});
 const person = (id: string) => ({ owner: { id, displayName: id } });
 const data = (overrides: Partial<Overview> = {}) =>
   ({
@@ -20,22 +28,21 @@ const data = (overrides: Partial<Overview> = {}) =>
     openItems: [],
     openTruncated: false,
     uninvoiced: [],
+    uninvoicedTruncated: false,
     unsent: [],
+    unsentTruncated: false,
+    generatedAt: "2026-12-02T00:00:00Z",
     ...overrides,
   }) as Overview;
 const step = (name: OverviewCycleTime["step"], medianDays: number | null) =>
   ({ step: name, medianDays, sampleSize: medianDays === null ? 0 : 8 }) as OverviewCycleTime;
 
 describe("GL-24 Director overview rules", () => {
-  it("GL-DIR-02 lists only the decisions that apply, money first", () => {
+  it("GL-DIR-02 lists only the decisions that apply, longest wait first", () => {
     const found = decisions(
       data({
-        stages: [
-          { stage: "JOB_COMPLETED", count: 2, totals: [{ currency: "NZD", amount: "300.00" }] },
-          { stage: "INVOICE_CREATED", count: 1, totals: [{ currency: "NZD", amount: "50.00" }] },
-        ],
-        uninvoiced: [item("a", { daysInStage: 9 }), item("b", { daysInStage: 2 })],
-        unsent: [item("c", { daysInStage: 4 })],
+        uninvoiced: [job("a", "2026-11-23T00:00:00Z"), job("b", "2026-11-30T00:00:00Z")],
+        unsent: [job("c", "2026-11-28T00:00:00Z")],
         openItems: [item("a", { late: true, attention: ["X"] }), item("b", person("p"))],
       }),
     );
@@ -46,10 +53,15 @@ describe("GL-24 Director overview rules", () => {
       ["late", "1"],
       ["unassigned", "1"],
     ]);
-    // Money formatting joins the currency and amount with a non-breaking space.
-    const detail = (n: number) => found[n]!.detail.replace(/\s/g, " ");
-    expect(detail(0)).toBe("NZD 300.00 quoted · longest wait 9 days");
-    expect(detail(1)).toBe("NZD 50.00 quoted · longest wait 4 days");
+    expect(found[0]!.detail).toBe("Longest wait 9 days");
+    expect(found[1]!.detail).toBe("Longest wait 4 days");
+  });
+
+  it("GL-DIR-02 says at least when a completed-job list is cut off", () => {
+    const [row] = decisions(
+      data({ uninvoiced: [job("a", "2026-12-01T00:00:00Z")], uninvoicedTruncated: true }),
+    );
+    expect(row!.count).toBe("At least 1");
   });
 
   it("GL-DIR-02 has no decisions when nothing is waiting, late, flagged or unowned", () => {
@@ -91,11 +103,10 @@ describe("GL-24 Director overview rules", () => {
     expect(
       slowestStep([
         step("QUOTE_TO_ACCEPTED", 4),
-        step("QUOTE_TO_SCHEDULED", 20),
-        step("SCHEDULED_TO_COMPLETED", 6),
-        step("COMPLETED_TO_SENT", null),
+        step("ACCEPTED_TO_JOB_CREATED", 6),
+        step("QUOTE_TO_JOB_CREATED", 20),
       ]),
-    ).toBe("SCHEDULED_TO_COMPLETED");
+    ).toBe("ACCEPTED_TO_JOB_CREATED");
     expect(slowestStep([step("QUOTE_TO_ACCEPTED", 0)])).toBeNull();
   });
 

@@ -27,37 +27,44 @@ const row = (n: number, entityId: string, quoteNumber: string, overrides: object
     ...overrides,
   },
 });
+const job = (n: number, entityId: string, reference: string, overrides: object = {}) => ({
+  entityId,
+  entityName: "First entity",
+  vworkJobId: String(8000 + n),
+  reference,
+  customerName: "Example customer",
+  completedAt: "2026-11-19T00:00:00Z",
+  invoicingStatus: "READY_TO_INVOICE",
+  historic: false,
+  owner: { id: uuid(9), displayName: "Alex Example" },
+  ...overrides,
+});
 const overview = (entityId: string, overrides: object = {}) => {
   const owned = row(1, entityId, "Q-100", {
     owner: { id: uuid(9), displayName: "Alex Example" },
     late: true,
+    stage: "TO_SCHEDULE",
   });
   const unowned = row(2, entityId, "Q-200", { stage: "QUOTED" });
-  const sent = {
-    ...row(3, entityId, "Q-300", { stage: "INVOICED" }),
-    invoiceNumber: "INV-300",
-    invoiceTotal: "115.0000",
-    invoiceSentSeenAt: "2026-11-20T00:00:00Z",
-  };
   return {
     generatedAt: "2026-11-25T00:00:00Z",
     from: "2026-10-27",
     to: "2026-11-25",
     stages: [
       { stage: "QUOTED", count: 1, totals: [{ currency: "NZD", amount: "100.0000" }] },
-      { stage: "JOB_COMPLETED", count: 1, totals: [{ currency: "NZD", amount: "100.0000" }] },
-      { stage: "INVOICED", count: 0, totals: [] },
+      { stage: "TO_SCHEDULE", count: 1, totals: [{ currency: "NZD", amount: "100.0000" }] },
+      { stage: "JOB_CREATED", count: 0, totals: [] },
     ],
-    closed: [{ reason: "PAID", count: 2 }],
+    closed: [{ reason: "LOST", count: 2 }],
     openItems: [owned, unowned],
     openTruncated: false,
-    uninvoiced: [owned],
+    uninvoiced: [job(1, entityId, "JOB-100")],
     uninvoicedTruncated: false,
     unsent: [],
     unsentTruncated: false,
     cycleTimes: [
       {
-        step: "COMPLETED_TO_SENT",
+        step: "ACCEPTED_TO_JOB_CREATED",
         medianDays: 1.5,
         averageDays: 2,
         sampleSize: 4,
@@ -76,16 +83,7 @@ const overview = (entityId: string, overrides: object = {}) => {
       },
     ],
     completedTotal: 3,
-    completedAlreadyWhenFirstSeen: 1,
-    completedByOwner: [{ id: uuid(9), name: "Alex Example", count: 3 }],
     completedByTechnician: [{ name: "Taylor Technician", count: 3 }],
-    invoicesSent: {
-      count: 1,
-      totals: [{ currency: "NZD", amount: "115.0000" }],
-      items: [sent],
-      truncated: false,
-      paidNotSeenSent: 2,
-    },
     ...overrides,
   };
 };
@@ -93,6 +91,7 @@ const view = (
   api: ReturnType<typeof testApi>["api"],
   entity: (typeof entities)[number] | null,
   select = vi.fn(),
+  openJob = vi.fn(),
 ) => (
   <DirectorOverview
     api={api}
@@ -101,6 +100,7 @@ const view = (
     profile={{ ...profile, role: "DIRECTOR" }}
     onAccessDenied={vi.fn()}
     onDirty={vi.fn()}
+    onOpenVworkJob={openJob}
     onSelectEntity={select}
   />
 );
@@ -116,24 +116,21 @@ const detail = (entityId: string) => ({
 const section = (name: string) => within(screen.getByRole("region", { name }));
 
 describe("GL-24 Director overview", () => {
-  it("GL-DIR-01_05 shows who has what, stuck money, cycle times, completions and invoices", async () => {
+  it("GL-DIR-01_05 shows who has what, completed jobs waiting, cycle times and completions", async () => {
     const { api } = testApi(() => overview(entities[0]!.id));
     render(view(api, entities[0]!));
     await screen.findByRole("region", { name: "Who has what" });
     const people = section("Who has what");
     expect(people.getByText("Alex Example: 1 open, 1 late")).toBeInTheDocument();
     expect(people.getByText("Unassigned: 1 open")).toBeInTheDocument();
-    expect(section("Completed, not invoiced").getByText("Q-100")).toBeInTheDocument();
+    expect(section("Completed, not invoiced").getByText("JOB-100")).toBeInTheDocument();
     expect(section("Invoices created, not sent").getByText(/Nothing is waiting/)).toBeVisible();
     const times = section("How long each step takes");
     expect(times.getByText("1.5 days")).toBeInTheDocument();
     expect(times.getByText("1 imported, 2 out of order")).toBeInTheDocument();
     expect(times.getByText("Not enough data")).toBeInTheDocument();
     expect(section("Jobs completed").getByText("Taylor Technician")).toBeInTheDocument();
-    const invoices = section("Invoices sent");
-    expect(invoices.getByText("INV-300")).toBeInTheDocument();
-    expect(invoices.getByText(/2 were paid without being seen as sent/)).toBeInTheDocument();
-    expect(section("Closed in this period").getByText("Paid: 2")).toBeInTheDocument();
+    expect(section("Closed in this period").getByText("Lost: 2")).toBeInTheDocument();
   });
 
   it("GL-DIR-06 refuses a response containing another organisation's row", async () => {
@@ -195,14 +192,14 @@ describe("GL-24 Director overview", () => {
       "1 late job",
       "1 job with no owner",
     ]);
-    expect(panel.getByText("NZD 100.00 quoted · longest wait 6 days")).toBeInTheDocument();
+    expect(panel.getByText("Longest wait 6 days")).toBeInTheDocument();
     expect(panel.getByRole("link", { name: "See uninvoiced jobs" })).toHaveAttribute(
       "href",
       "#overview-uninvoiced",
     );
     expect(screen.getByRole("navigation", { name: "On this page" })).toBeInTheDocument();
-    expect(section("Open now").getByText("NZD 100.00 quoted")).toBeInTheDocument();
-    expect(section("In the selected period").getByText("NZD 115.00")).toBeInTheDocument();
+    expect(section("Open now").getByText("Open quote work")).toBeInTheDocument();
+    expect(section("In the selected period").getByText("Jobs completed")).toBeInTheDocument();
     expect(section("Jobs needing attention").getByText("Q-100")).toBeInTheDocument();
     expect(section("Jobs needing attention").queryByText("Q-200")).not.toBeInTheDocument();
     expect(section("Pipeline").getAllByText("Nothing open").length).toBeGreaterThan(0);
@@ -230,7 +227,7 @@ describe("GL-24 Director overview", () => {
     });
     const { api } = testApi(() =>
       overview(entities[0]!.id, {
-        cycleTimes: [step("QUOTE_TO_ACCEPTED", 7, 9), step("COMPLETED_TO_SENT", 1, 4)],
+        cycleTimes: [step("QUOTE_TO_ACCEPTED", 7, 9), step("ACCEPTED_TO_JOB_CREATED", 1, 4)],
       }),
     );
     render(view(api, entities[0]!));
@@ -263,15 +260,15 @@ describe("GL-24 Director overview", () => {
 
   it("GL-24 shows the first ten rows of a long list until asked for all", async () => {
     const many = Array.from({ length: 12 }, (_, n) =>
-      row(n + 20, entities[0]!.id, `Q-${n + 20}`, { stage: "JOB_COMPLETED" }),
+      job(n + 20, entities[0]!.id, `JOB-${n + 20}`),
     );
     const { api } = testApi(() => overview(entities[0]!.id, { uninvoiced: many }));
     render(view(api, entities[0]!));
     await screen.findByRole("region", { name: "Completed, not invoiced" });
     const waiting = section("Completed, not invoiced");
-    expect(waiting.queryByText("Q-31")).not.toBeInTheDocument();
+    expect(waiting.queryByText("JOB-31")).not.toBeInTheDocument();
     fireEvent.click(waiting.getByRole("button", { name: "Show all 12" }));
-    expect(waiting.getByText("Q-31")).toBeInTheDocument();
+    expect(waiting.getByText("JOB-31")).toBeInTheDocument();
     expect(waiting.getByRole("button", { name: "Show fewer" })).toHaveAttribute(
       "aria-expanded",
       "true",
@@ -287,7 +284,7 @@ describe("GL-24 Director overview", () => {
     })) as unknown as typeof window.matchMedia;
     try {
       const many = Array.from({ length: 6 }, (_, n) =>
-        row(n + 20, entities[0]!.id, `Q-${n + 20}`, { stage: "JOB_COMPLETED" }),
+        job(n + 20, entities[0]!.id, `JOB-${n + 20}`),
       );
       const { api } = testApi(() => overview(entities[0]!.id, { uninvoiced: many }));
       render(view(api, entities[0]!));
@@ -313,14 +310,25 @@ describe("GL-24 Director overview", () => {
     );
     const select = vi.fn();
     const screenView = render(view(api, null, select));
-    await screen.findByRole("region", { name: "Completed, not invoiced" });
-    fireEvent.click(section("Completed, not invoiced").getByRole("button", { name: "Open Q-100" }));
+    await screen.findByRole("region", { name: "Jobs needing attention" });
+    fireEvent.click(section("Jobs needing attention").getByRole("button", { name: "Open Q-100" }));
     expect(select).toHaveBeenLastCalledWith(entities[0]!.id);
     screenView.rerender(view(api, entities[0]!, select));
     fireEvent.click(await screen.findByRole("button", { name: "Back to Overview" }));
     expect(select).toHaveBeenLastCalledWith("__all__");
     screenView.rerender(view(api, null, select));
     expect(await screen.findByRole("region", { name: "Needs your decision" })).toBeInTheDocument();
+  });
+
+  it("GL-VJ-08 opens a completed job on the vWork jobs page in its own entity", async () => {
+    const { api } = testApi(() => overview(entities[0]!.id));
+    const openJob = vi.fn();
+    render(view(api, entities[0]!, vi.fn(), openJob));
+    await screen.findByRole("region", { name: "Completed, not invoiced" });
+    fireEvent.click(
+      section("Completed, not invoiced").getByRole("button", { name: "Open vWork job JOB-100" }),
+    );
+    expect(openJob).toHaveBeenCalledWith(entities[0]!.id, "8001");
   });
 
   it("GL-DIR-06 closes the open job when the entity changes", async () => {
@@ -330,8 +338,8 @@ describe("GL-24 Director overview", () => {
         : detail(entities[0]!.id),
     );
     const screenView = render(view(api, entities[0]!));
-    await screen.findByRole("region", { name: "Completed, not invoiced" });
-    fireEvent.click(section("Completed, not invoiced").getByRole("button", { name: "Open Q-100" }));
+    await screen.findByRole("region", { name: "Jobs needing attention" });
+    fireEvent.click(section("Jobs needing attention").getByRole("button", { name: "Open Q-100" }));
     await screen.findByRole("button", { name: "Back to Overview" });
     screenView.rerender(view(api, entities[1]!));
     expect(screen.queryByRole("button", { name: "Back to Overview" })).not.toBeInTheDocument();

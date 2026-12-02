@@ -15,6 +15,8 @@ interface Props {
   selected: string | null;
   onSort(sort: Sort): void;
   onOpen(id: string, trigger: HTMLButtonElement): void;
+  /** Opens the linked vWork job (GL-VJ-07). */
+  onOpenJob?(vworkJobId: string): void;
 }
 function OwnerName({ invoice }: { invoice: Invoice }) {
   return invoice.owner ? (
@@ -36,6 +38,7 @@ export function InvoiceList({
   onOpen,
   pending = false,
   renderOwner,
+  onOpenJob,
 }: Props) {
   const sales = type === "ACCREC";
   const sortable = (label: string, value: Sort) => (
@@ -59,6 +62,27 @@ export function InvoiceList({
       {record.number || "Not recorded"}
     </button>
   );
+  const linked = (record: Invoice) =>
+    record.linkedJob ? (
+      <>
+        {onOpenJob ? (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => onOpenJob(record.linkedJob!.vworkJobId)}
+          >
+            {record.linkedJob.reference || `vWork job ${record.linkedJob.vworkJobId}`}
+          </button>
+        ) : (
+          record.linkedJob.reference || `vWork job ${record.linkedJob.vworkJobId}`
+        )}
+        {record.linkedJob.quoteNumber ? (
+          <span className="supporting"> · Quote {record.linkedJob.quoteNumber}</span>
+        ) : null}
+      </>
+    ) : (
+      <span aria-label="No linked job">—</span>
+    );
   return (
     <>
       <div
@@ -82,12 +106,13 @@ export function InvoiceList({
               </th>
               {sortable("Status", "STATUS")}
               {sales ? <th scope="col">Owner</th> : null}
+              {sales ? <th scope="col">Linked job / quote</th> : null}
             </tr>
           </thead>
           <tbody>
             {pending ? (
               <tr>
-                <td colSpan={sales ? 9 : 8}>
+                <td colSpan={sales ? 10 : 8}>
                   <Loading label="Fetching records from Xero…" />
                 </td>
               </tr>
@@ -107,6 +132,7 @@ export function InvoiceList({
                 {sales ? (
                   <td>{renderOwner ? renderOwner(record) : <OwnerName invoice={record} />}</td>
                 ) : null}
+                {sales ? <td>{linked(record)}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -147,6 +173,12 @@ export function InvoiceList({
                 <div>
                   <dt>Owner</dt>
                   <dd>{renderOwner ? renderOwner(record) : <OwnerName invoice={record} />}</dd>
+                </div>
+              ) : null}
+              {sales ? (
+                <div>
+                  <dt>Linked job / quote</dt>
+                  <dd>{linked(record)}</dd>
                 </div>
               ) : null}
             </dl>

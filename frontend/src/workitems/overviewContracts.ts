@@ -4,6 +4,19 @@ import { isWorkItem, type WorkItem } from "./contracts";
 
 type Schemas = components["schemas"];
 export type OverviewItem = Omit<Schemas["OverviewItem"], "summary"> & { summary: WorkItem };
+/** A completed vWork job waiting on finance. It may have no quote, so it is not a work item. */
+export type OverviewJob = {
+  entityId: string;
+  entityName: string;
+  vworkJobId: string;
+  reference?: string;
+  customerName?: string;
+  completedAt?: string;
+  invoicingStatus: string;
+  historic: boolean;
+  owner?: { id: string; displayName: string };
+  invoiceNumber?: string;
+};
 export type OverviewMoney = Schemas["OverviewMoney"] & { amount: string };
 export type OverviewStageTotal = {
   stage: WorkItem["stage"];
@@ -23,22 +36,13 @@ export type Overview = {
   closed: OverviewClosedTotal[];
   openItems: OverviewItem[];
   openTruncated: boolean;
-  uninvoiced: OverviewItem[];
+  uninvoiced: OverviewJob[];
   uninvoicedTruncated: boolean;
-  unsent: OverviewItem[];
+  unsent: OverviewJob[];
   unsentTruncated: boolean;
   cycleTimes: OverviewCycleTime[];
   completedTotal: number;
-  completedAlreadyWhenFirstSeen: number;
-  completedByOwner: OverviewPersonCount[];
   completedByTechnician: OverviewPersonCount[];
-  invoicesSent: {
-    count: number;
-    totals: OverviewMoney[];
-    items: OverviewItem[];
-    truncated: boolean;
-    paidNotSeenSent: number;
-  };
 };
 
 const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -56,29 +60,36 @@ const money = (v: unknown) =>
       typeof m.amount === "string" &&
       /^[+-]?\d+(?:\.\d+)?$/.test(m.amount),
   );
-const items = (v: unknown) =>
+const items = (v: unknown) => list(v, (item) => isWorkItem(item.summary));
+const jobs = (v: unknown) =>
   list(
     v,
-    (item) =>
-      isWorkItem(item.summary) &&
-      optionalText(item.technician) &&
-      optionalText(item.invoiceNumber) &&
-      optionalText(item.invoiceTotal) &&
-      optionalText(item.invoiceSentSeenAt),
+    (job) =>
+      typeof job.entityId === "string" &&
+      typeof job.entityName === "string" &&
+      typeof job.vworkJobId === "string" &&
+      /^[A-Za-z0-9_-]{1,120}$/.test(job.vworkJobId) &&
+      typeof job.invoicingStatus === "string" &&
+      typeof job.historic === "boolean" &&
+      optionalText(job.reference) &&
+      optionalText(job.customerName) &&
+      optionalText(job.completedAt) &&
+      optionalText(job.invoiceNumber),
   );
 const people = (v: unknown) => list(v, (p) => typeof p.name === "string" && count(p.count));
 
 export function isOverview(v: unknown): v is Overview {
-  if (!isRecord(v) || !isRecord(v.invoicesSent)) return false;
-  const sent = v.invoicesSent;
+  if (!isRecord(v)) return false;
   return (
     typeof v.generatedAt === "string" &&
     date(v.from) &&
     date(v.to) &&
     list(v.stages, (s) => typeof s.stage === "string" && count(s.count) && money(s.totals)) &&
     list(v.closed, (c) => typeof c.reason === "string" && count(c.count)) &&
-    [v.openItems, v.uninvoiced, v.unsent, sent.items].every(items) &&
-    [v.openTruncated, v.uninvoicedTruncated, v.unsentTruncated, sent.truncated].every(
+    items(v.openItems) &&
+    jobs(v.uninvoiced) &&
+    jobs(v.unsent) &&
+    [v.openTruncated, v.uninvoicedTruncated, v.unsentTruncated].every(
       (flag) => typeof flag === "boolean",
     ) &&
     list(
@@ -87,20 +98,9 @@ export function isOverview(v: unknown): v is Overview {
         typeof c.step === "string" &&
         days(c.medianDays) &&
         days(c.averageDays) &&
-        [
-          c.sampleSize,
-          c.excludedBackfilled,
-          c.excludedNoStart,
-          c.excludedAlreadyComplete,
-          c.excludedOutOfOrder,
-        ].every(count),
+        [c.sampleSize, c.excludedBackfilled, c.excludedNoStart, c.excludedOutOfOrder].every(count),
     ) &&
     count(v.completedTotal) &&
-    count(v.completedAlreadyWhenFirstSeen) &&
-    people(v.completedByOwner) &&
-    people(v.completedByTechnician) &&
-    count(sent.count) &&
-    count(sent.paidNotSeenSent) &&
-    money(sent.totals)
+    people(v.completedByTechnician)
   );
 }

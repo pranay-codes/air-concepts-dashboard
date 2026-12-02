@@ -306,40 +306,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/entities/{entityId}/work-items/{itemId}/no-invoice-needed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Close a work item that needs no invoice */
-        post: operations["closeWorkItemNoInvoice"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/entities/{entityId}/work-items/{itemId}/mark-sent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm that an authorised invoice was sent */
-        post: operations["markInvoiceSent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/entities/{entityId}/work-items/{itemId}/mark-accepted": {
         parameters: {
             query?: never;
@@ -357,23 +323,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/entities/{entityId}/work-items/{itemId}/invoice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepare a draft invoice for the job */
-        post: operations["prepareInvoice"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/entities/{entityId}/work-items/{itemId}/close-lost": {
         parameters: {
             query?: never;
@@ -385,6 +334,159 @@ export interface paths {
         put?: never;
         /** Close a quoted work item as lost */
         post: operations["closeWorkItemLost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/reopen-invoicing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return a job closed as needing no invoice to the invoicing queue */
+        post: operations["reopenVworkJobInvoicing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the job from vWork and its invoice from Xero again */
+        post: operations["refreshVworkJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/notes/{noteId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a vWork note that was not delivered */
+        post: operations["retryVworkJobNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/no-invoice-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that a completed job needs no invoice */
+        post: operations["closeVworkJobNoInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a draft Xero invoice for a completed job, or link the one that exists */
+        post: operations["createVworkJobInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice-unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a job's invoice link, keeping the history */
+        post: operations["unlinkVworkJobInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review the draft invoice that would be created for a completed job */
+        post: operations["reviewVworkJobInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link an existing Xero sales invoice to a completed job */
+        post: operations["linkVworkJobInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/mark-invoiced": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark selected completed jobs as invoiced, one result per job */
+        post: operations["markVworkJobsInvoiced"];
         delete?: never;
         options?: never;
         head?: never;
@@ -642,6 +744,23 @@ export interface paths {
         patch: operations["updateWorkItem"];
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Assign a job's outstanding action to an active Director or Financial Admin */
+        patch: operations["assignVworkJob"];
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/forecast/staffing/{id}": {
         parameters: {
             query?: never;
@@ -877,15 +996,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/entities/{entityId}/work-items/{itemId}/invoice-draft": {
+    "/api/v1/entities/{entityId}/vwork-jobs": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Review invoice details from the Xero quote */
-        get: operations["reviewInvoiceDraft"];
+        /** List the entity's vWork jobs with their invoicing status */
+        get: operations["listVworkJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a vWork job with its history and notes */
+        get: operations["getVworkJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/xero-contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search the entity's Xero contacts for a job's billing details */
+        get: operations["searchVworkJobXeroContacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1316,21 +1469,19 @@ export interface components {
             /** @enum {string} */
             outcome?: "CREATED" | "LINKED_EXISTING" | "NOT_FOUND" | "ACCEPTED";
         };
-        ReasonRequest: {
+        VersionRequest: {
             /** Format: int32 */
             version: number;
-            reason: string;
         };
         Detail: {
             summary?: components["schemas"]["Summary"];
             notes?: string;
             closingNote?: string;
             vwork?: components["schemas"]["VworkPanel"];
-            invoice?: components["schemas"]["InvoicePanel"];
             links?: components["schemas"]["Links"];
             events?: components["schemas"]["EventView"][];
             operations?: components["schemas"]["OperationView"][];
-            allowedActions?: ("EDIT_NOTES" | "CLOSE_LOST" | "CREATE_JOB" | "PREPARE_INVOICE" | "NO_INVOICE_NEEDED" | "MARK_SENT" | "MARK_ACCEPTED")[];
+            allowedActions?: ("EDIT_NOTES" | "CLOSE_LOST" | "CREATE_JOB" | "MARK_ACCEPTED")[];
         };
         EventDetails: {
             invoiceNumber?: string;
@@ -1371,17 +1522,6 @@ export interface components {
             toOwner?: components["schemas"]["StaffRef"];
             details?: components["schemas"]["EventDetails"];
         };
-        InvoicePanel: {
-            /** Format: uuid */
-            invoiceId?: string;
-            invoiceNumber?: string;
-            status?: string;
-            sent?: boolean;
-            total?: string;
-            amountDue?: string;
-            /** Format: date */
-            dueDate?: string;
-        };
         Links: {
             xeroQuoteUrl?: string;
             xeroInvoiceUrl?: string;
@@ -1416,12 +1556,13 @@ export interface components {
             xeroQuoteId?: string;
             quoteNumber?: string;
             jobId?: string;
+            vworkJobId?: string;
             customerName?: string;
             xeroQuoteStatus?: string;
             quoteTotal?: string;
             currency?: string;
             /** @enum {string} */
-            stage?: "QUOTED" | "TO_SCHEDULE" | "SCHEDULED" | "WORK_IN_PROGRESS" | "JOB_COMPLETED" | "INVOICE_CREATED" | "INVOICED" | "CLOSED";
+            stage?: "QUOTED" | "TO_SCHEDULE" | "JOB_CREATED" | "CLOSED";
             closeReason?: string;
             owner?: components["schemas"]["StaffRef"];
             /** Format: date */
@@ -1450,20 +1591,175 @@ export interface components {
             reportStatus?: string;
             searchState?: string;
         };
-        VersionRequest: {
+        ReasonRequest: {
+            /** Format: int32 */
+            version: number;
+            reason: string;
+        };
+        VworkJobVersionRequest: {
             /** Format: int32 */
             version: number;
         };
-        PrepareInvoiceRequest: {
+        VworkJob: {
+            id: string;
+            /** Format: uuid */
+            entityId: string;
+            entityName: string;
+            reference?: string;
+            customerName?: string;
+            description?: string;
+            vworkStatus: string;
+            workerName?: string;
+            /** Format: date-time */
+            scheduledStart?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            deleted: boolean;
+            quote?: components["schemas"]["VworkJobQuote"];
+            invoice?: components["schemas"]["VworkJobInvoice"];
+            invoicingStatus: string;
+            nextAction?: string;
+            reviewReason?: string;
+            noInvoiceReason?: string;
+            owner?: components["schemas"]["StaffRef"];
+            historic: boolean;
+            note?: components["schemas"]["VworkJobNote"];
+            /** Format: date-time */
+            syncedAt: string;
+            /** Format: int32 */
+            version: number;
+            vworkUrl?: string;
+        };
+        VworkJobDetail: {
+            job: components["schemas"]["VworkJob"];
+            events: components["schemas"]["VworkJobEvent"][];
+            notes: components["schemas"]["VworkJobNote"][];
+        };
+        VworkJobEvent: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            actor?: components["schemas"]["StaffRef"];
+            source: string;
+            eventType: string;
+            result?: string;
+        };
+        VworkJobInvoice: {
+            /** Format: uuid */
+            xeroInvoiceId: string;
+            number?: string;
+            status?: string;
+            sentToContact?: boolean;
+            total?: string;
+            amountDue?: string;
+            /** Format: date */
+            invoiceDate?: string;
+            /** Format: date */
+            dueDate?: string;
+            reference?: string;
+            origin?: string;
+            url?: string;
+            /** Format: date-time */
+            checkedAt?: string;
+        };
+        VworkJobNote: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            status: string;
+            /** Format: int32 */
+            attempts: number;
+            body: string;
+            error?: string;
+            /** Format: date-time */
+            postedAt?: string;
+            /** Format: date-time */
+            nextAttemptAt?: string;
+        };
+        VworkJobQuote: {
+            /** Format: uuid */
+            workItemId: string;
+            /** Format: uuid */
+            xeroQuoteId: string;
+            quoteNumber: string;
+            xeroQuoteStatus: string;
+            workflowStage: string;
+            url?: string;
+        };
+        VworkJobReasonRequest: {
+            /** Format: int32 */
+            version: number;
+            reason: string;
+        };
+        VworkJobBilling: {
+            /** Format: uuid */
+            contactId: string;
+            currency: string;
+            lineAmountTypes: string;
+            lines: components["schemas"]["VworkJobBillingLine"][];
+        };
+        VworkJobBillingLine: {
+            description: string;
+            quantity: string;
+            unitAmount: string;
+            accountCode: string;
+            taxType: string;
+        };
+        VworkJobCreateInvoiceRequest: {
             /** Format: int32 */
             version: number;
             fingerprint: string;
+            billing?: components["schemas"]["VworkJobBilling"];
         };
-        PrepareInvoiceResult: {
+        VworkJobInvoiceResult: {
             /** Format: uuid */
             operationId: string;
-            /** @enum {string} */
-            outcome: "CREATED" | "LINKED_EXISTING" | "NOT_FOUND" | "ACCEPTED";
+            outcome: string;
+        };
+        VworkJobReviewRequest: {
+            billing?: components["schemas"]["VworkJobBilling"];
+        };
+        VworkJobInvoiceReview: {
+            jobId: string;
+            source: string;
+            billingRequired: boolean;
+            quoteNumber?: string;
+            customer?: string;
+            reference?: string;
+            /** Format: int32 */
+            lineCount?: number;
+            total?: string;
+            currency?: string;
+            fingerprint?: string;
+        };
+        VworkJobLinkRequest: {
+            /** Format: int32 */
+            version: number;
+            /** Format: uuid */
+            invoiceId: string;
+        };
+        VworkJobMarkRequest: {
+            jobIds: string[];
+        };
+        MarkInvoicedResult: {
+            jobId: string;
+            reference?: string;
+            outcome: string;
+            reason?: string;
+        };
+        MarkInvoicedSummary: {
+            /** Format: int32 */
+            selected: number;
+            /** Format: int32 */
+            updated: number;
+            /** Format: int32 */
+            alreadyInvoiced: number;
+            /** Format: int32 */
+            needsReview: number;
+            /** Format: int32 */
+            failed: number;
+            results: components["schemas"]["MarkInvoicedResult"][];
         };
         GreenLineSyncRun: {
             /** Format: uuid */
@@ -1634,6 +1930,12 @@ export interface components {
             ownerId?: string;
             clearOwner?: boolean;
         };
+        VworkJobAssignRequest: {
+            /** Format: int32 */
+            version: number;
+            /** Format: uuid */
+            ownerId?: string;
+        };
         XeroAuthorizationAttempt: {
             /** Format: uuid */
             id: string;
@@ -1673,18 +1975,14 @@ export interface components {
             closed?: components["schemas"]["OverviewClosedTotal"][];
             openItems?: components["schemas"]["OverviewItem"][];
             openTruncated?: boolean;
-            uninvoiced?: components["schemas"]["OverviewItem"][];
+            uninvoiced?: components["schemas"]["OverviewJob"][];
             uninvoicedTruncated?: boolean;
-            unsent?: components["schemas"]["OverviewItem"][];
+            unsent?: components["schemas"]["OverviewJob"][];
             unsentTruncated?: boolean;
             cycleTimes?: components["schemas"]["OverviewCycleTime"][];
             /** Format: int32 */
             completedTotal?: number;
-            /** Format: int32 */
-            completedAlreadyWhenFirstSeen?: number;
-            completedByOwner?: components["schemas"]["OverviewPersonCount"][];
             completedByTechnician?: components["schemas"]["OverviewPersonCount"][];
-            invoicesSent?: components["schemas"]["OverviewInvoicesSent"];
         };
         OverviewClosedTotal: {
             reason?: string;
@@ -1693,7 +1991,7 @@ export interface components {
         };
         OverviewCycleTime: {
             /** @enum {string} */
-            step?: "QUOTE_TO_ACCEPTED" | "ACCEPTED_TO_SCHEDULED" | "QUOTE_TO_SCHEDULED" | "SCHEDULED_TO_COMPLETED" | "COMPLETED_TO_SENT";
+            step?: "QUOTE_TO_ACCEPTED" | "ACCEPTED_TO_JOB_CREATED" | "QUOTE_TO_JOB_CREATED";
             /** Format: double */
             medianDays?: number;
             /** Format: double */
@@ -1705,26 +2003,24 @@ export interface components {
             /** Format: int32 */
             excludedNoStart?: number;
             /** Format: int32 */
-            excludedAlreadyComplete?: number;
-            /** Format: int32 */
             excludedOutOfOrder?: number;
-        };
-        OverviewInvoicesSent: {
-            /** Format: int32 */
-            count?: number;
-            totals?: components["schemas"]["OverviewMoney"][];
-            items?: components["schemas"]["OverviewItem"][];
-            truncated?: boolean;
-            /** Format: int32 */
-            paidNotSeenSent?: number;
         };
         OverviewItem: {
             summary?: components["schemas"]["Summary"];
-            technician?: string;
-            invoiceNumber?: string;
-            invoiceTotal?: string;
+        };
+        OverviewJob: {
+            /** Format: uuid */
+            entityId?: string;
+            entityName?: string;
+            vworkJobId?: string;
+            reference?: string;
+            customerName?: string;
             /** Format: date-time */
-            invoiceSentSeenAt?: string;
+            completedAt?: string;
+            invoicingStatus?: string;
+            historic?: boolean;
+            owner?: components["schemas"]["StaffRef"];
+            invoiceNumber?: string;
         };
         OverviewMoney: {
             currency?: string;
@@ -1739,7 +2035,7 @@ export interface components {
         };
         OverviewStageTotal: {
             /** @enum {string} */
-            stage?: "QUOTED" | "TO_SCHEDULE" | "SCHEDULED" | "WORK_IN_PROGRESS" | "JOB_COMPLETED" | "INVOICE_CREATED" | "INVOICED" | "CLOSED";
+            stage?: "QUOTED" | "TO_SCHEDULE" | "JOB_CREATED" | "CLOSED";
             /** Format: int32 */
             count?: number;
             totals?: components["schemas"]["OverviewMoney"][];
@@ -1748,6 +2044,7 @@ export interface components {
             needsAction?: components["schemas"]["Summary"][];
             waiting?: components["schemas"]["Summary"][];
             needsAttention?: components["schemas"]["Summary"][];
+            vworkJobs?: components["schemas"]["VworkJob"][];
             /** Format: date-time */
             generatedAt?: string;
             truncated?: boolean;
@@ -1844,22 +2141,29 @@ export interface components {
             templateRef?: string;
             isDefault?: boolean;
         };
-        InvoiceDraftReview: {
-            /** Format: uuid */
-            entityId: string;
-            /** Format: uuid */
-            itemId: string;
+        VworkJobPage: {
+            items: components["schemas"]["VworkJob"][];
             /** Format: int32 */
-            version: number;
-            quoteNumber: string;
-            organisationName: string;
-            customer: string;
-            reference: string;
+            page: number;
             /** Format: int32 */
-            lineCount: number;
-            total: string;
-            currency: string;
-            fingerprint: string;
+            pageSize: number;
+            /** Format: int32 */
+            pageCount: number;
+            /** Format: int32 */
+            itemCount: number;
+            /** Format: date-time */
+            generatedAt: string;
+        };
+        XeroContactOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        InvoiceLinkedJob: {
+            vworkJobId: string;
+            reference?: string;
+            quoteNumber?: string;
+            invoicingStatus?: string;
         };
         InvoicePage: {
             items: components["schemas"]["InvoiceSummary"][];
@@ -1893,6 +2197,7 @@ export interface components {
             status: "DRAFT" | "SUBMITTED" | "AUTHORISED" | "PAID" | "VOIDED" | "DELETED";
             overdue: boolean;
             owner?: components["schemas"]["InvoiceOwner"];
+            linkedJob?: components["schemas"]["InvoiceLinkedJob"];
         };
         InvoiceDetail: {
             invoice: components["schemas"]["InvoiceSummary"];
@@ -2757,60 +3062,6 @@ export interface operations {
             };
         };
     };
-    closeWorkItemNoInvoice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entityId: string;
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReasonRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Detail"];
-                };
-            };
-        };
-    };
-    markInvoiceSent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entityId: string;
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VersionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Detail"];
-                };
-            };
-        };
-    };
     markQuoteAccepted: {
         parameters: {
             query?: never;
@@ -2838,33 +3089,6 @@ export interface operations {
             };
         };
     };
-    prepareInvoice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entityId: string;
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PrepareInvoiceRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PrepareInvoiceResult"];
-                };
-            };
-        };
-    };
     closeWorkItemLost: {
         parameters: {
             query?: never;
@@ -2888,6 +3112,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    reopenVworkJobInvoicing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    refreshVworkJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    retryVworkJobNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    closeVworkJobNoInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    createVworkJobInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobCreateInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobInvoiceResult"];
+                };
+            };
+        };
+    };
+    unlinkVworkJobInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    reviewVworkJobInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VworkJobReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobInvoiceReview"];
+                };
+            };
+        };
+    };
+    linkVworkJobInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    markVworkJobsInvoiced: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkInvoicedSummary"];
                 };
             };
         };
@@ -3414,6 +3873,33 @@ export interface operations {
             };
         };
     };
+    assignVworkJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobAssignRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
     updateForecastStaffing: {
         parameters: {
             query?: never;
@@ -3516,7 +4002,7 @@ export interface operations {
         parameters: {
             query?: {
                 entityId?: string;
-                stage?: "QUOTED" | "TO_SCHEDULE" | "SCHEDULED" | "WORK_IN_PROGRESS" | "JOB_COMPLETED" | "INVOICE_CREATED" | "INVOICED" | "CLOSED";
+                stage?: "QUOTED" | "TO_SCHEDULE" | "JOB_CREATED" | "CLOSED";
                 xeroStatus?: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED" | "DELETED" | "INVOICED";
                 ownerId?: string;
                 followUpDueBy?: string;
@@ -3741,13 +4227,22 @@ export interface operations {
             };
         };
     };
-    reviewInvoiceDraft: {
+    listVworkJobs: {
         parameters: {
-            query?: never;
+            query?: {
+                tab?: "ALL" | "COMPLETED_NOT_INVOICED" | "INVOICE_CREATED_NOT_SENT" | "INVOICED";
+                invoicingStatus?: "NOT_COMPLETED" | "READY_TO_INVOICE" | "INVOICE_CREATED" | "INVOICED" | "NEEDS_REVIEW" | "NO_INVOICE_NEEDED";
+                vworkStatus?: string;
+                ownerId?: string;
+                search?: string;
+                sort?: "COMPLETED_AT" | "SCHEDULED_START" | "REFERENCE" | "CUSTOMER" | "UPDATED";
+                direction?: "ASC" | "DESC";
+                page?: number;
+                pageSize?: number;
+            };
             header?: never;
             path: {
                 entityId: string;
-                itemId: string;
             };
             cookie?: never;
         };
@@ -3759,7 +4254,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InvoiceDraftReview"];
+                    "application/json": components["schemas"]["VworkJobPage"];
+                };
+            };
+        };
+    };
+    getVworkJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    searchVworkJobXeroContacts: {
+        parameters: {
+            query: {
+                search: string;
+            };
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["XeroContactOption"][];
                 };
             };
         };
