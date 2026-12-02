@@ -119,7 +119,7 @@ class XeroConnectionServiceTest {
 
   @Test void gl01_connectionStatusDistinguishesUnknownMissingAndGrantedQuotePermissions() {
     var enabled = new XeroSettings("client", "synthetic-secret", "https://api.example.invalid/api/v1/xero/callback",
-        "https://app.example.invalid/settings/entities", true, false, false);
+        "https://app.example.invalid/settings/entities", true, false);
     var quoteService = new XeroConnectionService(repository, provider, grants, entities, cipher, enabled, clock);
     var tenant = UUID.randomUUID();
     when(repository.connection(entity)).thenReturn(Optional.of(new StoredConnection(entity, grant, tenant, "Synthetic",

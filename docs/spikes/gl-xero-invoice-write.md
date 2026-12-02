@@ -15,7 +15,7 @@ GL-T03: which draft invoice, lookup and attachment behaviours are supported? Off
 
 ## Decision and verification required
 
-No live-write compatibility or duplicate prevention has been demonstrated. Require sanitised demo evidence for each write and uncertain-outcome recovery before enabling it. No provider request or response samples exist for this investigation.
+No live-write compatibility or duplicate prevention has been demonstrated. Require sanitised Demo-organisation evidence for each write and uncertain-outcome recovery before releasing the workflow to Live. No provider request or response samples exist for this investigation.
 
 ## Documentation update, 23 November 2026
 
@@ -30,5 +30,5 @@ Reviewed the official [Xero accounting OpenAPI file](https://github.com/XeroAPI/
 - **Documented:** `PUT /Invoices` accepts an `Idempotency-Key` header. The dashboard sends it only when `XERO_INVOICE_IDEMPOTENCY_VERIFIED=true`. Creation is otherwise protected by a lookup-first ledger: search Xero by reference, require a complete result, reserve the operation, create once, and settle an unknown outcome by a lookup rather than a retry.
 - **Documented:** `SentToContact` on an invoice is the signal that it has been sent. The dashboard treats `AUTHORISED` or `PAID` with `SentToContact` as invoiced, and never marks a `DRAFT`, `SUBMITTED` or unsent `AUTHORISED` invoice as invoiced.
 - **Documented:** a quote has an `INVOICED` status, but no endpoint transitions it and no field links a quote to the invoice created from it. The dashboard never writes a quote status; the Xero quote status is mirrored and shown beside the workflow status.
-- **Not confirmed:** whether the idempotency header is honoured on the account, the rate limits observed on the three organisations, and the line-field fidelity of invoices created without a quote. Verify on Test before enabling `XERO_INVOICE_MODE=live`.
-- **Decision:** partial. `live` mode creates draft sales invoices only (never approves or sends), only for the entity's own organisation, and only when a user asks.
+- **Not confirmed:** whether the idempotency header is honoured on the account, the rate limits observed on the three organisations, and the line-field fidelity of invoices created without a quote. Verify these behaviours on Test before using the workflow with a Live organisation. Invoice writes are enabled by the deployed profile; no mode flag is used.
+- **Decision:** partial. Deployed profiles use Xero for user-requested draft sales invoices only (never approves or sends), and only for the entity's own organisation. Local and test profiles use synthetic invoices.

@@ -20,9 +20,7 @@ class ConfigurationNamesTest {
   /** variable, application property, default, sample value. */
   private static final String[][] SETTINGS = {
     {"XERO_QUOTE_WORKFLOW_ENABLED", "dashboard.xero.quote-workflow-enabled", "false", "true"},
-    {"XERO_INVOICE_WRITE_ENABLED", "dashboard.xero.invoice-write-enabled", "false", "true"},
     {"XERO_ATTACHMENT_WRITE_ENABLED", "dashboard.xero.attachment-write-enabled", "false", "true"},
-    {"XERO_INVOICE_MODE", "dashboard.xero.invoice-mode", "disabled", "mock"},
     {"XERO_QUOTE_ACCEPT_MODE", "dashboard.xero.quote-accept-mode", "disabled", "mock"},
     {"WORKFLOW_SYNC_ENABLED", "dashboard.workflow.sync.enabled", "true", "false"},
     {"FORECAST_SYNC_ENABLED", "dashboard.forecast.sync.enabled", "true", "false"},

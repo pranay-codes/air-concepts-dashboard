@@ -42,7 +42,7 @@ How the endpoint behaves:
 2. Set `VWORK_MODE` and connect vWork in Settings (already done for job creation).
 3. Configure the webhook above. Optional: `VWORK_JOB_URL_TEMPLATE` once the real vWork job URL form is known.
 4. `MAIL_ENABLED=true` with `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` and `DASHBOARD_URL`. Until then the email is only logged (no body) and still recorded once.
-5. `XERO_INVOICE_WRITE_ENABLED=true` and `XERO_INVOICE_MODE=live`, then reconnect each Xero organisation so it grants the write scope. Draft creation is refused until then.
+5. After deploying the invoice workflow, have a Director reconnect each Xero organisation in Settings and grant the requested `accounting.invoices` scope. The dashboard requests this scope on every new consent. Draft creation remains user-initiated and is refused until the stored grant includes the scope.
 6. `VWORK_NOTES_ENABLED=true` last, after the note update is verified on Test. Waiting notes are then sent.
 7. Leave `XERO_INVOICE_IDEMPOTENCY_VERIFIED=false` until a spike confirms Xero honours `Idempotency-Key`.
 

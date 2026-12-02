@@ -42,7 +42,6 @@ SETUP_SCRIPT = ROOT / "infra/scripts/setup-parameters.py"
 BAD_VALUES = {
     "audit/retention-days": "3651",
     "xero/quote-workflow-enabled": "bad-quote-value",
-    "xero/invoice-write-enabled": "bad-invoice-value",
     "xero/attachment-write-enabled": "bad-attachment-value",
     "vwork/mode": "bad-mode-value",
     "vwork/job-creation-enabled": "bad-job-value",
@@ -52,7 +51,6 @@ BAD_VALUES = {
     "diagnostics/xero-enabled": "bad-diagnostic-value",
     "diagnostics/xero-include-bodies": "bad-bodies-value",
     "diagnostics/xero-max-body-chars": "bad-chars-value",
-    "xero/invoice-mode": "bad-invoice-mode-value",
     "xero/invoice-idempotency-verified": "bad-idempotency-value",
     "vwork/notes-enabled": "bad-notes-value",
     "vwork-jobs/scheduler-enabled": "bad-scheduler-value",
@@ -276,7 +274,6 @@ class DeployTestScriptTests(unittest.TestCase):
     def test_cfg03_workflow_switches_reach_the_backend_on_test_and_live(self):
         switches = {
             "xero/quote-workflow-enabled": "XERO_QUOTE_WORKFLOW_ENABLED=true",
-            "xero/invoice-write-enabled": "XERO_INVOICE_WRITE_ENABLED=true",
             "xero/attachment-write-enabled": "XERO_ATTACHMENT_WRITE_ENABLED=true",
             "vwork/job-creation-enabled": "VWORK_JOB_CREATION_ENABLED=true",
             "workflow/sync-enabled": "WORKFLOW_SYNC_ENABLED=false",

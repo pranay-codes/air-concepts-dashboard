@@ -38,9 +38,7 @@ declare -A key_for=(
   [xero/frontend-callback-uri]=XERO_FRONTEND_CALLBACK_URI
   [xero/token-encryption-key]=XERO_TOKEN_ENCRYPTION_KEY
   [xero/quote-workflow-enabled]=XERO_QUOTE_WORKFLOW_ENABLED
-  [xero/invoice-write-enabled]=XERO_INVOICE_WRITE_ENABLED
   [xero/attachment-write-enabled]=XERO_ATTACHMENT_WRITE_ENABLED
-  [xero/invoice-mode]=XERO_INVOICE_MODE
   [xero/invoice-idempotency-verified]=XERO_INVOICE_IDEMPOTENCY_VERIFIED
   [vwork/mode]=VWORK_MODE
   [vwork/credential-encryption-key]=VWORK_CREDENTIAL_ENCRYPTION_KEY
@@ -144,8 +142,6 @@ unusable_value() {
       [[ "$2" =~ ^[0-9]{1,6}$ ]] || echo "a whole number of up to 6 digits" ;;
     VWORK_MODE)
       [[ "$2" =~ ^(mock|live)$ ]] || echo "mock or live" ;;
-    XERO_INVOICE_MODE)
-      [[ "$2" =~ ^(disabled|live)$ ]] || echo "disabled or live" ;;
   esac
 }
 

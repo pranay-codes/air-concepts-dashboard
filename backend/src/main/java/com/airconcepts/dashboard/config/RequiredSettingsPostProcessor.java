@@ -39,9 +39,7 @@ public class RequiredSettingsPostProcessor implements EnvironmentPostProcessor, 
   /** Old setting name to its replacement. A leftover old name would otherwise be ignored without a trace. */
   private static final Map<String, String> RENAMED = Map.of(
       "dashboard.green-line.xero.read-enabled", "XERO_QUOTE_WORKFLOW_ENABLED",
-      "dashboard.green-line.xero.write-enabled", "XERO_INVOICE_WRITE_ENABLED",
       "dashboard.green-line.xero.attachments-write-enabled", "XERO_ATTACHMENT_WRITE_ENABLED",
-      "dashboard.green-line.xero.invoice-mode", "XERO_INVOICE_MODE",
       "dashboard.green-line.xero.quote-accept-mode", "XERO_QUOTE_ACCEPT_MODE",
       "dashboard.green-line.sync.enabled", "WORKFLOW_SYNC_ENABLED");
 

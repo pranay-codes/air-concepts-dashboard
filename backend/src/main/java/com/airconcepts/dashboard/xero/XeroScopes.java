@@ -14,13 +14,13 @@ public final class XeroScopes {
   public static final String ATTACHMENTS_WRITE = "accounting.attachments";
   private XeroScopes() {}
 
-  public static Set<String> requested(boolean quoteWorkflow, boolean invoiceWrite, boolean attachmentWrite) {
+  public static Set<String> requested(boolean quoteWorkflow, boolean attachmentWrite) {
     var scopes = new LinkedHashSet<String>();
     scopes.add("offline_access");
     scopes.add(QUOTES_READ);
     scopes.add("accounting.attachments.read");
     if (quoteWorkflow) scopes.add(CONTACTS_READ);
-    if (invoiceWrite) scopes.add(INVOICES_WRITE);
+    scopes.add(INVOICES_WRITE);
     if (attachmentWrite) scopes.add(ATTACHMENTS_WRITE);
     return Collections.unmodifiableSet(scopes);
   }

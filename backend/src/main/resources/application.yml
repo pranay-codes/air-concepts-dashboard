@@ -37,13 +37,9 @@ dashboard:
   # Every switch is mapped from one variable, so it behaves the same in .env, a shell and a deployed host.
   # A new setting also goes in .env.EXAMPLE, docs/configuration.md and the deployment lists.
   xero:
-    # Each switch adds a scope to the next Xero consent. Reconnect in Settings after changing one.
+    # Quote and attachment switches add optional scopes to the next Xero consent. Reconnect after changing one.
     quote-workflow-enabled: ${XERO_QUOTE_WORKFLOW_ENABLED:false}
-    invoice-write-enabled: ${XERO_INVOICE_WRITE_ENABLED:false}
     attachment-write-enabled: ${XERO_ATTACHMENT_WRITE_ENABLED:false}
-    # "mock" is accepted under the local and test profiles only.
-    # disabled, live, or mock (local and test profiles only). live creates draft sales invoices only when a user asks.
-    invoice-mode: ${XERO_INVOICE_MODE:disabled}
     # Send the documented Idempotency-Key header on invoice creation only after a spike confirms it.
     invoice-idempotency-verified: ${XERO_INVOICE_IDEMPOTENCY_VERIFIED:false}
     quote-accept-mode: ${XERO_QUOTE_ACCEPT_MODE:disabled}
