@@ -216,9 +216,11 @@ public class VworkJobInvoiceService {
         throw new ApiFailure(HttpStatus.CONFLICT, "QUOTE_NOT_ACCEPTED", "The linked quote must be accepted in Xero before it can be invoiced.");
       var detail = quotes.detail(access, quote.xeroQuoteId());
       if (!quote.xeroQuoteId().equals(detail.id()) || !quote.quoteNumber().equals(detail.number())) throw changed();
-      draft = DraftInvoice.fromQuote(detail, key, today);
+      draft = DraftInvoice.fromQuote(detail, today);
     } else {
       if (billing == null) throw new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY, "INVOICE_BILLING_REQUIRED", "Enter the billing details for this job.");
+      if (job.reference() == null || job.reference().isBlank())
+        throw new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY, "INVOICE_JOB_REFERENCE_REQUIRED", "Add a vWork job reference before creating an invoice without a linked Xero quote.");
       var contact = contacts.detail(access, billing.contactId());
       var lines = new ArrayList<DraftInvoice.Line>();
       if (billing.lines() == null) throw new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY, "INVOICE_BILLING_INCOMPLETE", "Enter at least one invoice line.");
@@ -227,7 +229,7 @@ public class VworkJobInvoiceService {
         lines.add(new DraftInvoice.Line(trim(line.description()), decimal(line.quantity()), decimal(line.unitAmount()), null,
             trim(line.accountCode()), trim(line.taxType()), null, List.of()));
       }
-      draft = DraftInvoice.fromBilling(contact.id(), contact.name(), key, today, billing.currency(), billing.lineAmountTypes(), lines);
+      draft = DraftInvoice.fromBilling(contact.id(), contact.name(), job.reference(), today, billing.currency(), billing.lineAmountTypes(), lines);
     }
     return new Prepared(job, quote, access, draft, key);
   }
