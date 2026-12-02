@@ -47,7 +47,10 @@ public class CreateJobService {
   private Result submitAttempt(CurrentUser user, UUID entity, UUID item, int version, VworkClient.NewJob request, UUID previous) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     validate(request, version);
-    contexts.load(user, entity, item);
+    var context = contexts.load(user, entity, item);
+    String vworkReference = context == null || context.quoteId() == null
+        ? request.reference() : context.quoteId().toString();
+    request = request.withReference(vworkReference);
     var access = connections.syncAccess();
     boolean allowed = access.provider() instanceof MockVworkClient ? access.searchVerified() : jobCreationEnabled;
     if (!allowed)

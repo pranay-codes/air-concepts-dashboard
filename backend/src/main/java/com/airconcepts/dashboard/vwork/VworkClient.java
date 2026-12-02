@@ -57,6 +57,9 @@ public interface VworkClient {
     public NewJob withCustomerThirdPartyId(String id) {
       return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, id, groupId);
     }
+    public NewJob withReference(String value) {
+      return new NewJob(value, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId);
+    }
     public NewJob withGroupId(String id) {
       return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, id);
     }
