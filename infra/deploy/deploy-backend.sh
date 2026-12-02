@@ -40,9 +40,25 @@ declare -A key_for=(
   [xero/quote-workflow-enabled]=XERO_QUOTE_WORKFLOW_ENABLED
   [xero/invoice-write-enabled]=XERO_INVOICE_WRITE_ENABLED
   [xero/attachment-write-enabled]=XERO_ATTACHMENT_WRITE_ENABLED
+  [xero/invoice-mode]=XERO_INVOICE_MODE
+  [xero/invoice-idempotency-verified]=XERO_INVOICE_IDEMPOTENCY_VERIFIED
   [vwork/mode]=VWORK_MODE
   [vwork/credential-encryption-key]=VWORK_CREDENTIAL_ENCRYPTION_KEY
   [vwork/job-creation-enabled]=VWORK_JOB_CREATION_ENABLED
+  [vwork/notes-enabled]=VWORK_NOTES_ENABLED
+  [vwork/job-url-template]=VWORK_JOB_URL_TEMPLATE
+  [vwork-jobs/scheduler-enabled]=VWORK_JOBS_SCHEDULER_ENABLED
+  [vwork-jobs/backfill-days]=VWORK_JOBS_BACKFILL_DAYS
+  [vwork-jobs/notify-max-age-days]=VWORK_JOBS_NOTIFY_MAX_AGE_DAYS
+  [vwork-jobs/recheck-minutes]=VWORK_JOBS_RECHECK_MINUTES
+  [vwork-jobs/recheck-batch]=VWORK_JOBS_RECHECK_BATCH
+  [mail/enabled]=MAIL_ENABLED
+  [mail/from]=MAIL_FROM
+  [mail/dashboard-url]=DASHBOARD_URL
+  [mail/host]=MAIL_HOST
+  [mail/port]=MAIL_PORT
+  [mail/username]=MAIL_USERNAME
+  [mail/password]=MAIL_PASSWORD
   [workflow/sync-enabled]=WORKFLOW_SYNC_ENABLED
   [forecast/sync-enabled]=FORECAST_SYNC_ENABLED
   [forecast/financial-year-start-month]=FORECAST_FINANCIAL_YEAR_START_MONTH
@@ -118,16 +134,18 @@ aws ecr get-login-password --region "$region" \
 # cannot read stops it at startup, so it is refused here instead. Keep in step with setup-parameters.py.
 unusable_value() {
   case "$1" in
-    *_ENABLED|XERO_DIAGNOSTICS_INCLUDE_BODIES)
+    *_ENABLED|XERO_DIAGNOSTICS_INCLUDE_BODIES|XERO_INVOICE_IDEMPOTENCY_VERIFIED)
       [[ "${2,,}" =~ ^(true|false)$ ]] || echo "true or false" ;;
     FORECAST_FINANCIAL_YEAR_START_MONTH)
       [[ "$2" =~ ^([1-9]|1[0-2])$ ]] || echo "a month number from 1 to 12" ;;
     DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS)
       [[ "$2" =~ ^([1-9][0-9]{0,2}|[12][0-9]{3}|3[0-5][0-9]{2}|36[0-4][0-9]|3650)$ ]] || echo "a number from 1 to 3650" ;;
-    XERO_DIAGNOSTICS_MAX_BODY_CHARS)
+    XERO_DIAGNOSTICS_MAX_BODY_CHARS|VWORK_JOBS_BACKFILL_DAYS|VWORK_JOBS_NOTIFY_MAX_AGE_DAYS|VWORK_JOBS_RECHECK_MINUTES|VWORK_JOBS_RECHECK_BATCH|MAIL_PORT)
       [[ "$2" =~ ^[0-9]{1,6}$ ]] || echo "a whole number of up to 6 digits" ;;
     VWORK_MODE)
       [[ "$2" =~ ^(mock|live)$ ]] || echo "mock or live" ;;
+    XERO_INVOICE_MODE)
+      [[ "$2" =~ ^(disabled|live)$ ]] || echo "disabled or live" ;;
   esac
 }
 

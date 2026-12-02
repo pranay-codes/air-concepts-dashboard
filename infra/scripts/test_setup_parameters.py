@@ -42,6 +42,16 @@ CHECKED = {
     "backend/workflow/sync-enabled": ("true", "sometimes"),
     "backend/forecast/sync-enabled": ("false", "daily"),
     "backend/forecast/financial-year-start-month": ("4", "13"),
+    "backend/xero/invoice-mode": ("live", "mock"),
+    "backend/xero/invoice-idempotency-verified": ("false", "maybe"),
+    "backend/vwork/notes-enabled": ("false", "later"),
+    "backend/vwork-jobs/scheduler-enabled": ("true", "sometimes"),
+    "backend/vwork-jobs/backfill-days": ("90", "many"),
+    "backend/vwork-jobs/notify-max-age-days": ("7", "week"),
+    "backend/vwork-jobs/recheck-minutes": ("30", "soon"),
+    "backend/vwork-jobs/recheck-batch": ("25", "lots"),
+    "backend/mail/enabled": ("false", "perhaps"),
+    "backend/mail/port": ("587", "smtp"),
 }
 
 # A value for every key. Keys without a checked format take simple placeholders.

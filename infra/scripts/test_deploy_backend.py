@@ -52,6 +52,16 @@ BAD_VALUES = {
     "diagnostics/xero-enabled": "bad-diagnostic-value",
     "diagnostics/xero-include-bodies": "bad-bodies-value",
     "diagnostics/xero-max-body-chars": "bad-chars-value",
+    "xero/invoice-mode": "bad-invoice-mode-value",
+    "xero/invoice-idempotency-verified": "bad-idempotency-value",
+    "vwork/notes-enabled": "bad-notes-value",
+    "vwork-jobs/scheduler-enabled": "bad-scheduler-value",
+    "vwork-jobs/backfill-days": "bad-backfill-value",
+    "vwork-jobs/notify-max-age-days": "bad-notify-value",
+    "vwork-jobs/recheck-minutes": "bad-recheck-value",
+    "vwork-jobs/recheck-batch": "bad-batch-value",
+    "mail/enabled": "bad-mail-value",
+    "mail/port": "bad-port-value",
 }
 
 AWS_STUB = """#!/usr/bin/env bash
@@ -398,8 +408,8 @@ class DeployTestScriptTests(unittest.TestCase):
         runtime = (self.air / "runtime" / "backend.env").read_text(encoding="utf-8")
         self.assertIn("XERO_CLIENT_SECRET=synthetic-xero-private-secret", runtime)
         self.assertIn("XERO_TOKEN_ENCRYPTION_KEY=synthetic-xero-private-key", runtime)
-        # 22 backend names, at most ten per call.
-        self.assertEqual(sum("ssm get-parameters" in call for call in self.calls()), 3)
+        # 39 backend names, at most ten per call.
+        self.assertEqual(sum("ssm get-parameters" in call for call in self.calls()), 4)
         self.assertNotIn(settings["xero/client-secret"], result.stdout + result.stderr)
         self.assertNotIn(settings["xero/token-encryption-key"], result.stdout + result.stderr)
 
