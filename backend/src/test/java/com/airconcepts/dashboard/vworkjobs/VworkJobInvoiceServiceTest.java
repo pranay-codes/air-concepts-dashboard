@@ -83,7 +83,7 @@ class VworkJobInvoiceServiceTest {
     assertThat(review.source()).isEqualTo("QUOTE");
     assertThat(review.billingRequired()).isFalse();
     assertThat(review.quoteNumber()).isEqualTo("Q-1");
-    assertThat(review.reference()).isEqualTo("J-55 / Q-1");
+    assertThat(review.reference()).isEqualTo("Q-1");
     assertThat(review.lineCount()).isEqualTo(1);
     assertThat(review.fingerprint()).matches("[0-9a-f]{64}");
     verifyNoInteractions(operations);

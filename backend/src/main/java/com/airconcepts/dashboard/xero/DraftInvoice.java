@@ -43,7 +43,7 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
     var bytes=value.toString().getBytes(StandardCharsets.UTF_8);
     digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array()); digest.update(bytes);
   }
-  public static DraftInvoice fromQuote(XeroQuoteClient.Quote quote, String jobId, LocalDate date) {
+  public static DraftInvoice fromQuote(XeroQuoteClient.Quote quote, LocalDate date) {
     String lineAmountTypes = quote == null ? null : lineAmountTypes(quote.lineAmountTypes());
     if (quote==null || quote.contactId()==null || blank(quote.contactName()) || blank(quote.number())
         || quote.total()==null || blank(quote.currency()) || lineAmountTypes == null
@@ -54,7 +54,7 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
       lines.add(new Line(line.description(),line.quantity(),line.unitAmount(),line.itemCode(),line.accountCode(),line.taxType(),
           line.discountRate(),line.tracking()));
     }
-    String reference=blank(jobId)?quote.number():jobId.strip()+" / "+quote.number();
+    String reference=quote.number().strip();
     if (reference.codePointCount(0,reference.length())>255) reference=reference.substring(0,reference.offsetByCodePoints(0,255));
     return new DraftInvoice(quote.contactId(),quote.contactName(),quote.number(),reference,date,quote.currency(),
         lineAmountTypes,quote.brandingThemeId(),quote.total(),lines);

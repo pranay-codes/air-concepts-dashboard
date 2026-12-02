@@ -17,8 +17,8 @@ class DraftInvoiceTest {
     var tracking=new XeroQuoteClient.Tracking(UUID.randomUUID(),UUID.randomUUID(),"Region","North");
     var line=new XeroQuoteClient.Line("Installation",new BigDecimal("2.5000"),new BigDecimal("40.1234"),null,null,
         "ITEM","200","OUTPUT2",new BigDecimal("7.5"),List.of(tracking));
-    var draft=DraftInvoice.fromQuote(quote(List.of(line)),"J-1",LocalDate.of(2026,11,21));
-    assertThat(draft.reference()).isEqualTo("J-1 / Q-1");
+    var draft=DraftInvoice.fromQuote(quote(List.of(line)),LocalDate.of(2026,11,21));
+    assertThat(draft.reference()).isEqualTo("Q-1");
     assertThat(draft.contactId()).isEqualTo(contact);
     assertThat(draft.brandingThemeId()).isEqualTo(brand);
     assertThat(draft.lines()).singleElement().satisfies(copied -> {
@@ -31,22 +31,22 @@ class DraftInvoiceTest {
   }
   @Test void gl17_missingPriceOrContactCannotCreateAnIncompleteDraft() {
     var line=new XeroQuoteClient.Line("Work",BigDecimal.ONE,null,null,null,null,null,null,null,List.of());
-    assertThatThrownBy(() -> DraftInvoice.fromQuote(quote(List.of(line)),"J-1",LocalDate.now())).isInstanceOf(ApiFailure.class);
+    assertThatThrownBy(() -> DraftInvoice.fromQuote(quote(List.of(line)),LocalDate.now())).isInstanceOf(ApiFailure.class);
   }
   @Test void gl17_reviewFingerprintChangesWhenFinancialDataChanges() {
     var line=new XeroQuoteClient.Line("Work",BigDecimal.ONE,new BigDecimal("40.1234"),null,null,null,"200","OUTPUT2",null,List.of());
     var changed=new XeroQuoteClient.Line("Work",BigDecimal.ONE,new BigDecimal("40.1235"),null,null,null,"200","OUTPUT2",null,List.of());
     var date=LocalDate.of(2026,11,21);
-    var first=DraftInvoice.fromQuote(quote(List.of(line)),"J-1",date);
+    var first=DraftInvoice.fromQuote(quote(List.of(line)),date);
     assertThat(first.fingerprint()).matches("[0-9a-f]{64}");
-    assertThat(first.fingerprint()).isEqualTo(DraftInvoice.fromQuote(quote(List.of(line)),"J-1",date).fingerprint());
-    assertThat(first.fingerprint()).isNotEqualTo(DraftInvoice.fromQuote(quote(List.of(changed)),"J-1",date).fingerprint());
+    assertThat(first.fingerprint()).isEqualTo(DraftInvoice.fromQuote(quote(List.of(line)),date).fingerprint());
+    assertThat(first.fingerprint()).isNotEqualTo(DraftInvoice.fromQuote(quote(List.of(changed)),date).fingerprint());
   }
   @Test void glvj05_normalisesXeroQuoteTaxBasisEnumsBeforeInvoiceCreation() {
     var line=new XeroQuoteClient.Line("Work",BigDecimal.ONE,new BigDecimal("40"),null,null,null,"200","OUTPUT2",null,List.of());
     var source=quote(List.of(line));
     var uppercase=new XeroQuoteClient.Quote(source.id(),source.number(),source.reference(),source.status(),source.contactId(),source.contactName(),
         source.date(),source.expiryDate(),source.updatedAt(),source.total(),source.currency(),"EXCLUSIVE",source.lines(),source.brandingThemeId());
-    assertThat(DraftInvoice.fromQuote(uppercase,"J-1",LocalDate.of(2026,11,21)).lineAmountTypes()).isEqualTo("Exclusive");
+    assertThat(DraftInvoice.fromQuote(uppercase,LocalDate.of(2026,11,21)).lineAmountTypes()).isEqualTo("Exclusive");
   }
 }
