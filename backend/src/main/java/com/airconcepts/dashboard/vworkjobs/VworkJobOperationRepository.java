@@ -32,10 +32,18 @@ public class VworkJobOperationRepository {
         """, outcome, invoice, op);
   }
   public int fail(UUID op, String code) {
-    return jdbc.update("update public.vwork_job_operations set status='FAILED',error_code=?,completed_at=now() where id=? and status in ('PENDING','UNKNOWN')", code, op);
+    return fail(op, code, null);
+  }
+  public int fail(UUID op, String code, Integer upstreamStatus) {
+    return jdbc.update("update public.vwork_job_operations set status='FAILED',error_code=?,upstream_status=?,completed_at=now() where id=? and status in ('PENDING','UNKNOWN')",
+        code, upstreamStatus, op);
   }
   public int unknown(UUID op) {
-    return jdbc.update("update public.vwork_job_operations set status='UNKNOWN',completed_at=null where id=? and status='PENDING'", op);
+    return unknown(op, null, null);
+  }
+  public int unknown(UUID op, String code, Integer upstreamStatus) {
+    return jdbc.update("update public.vwork_job_operations set status='UNKNOWN',error_code=?,upstream_status=?,completed_at=null where id=? and status='PENDING'",
+        code, upstreamStatus, op);
   }
   static Timestamp ts(Instant at) { return at == null ? null : Timestamp.from(at); }
 }

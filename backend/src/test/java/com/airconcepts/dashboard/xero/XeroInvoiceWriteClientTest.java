@@ -27,7 +27,7 @@ class XeroInvoiceWriteClientTest {
     server.expect(method(HttpMethod.PUT)).andExpect(requestTo("https://api.xero.com/api.xro/2.0/Invoices?unitdp=4"))
         .andExpect(header("xero-tenant-id",access.tenantId().toString()))
         .andExpect(headerDoesNotExist("Idempotency-Key"))
-        .andExpect(content().json("{\"Invoices\":[{\"Type\":\"ACCREC\",\"Status\":\"DRAFT\",\"Reference\":\"J-1 / Q-1\",\"LineItems\":[{\"Quantity\":2.5,\"UnitAmount\":40.1234,\"AccountCode\":\"200\",\"TaxType\":\"OUTPUT2\",\"DiscountRate\":5}]}]}"))
+        .andExpect(content().json("{\"Invoices\":[{\"Type\":\"ACCREC\",\"Status\":\"DRAFT\",\"Reference\":\"J-1 / Q-1\",\"LineAmountTypes\":\"Exclusive\",\"LineItems\":[{\"Quantity\":2.5,\"UnitAmount\":40.1234,\"AccountCode\":\"200\",\"TaxType\":\"OUTPUT2\",\"DiscountRate\":5}]}]}"))
         .andRespond(withSuccess("{\"Invoices\":[{\"InvoiceID\":\""+id+"\",\"Type\":\"ACCREC\",\"Status\":\"DRAFT\",\"HasErrors\":false}]}",MediaType.APPLICATION_JSON));
     assertThat(client.create(access,draft(),UUID.randomUUID()).id()).isEqualTo(id);
     server.verify();
@@ -37,10 +37,43 @@ class XeroInvoiceWriteClientTest {
     assertThatThrownBy(() -> client.create(access,draft(),UUID.randomUUID())).isInstanceOf(ProviderFailure.class)
         .hasMessageNotContaining("private").hasMessageNotContaining("synthetic");
   }
+  @Test void glvj05_aDefiniteHttpRejectionGetsARejectionMessageInsteadOfUnknownOutcome() {
+    server.expect(anything()).andRespond(withStatus(HttpStatus.BAD_REQUEST).body("private upstream details"));
+    assertThatThrownBy(() -> client.create(access,draft(),UUID.randomUUID()))
+        .isInstanceOfSatisfying(ProviderFailure.class, failure -> {
+          assertThat(failure.code()).isEqualTo("XERO_INVOICE_REJECTED");
+          assertThat(failure.upstreamStatus()).isEqualTo(400);
+          assertThat(failure.getMessage()).contains("rejected the draft invoice")
+              .doesNotContain("private upstream details").doesNotContain("outcome could not be confirmed");
+        });
+  }
   @Test void gl22_successWithoutVerifiedDraftIdentityRemainsUnconfirmed() {
     server.expect(anything()).andRespond(withSuccess("{\"Invoices\":[{\"Type\":\"ACCREC\",\"Status\":\"DRAFT\"}]}",MediaType.APPLICATION_JSON));
     assertThatThrownBy(() -> client.create(access,draft(),UUID.randomUUID())).isInstanceOf(ProviderFailure.class)
         .hasMessageContaining("could not be confirmed");
+  }
+  @Test void glvj05_aValidationRejectionIsReportedAsDefiniteAndIncludesXerosFieldMessage() {
+    server.expect(anything()).andRespond(withSuccess("""
+        {"ErrorNumber":10,"Type":"ValidationException","Message":"A validation exception occurred","Elements":[
+          {"Type":"ACCREC","InvoiceID":"00000000-0000-0000-0000-000000000000","Reference":"J-1 / Q-1","HasErrors":true,
+           "Status":"DRAFT","ValidationErrors":[{"Message":"EXCLUSIVE is not a valid value for LineAmountTypes"}]}
+        ]}
+        """,MediaType.APPLICATION_JSON));
+    assertThatThrownBy(() -> client.create(access,draft(),UUID.randomUUID()))
+        .isInstanceOfSatisfying(XeroInvoiceValidationFailure.class, failure -> {
+          assertThat(failure.status()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+          assertThat(failure.getMessage()).contains("EXCLUSIVE is not a valid value for LineAmountTypes");
+          assertThat(failure.validationErrors()).containsExactly("EXCLUSIVE is not a valid value for LineAmountTypes");
+        });
+  }
+  @Test void glvj05_uppercaseSourceLineAmountTypesAreSerializedUsingXerosDocumentedEnum() {
+    var id=UUID.randomUUID();
+    var uppercase=new DraftInvoice(draft().contactId(),"Synthetic customer","Q-1","J-1 / Q-1",LocalDate.of(2026,11,21),
+        "NZD","EXCLUSIVE",null,new BigDecimal("100"),draft().lines());
+    server.expect(content().json("{\"Invoices\":[{\"LineAmountTypes\":\"Exclusive\"}]}"))
+        .andRespond(withSuccess("{\"Invoices\":[{\"InvoiceID\":\""+id+"\",\"Type\":\"ACCREC\",\"Status\":\"DRAFT\"}]}",MediaType.APPLICATION_JSON));
+    assertThat(client.create(access,uppercase,UUID.randomUUID()).id()).isEqualTo(id);
+    server.verify();
   }
   @Test void gl17_preservesQuoteBrandingAndTrackingInTheWritePayload() {
     var category=UUID.randomUUID(); var option=UUID.randomUUID(); var brand=UUID.randomUUID(); var id=UUID.randomUUID();

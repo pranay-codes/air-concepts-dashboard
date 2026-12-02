@@ -18,6 +18,10 @@ public class ApiFailureHandler {
     detail.setProperty("code", failure.code());
     if (failure instanceof com.airconcepts.dashboard.forecast.excel.WorkbookFailure workbook) detail.setProperty("problems", workbook.problems());
     if (failure instanceof com.airconcepts.dashboard.forecast.ForecastValidation.ForecastInputFailure input) detail.setProperty("fieldErrors", input.fieldErrors());
+    if (failure instanceof com.airconcepts.dashboard.xero.XeroInvoiceValidationFailure validation) {
+      detail.setProperty("validationErrors", validation.validationErrors());
+      detail.setProperty("code", validation.code());
+    }
     if (failure instanceof ProviderFailure provider) detail.setProperty("upstreamStatus", provider.upstreamStatus());
     var response = ResponseEntity.status(failure.status()).cacheControl(CacheControl.noStore());
     if (failure instanceof ProviderFailure provider && provider.retryAfterSeconds() != null) {
