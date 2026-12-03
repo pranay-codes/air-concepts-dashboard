@@ -55,7 +55,6 @@ dashboard:
     backfill-days: ${VWORK_JOBS_BACKFILL_DAYS:90}
     # Jobs completed longer ago than this when first seen are assigned but send no email.
     notify-max-age-days: ${VWORK_JOBS_NOTIFY_MAX_AGE_DAYS:7}
-    recheck-minutes: ${VWORK_JOBS_RECHECK_MINUTES:30}
     recheck-batch: ${VWORK_JOBS_RECHECK_BATCH:25}
   mail:
     enabled: ${MAIL_ENABLED:false}

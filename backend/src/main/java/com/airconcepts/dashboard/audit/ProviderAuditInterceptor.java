@@ -86,7 +86,13 @@ public final class ProviderAuditInterceptor implements ClientHttpRequestIntercep
           Integer status;
           try { status = delegate.getStatusCode().value(); } catch (IOException | RuntimeException failure) { status = null; }
           String body = omit || overflow || !complete ? null : ProviderBodySanitizer.sanitize(delegate.getHeaders().getFirst("Content-Type"), captured.toByteArray());
-          record(recorder, provider, method, operation, status, started, request, body);
+          // GL-XB-02: the limit headers say which limit was hit and how much of the day is left. They carry no secrets.
+          String problem = delegate.getHeaders().getFirst("X-Rate-Limit-Problem");
+          String remaining = delegate.getHeaders().getFirst("X-DayLimit-Remaining");
+          if (problem == null && remaining == null) record(recorder, provider, method, operation, status, started, request, body);
+          else recorder.record(provider, method, operation, status, (System.nanoTime() - started) / 1_000_000, request, body,
+              problem == null || problem.length() > 40 ? null : problem,
+              remaining != null && remaining.matches("\\d{1,9}") ? Integer.valueOf(remaining) : null);
         }
       } catch (RuntimeException ignored) { /* response cleanup must still run */ }
       finally { delegate.close(); }

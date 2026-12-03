@@ -6,10 +6,14 @@ import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.web.ProviderFailure;
 import com.airconcepts.dashboard.xero.TenantAccess;
+import com.airconcepts.dashboard.xero.XeroCallBudget;
 import com.airconcepts.dashboard.xero.XeroConnectionService;
+import com.airconcepts.dashboard.xero.XeroSyncCursors;
 import com.airconcepts.dashboard.vwork.VworkConnectionService;
 import com.airconcepts.dashboard.vwork.VworkFailure;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
@@ -25,6 +29,9 @@ public class GreenLineSyncService {
   private final VworkSync vwork;
   private final VworkConnectionService vworkConnections;
   private final InvoiceStatusRefresh invoiceStatuses;
+  private final XeroSyncCursors cursors;
+  static final Duration FULL_QUOTE_READ_EVERY = Duration.ofHours(24);
+  static final Duration QUOTE_OVERLAP = Duration.ofMinutes(5);
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock) {
     this(repository, quotes, connections, entities, clock, null, null);
@@ -36,6 +43,13 @@ public class GreenLineSyncService {
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
       InvoiceStatusRefresh invoiceStatuses) {
+    this(repository, quotes, connections, entities, clock, vwork, vworkConnections, invoiceStatuses, null);
+  }
+  /** Without cursors every quote sync is a full read. */
+  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
+      EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
+      InvoiceStatusRefresh invoiceStatuses, XeroSyncCursors cursors) {
+    this.cursors = cursors;
     this.repository = repository; this.quotes = quotes; this.connections = connections; this.entities = entities; this.clock = clock;
     this.vwork = vwork; this.vworkConnections = vworkConnections; this.invoiceStatuses = invoiceStatuses;
   }
@@ -83,6 +97,10 @@ public class GreenLineSyncService {
   }
 
   public void runScheduledDue() {
+    XeroCallBudget.inBackground(this::runDue);
+  }
+
+  private void runDue() {
     for (UUID entity : repository.claimDue(clock.instant())) {
       try { runBoth(entity, "SCHEDULED", null, () -> connections.systemAccess(entity)); }
       catch (RuntimeException failure) { /* Failures are recorded by the existing sync runs. */ }
@@ -145,12 +163,24 @@ public class GreenLineSyncService {
     }
   }
 
+  /** Null asks for a full read: none yet, another Xero organisation, or the last full read is over a day old. */
+  private Instant changedSince(UUID entity, TenantAccess access, Instant now) {
+    if (cursors == null) return null;
+    return cursors.find(entity, XeroSyncCursors.Kind.QUOTES)
+        .filter(c -> access.tenantId().equals(c.tenantId()) && c.syncedTo() != null
+            && c.fullAt() != null && c.fullAt().isAfter(now.minus(FULL_QUOTE_READ_EVERY)))
+        .map(c -> c.syncedTo().minus(QUOTE_OVERLAP)).orElse(null);
+  }
+
   private UUID run(UUID entity, String trigger, UUID actor, Supplier<TenantAccess> resolve) {
     UUID run = repository.begin(entity, trigger, actor, clock.instant());
     try {
       var access = resolve.get();
-      var result = quotes.run(entity, resolve, null);
+      Instant started = clock.instant();
+      Instant since = changedSince(entity, access, started);
+      var result = quotes.run(entity, resolve, since);
       repository.succeed(entity, run, access, result, clock.instant());
+      if (cursors != null) cursors.synced(entity, XeroSyncCursors.Kind.QUOTES, access.tenantId(), started, since == null ? started : null);
       return run;
     } catch (ApiFailure failure) {
       Integer upstream = failure instanceof ProviderFailure p && p.upstreamStatus() >= 100 ? p.upstreamStatus() : null;

@@ -48,6 +48,19 @@ public class CompletedJobWorkflow {
   /** One pass over a job: what it was, what Xero said, and what was applied. */
   record Evaluation(VworkJobRepository.Row before, Discovery discovery, Applied applied) {}
 
+  /** Where a pass reads invoices from: Xero directly, or the copy a refresh has just brought up to date. */
+  interface InvoiceReads {
+    InvoiceGateway.Search find(TenantAccess access, String jobKey, String quoteNumber);
+    XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, UUID invoiceId);
+  }
+
+  private InvoiceReads live() {
+    return new InvoiceReads() {
+      @Override public InvoiceGateway.Search find(TenantAccess access, String jobKey, String quoteNumber) { return gateway.find(access, jobKey, quoteNumber); }
+      @Override public XeroInvoiceClient.WorkflowInvoice read(TenantAccess access, UUID invoiceId) { return gateway.read(access, invoiceId); }
+    };
+  }
+
   /** Not transactional. Safe to repeat: the same facts produce the same status, one assignment and one email. */
   public Optional<Applied> evaluate(UUID entity, String vworkJobId) {
     return run(entity, vworkJobId, () -> xero.systemAccess(entity), true).map(Evaluation::applied);
@@ -58,6 +71,10 @@ public class CompletedJobWorkflow {
    * the notes it queues (the bulk action delivers them itself so it can report each result).
    */
   Optional<Evaluation> run(UUID entity, String vworkJobId, Supplier<TenantAccess> access, boolean deliverNotes) {
+    return run(entity, vworkJobId, access, deliverNotes, live());
+  }
+
+  Optional<Evaluation> run(UUID entity, String vworkJobId, Supplier<TenantAccess> access, boolean deliverNotes, InvoiceReads reads) {
     var row = tx.execute(status -> repository.find(entity, vworkJobId)).orElse(null);
     if (row == null || row.deleted()) return Optional.empty();
     if (!row.completed()) {
@@ -67,7 +84,7 @@ public class CompletedJobWorkflow {
     if (row.invoicing() == InvoicingStatus.NO_INVOICE_NEEDED) return Optional.empty();
     var quote = tx.execute(status -> repository.quoteFor(entity, vworkJobId)).orElse(null);
     var excluded = tx.execute(status -> repository.unlinkedInvoiceIds(row.id()));
-    var discovery = discover(row, quote, access, excluded);
+    var discovery = discover(row, quote, access, excluded, reads);
     var applied = tx.execute(status -> apply(entity, vworkJobId, row.version(), discovery));
     if (applied != null && deliverNotes) {
       for (UUID note : applied.notes()) {
@@ -79,20 +96,20 @@ public class CompletedJobWorkflow {
 
   /** Xero is read here, outside any transaction. */
   private Discovery discover(VworkJobRepository.Row row, VworkJobRepository.QuoteLink quote, Supplier<TenantAccess> resolve,
-      java.util.Set<UUID> excluded) {
+      java.util.Set<UUID> excluded, InvoiceReads reads) {
     TenantAccess access;
     try { access = resolve.get(); }
     catch (RuntimeException notConnected) { return new Discovery(Kind.UNAVAILABLE, null, "XERO_NOT_CONNECTED"); }
     if (!gateway.available()) return new Discovery(Kind.UNAVAILABLE, null, "INVOICE_CHECK_UNAVAILABLE");
     try {
       if (row.hasInvoice()) {
-        try { return new Discovery(Kind.FOUND, fields(gateway.read(access, row.invoice().id()), row.invoice().origin(), access), null); }
+        try { return new Discovery(Kind.FOUND, fields(reads.read(access, row.invoice().id()), row.invoice().origin(), access), null); }
         catch (ProviderFailure missing) {
           if ("XERO_DOCUMENT_UNAVAILABLE".equals(missing.code())) return new Discovery(Kind.REMOVED, null, "INVOICE_DELETED");
           throw missing;
         }
       }
-      var search = gateway.find(access, searchKey(row), quote == null ? null : quote.quoteNumber());
+      var search = reads.find(access, searchKey(row), quote == null ? null : quote.quoteNumber());
       if (search == null || !search.complete()) return new Discovery(Kind.UNAVAILABLE, null, "INVOICE_CHECK_UNAVAILABLE");
       var candidates = new ArrayList<XeroInvoiceClient.WorkflowInvoice>();
       for (var invoice : search.matches()) {

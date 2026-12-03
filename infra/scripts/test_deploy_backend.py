@@ -55,7 +55,6 @@ BAD_VALUES = {
     "vwork-jobs/scheduler-enabled": "bad-scheduler-value",
     "vwork-jobs/backfill-days": "bad-backfill-value",
     "vwork-jobs/notify-max-age-days": "bad-notify-value",
-    "vwork-jobs/recheck-minutes": "bad-recheck-value",
     "vwork-jobs/recheck-batch": "bad-batch-value",
     "mail/enabled": "bad-mail-value",
     "mail/port": "bad-port-value",

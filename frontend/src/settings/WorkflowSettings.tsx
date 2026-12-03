@@ -17,6 +17,8 @@ interface Props {
   onAccessDenied(): void;
 }
 
+const recheckError = "Enter an invoice recheck interval from 5 to 1440 minutes.";
+
 export function WorkflowSettings({ api, entities, profile, onDirty, onAccessDenied }: Props) {
   const dirtyEntities = useRef(new Set<string>());
   const changed = useCallback(
@@ -164,6 +166,7 @@ function WorkflowForm({
   const [syncInterval, setSyncInterval] = useState(
     String(initial.automaticSyncIntervalMinutes ?? 10),
   );
+  const [recheck, setRecheck] = useState(String(initial.invoiceRecheckMinutes ?? 30));
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const action = useAction(`workflow-save:${profile.subject}:${entity.id}`);
@@ -184,6 +187,12 @@ function WorkflowForm({
     ) {
       setError("Enter a sync interval from 1 to 1440 minutes.");
       document.getElementById(`${prefix}-sync-interval`)?.focus();
+      return;
+    }
+    const recheckMinutes = Number(recheck);
+    if (!/^\d+$/.test(recheck) || recheckMinutes < 5 || recheckMinutes > 1440) {
+      setError(recheckError);
+      document.getElementById(`${prefix}-recheck`)?.focus();
       return;
     }
     if (!/^\d+$/.test(threshold) || !Number.isSafeInteger(days) || days < 1 || days > 30) {
@@ -214,6 +223,7 @@ function WorkflowForm({
             backfillDays: backfillWindow,
             automaticSyncEnabled: autoSync,
             automaticSyncIntervalMinutes: interval,
+            invoiceRecheckMinutes: recheckMinutes,
           },
           signal,
         ),
@@ -266,6 +276,29 @@ function WorkflowForm({
         }
         onChange={(event) => {
           setSyncInterval(event.target.value);
+          changed();
+        }}
+      />
+      <label htmlFor={`${prefix}-recheck`}>Invoice recheck interval in minutes</label>
+      <p id={`${prefix}-recheck-help`} className="muted">
+        How often Xero is checked again for the invoices of completed jobs. Longer intervals use
+        fewer of Xero&apos;s daily requests.
+      </p>
+      <input
+        id={`${prefix}-recheck`}
+        type="number"
+        min="5"
+        max="1440"
+        value={recheck}
+        disabled={action.busy}
+        aria-invalid={error === recheckError}
+        aria-describedby={
+          error === recheckError
+            ? `${prefix}-recheck-help ${prefix}-error`
+            : `${prefix}-recheck-help`
+        }
+        onChange={(event) => {
+          setRecheck(event.target.value);
           changed();
         }}
       />

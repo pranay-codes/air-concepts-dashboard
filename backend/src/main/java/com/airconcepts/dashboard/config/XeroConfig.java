@@ -16,7 +16,7 @@ import org.springframework.web.client.RestClient;
 public class XeroConfig {
   /** Request diagnostics are off unless dashboard.diagnostics.xero.enabled=true (Test environment only). */
   @Bean RestClient xeroAccountingRestClient(
-      ProviderAuditRecorder audit,
+      ProviderAuditRecorder audit, XeroCallBudget budget,
       @Value("${dashboard.diagnostics.xero.enabled:false}") boolean diagnostics,
       @Value("${dashboard.diagnostics.xero.include-bodies:false}") boolean includeBodies,
       @Value("${dashboard.diagnostics.xero.max-body-chars:4000}") int maxBodyChars) {
@@ -24,6 +24,7 @@ public class XeroConfig {
     var requests = new JdkClientHttpRequestFactory(http);
     requests.setReadTimeout(Duration.ofSeconds(20));
     return RestClient.builder().baseUrl("https://api.xero.com").requestFactory(requests)
+        .requestInterceptor(budget)
         .requestInterceptor(new ProviderAuditInterceptor(audit, "XERO", false))
         .requestInterceptor(new XeroRequestDiagnostics(diagnostics, includeBodies, maxBodyChars)).build();
   }

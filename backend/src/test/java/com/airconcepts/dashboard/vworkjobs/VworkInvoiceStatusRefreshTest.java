@@ -10,6 +10,7 @@ import com.airconcepts.dashboard.workitems.operations.InvoiceGateway;
 import com.airconcepts.dashboard.xero.TenantAccess;
 import com.airconcepts.dashboard.xero.XeroConnectionService;
 import com.airconcepts.dashboard.xero.XeroInvoiceClient;
+import com.airconcepts.dashboard.xero.XeroSyncCursors;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -28,9 +29,11 @@ class VworkInvoiceStatusRefreshTest {
   private final XeroConnectionService xero = mock(XeroConnectionService.class);
   private final VworkJobNoteService notes = mock(VworkJobNoteService.class);
   private final Clock clock = mock(Clock.class);
+  private final StoredInvoices stored = mock(StoredInvoices.class);
+  private final XeroSyncCursors cursors = mock(XeroSyncCursors.class);
   private final TenantAccess access = new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic", Set.of("accounting.invoices.read"));
   private final VworkInvoiceStatusRefresh refresh = new VworkInvoiceStatusRefresh(repository,
-      new CompletedJobWorkflow(repository, gateway, xero, notes, Tx.template(), clock), Tx.template(), clock);
+      new CompletedJobWorkflow(repository, gateway, xero, notes, Tx.template(), clock), Tx.template(), clock, stored, cursors);
 
   private VworkJobRepository.Row job(String id, boolean sent) {
     var held = JobRows.invoice(UUID.randomUUID(), tenant, sent ? "AUTHORISED" : "DRAFT", false, "DASHBOARD_DRAFT");
@@ -102,6 +105,41 @@ class VworkInvoiceStatusRefreshTest {
     when(repository.find(entity, "1")).thenThrow(new IllegalStateException("database"));
     assertThat(refresh.refresh(entity, () -> access).failed()).isEqualTo(1);
     assertThat(change(healthy).status()).isEqualTo(InvoicingStatus.INVOICED);
+  }
+
+  @Test void glXb03_awaitingJobsAreJudgedAgainstTheRefreshedCopy() {
+    var row = job("1", true);
+    awaiting("1");
+    var reads = mock(CompletedJobWorkflow.InvoiceReads.class);
+    when(reads.read(access, row.invoice().id())).thenReturn(new XeroInvoiceClient.WorkflowInvoice(row.invoice().id(), "INV-1",
+        InvoiceStatus.AUTHORISED, BigDecimal.TEN, BigDecimal.TEN, null, true, "J-1", UUID.randomUUID(), LocalDate.of(2026, 12, 2)));
+    when(stored.enabled()).thenReturn(true);
+    when(stored.reads(entity)).thenReturn(reads);
+    assertThat(refresh.refresh(entity, () -> access).checked()).isEqualTo(1);
+    var order = inOrder(cursors, stored);
+    order.verify(cursors).attempted(entity, XeroSyncCursors.Kind.INVOICES, JobRows.NOW);
+    order.verify(stored).refresh(entity, access);
+    verify(gateway, never()).read(any(), any());
+    verify(gateway, never()).find(any(), any(), any());
+    assertThat(change(row).status()).isEqualTo(InvoicingStatus.INVOICED);
+  }
+
+  @Test void glXb03_aFailedInvoiceReadChecksNoJobAndStillRecordsTheAttempt() {
+    job("1", true);
+    awaiting("1");
+    when(stored.enabled()).thenReturn(true);
+    var failure = new ProviderFailure("XERO_RATE_LIMITED", "limited", 429, null);
+    doThrow(failure).when(stored).refresh(entity, access);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> refresh.refresh(entity, () -> access)).isSameAs(failure);
+    verify(cursors).attempted(entity, XeroSyncCursors.Kind.INVOICES, JobRows.NOW);
+    verify(repository, never()).apply(any(), anyInt(), any());
+  }
+
+  @Test void glXb03_nothingAwaitingAnInvoiceMakesNoXeroCall() {
+    awaiting();
+    when(stored.enabled()).thenReturn(true);
+    assertThat(refresh.refresh(entity, () -> { throw new AssertionError("Xero access was requested"); }).checked()).isZero();
+    verify(stored, never()).refresh(any(), any());
   }
 
   @Test void glStatus09_noNewCheckStartsAfterTheTimeLimit() {

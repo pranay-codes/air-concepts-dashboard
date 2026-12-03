@@ -38,12 +38,18 @@ public class ProviderAuditRecorder {
 
   public void record(String provider, String method, String operation, Integer status, long elapsed,
       String requestBody, String responseBody) {
+    record(provider, method, operation, status, elapsed, requestBody, responseBody, null, null);
+  }
+
+  public void record(String provider, String method, String operation, Integer status, long elapsed,
+      String requestBody, String responseBody, String rateLimitProblem, Integer dayLimitRemaining) {
     try {
       worker.execute(() -> {
         try {
           tx.executeWithoutResult(ignored -> jdbc.update("insert into public.provider_api_audit "
-              + "(provider,method,operation,status,duration_ms,request_body,response_body) values (?,?,?,?,?,?,?)",
-              provider, method, operation, status, Math.max(0, elapsed), requestBody, responseBody));
+              + "(provider,method,operation,status,duration_ms,request_body,response_body,rate_limit_problem,day_limit_remaining) "
+              + "values (?,?,?,?,?,?,?,?,?)",
+              provider, method, operation, status, Math.max(0, elapsed), requestBody, responseBody, rateLimitProblem, dayLimitRemaining));
         } catch (RuntimeException failure) { LOG.warn("Provider audit recording failed"); }
       });
     } catch (RejectedExecutionException failure) { LOG.warn("Provider audit queue full or stopped"); }

@@ -37,6 +37,8 @@ const syncErrors: Record<string, string> = {
   XERO_ORGANISATION_ACCESS_DENIED:
     "Xero refused access to this entity. Ask a Director to check its connection.",
   XERO_RATE_LIMITED: "Xero has limited requests. Wait before syncing again.",
+  XERO_DAILY_BUDGET_RESERVED:
+    "Xero's daily request allowance is nearly used. Background updates are paused; try again later.",
   XERO_UNAVAILABLE: "Xero could not be reached. Try syncing again later.",
   XERO_PROVIDER_FAILED:
     "Xero could not complete the request. Retry or ask an administrator to check the connection.",

@@ -16,6 +16,7 @@ The only automatic invoice check was the background recheck (`dashboard.vwork-jo
 ## Requirement
 
 - **GL-STATUS-09**: every sync of an entity, manual or automatic, reads Xero for that entity's vWork jobs that still await invoicing and applies the result.
+- Changed on 4 December 2026 by [GL-XB-03](GL-XERO-BUDGET.md): the same jobs are still checked, but against one changed-invoices read and a local copy, not a Xero call per job.
 
 ## Acceptance criteria
 

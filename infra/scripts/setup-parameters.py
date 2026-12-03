@@ -105,7 +105,6 @@ KEYS = (
     Key("backend/vwork-jobs/scheduler-enabled", "String", "API VWORK_JOBS_SCHEDULER_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/vwork-jobs/backfill-days", "String", "API VWORK_JOBS_BACKFILL_DAYS (integer; default 90)", required=False, accepts=WHOLE_NUMBER),
     Key("backend/vwork-jobs/notify-max-age-days", "String", "API VWORK_JOBS_NOTIFY_MAX_AGE_DAYS (integer; default 7)", required=False, accepts=WHOLE_NUMBER),
-    Key("backend/vwork-jobs/recheck-minutes", "String", "API VWORK_JOBS_RECHECK_MINUTES (integer; default 30)", required=False, accepts=WHOLE_NUMBER),
     Key("backend/vwork-jobs/recheck-batch", "String", "API VWORK_JOBS_RECHECK_BATCH (integer; default 25)", required=False, accepts=WHOLE_NUMBER),
     Key("backend/mail/enabled", "String", "API MAIL_ENABLED (true or false; sends job emails)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/mail/from", "String", "API MAIL_FROM (sender address for job emails)", required=False),

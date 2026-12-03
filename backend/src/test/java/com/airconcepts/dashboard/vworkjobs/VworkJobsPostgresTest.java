@@ -22,6 +22,7 @@ import com.airconcepts.dashboard.xero.DraftInvoice;
 import com.airconcepts.dashboard.xero.TenantAccess;
 import com.airconcepts.dashboard.xero.XeroConnectionService;
 import com.airconcepts.dashboard.xero.XeroInvoiceClient;
+import com.airconcepts.dashboard.xero.XeroSyncCursors;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -212,6 +213,41 @@ class VworkJobsPostgresTest {
     var job = world.vwork.job(world.credential, created.id());
     world.recorder.record(world.entity, job, world.clock.instant(), VworkJobSink.Source.BACKFILL);
     world.workflow.evaluate(world.entity, job.id());
+  }
+
+  @Test void glXb03_theInvoiceCopyCursorsAndDueEntitiesWorkAsTheServiceRole() {
+    rolledBack(world -> {
+      var now = world.clock.instant();
+      var cursors = new XeroSyncCursors(jdbc);
+      var copy = new StoredInvoiceRepository(jdbc);
+      var job = world.vworkJob(true);
+      world.record(job, now);
+      world.workflow.evaluate(world.entity, job.id());
+      assertThat(world.repository.invoiceRefreshDue(now)).contains(world.entity);
+
+      cursors.attempted(world.entity, XeroSyncCursors.Kind.INVOICES, now);
+      assertThat(world.repository.invoiceRefreshDue(now.plusSeconds(29 * 60))).doesNotContain(world.entity);
+      assertThat(world.repository.invoiceRefreshDue(now.plusSeconds(31 * 60))).contains(world.entity);
+
+      cursors.synced(world.entity, XeroSyncCursors.Kind.INVOICES, world.tenant, now, null);
+      assertThat(cursors.find(world.entity, XeroSyncCursors.Kind.INVOICES))
+          .contains(new XeroSyncCursors.Cursor(world.tenant, now, null));
+      cursors.synced(world.entity, XeroSyncCursors.Kind.QUOTES, world.tenant, now, now);
+      cursors.synced(world.entity, XeroSyncCursors.Kind.QUOTES, world.tenant, now.plusSeconds(60), null);
+      assertThat(cursors.find(world.entity, XeroSyncCursors.Kind.QUOTES))
+          .contains(new XeroSyncCursors.Cursor(world.tenant, now.plusSeconds(60), now));
+
+      var invoice = world.xero.add(World.ref(job), InvoiceStatus.AUTHORISED, true);
+      copy.upsert(world.entity, world.tenant, List.of(invoice));
+      copy.upsert(world.entity, world.tenant, List.of(invoice));
+      assertThat(copy.find(world.entity, world.tenant, invoice.id())).isPresent();
+      assertThat(copy.search(world.entity, world.tenant, List.of(World.ref(job)))).hasSize(1);
+      assertThat(copy.find(world.entity, UUID.randomUUID(), invoice.id())).isEmpty();
+      assertThat(copy.search(UUID.randomUUID(), world.tenant, List.of(World.ref(job)))).isEmpty();
+      assertThat(copy.linkedToRead(world.entity, world.tenant)).isEmpty();
+      copy.remove(world.entity, world.tenant, invoice.id());
+      assertThat(copy.find(world.entity, world.tenant, invoice.id())).isEmpty();
+    });
   }
 
   @Test void glvj09_anOlderReadNeverOverwritesANewerOneInTheDatabase() {

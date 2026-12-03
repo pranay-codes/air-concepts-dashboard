@@ -1,5 +1,8 @@
 package com.airconcepts.dashboard.vworkjobs;
 
+import com.airconcepts.dashboard.workitems.sync.InvoiceStatusRefresh;
+import com.airconcepts.dashboard.xero.XeroCallBudget;
+import com.airconcepts.dashboard.xero.XeroConnectionService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,21 +27,26 @@ public class VworkJobsScheduler {
   private final VworkJobRepository repository;
   private final CompletedJobWorkflow workflow;
   private final VworkWebhookInbox inbox;
+  private final InvoiceStatusRefresh invoices;
+  private final XeroConnectionService xero;
   private final Clock clock;
-  private final Duration recheckAfter;
   private final int recheckBatch;
   private volatile Instant lastRecheck = Instant.EPOCH, lastPurge = Instant.EPOCH;
   public VworkJobsScheduler(VworkWebhookProcessor webhooks, VworkJobNoteService notes, JobNotificationService emails,
       VworkJobRepository repository, CompletedJobWorkflow workflow, VworkWebhookInbox inbox, Clock clock,
-      @Value("${dashboard.vwork-jobs.recheck-minutes:30}") int recheckMinutes,
+      InvoiceStatusRefresh invoices, XeroConnectionService xero,
       @Value("${dashboard.vwork-jobs.recheck-batch:25}") int recheckBatch) {
     this.webhooks = webhooks; this.notes = notes; this.emails = emails; this.repository = repository; this.workflow = workflow;
-    this.inbox = inbox; this.clock = clock; this.recheckAfter = Duration.ofMinutes(Math.max(1, recheckMinutes));
+    this.inbox = inbox; this.clock = clock; this.invoices = invoices; this.xero = xero;
     this.recheckBatch = Math.max(1, Math.min(100, recheckBatch));
   }
 
   @Scheduled(fixedDelay = 15000, initialDelay = 20000)
   public void tick() {
+    XeroCallBudget.inBackground(this::work);
+  }
+
+  private void work() {
     run("webhooks", () -> webhooks.processDue(50));
     run("notes", () -> notes.retryDue(20));
     run("emails", () -> emails.dispatchDue(20));
@@ -47,16 +55,21 @@ public class VworkJobsScheduler {
     if (now.isAfter(lastPurge.plus(Duration.ofHours(6)))) { lastPurge = now; run("purge", () -> inbox.purge(now.minus(Duration.ofDays(30)))); }
   }
 
-  /** Completed jobs are checked against Xero again, oldest check first, a few per minute to respect Xero's limits. */
+  /**
+   * Completed jobs never checked are looked up once each. Jobs already awaiting invoicing are refreshed a whole entity at
+   * a time, from the invoices changed in Xero since its last refresh.
+   */
   int recheck() {
     int done = 0;
-    var targets = new java.util.ArrayList<>(repository.uncheckedCompleted(recheckBatch));
-    targets.addAll(repository.recheckTargets(clock.instant().minus(recheckAfter), recheckBatch));
     var seen = new java.util.HashSet<String>();
-    for (var target : targets) {
+    for (var target : repository.uncheckedCompleted(recheckBatch)) {
       if (!seen.add(target.vworkJobId()) || done >= recheckBatch) continue;
       try { workflow.evaluate(target.entityId(), target.vworkJobId()); done++; }
       catch (RuntimeException failure) { log.warn("Invoice recheck deferred for a vWork job"); }
+    }
+    for (var entity : repository.invoiceRefreshDue(clock.instant())) {
+      try { done += invoices.refresh(entity, () -> xero.systemAccess(entity)).checked(); }
+      catch (RuntimeException failure) { log.warn("Invoice refresh deferred for an entity"); }
     }
     return done;
   }

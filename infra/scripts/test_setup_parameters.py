@@ -45,7 +45,6 @@ CHECKED = {
     "backend/vwork-jobs/scheduler-enabled": ("true", "sometimes"),
     "backend/vwork-jobs/backfill-days": ("90", "many"),
     "backend/vwork-jobs/notify-max-age-days": ("7", "week"),
-    "backend/vwork-jobs/recheck-minutes": ("30", "soon"),
     "backend/vwork-jobs/recheck-batch": ("25", "lots"),
     "backend/mail/enabled": ("false", "perhaps"),
     "backend/mail/port": ("587", "smtp"),

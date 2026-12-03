@@ -148,7 +148,40 @@ public class XeroInvoiceClient {
     var body = call(api.get().uri("/api.xro/2.0/Invoices/{id}", id), access, reserveDailyBudget);
     if (body.invoices().size() != 1) throw malformed();
     var invoice = body.invoices().getFirst();
-    if (invoice == null || !id.equals(invoice.id()) || invoice.type() != InvoiceType.ACCREC || invoice.status() == null) throw malformed();
+    if (invoice == null || !id.equals(invoice.id())) throw malformed();
+    return workflow(invoice);
+  }
+
+  public record ChangedInvoices(List<WorkflowInvoice> invoices, boolean more) {}
+  private static final DateTimeFormatter MODIFIED = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC);
+
+  /** GL-XB-03: one page of sales invoices created or modified since the given time, up to 100 per page. */
+  public ChangedInvoices salesInvoices(TenantAccess access, Instant modifiedSince, int page) {
+    XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
+    pacer.await(access.tenantId());
+    var request = api.get().uri(b -> b.path("/api.xro/2.0/Invoices").queryParam("where", "{where}")
+        .queryParam("order", "{order}").queryParam("page", page)
+        .build(Map.of("where", "Type==\"ACCREC\"", "order", "UpdatedDateUTC ASC")));
+    request.header("If-Modified-Since", MODIFIED.format(modifiedSince));
+    var body = call(request, access);
+    var rows = body.invoices().stream().map(this::workflow).toList();
+    var pages = body.pagination() == null ? null : body.pagination().pageCount();
+    return new ChangedInvoices(rows, pages == null ? rows.size() == 100 : page < pages);
+  }
+
+  /** GL-XB-03: up to 100 sales invoices in one read. An ID Xero does not return is simply absent. */
+  public List<WorkflowInvoice> salesInvoicesById(TenantAccess access, List<UUID> ids) {
+    if (ids.isEmpty() || ids.size() > 100) throw new IllegalArgumentException("Between 1 and 100 invoice IDs are required");
+    XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
+    pacer.await(access.tenantId());
+    String joined = String.join(",", ids.stream().map(UUID::toString).toList());
+    var rows = call(api.get().uri("/api.xro/2.0/Invoices?IDs={ids}", joined), access).invoices().stream().map(this::workflow).toList();
+    if (rows.stream().anyMatch(row -> !ids.contains(row.id()))) throw malformed();
+    return rows;
+  }
+
+  private WorkflowInvoice workflow(InvoiceBody invoice) {
+    if (invoice == null || invoice.id() == null || invoice.type() != InvoiceType.ACCREC || invoice.status() == null) throw malformed();
     return new WorkflowInvoice(invoice.id(),invoice.number(),invoice.status(),invoice.total(),invoice.amountDue(),
         date(invoice.dueString() != null ? invoice.dueString() : invoice.due(), true),invoice.sentToContact(),invoice.reference(),
         invoice.contact()==null ? null : invoice.contact().id(),

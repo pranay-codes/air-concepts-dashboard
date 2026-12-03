@@ -331,7 +331,11 @@ export function isDirectorGreenLineSettings(value: unknown): value is GreenLineS
     (value.automaticSyncIntervalMinutes === undefined ||
       (integer(value.automaticSyncIntervalMinutes) &&
         value.automaticSyncIntervalMinutes >= 1 &&
-        value.automaticSyncIntervalMinutes <= 1440))
+        value.automaticSyncIntervalMinutes <= 1440)) &&
+    (value.invoiceRecheckMinutes === undefined ||
+      (integer(value.invoiceRecheckMinutes) &&
+        value.invoiceRecheckMinutes >= 5 &&
+        value.invoiceRecheckMinutes <= 1440))
   );
 }
 export function isVworkConnection(value: unknown): value is VworkConnection {
