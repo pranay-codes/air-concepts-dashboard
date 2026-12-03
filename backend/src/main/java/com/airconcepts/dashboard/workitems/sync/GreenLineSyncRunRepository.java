@@ -68,6 +68,12 @@ public class GreenLineSyncRunRepository {
         """, (r, n) -> r.getObject(1, UUID.class), Timestamp.from(now), Timestamp.from(now));
   }
 
+  /** Whether the quote-to-invoice workflow, and so its quote and vWork job sync, applies to this entity. */
+  public boolean workflowEnabled(UUID entity) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists(select 1 from public.green_line_entity_settings where entity_id=? and enabled)", Boolean.class, entity));
+  }
+
   public boolean isServiceManager(UUID entity, UUID actor) {
     return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.green_line_entity_settings s "
         + "join public.staff_users u on u.id=s.service_manager_id where s.entity_id=? and s.enabled and u.id=? and u.active)",

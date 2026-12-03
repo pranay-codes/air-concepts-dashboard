@@ -221,4 +221,44 @@ class GreenLineSyncServiceTest {
     verify(repository).succeed(eq(entity), eq(run), eq(access), any(), eq(now));
     verify(repository).failVwork(entity, jobRun, "VWORK_PROVIDER_FAILED", 503, now);
   }
+
+  @Test void glSync10_workflowRunReportsEachStepInsteadOfStoppingAtTheFirstFailure() {
+    quotesSucceed("MANUAL", actor);
+    when(sync.run(eq(entity), any(), isNull())).thenThrow(new ApiFailure(HttpStatus.CONFLICT,
+        "QUOTE_SYNC_COMPLETENESS_UNVERIFIED", "Not verified."));
+    when(invoiceStatuses.refresh(eq(entity), any())).thenReturn(new InvoiceStatusRefresh.Result(1, 1, 0));
+    var outcome = withInvoiceStatuses().runWorkflow(user, entity);
+    assertThat(outcome.xeroRun()).isNull();
+    assertThat(outcome.quotes().code()).isEqualTo("QUOTE_SYNC_COMPLETENESS_UNVERIFIED");
+    assertThat(outcome.vwork()).isNull();
+    assertThat(outcome.invoiceStatuses().code()).isEqualTo("INVOICE_STATUS_PARTIAL");
+  }
+
+  @Test void glSync10_aRefusedWorkflowRunThrowsAndChecksNothing() {
+    when(repository.begin(entity, "MANUAL", actor, now))
+        .thenThrow(new ApiFailure(HttpStatus.CONFLICT, "SYNC_IN_PROGRESS", "Busy."));
+    assertThatThrownBy(() -> withInvoiceStatuses().runWorkflow(user, entity))
+        .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("SYNC_IN_PROGRESS"));
+    verifyNoInteractions(invoiceStatuses, sync);
+  }
+
+  @Test void glSync10_onlyFinanceRolesAndTheDesignatedServiceManagerMayRun() {
+    var standard = new CurrentUser(actor.toString(), Role.STANDARD_USER);
+    assertThat(service.mayRun(user, entity)).isTrue();
+    assertThat(service.mayRun(new CurrentUser(actor.toString(), Role.FINANCIAL_ADMIN), entity)).isTrue();
+    assertThat(service.mayRun(standard, entity)).isFalse();
+    when(repository.isServiceManager(entity, actor)).thenReturn(true);
+    assertThat(service.mayRun(standard, entity)).isTrue();
+    verify(entities, times(4)).get(any(), eq(entity));
+    verify(repository, never()).begin(any(), any(), any(), any());
+  }
+
+  @Test void glSync10_anEntityTheUserCannotSeeIsRefusedBeforeAnySync() {
+    when(entities.get(user, entity)).thenThrow(new org.springframework.security.access.AccessDeniedException("No access."));
+    assertThatThrownBy(() -> service.mayRun(user, entity))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    assertThatThrownBy(() -> service.runWorkflow(user, entity))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    verifyNoInteractions(repository, sync, connections);
+  }
 }

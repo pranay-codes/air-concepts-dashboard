@@ -19,8 +19,8 @@ const messages = {
   QUOTE_ACCEPT_RECORD_FAILED:
     "Xero accepted the quote, but the dashboard could not record it. Review the job before trying again.",
   OPERATION_ALREADY_EXISTS: "Review the existing job operation before trying again.",
-  SYNC_IN_PROGRESS: "A refresh is already running for this entity.",
-  SYNC_RATE_LIMITED: "Wait one minute before refreshing this entity again.",
+  SYNC_IN_PROGRESS: "A sync is already running for this entity.",
+  SYNC_RATE_LIMITED: "Wait one minute before syncing this entity again.",
   QUOTE_SYNC_COMPLETENESS_UNVERIFIED:
     "Xero refresh could not confirm that all quotes were returned.",
   QUOTE_SYNC_INVOICE_CHECK_REQUIRED:
@@ -51,7 +51,7 @@ const messages = {
     "More than 200 settlement checks are needed. Ask an administrator to review and rerun sync.",
   FORECAST_SYNC_EXPIRED: "This sync expired. Check History and request a new run.",
   FORECAST_SYNC_FAILED: "Sync did not complete. Check History before retrying.",
-  FORECAST_SYNC_REQUIRED: "Sync Xero before creating a forecast.",
+  FORECAST_SYNC_REQUIRED: "Run Sync Workflows before creating a forecast.",
   FORECAST_CURRENCY_UNSUPPORTED:
     "Foreign-currency documents need an approved conversion rule before this forecast can be shown.",
   FORECAST_TENANT_CHANGED:

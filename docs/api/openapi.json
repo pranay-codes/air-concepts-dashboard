@@ -1519,6 +1519,66 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/sync" : {
+      "get" : {
+        "tags" : [ "workflow-sync-controller" ],
+        "summary" : "Read the entity's sync progress and last successful sync",
+        "operationId" : "getWorkflowSync",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowSyncStatus"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "workflow-sync-controller" ],
+        "summary" : "Start syncing the entity's workflows, or join the running sync",
+        "operationId" : "startWorkflowSync",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "description" : "Accepted",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowSyncStatus"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/green-line/sync" : {
       "get" : {
         "tags" : [ "green-line-sync-controller" ],
@@ -1551,7 +1611,7 @@
       },
       "post" : {
         "tags" : [ "green-line-sync-controller" ],
-        "summary" : "Refresh workflow quotes",
+        "summary" : "Refresh workflow quotes (use the entity sync)",
         "operationId" : "refreshGreenLine",
         "parameters" : [ {
           "name" : "entityId",
@@ -1574,6 +1634,7 @@
             }
           }
         },
+        "deprecated" : true,
         "security" : [ {
           "bearerAuth" : [ ]
         } ]
@@ -1614,7 +1675,7 @@
       },
       "post" : {
         "tags" : [ "forecast-sync-controller" ],
-        "summary" : "Reconcile the entity forecast from its Xero organisation",
+        "summary" : "Reconcile the entity forecast from its Xero organisation (use the entity sync)",
         "operationId" : "syncForecast",
         "parameters" : [ {
           "name" : "entityId",
@@ -1637,6 +1698,7 @@
             }
           }
         },
+        "deprecated" : true,
         "security" : [ {
           "bearerAuth" : [ ]
         } ]
@@ -5175,6 +5237,62 @@
           }
         },
         "required" : [ "alreadyInvoiced", "failed", "needsReview", "results", "selected", "updated" ]
+      },
+      "WorkflowSyncStatus" : {
+        "type" : "object",
+        "properties" : {
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [ "IDLE", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED" ]
+          },
+          "canSync" : {
+            "type" : "boolean"
+          },
+          "runId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSuccessfulAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowSyncStep"
+            }
+          }
+        },
+        "required" : [ "canSync", "entityId", "state", "steps" ]
+      },
+      "WorkflowSyncStep" : {
+        "type" : "object",
+        "properties" : {
+          "step" : {
+            "type" : "string",
+            "enum" : [ "QUOTES", "VWORK_JOBS", "INVOICE_STATUS", "FORECAST" ]
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "SUCCEEDED", "FAILED", "SKIPPED" ]
+          },
+          "code" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "state", "step" ]
       },
       "GreenLineSyncRun" : {
         "type" : "object",

@@ -171,13 +171,21 @@ export class DashboardApi {
     if (result.entityId !== entity) throw new ApiError(502, "INVALID_RESPONSE");
     return result;
   }
-  async refreshGreenLine(entity: string, signal?: AbortSignal): Promise<c.GreenLineSyncStatus> {
-    const result = await this.client.json(
-      `${root(entity)}/green-line/sync`,
-      c.isGreenLineSyncStatus,
-      signal,
-      { method: "POST" },
-    );
+  async workflowSync(entity: string, signal?: AbortSignal): Promise<c.WorkflowSyncStatus> {
+    return this.workflowSyncRequest(entity, "GET", signal);
+  }
+  /** Starts the entity's sync, or joins the one already running; the server answers before it finishes. */
+  async startWorkflowSync(entity: string, signal?: AbortSignal): Promise<c.WorkflowSyncStatus> {
+    return this.workflowSyncRequest(entity, "POST", signal);
+  }
+  private async workflowSyncRequest(
+    entity: string,
+    verb: "GET" | "POST",
+    signal: AbortSignal | undefined,
+  ): Promise<c.WorkflowSyncStatus> {
+    const result = await this.client.json(`${root(entity)}/sync`, c.isWorkflowSyncStatus, signal, {
+      method: verb,
+    });
     if (result.entityId !== entity) throw new ApiError(502, "INVALID_RESPONSE");
     return result;
   }
@@ -522,17 +530,6 @@ export class DashboardApi {
       { method: "PATCH", body },
     );
   }
-  async refreshVworkJob(entity: string, job: string, signal?: AbortSignal) {
-    return this.vworkJobDetail(
-      entity,
-      job,
-      `${root(entity)}/vwork-jobs/${jobKey(job)}/refresh`,
-      signal,
-      {
-        method: "POST",
-      },
-    );
-  }
   async retryVworkJobNote(entity: string, job: string, note: string, signal?: AbortSignal) {
     return this.vworkJobDetail(
       entity,
@@ -762,12 +759,6 @@ export class DashboardApi {
   }
   forecastSyncHistory(entity: string, signal?: AbortSignal) {
     return this.client.json(`${root(entity)}/forecast/sync`, f.isSyncList, signal);
-  }
-  syncForecast(entity: string, signal?: AbortSignal) {
-    return this.client.json(`${root(entity)}/forecast/sync`, f.isSync, signal, {
-      method: "POST",
-      timeoutMs: 600000,
-    });
   }
   forecastAudit(entity: string, page: number, signal?: AbortSignal) {
     return this.client.json(

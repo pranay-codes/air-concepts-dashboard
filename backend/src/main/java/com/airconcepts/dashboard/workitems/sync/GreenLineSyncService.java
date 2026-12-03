@@ -40,15 +40,40 @@ public class GreenLineSyncService {
     this.vwork = vwork; this.vworkConnections = vworkConnections; this.invoiceStatuses = invoiceStatuses;
   }
 
+  /** What each step of one sync reported; a null failure means the step succeeded. */
+  public record Outcome(UUID xeroRun, ApiFailure quotes, ApiFailure vwork, ApiFailure invoiceStatuses) {
+    UUID orThrow() {
+      if (quotes != null) throw quotes;
+      if (vwork != null) throw vwork;
+      if (invoiceStatuses != null) throw invoiceStatuses;
+      return xeroRun;
+    }
+  }
+
   public UUID runManual(CurrentUser user, UUID entity) {
+    return runWorkflow(user, entity).orThrow();
+  }
+
+  /** The manual sync with each step's outcome. A refused sync (disabled, running or rate limited) throws. */
+  public Outcome runWorkflow(CurrentUser user, UUID entity) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     entities.get(user, entity);
-    UUID actor;
-    try { actor = UUID.fromString(user.subject()); }
-    catch (IllegalArgumentException | NullPointerException invalid) { throw new AccessDeniedException("Active user access is required."); }
+    UUID actor = actor(user);
     if (user.role() == Role.STANDARD_USER && !repository.isServiceManager(entity, actor))
       throw new AccessDeniedException("Service Manager access is required.");
     return runBoth(entity, "MANUAL", actor, () -> connections.authorisedAccess(user, entity));
+  }
+
+  /** Whether this user may sync the entity's workflow: finance roles, or its designated Service Manager. */
+  public boolean mayRun(CurrentUser user, UUID entity) {
+    user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
+    entities.get(user, entity);
+    return user.role() != Role.STANDARD_USER || repository.isServiceManager(entity, actor(user));
+  }
+
+  private static UUID actor(CurrentUser user) {
+    try { return UUID.fromString(user.subject()); }
+    catch (IllegalArgumentException | NullPointerException invalid) { throw new AccessDeniedException("Active user access is required."); }
   }
 
   public GreenLineSyncViews.Status status(CurrentUser user, UUID entity) {
@@ -65,7 +90,7 @@ public class GreenLineSyncService {
   }
 
   /** The one sync, whether a person or the schedule asked: quotes, changed vWork jobs, then invoice status (GL-STATUS-09). */
-  private UUID runBoth(UUID entity, String trigger, UUID actor, Supplier<TenantAccess> resolve) {
+  private Outcome runBoth(UUID entity, String trigger, UUID actor, Supplier<TenantAccess> resolve) {
     UUID xeroRun = null;
     ApiFailure xeroFailure = null, vworkFailure = null, invoiceFailure = null;
     try { xeroRun = run(entity, trigger, actor, resolve); }
@@ -82,10 +107,7 @@ public class GreenLineSyncService {
       try { checkInvoiceStatuses(entity, resolve); }
       catch (ApiFailure failure) { invoiceFailure = failure; }
     }
-    if (xeroFailure != null) throw xeroFailure;
-    if (vworkFailure != null) throw vworkFailure;
-    if (invoiceFailure != null) throw invoiceFailure;
-    return xeroRun;
+    return new Outcome(xeroRun, xeroFailure, vworkFailure, invoiceFailure);
   }
 
   private void checkInvoiceStatuses(UUID entity, Supplier<TenantAccess> resolve) {

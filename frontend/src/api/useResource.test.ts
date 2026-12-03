@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "./client";
 import { useResource } from "./useResource";
 
 function deferred<T>() {
@@ -87,5 +88,37 @@ describe("UC5 cancellable resource owner", () => {
     view.unmount();
     expect(load.mock.calls[0]?.[0].aborted).toBe(true);
     await act(async () => pending.reject(new Error("late synthetic error")));
+  });
+});
+
+describe("GL-SYNC-10 background reload after a sync", () => {
+  const resource = async (...outcomes: Promise<string>[]) => {
+    const load = vi.fn<(signal: AbortSignal) => Promise<string>>().mockResolvedValueOnce("shown");
+    for (const outcome of outcomes) load.mockReturnValueOnce(outcome);
+    const { result } = renderHook(() => useResource("staff:A", load));
+    await waitFor(() => expect(result.current.status).toBe("success"));
+    return result;
+  };
+
+  it("keeps the shown data and its load time when the reload fails", async () => {
+    const next = deferred<string>();
+    const result = await resource(next.promise);
+    const loadedAt = result.current.loadedAt;
+    act(() => result.current.revalidate());
+    expect(result.current.status).toBe("refreshing");
+    await act(async () => next.reject(new Error("synthetic failure")));
+    expect(result.current.status).toBe("success");
+    expect(result.current.data).toBe("shown");
+    expect(result.current.loadedAt).toBe(loadedAt);
+    expect(result.current.error).toBeInstanceOf(Error);
+  });
+
+  it.each([401, 403])("removes the data when the reload is refused with %s", async (code) => {
+    const next = deferred<string>();
+    const result = await resource(next.promise);
+    act(() => result.current.revalidate());
+    await act(async () => next.reject(new ApiError(code, "ACCESS_DENIED")));
+    expect(result.current.status).toBe("error");
+    expect(result.current.data).toBeUndefined();
   });
 });

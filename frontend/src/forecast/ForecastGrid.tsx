@@ -10,6 +10,7 @@ import { TransactionNoteEditor } from "./TransactionNoteEditor";
 import { ManualGridActions } from "./ManualGridActions";
 import { currentMonth } from "./ForecastHeader";
 import { monthName, signClass } from "./ForecastTable";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 export function stepMonth(month: string, offset: number) {
   const [year = "0", value = "1"] = month.split("-");
@@ -55,6 +56,7 @@ export function ForecastGrid(props: {
     `${props.subject}:${props.entityId}:grid:${start}:${props.revision}`,
     load,
   );
+  useRefreshOnSync(resource.revalidate, props.entityId);
   const action = useAction(`${props.subject}:${props.entityId}:grid:generate`);
   return (
     <section aria-label="Cash forecast">

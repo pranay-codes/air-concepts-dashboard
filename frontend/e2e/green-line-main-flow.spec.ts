@@ -64,12 +64,19 @@ for (const width of [390, 1440]) {
       syncedAt: "2026-11-20T01:00:00Z",
       version: invoiced ? 2 : 1,
     });
-    await page.route(`**/api/v1/entities/${ENTITY_A}/green-line/sync`, async (route) => {
+    await page.route(`**/api/v1/entities/${ENTITY_A}/sync`, async (route) => {
       if (route.request().method() === "OPTIONS") return route.fallback();
-      if (route.request().method() === "POST" && stage === "QUOTED") stage = "TO_SCHEDULE";
+      const started = route.request().method() === "POST";
+      if (started && stage === "QUOTED") stage = "TO_SCHEDULE";
       await route.fulfill({
         headers,
-        json: { entityId: ENTITY_A, xero: {}, vwork: {} },
+        json: {
+          entityId: ENTITY_A,
+          state: started ? "SUCCEEDED" : "IDLE",
+          canSync: true,
+          ...(started ? { runId: "00000000-0000-4000-8000-000000000130" } : {}),
+          steps: [],
+        },
       });
     });
     await page.route("**/api/v1/work-items/my-work**", async (route) => {
@@ -172,7 +179,7 @@ for (const width of [390, 1440]) {
     });
     await signIn(page, "mywork");
     await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toBeVisible();
-    await page.getByRole("button", { name: "Sync now" }).click();
+    await page.getByRole("button", { name: "Sync Workflows" }).click();
     await page.getByRole("button", { name: "Create vWork Job Q-A" }).click();
     await page.getByRole("button", { name: "Create vWork job" }).click();
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");

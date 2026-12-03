@@ -4,6 +4,21 @@
 
 [configuration.md](configuration.md) lists every environment variable and Parameter Store parameter, with where each is read, whether it is required and its format. Keep it in step with `.env.EXAMPLE`, the README and `security-access.md`.
 
+## Sync Workflows
+
+One header action (spec pack [GL-SYNC-10](specs/GL-SYNC-10-global-sync.md)) syncs each entity in view: Xero quotes,
+changed vWork jobs and invoice status in that order and, for a Director or Financial Admin, forecast invoices and bills
+alongside them. The designated Service Manager gets the first three only. `POST /api/v1/entities/{entityId}/sync` starts
+or joins a run and returns at once; `GET` on the same path reports it. Scheduled syncs and vWork webhooks are separate
+and unchanged.
+
+- A new run is refused for one minute after the previous one (`SYNC_RATE_LIMITED`).
+- The combined run is held in memory on the API host. After an API restart the page reports the result as unknown; run it
+  again. The per-system run history is stored as before, and a run left open by the restart blocks a new one for up to 30
+  minutes.
+- A failed step is listed with its reason. Quote and vWork details are under **Sync details** on Service jobs and My Work;
+  forecast details are under Forecast History.
+
 ## INF-002 infrastructure
 
 The [infrastructure guide](../infra/README.md#shared-cloudformation-blueprint)

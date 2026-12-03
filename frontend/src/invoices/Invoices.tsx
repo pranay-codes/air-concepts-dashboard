@@ -16,6 +16,7 @@ import { dateRange, formatFetchTime, type DatePreset } from "../ui/format";
 import { InvoiceFilters } from "./InvoiceFilters";
 import { InvoiceList } from "./InvoiceList";
 import { InvoiceDetailPanel } from "./InvoiceDetailPanel";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 interface Props {
   api: DashboardApi;
@@ -121,6 +122,7 @@ export function Invoices({
     load,
     state.scope === scope && !invalidRange && (type === "ACCREC" || canBills),
   );
+  useRefreshOnSync(resource.revalidate, entity.id);
   const loadStaff = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -285,18 +287,6 @@ export function Invoices({
           />
           <div className="section-heading">
             <h2>{type === "ACCREC" ? "Sales invoices" : "Supplier bills"}</h2>
-            <button
-              type="button"
-              disabled={
-                pending ||
-                (resource.status === "error" &&
-                  resource.error instanceof ApiError &&
-                  resource.error.retryAfterSeconds !== undefined)
-              }
-              onClick={resource.refresh}
-            >
-              Refresh invoices
-            </button>
           </div>
           <p className="supporting">
             Dashboard fetch: {formatFetchTime(resource.loadedAt)}. Source: Xero.
@@ -306,7 +296,7 @@ export function Invoices({
               Refreshing. Values shown are from the last successful fetch.
             </Notice>
           ) : null}
-          {resource.status === "error" ? (
+          {resource.error ? (
             <>
               <Failure error={resource.error} onRetry={resource.refresh} label="Retry invoices" />
               {profile.role === "DIRECTOR" &&
@@ -373,7 +363,7 @@ export function Invoices({
               ) : filtered ? (
                 "No records match these filters. Clear filters to see all dates and statuses."
               ) : (
-                "No records are available for this entity. Check Xero or refresh when new records are available."
+                "No records are available for this entity. Check Xero for new records."
               )}
             </Notice>
           ) : null}

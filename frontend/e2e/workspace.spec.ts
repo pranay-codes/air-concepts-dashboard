@@ -18,7 +18,8 @@ test("FR-UC15-05_07_11_30 sales details, confirmed assignment and entity isolati
   await expect(page.getByRole("heading", { name: "Invoice INV-001", exact: true })).toBeVisible();
   await expect(page.getByText("Service work", { exact: true })).toBeVisible();
   await expect(page.getByText("Bank payment")).toBeVisible();
-  await page.getByRole("button", { name: "Refresh details" }).click();
+  await page.getByRole("button", { name: "Sync Workflows" }).click();
+  await expect(page.getByRole("region", { name: "Sync result" })).toContainText("Sync complete.");
   await expect(page.getByText("Service work", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to invoices" }).click();
   await expect(
@@ -57,7 +58,7 @@ test("FR-UC15-08_14 bounded pagination and provider failure recovery", async ({ 
   await page.getByLabel("Search invoices").fill("INV-001");
   await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
   state.failInvoices = true;
-  await page.getByRole("button", { name: "Refresh invoices", exact: true }).click();
+  await page.getByLabel("Search invoices").fill("INV-00");
   await expect(page.getByRole("alert")).toHaveText(
     "Xero is unavailable. Retry when the connection is restored.",
   );
@@ -183,7 +184,7 @@ test("FR-UC15-18_21 a denied bill read clears revoked controls and revalidates t
   await page.getByRole("tab", { name: "Supplier bills", exact: true }).click();
   await expect(page.getByRole("table", { name: "Supplier bills", exact: true })).toBeVisible();
   state.role = "STANDARD_USER";
-  await page.getByRole("button", { name: "Refresh invoices", exact: true }).click();
+  await page.getByRole("button", { name: "Sync Workflows" }).click();
   await expect(page.getByRole("tab", { name: "Supplier bills", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Owner for INV-001", { exact: true })).toHaveCount(0);

@@ -6,6 +6,7 @@ import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure, InvoiceStatus, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatDecimal, formatFetchTime, formatMoney } from "../ui/format";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 interface Props {
   assignmentVersion?: number;
@@ -55,6 +56,7 @@ export function InvoiceDetailPanel({
     load,
     allowed,
   );
+  useRefreshOnSync(resource.revalidate, entity.id);
   useEffect(() => {
     title.current?.focus();
   }, [invoiceId]);
@@ -83,13 +85,6 @@ export function InvoiceDetailPanel({
       <p className="supporting">
         Read-only Xero record. Dashboard fetch: {formatFetchTime(resource.loadedAt)}.
       </p>
-      <button
-        type="button"
-        disabled={resource.status === "loading" || resource.status === "refreshing"}
-        onClick={resource.refresh}
-      >
-        Refresh details
-      </button>
       {!allowed ? <Notice tone="warning">You do not have access to supplier bills.</Notice> : null}
       {resource.status === "loading" ? <Loading label="Fetching document from Xero…" /> : null}
       {resource.status === "refreshing" ? (
@@ -97,7 +92,7 @@ export function InvoiceDetailPanel({
           Refreshing. The displayed values are from the last successful fetch.
         </Notice>
       ) : null}
-      {resource.status === "error" ? (
+      {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry details" />
       ) : null}
       {data ? (

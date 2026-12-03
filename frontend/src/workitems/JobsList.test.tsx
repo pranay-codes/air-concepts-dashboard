@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
+import { renderWithSync } from "../test/sync";
 import { Workspace } from "../workspace/Workspace";
 import { JobsList } from "./JobsList";
 
@@ -557,36 +558,45 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
     });
   const serve = (respond: Parameters<typeof testApi>[0] = handler) => {
     const { api, fetcher } = testApi(respond);
-    render(<JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />);
-    return { fetcher };
+    const view = renderWithSync(
+      <JobsList api={api} entity={entity} profile={profile} onAccessDenied={vi.fn()} />,
+    );
+    return { fetcher, finishSync: view.finishSync };
   };
 
-  it("UI-ALIGN-01 shows the entity, context and page actions in one header", async () => {
+  it("UI-ALIGN-01 shows the entity and context in one header, with no sync action of its own", async () => {
     serve();
     await screen.findByText("Q-100");
     const header = screen
       .getByRole("heading", { level: 1, name: "Service jobs" })
       .closest("header")!;
     expect(header).toHaveTextContent("First entity · Quotes and jobs");
-    expect(within(header).getByRole("button", { name: "Sync now" })).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "Refresh jobs" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /refresh|sync now/i })).toBeNull();
     expect(within(header).getByText(/Dashboard updated/)).toBeInTheDocument();
     expect(screen.queryByText(/Xero sync time is not available/)).toBeNull();
   });
 
-  it("GL-STATUS-09 Refresh jobs runs the sync and then reloads", async () => {
-    const { fetcher } = serve();
-    await screen.findByText("Q-100");
-    const reloads = () =>
-      fetcher.mock.calls.filter(([url]) => String(url).includes("/work-items")).length;
-    const before = reloads();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    await waitFor(() => expect(reloads()).toBe(before + 1));
-    expect(
-      fetcher.mock.calls.some(
-        ([url, init]) => String(url).includes("/green-line/sync") && init?.method === "POST",
-      ),
-    ).toBe(true);
+  it("GL-SYNC-10 reloads after a sync and stays on the chosen page", async () => {
+    const { fetcher, finishSync } = serve((url) => {
+      if (!url.pathname.endsWith("/work-items")) return handler(url);
+      const number = Number(url.searchParams.get("page"));
+      const items = Array.from({ length: number === 1 ? 25 : 1 }, (_, index) => ({
+        ...row(entity.id),
+        id: `00000000-0000-4000-8000-${String(number * 100 + index).padStart(12, "0")}`,
+        quoteNumber: `Q-${number * 100 + index}`,
+      }));
+      return { items, page: number, pageSize: 25, total: 26, totalPages: 2 };
+    });
+    const requests = () =>
+      fetcher.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/work-items?"));
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await screen.findByText("Page 2 of 2");
+    const before = requests().length;
+    finishSync({ [entity.id]: 1 });
+    await waitFor(() => expect(requests()).toHaveLength(before + 1));
+    expect(requests().at(-1)).toBe(requests().at(-2));
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
 
   it("UI-ALIGN-04 and UI-ALIGN-05 renders one captioned grid with readable statuses", async () => {
@@ -662,7 +672,7 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
 
   it("UI-ALIGN-06 clears a failed save once a newer version of the row loads", async () => {
     let version = 0;
-    serve((url, init) => {
+    const { finishSync } = serve((url, init) => {
       if (init?.method === "PATCH") return failure();
       if (url.pathname.endsWith("/work-items"))
         return { ...page(entity.id), items: [{ ...row(entity.id), version }] };
@@ -672,7 +682,7 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
     fireEvent.change(field, { target: { value: "2026-12-01" } });
     await screen.findByRole("alert");
     version = 1;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    finishSync({ [entity.id]: 1 });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     const current = screen.getByLabelText("Follow-up date for Q-100");
     expect(current).toHaveValue("");

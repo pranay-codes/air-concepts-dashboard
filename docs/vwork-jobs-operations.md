@@ -8,7 +8,7 @@ Nothing here has been run against a vWork or Xero account. Anything marked **unv
 
 | Step | Who or what |
 |---|---|
-| A job appears or changes in vWork | A vWork webhook, the scheduled sync, or the Refresh button. Each ends in a fresh read of the job, so a repeated or late event is harmless. |
+| A job appears or changes in vWork | A vWork webhook, the scheduled sync, or **Sync Workflows** in the header. Each ends in a fresh read of the job, so a repeated or late event is harmless. |
 | A completed job is checked for an invoice | Automatic, on every refresh. Xero is searched by reference; a unique match is linked. |
 | A job with no invoice becomes Ready to Invoice | Automatic. It is assigned to the entity's default owner (the Financial admin) and one email is queued. |
 | A draft invoice is created in Xero | **A person only**, from the job's page. Never automatic. |
@@ -48,7 +48,7 @@ How the endpoint behaves:
 ## Verify on Test
 
 1. Complete a job in vWork with no quote. It appears on vWork jobs as Ready to Invoice, assigned to the Financial admin, and My Work lists it. One email is sent.
-2. Refresh it again and complete it again: no second assignment or email.
+2. Select **Sync Workflows** and complete the job again: no second assignment or email.
 3. Create a draft invoice from the job page (supplying the Xero contact and lines). A draft appears in Xero, the job shows Invoice Created and Review and Send Invoice, and the existing vWork job is updated with `invoice - INV-00001`.
 4. Send the invoice in Xero. After the next re-check, or Mark as Invoiced, the job shows Invoiced; the existing `invoice - INV-00001` note is not duplicated.
 5. Select several jobs and use Mark as Invoiced. Check the summary for updated, already invoiced, needs review and failed, and that one failure does not stop the others.
@@ -59,10 +59,10 @@ How the endpoint behaves:
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| Completed jobs never appear | Webhook not reaching the API, or the scheduler is off | Check the webhook URL and that the vWork key is saved. The sync still catches the job on its next run, or press Refresh from vWork. |
+| Completed jobs never appear | Webhook not reaching the API, or the scheduler is off | Check the webhook URL and that the vWork key is saved. The sync still catches the job on its next run, or select **Sync Workflows**. Sync reads the jobs vWork reports as changed; it does not re-read unchanged ones, so a job deleted in vWork depends on the webhook. |
 | Webhook answers 401 | Signature mismatch: wrong API key, or vWork signs the body differently | Re-enter the key in Settings. Record the signing form seen and update the spike note. |
 | Job shows Needs review | Multiple matching invoices, a void or deleted invoice, an invoice linked to another job, or Xero not connected | Open the job; the reason is shown. Link the right invoice, unlink a wrong one, or mark No invoice needed. |
-| Ready to Invoice but unassigned | The entity has no active default owner | Set a default owner in Settings, then refresh the job. |
+| Ready to Invoice but unassigned | The entity has no active default owner | Set a default owner in Settings, then assign the job from its page. |
 | Note shows Failed or Unconfirmed | vWork rejected or did not answer the update | Use Retry vWork note. An unconfirmed note is re-read first, so it is never written twice. |
 | Draft creation refused | Xero not connected, write scope missing, mode not `live`, or the invoice search was incomplete | Reconnect Xero, set the settings above, and try again. The dashboard never creates when it cannot tell whether an invoice already exists. |
 | Email not sent | `MAIL_ENABLED` is `false` or SMTP failed | The outbox row keeps its status and retries. Fix SMTP, then it drains. |

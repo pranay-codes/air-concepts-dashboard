@@ -38,13 +38,6 @@ export function UserSettings(props: Props) {
     <>
       <div className="section-heading">
         <h2>Users</h2>
-        <button
-          type="button"
-          onClick={resource.refresh}
-          disabled={resource.status === "loading" || resource.status === "refreshing"}
-        >
-          Refresh users
-        </button>
       </div>
       <p>
         Only active registered staff can sign in. Roles apply across configured entities. Keep at

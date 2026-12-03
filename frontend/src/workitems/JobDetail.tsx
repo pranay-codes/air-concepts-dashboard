@@ -12,6 +12,7 @@ import { ActivityTimeline } from "./ActivityTimeline";
 import { CreateJobForm } from "./CreateJobForm";
 import type { WorkItemDetail } from "./contracts";
 import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 /** Outcomes where Xero may already have changed: the page must not offer another write until reviewed. */
 const holdCodes = new Set(["EXTERNAL_OUTCOME_UNKNOWN", "QUOTE_ACCEPT_RECORD_FAILED"]);
@@ -56,6 +57,7 @@ export function JobDetail({
     [api, entity.id, itemId, onAccessDenied],
   );
   const resource = useResource(scope, load);
+  useRefreshOnSync(resource.revalidate, entity.id);
   return (
     <section aria-label="Job detail">
       {resource.status === "loading" ? <Loading label="Loading job…" /> : null}
@@ -66,6 +68,9 @@ export function JobDetail({
           </button>
           <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
         </>
+      ) : null}
+      {resource.data && resource.error ? (
+        <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
       ) : null}
       {resource.data ? (
         <DetailContent

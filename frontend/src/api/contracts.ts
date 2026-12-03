@@ -29,6 +29,7 @@ export type EntityVworkGroup = Schemas["EntityVworkGroup"];
 export type EntityVworkGroupsRequest = Schemas["EntityVworkGroupsRequest"];
 export type VworkGroup = Schemas["VworkGroup"];
 export type GreenLineSyncStatus = Schemas["GreenLineSyncStatus"];
+export type WorkflowSyncStatus = Schemas["WorkflowSyncStatus"];
 
 const roles = new Set(["DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER"]);
 const statuses = new Set(["DRAFT", "SUBMITTED", "AUTHORISED", "PAID", "VOIDED", "DELETED"]);
@@ -78,6 +79,31 @@ export function isGreenLineSyncStatus(value: unknown): value is GreenLineSyncSta
     isUuid(value.entityId) &&
     isGreenLineSystemSyncStatus(value.xero) &&
     isGreenLineSystemSyncStatus(value.vwork)
+  );
+}
+const syncSteps = ["QUOTES", "VWORK_JOBS", "INVOICE_STATUS", "FORECAST"];
+const syncStepStates = ["PENDING", "SUCCEEDED", "FAILED", "SKIPPED"];
+export function isWorkflowSyncStatus(value: unknown): value is WorkflowSyncStatus {
+  return (
+    isRecord(value) &&
+    isUuid(value.entityId) &&
+    text(value.state) &&
+    ["IDLE", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED"].includes(value.state) &&
+    typeof value.canSync === "boolean" &&
+    (value.runId === undefined || isUuid(value.runId)) &&
+    (value.startedAt === undefined || instant(value.startedAt)) &&
+    (value.finishedAt === undefined || instant(value.finishedAt)) &&
+    (value.lastSuccessfulAt === undefined || instant(value.lastSuccessfulAt)) &&
+    Array.isArray(value.steps) &&
+    value.steps.every(
+      (step: unknown) =>
+        isRecord(step) &&
+        text(step.step) &&
+        syncSteps.includes(step.step) &&
+        text(step.state) &&
+        syncStepStates.includes(step.state) &&
+        optionalText(step.code),
+    )
   );
 }
 function date(value: unknown): value is string {

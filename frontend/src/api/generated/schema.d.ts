@@ -493,6 +493,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the entity's sync progress and last successful sync */
+        get: operations["getWorkflowSync"];
+        put?: never;
+        /** Start syncing the entity's workflows, or join the running sync */
+        post: operations["startWorkflowSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/green-line/sync": {
         parameters: {
             query?: never;
@@ -503,7 +521,10 @@ export interface paths {
         /** Read workflow sync status */
         get: operations["getGreenLineSync"];
         put?: never;
-        /** Refresh workflow quotes */
+        /**
+         * Refresh workflow quotes (use the entity sync)
+         * @deprecated
+         */
         post: operations["refreshGreenLine"];
         delete?: never;
         options?: never;
@@ -521,7 +542,10 @@ export interface paths {
         /** Read the last ten forecast sync runs */
         get: operations["getForecastSyncHistory"];
         put?: never;
-        /** Reconcile the entity forecast from its Xero organisation */
+        /**
+         * Reconcile the entity forecast from its Xero organisation (use the entity sync)
+         * @deprecated
+         */
         post: operations["syncForecast"];
         delete?: never;
         options?: never;
@@ -1760,6 +1784,29 @@ export interface components {
             /** Format: int32 */
             failed: number;
             results: components["schemas"]["MarkInvoicedResult"][];
+        };
+        WorkflowSyncStatus: {
+            /** Format: uuid */
+            entityId: string;
+            /** @enum {string} */
+            state: "IDLE" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED";
+            canSync: boolean;
+            /** Format: uuid */
+            runId?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: date-time */
+            lastSuccessfulAt?: string;
+            steps: components["schemas"]["WorkflowSyncStep"][];
+        };
+        WorkflowSyncStep: {
+            /** @enum {string} */
+            step: "QUOTES" | "VWORK_JOBS" | "INVOICE_STATUS" | "FORECAST";
+            /** @enum {string} */
+            state: "PENDING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
+            code?: string;
         };
         GreenLineSyncRun: {
             /** Format: uuid */
@@ -3347,6 +3394,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarkInvoicedSummary"];
+                };
+            };
+        };
+    };
+    getWorkflowSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSyncStatus"];
+                };
+            };
+        };
+    };
+    startWorkflowSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSyncStatus"];
                 };
             };
         };

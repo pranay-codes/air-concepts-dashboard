@@ -49,6 +49,12 @@ public class ForecastDocumentRepository {
   public List<SyncRun> history(UUID entity) {
     return jdbc.query("select * from public.forecast_sync_runs where entity_id=? order by started_at desc,id desc limit 10",RUN,entity);
   }
+  /** When the entity's forecast mirror was last synced successfully, or null if never. */
+  public Instant lastSuccess(UUID entity) {
+    var finished=jdbc.queryForObject("select max(finished_at) from public.forecast_sync_runs where entity_id=? and status='SUCCEEDED'",
+        Timestamp.class,entity);
+    return finished==null?null:finished.toInstant();
+  }
   public SyncRun get(UUID entity, UUID run) {
     return jdbc.query("select * from public.forecast_sync_runs where entity_id=? and id=?",RUN,entity,run).stream().findFirst()
         .orElseThrow(()->failure("FORECAST_RUN_UNAVAILABLE","Sync run is unavailable."));
