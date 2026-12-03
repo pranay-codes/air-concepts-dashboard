@@ -802,7 +802,7 @@ label {
 }
 .connection-info {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 14rem;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -814,6 +814,38 @@ label {
 }
 .connection-info p {
   margin: 0;
+}
+.sync-workflows {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.sync-workflows p {
+  margin: 0;
+}
+.sync-spinner {
+  display: inline-block;
+  width: 0.875em;
+  height: 0.875em;
+  vertical-align: -0.125em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sync-spin 0.8s linear infinite;
+}
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sync-feedback > :not(.visually-hidden) {
+  margin: 0 0 var(--space-3);
+}
+.sync-feedback ul {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-4);
 }
 .workspace-main {
   min-width: 0;
@@ -963,6 +995,10 @@ label {
   .connection-info {
     flex: none;
     justify-content: flex-start;
+  }
+  .sync-workflows {
+    align-items: stretch;
+    margin-left: 0;
   }
   .workspace-main {
     padding: var(--space-6) var(--space-4) calc(6rem + env(safe-area-inset-bottom));

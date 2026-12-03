@@ -106,8 +106,6 @@ export function ForecastHeader(props: {
   onStep?(delta: number): void;
   lastSync?: string | null;
   stale?: boolean;
-  busy?: boolean;
-  onSync?(): void;
   onExport?(): void;
 }) {
   const sync = parseSyncTime(props.lastSync);
@@ -118,7 +116,7 @@ export function ForecastHeader(props: {
         <p>
           <strong>{props.entityName}</strong> · 12 months
         </p>
-        {props.onSync ? (
+        {props.lastSync !== undefined ? (
           <p className="supporting forecast-sync">
             {sync ? (
               <>
@@ -139,18 +137,11 @@ export function ForecastHeader(props: {
             onStep={props.onStep}
           />
         ) : null}
-        {props.onSync || props.onExport ? (
+        {props.onExport ? (
           <div className="forecast-actions">
-            {props.onSync ? (
-              <button type="button" disabled={props.busy} onClick={props.onSync}>
-                {props.busy ? "Syncing…" : "Sync now"}
-              </button>
-            ) : null}
-            {props.onExport ? (
-              <button type="button" onClick={props.onExport}>
-                Export to Excel
-              </button>
-            ) : null}
+            <button type="button" onClick={props.onExport}>
+              Export to Excel
+            </button>
           </div>
         ) : null}
       </div>

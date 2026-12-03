@@ -3,6 +3,7 @@ import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { type ForecastContext, handleAccess } from "./context";
+import { useRefreshOnSync } from "../sync/syncRevision";
 export function History(props: ForecastContext & { revision: number }) {
   const [page, setPage] = useState(1);
   const loadSync = useCallback(
@@ -28,10 +29,12 @@ export function History(props: ForecastContext & { revision: number }) {
     [props.api, props.entity.id, page, props.onAccessDenied],
   );
   const sync = useResource(`${props.subject}:${props.entity.id}:sync:${props.revision}`, loadSync);
+  useRefreshOnSync(sync.revalidate, props.entity.id);
   const audit = useResource(
     `${props.subject}:${props.entity.id}:audit:${page}:${props.revision}`,
     loadAudit,
   );
+  useRefreshOnSync(audit.revalidate, props.entity.id);
   return (
     <section>
       <h2>Sync and change history</h2>
@@ -39,7 +42,7 @@ export function History(props: ForecastContext & { revision: number }) {
       {sync.status === "loading" ? <Loading /> : null}
       {sync.error ? <Failure error={sync.error} onRetry={sync.refresh} /> : null}
       {sync.data?.length === 0 ? (
-        <Notice>No sync has run yet. Use Sync now to load Xero documents.</Notice>
+        <Notice>No sync has run yet. Run Sync Workflows to load Xero documents.</Notice>
       ) : null}
       {sync.data?.map((run) => (
         <article className="forecast-card" key={run.id}>

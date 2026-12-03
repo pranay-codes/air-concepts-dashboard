@@ -144,6 +144,15 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
         organisationName: "Synthetic Xero organisation",
         lastConfirmedAt: "2026-11-08T00:00:00Z",
       };
+    else if (/\/entities\/[^/]+\/sync$/.test(path))
+      result = {
+        entityId: path.split("/")[4],
+        state: method === "POST" ? "SUCCEEDED" : "IDLE",
+        canSync: true,
+        ...(method === "POST" ? { runId: ATTEMPT } : {}),
+        lastSuccessfulAt: "2026-11-20T00:00:00Z",
+        steps: [],
+      };
     else if (path.endsWith("/green-line/sync"))
       result = { entityId: path.split("/")[4], xero: {}, vwork: {} };
     else if (path.includes("/vwork-jobs")) {

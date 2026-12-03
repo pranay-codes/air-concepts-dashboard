@@ -8,6 +8,7 @@ import { formatMoney } from "../ui/format";
 import { type ManualItem, type StaffingLine, decimal, cents } from "./contracts";
 import { type ForecastContext, handleAccess, useDirty } from "./context";
 import { currentMonth } from "./ForecastHeader";
+import { useRefreshOnSync } from "../sync/syncRevision";
 type Line = ManualItem | StaffingLine;
 const label = (line: Line) => ("description" in line ? line.description : line.label);
 const cost = (line: Line) => ("amount" in line ? line.amount : line.monthlyCost);
@@ -34,6 +35,7 @@ export function AssumptionLines(
     `${props.subject}:${props.entity.id}:${props.financialYear}:${props.kind}:${inactive}:${props.revision}`,
     load,
   );
+  useRefreshOnSync(resource.revalidate, props.entity.id);
   async function deactivate(line: Line) {
     if (
       !window.confirm(

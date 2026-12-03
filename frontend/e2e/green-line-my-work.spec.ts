@@ -10,12 +10,12 @@ for (const width of [390, 1440]) {
     await expect(
       page.getByRole("group", { name: "Xero data" }).getByText("Not synced", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Sync now" }).click();
+    await page.getByRole("button", { name: "Sync Workflows" }).click();
     await expect
       .poll(() =>
         state.requests.some(
           (request) =>
-            request.path === `/api/v1/entities/${ENTITY_A}/green-line/sync` &&
+            request.path === `/api/v1/entities/${ENTITY_A}/sync` &&
             request.method === "POST" &&
             request.authorized,
         ),

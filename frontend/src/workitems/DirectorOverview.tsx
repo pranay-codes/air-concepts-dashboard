@@ -12,6 +12,7 @@ import { businessToday } from "./myWorkModel";
 import { periodPresets, periodProblem, type Period } from "./overviewModel";
 import { OverviewReport } from "./OverviewReport";
 import "./overview.css";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 export function DirectorOverview({
   api,
@@ -66,6 +67,7 @@ export function DirectorOverview({
     JSON.stringify([profile.subject, profile.role, entityId, authorised, period]),
     load,
   );
+  useRefreshOnSync(resource.revalidate, entityId);
   // Return the reader to the report they opened a job from, once it is on screen again.
   useEffect(() => {
     if (selection || !resource.data || !restore.current) return;
@@ -156,13 +158,6 @@ export function DirectorOverview({
         {resource.data ? (
           <div className="mywork-header-actions">
             <p className="supporting">Updated {formatFetchTime(resource.loadedAt)}</p>
-            <button
-              type="button"
-              onClick={resource.refresh}
-              disabled={resource.status === "refreshing"}
-            >
-              Refresh overview
-            </button>
           </div>
         ) : null}
       </header>
@@ -187,7 +182,7 @@ export function DirectorOverview({
         )}
       </div>
       {resource.status === "loading" ? <Loading label="Loading the overview…" /> : null}
-      {resource.status === "error" ? (
+      {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry overview" />
       ) : null}
       {resource.status === "refreshing" ? <p role="status">Refreshing the overview…</p> : null}

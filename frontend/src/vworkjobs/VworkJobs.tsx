@@ -6,7 +6,7 @@ import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
-import { useRefresh } from "../workitems/useRefresh";
+import { useRefreshOnSync } from "../sync/syncRevision";
 import { MarkInvoicedDialog } from "./MarkInvoicedDialog";
 import { VworkJobPanel } from "./VworkJobPanel";
 import {
@@ -110,7 +110,7 @@ export function VworkJobs({
     [api, entity.id, state.query, onAccessDenied],
   );
   const resource = useResource(JSON.stringify([scope, state.query]), load, state.scope === scope);
-  const pull = useRefresh(api, scope, [entity], resource.refresh);
+  useRefreshOnSync(resource.revalidate, entity.id);
   const loadOwners = useCallback((signal: AbortSignal) => api.staff(signal), [api]);
   const owners = useResource(`vwork-owners:${profile.subject}`, loadOwners, canManage);
 
@@ -151,7 +151,6 @@ export function VworkJobs({
   const filtered = Boolean(
     state.query.search || state.query.vworkStatus || state.query.invoicingStatus,
   );
-  const busy = resource.status === "loading" || resource.status === "refreshing";
   const selectedJobs = items.filter((job) => selectedIds.includes(job.id));
 
   const shownId = open?.scope === scope ? open.id : null;
@@ -380,13 +379,7 @@ export function VworkJobs({
             <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
           ) : null}
         </div>
-        <button type="button" onClick={pull.run} disabled={busy || pull.busy}>
-          {pull.busy ? "Refreshing…" : "Refresh jobs"}
-        </button>
       </header>
-      {pull.message ? (
-        <Notice tone="warning">{pull.message} Showing the latest recorded data.</Notice>
-      ) : null}
       <div role="tablist" aria-label="Job views" className="tabs">
         {tabs.map((tab) => (
           <button
@@ -483,7 +476,7 @@ export function VworkJobs({
       ) : null}
       <div id={`${ids}-panel`} role="tabpanel" aria-labelledby={`${ids}-tab-${state.query.tab}`}>
         {resource.status === "loading" ? <Loading label="Loading jobs…" /> : null}
-        {resource.status === "error" ? (
+        {resource.error ? (
           <Failure error={resource.error} onRetry={resource.refresh} label="Retry jobs" />
         ) : null}
         {resource.status === "refreshing" ? <p role="status">Refreshing jobs…</p> : null}

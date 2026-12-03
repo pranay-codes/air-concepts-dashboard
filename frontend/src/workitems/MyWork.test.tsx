@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
+import { renderWithSync } from "../test/sync";
 import { MyWork } from "./MyWork";
 import { Workspace } from "../workspace/Workspace";
 
@@ -259,7 +260,7 @@ describe("GL-10 My Work", () => {
 });
 
 describe("UI-ALIGN My Work matches the forecast screen", () => {
-  it("UI-ALIGN-01 shows the entity, context and page actions in one header", async () => {
+  it("UI-ALIGN-01 shows the entity and context in one header, with no sync action of its own", async () => {
     const { api } = testApi((url) =>
       url.pathname.endsWith("/green-line/sync")
         ? { entityId: entities[0]!.id, xero: {}, vwork: {} }
@@ -269,8 +270,7 @@ describe("UI-ALIGN My Work matches the forecast screen", () => {
     await screen.findByText("Q-100");
     const header = screen.getByRole("heading", { level: 1, name: "My Work" }).closest("header")!;
     expect(header).toHaveTextContent("First entity · Open work");
-    expect(within(header).getByRole("button", { name: "Refresh My Work" })).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "Sync now" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /refresh|sync now/i })).toBeNull();
     expect(await within(header).findByText("Xero sync time unknown")).toBeInTheDocument();
     expect(within(header).getByText(/Dashboard updated/)).toBeInTheDocument();
   });
@@ -297,56 +297,36 @@ describe("UI-ALIGN My Work matches the forecast screen", () => {
   });
 });
 
-describe("GL-STATUS-09 Refresh My Work pulls the latest information", () => {
-  function serve(entity: (typeof entities)[number] | null, sync?: (url: URL) => unknown) {
-    const synced: string[] = [];
-    const { api, fetcher } = testApi((url, init) => {
-      if (url.pathname.endsWith("/green-line/sync")) {
-        const id = url.pathname.split("/")[4]!;
-        if (init?.method === "POST") {
-          synced.push(id);
-          if (sync) return sync(url);
-        }
-        return { entityId: id, xero: {}, vwork: {} };
-      }
-      return result(entities[0]!.id);
-    });
-    render(view(api, entity));
+describe("GL-SYNC-10 My Work reloads after a workflow sync", () => {
+  function serve(entity: (typeof entities)[number] | null) {
+    const { api, fetcher } = testApi((url) =>
+      url.pathname.endsWith("/green-line/sync")
+        ? { entityId: url.pathname.split("/")[4]!, xero: {}, vwork: {} }
+        : result(entities[0]!.id),
+    );
+    const page = renderWithSync(view(api, entity));
     const reloads = () =>
       fetcher.mock.calls.filter(([url]) => String(url).includes("my-work")).length;
-    return { synced, reloads };
+    return { ...page, fetcher, reloads };
   }
 
-  it("syncs the selected entity and then reloads", async () => {
-    const { synced, reloads } = serve(entities[0]!);
+  it("reloads the selected entity's work, keeping the chosen filter", async () => {
+    const { finishSync, reloads, fetcher } = serve(entities[0]!);
     await screen.findByText("Q-100");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh My Work" }));
+    fireEvent.change(screen.getByLabelText("Workflow stage"), { target: { value: "QUOTED" } });
+    finishSync({ [entities[1]!.id]: 1 });
+    expect(reloads()).toBe(1);
+    finishSync({ [entities[0]!.id]: 1 });
     await waitFor(() => expect(reloads()).toBe(2));
-    expect(synced).toEqual([entities[0]!.id]);
+    expect(screen.getByLabelText("Workflow stage")).toHaveValue("QUOTED");
+    expect(screen.getByText("Showing 1 of 1 quote item")).toBeInTheDocument();
+    expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
 
-  it("syncs each authorised entity in turn in the aggregate view", async () => {
-    const { synced, reloads } = serve(null);
+  it("reloads the aggregate view when any entity's sync finishes", async () => {
+    const { finishSync, reloads } = serve(null);
     await screen.findByText("Q-100");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh My Work" }));
-    await waitFor(() => expect(reloads()).toBe(2));
-    expect(synced).toEqual(entities.map((item) => item.id));
-  });
-
-  it("names the entity that could not be synced and still reloads", async () => {
-    const { reloads } = serve(null, (url) =>
-      url.pathname.includes(entities[1]!.id)
-        ? new Response(JSON.stringify({ code: "INVOICE_STATUS_PARTIAL" }), {
-            status: 409,
-            headers: { "Content-Type": "application/problem+json" },
-          })
-        : { entityId: entities[0]!.id, xero: {}, vwork: {} },
-    );
-    await screen.findByText("Q-100");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh My Work" }));
-    expect(
-      await screen.findByText(/long organisation name: Some invoices could not be checked/),
-    ).toBeInTheDocument();
+    finishSync({ [entities[1]!.id]: 1 });
     await waitFor(() => expect(reloads()).toBe(2));
   });
 });

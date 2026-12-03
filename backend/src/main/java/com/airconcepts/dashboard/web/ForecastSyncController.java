@@ -19,7 +19,9 @@ public class ForecastSyncController {
   public ResponseEntity<List<SyncRun>> history(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.history(users.from(jwt),entityId));
   }
-  @PostMapping @Operation(operationId="syncForecast",summary="Reconcile the entity forecast from its Xero organisation")
+  /** Superseded by the combined sync; kept so an already-loaded frontend keeps working during a release. */
+  @Deprecated
+  @PostMapping @Operation(operationId="syncForecast",summary="Reconcile the entity forecast from its Xero organisation (use the entity sync)",deprecated=true)
   public ResponseEntity<SyncRun> sync(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId) {
     try { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.runManual(users.from(jwt),entityId)); }
     catch (ProviderFailure failure) { if(failure.upstreamStatus()==429)throw new ForecastRateLimited(failure);throw failure; }

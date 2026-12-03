@@ -4,6 +4,7 @@ import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatMoney } from "../ui/format";
 import { DocumentEditor, type AdjustmentMode } from "./AdjustmentDialog";
 import { type ForecastContext, handleAccess } from "./context";
+import { useRefreshOnSync } from "../sync/syncRevision";
 export function XeroItems(props: ForecastContext & { revision: number }) {
   const [type, setType] = useState("ACCREC");
   const [settled, setSettled] = useState(false);
@@ -24,6 +25,7 @@ export function XeroItems(props: ForecastContext & { revision: number }) {
     `${props.subject}:${props.entity.id}:${props.financialYear}:${page}:${type}:${settled}:${props.revision}`,
     load,
   );
+  useRefreshOnSync(resource.revalidate, props.entity.id);
   return (
     <section>
       <h2>Xero items</h2>
@@ -56,7 +58,7 @@ export function XeroItems(props: ForecastContext & { revision: number }) {
       {resource.status === "loading" ? <Loading /> : null}
       {resource.error ? <Failure error={resource.error} onRetry={resource.refresh} /> : null}
       {resource.data?.items.length === 0 ? (
-        <Notice>No matching stored documents. Sync Xero or change these filters.</Notice>
+        <Notice>No matching stored documents. Run Sync Workflows or change these filters.</Notice>
       ) : null}
       {resource.data?.items.map((doc) => (
         <article className="forecast-card" key={doc.id}>

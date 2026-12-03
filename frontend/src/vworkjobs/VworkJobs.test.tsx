@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
+import { renderWithSync } from "../test/sync";
 import { VworkJobs } from "./VworkJobs";
 
 const entity = entities[0]!;
@@ -319,61 +320,55 @@ describe("GL-VJ-05 vWork job record", () => {
   });
 });
 
-describe("GL-STATUS-09 Refresh jobs pulls the latest information", () => {
-  const syncResult = { entityId: entity.id, xero: {}, vwork: {} };
-  const refused = (status: number, code: string) =>
-    new Response(JSON.stringify({ code }), {
-      status,
-      headers: { "Content-Type": "application/problem+json" },
-    });
-  function serve(sync: () => unknown, role = profile.role) {
+describe("GL-SYNC-10 vWork jobs reload after a workflow sync", () => {
+  function serve() {
     let synced = false;
-    const denied = vi.fn();
-    const { api, fetcher } = testApi((url, init) => {
-      if (url.pathname.endsWith("/green-line/sync") && init?.method === "POST") {
-        synced = true;
-        return sync();
-      }
-      return (
+    const { api, fetcher } = testApi(
+      (url) =>
         ok(url) ??
         page([
           job("1", {
             invoicingStatus: synced ? "INVOICED" : "INVOICE_CREATED",
             nextAction: synced ? undefined : "REVIEW_AND_SEND",
           }),
-        ])
-      );
-    });
-    render(view(api, role, { onAccessDenied: denied }));
-    return { fetcher, denied };
+        ]),
+    );
+    const shown = renderWithSync(view(api));
+    const lists = () =>
+      fetcher.mock.calls.map(([url]) => String(url)).filter((url) => !url.includes("/staff"));
+    return {
+      fetcher,
+      lists,
+      finishSync: (revisions: Record<string, number>) => {
+        synced = true;
+        shown.finishSync(revisions);
+      },
+    };
   }
-  const methods = (fetcher: ReturnType<typeof testApi>["fetcher"]) =>
-    fetcher.mock.calls
-      .filter(([url]) => !String(url).includes("/staff"))
-      .map(([url, init]) => `${init?.method} ${String(url).includes("/green-line/sync")}`);
 
-  it("runs the sync before reloading and shows the new status", async () => {
-    const { fetcher } = serve(() => syncResult);
+  it("shows the new status on the chosen tab without a page action", async () => {
+    const { fetcher, lists, finishSync } = serve();
     await screen.findByText("1 job found");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    await waitFor(() => expect(methods(fetcher)).toEqual(["GET false", "POST true", "GET false"]));
-    expect(await screen.findByRole("button", { name: "Refresh jobs" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("tab", { name: "Invoice Created — Not Sent" }));
+    await waitFor(() => expect(lists()).toHaveLength(2));
+    await screen.findByText("1 job found");
+    expect(screen.queryByRole("button", { name: /refresh|sync/i })).toBeNull();
+    finishSync({ [entity.id]: 1 });
+    await waitFor(() => expect(lists()).toHaveLength(3));
+    expect(await within(screen.getByRole("table")).findByText("Invoiced")).toBeInTheDocument();
+    expect(lists()[2]).toBe(lists()[1]);
+    expect(screen.getByRole("tab", { name: "Invoice Created — Not Sent" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
 
-  it("still reloads and explains when the sync is refused", async () => {
-    const { fetcher } = serve(() => refused(429, "SYNC_RATE_LIMITED"));
+  it("ignores a sync of another entity", async () => {
+    const { lists, finishSync } = serve();
     await screen.findByText("1 job found");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    expect(await screen.findByText(/Wait one minute/)).toBeInTheDocument();
-    await waitFor(() => expect(methods(fetcher).at(-1)).toBe("GET false"));
-  });
-
-  it("only reloads, without a warning, for a user who may not sync", async () => {
-    const { fetcher, denied } = serve(() => refused(403, "ACCESS_DENIED"), "STANDARD_USER");
-    await screen.findByText("1 job found");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    await waitFor(() => expect(methods(fetcher)).toEqual(["GET false", "POST true", "GET false"]));
-    expect(screen.queryByText(/access has changed/)).toBeNull();
-    expect(denied).not.toHaveBeenCalled();
+    finishSync({ [uuid(99)]: 1 });
+    expect(lists()).toHaveLength(1);
+    expect(within(screen.getByRole("table")).getByText("Invoice Created")).toBeInTheDocument();
   });
 });

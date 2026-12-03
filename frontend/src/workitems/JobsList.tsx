@@ -11,6 +11,7 @@ import type { WorkItem, WorkItemQuery } from "./contracts";
 import { JobDetail } from "./JobDetail";
 import { SyncFreshness } from "./SyncFreshness";
 import { flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 const initial = (): WorkItemQuery => ({
   page: 1,
@@ -277,6 +278,7 @@ export function JobsList({
     [api, entity.id, state.query, onAccessDenied],
   );
   const resource = useResource(JSON.stringify([scope, state.query]), load, state.scope === scope);
+  useRefreshOnSync(resource.revalidate, entity.id);
   const canAssignOwner = profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN";
   const loadChoices = useCallback((signal: AbortSignal) => api.staff(signal), [api]);
   const choices = useResource(`owner-choices:${profile.subject}`, loadChoices, canAssignOwner);
@@ -463,17 +465,13 @@ export function JobsList({
     );
   }
 
-  const busy = resource.status === "loading" || resource.status === "refreshing";
   return (
     <section aria-labelledby="jobs-heading">
       <SyncFreshness
         api={api}
         entity={entity}
         profile={profile}
-        onChanged={resource.refresh}
         onAccessDenied={onAccessDenied}
-        refreshLabel="Refresh jobs"
-        reloading={busy}
         header={{
           title: "Service jobs",
           headingId: "jobs-heading",
@@ -558,7 +556,7 @@ export function JobsList({
         ) : null}
       </div>
       {resource.status === "loading" ? <Loading label="Loading jobs…" /> : null}
-      {resource.status === "error" ? (
+      {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry jobs" />
       ) : null}
       {resource.status === "refreshing" ? <p role="status">Refreshing jobs…</p> : null}

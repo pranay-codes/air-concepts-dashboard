@@ -28,7 +28,9 @@ public class GreenLineSyncController {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.status(user, entityId));
   }
-  @PostMapping @Operation(operationId = "refreshGreenLine", summary = "Refresh workflow quotes")
+  /** Superseded by the combined sync; kept so an already-loaded frontend keeps working during a release. */
+  @Deprecated
+  @PostMapping @Operation(operationId = "refreshGreenLine", summary = "Refresh workflow quotes (use the entity sync)", deprecated = true)
   public ResponseEntity<GreenLineSyncViews.Status> refresh(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entityId) {
     var user = users.from(jwt);
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);

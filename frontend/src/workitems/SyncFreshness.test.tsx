@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
+import { renderWithSync } from "../test/sync";
 import { SyncFreshness } from "./SyncFreshness";
 
 const entity = entities[0]!;
@@ -38,7 +39,6 @@ describe("GL-25 sync freshness", () => {
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
@@ -70,7 +70,6 @@ describe("GL-25 sync freshness", () => {
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
@@ -81,27 +80,31 @@ describe("GL-25 sync freshness", () => {
     expect(within(warning("Xero")).getByText(/could not be completed/)).toBeInTheDocument();
   });
 
-  it("runs an explicit entity-scoped refresh and reloads work", async () => {
-    const changed = vi.fn();
-    const { api, fetcher } = testApi(() => ({ entityId: entity.id, xero: {}, vwork: {} }));
-    render(
+  it("GL-SYNC-10 has no sync action of its own and re-reads the status when a sync finishes", async () => {
+    let synced = false;
+    const { api, fetcher } = testApi(() => ({
+      entityId: entity.id,
+      xero: synced ? { latest: run, lastSuccess: run } : {},
+      vwork: {},
+    }));
+    const view = renderWithSync(
       <SyncFreshness
         api={api}
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={changed}
         onAccessDenied={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
-    await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-    expect(
-      fetcher.mock.calls.some(
-        ([url, init]) =>
-          String(url).includes(`/entities/${entity.id}/green-line/sync`) && init?.method === "POST",
-      ),
-    ).toBe(true);
+    const xero = await screen.findByRole("group", { name: "Xero data" });
+    expect(screen.queryByRole("button", { name: /sync/i })).toBeNull();
+    synced = true;
+    view.finishSync({ [entities[1]!.id]: 1 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    view.finishSync({ [entity.id]: 1 });
+    await waitFor(() => expect(xero).toHaveTextContent(/Xero data as at 20 Nov 2026/));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
   });
 
   it("rejects a status belonging to a different entity", async () => {
@@ -112,7 +115,6 @@ describe("GL-25 sync freshness", () => {
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
@@ -120,40 +122,27 @@ describe("GL-25 sync freshness", () => {
     expect(screen.queryByText("Synced")).not.toBeInTheDocument();
   });
 
-  it("reports a failed refresh and re-reads the last recorded status", async () => {
-    const changed = vi.fn();
-    const { api, fetcher } = testApi((_url, init) =>
-      init?.method === "POST"
-        ? new Response(JSON.stringify({ code: "QUOTE_SYNC_COMPLETENESS_UNVERIFIED" }), {
-            status: 409,
-            headers: { "Content-Type": "application/problem+json" },
-          })
-        : {
-            entityId: entity.id,
-            xero: { latest: failure, lastSuccess: run, lastFailure: failure },
-            vwork: {},
-          },
+  it("GL-SYNC-10 keeps the shown status when the re-read after a sync fails", async () => {
+    let broken = false;
+    const { api } = testApi(() =>
+      broken
+        ? new Response("{}", { status: 500 })
+        : { entityId: entity.id, xero: { latest: run, lastSuccess: run }, vwork: {} },
     );
-    render(
+    const view = renderWithSync(
       <SyncFreshness
         api={api}
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={changed}
         onAccessDenied={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "could not confirm that all quotes were returned",
-    );
-    expect(changed).toHaveBeenCalledOnce();
-    await waitFor(() =>
-      expect(
-        fetcher.mock.calls.filter(([, init]) => !init?.method || init.method === "GET").length,
-      ).toBeGreaterThan(1),
-    );
+    const xero = await screen.findByRole("group", { name: "Xero data" });
+    broken = true;
+    view.finishSync({ [entity.id]: 1 });
+    expect(await screen.findByText("Sync status is unavailable. Try again.")).toBeInTheDocument();
+    expect(xero).toHaveTextContent(/Xero data as at 20 Nov 2026/);
   });
 
   it("does not show a late response from the previous entity", async () => {
@@ -170,7 +159,6 @@ describe("GL-25 sync freshness", () => {
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
@@ -181,7 +169,6 @@ describe("GL-25 sync freshness", () => {
         header={header}
         entity={entities[1]!}
         profile={profile}
-        onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
@@ -202,7 +189,6 @@ describe("UI-ALIGN-02 sync status in the page header", () => {
         header={header}
         entity={entity}
         profile={profile}
-        onChanged={vi.fn()}
         onAccessDenied={vi.fn()}
       />,
     );
@@ -225,28 +211,5 @@ describe("UI-ALIGN-02 sync status in the page header", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/latest Xero sync did not complete/)).toBeNull();
-  });
-
-  it("shows Syncing while the requested refresh is in progress", async () => {
-    let finish!: (value: unknown) => void;
-    const held = new Promise((resolve) => {
-      finish = resolve;
-    });
-    const idle = { entityId: entity.id, xero: {}, vwork: {} };
-    const { api } = testApi((_url, init) => (init?.method === "POST" ? held : idle));
-    render(
-      <SyncFreshness
-        api={api}
-        header={header}
-        entity={entity}
-        profile={profile}
-        onChanged={vi.fn()}
-        onAccessDenied={vi.fn()}
-      />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Sync now" }));
-    expect(await screen.findByRole("button", { name: "Syncing…" })).toBeDisabled();
-    finish(idle);
-    expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
   });
 });

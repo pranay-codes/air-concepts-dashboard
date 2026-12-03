@@ -20,6 +20,7 @@ import {
   type VworkJob,
   type VworkJobDetail,
 } from "./contracts";
+import { useRefreshOnSync } from "../sync/syncRevision";
 
 type Dialog = "invoice" | "mark" | "link" | "unlink" | "no-invoice" | null;
 
@@ -122,6 +123,7 @@ export function VworkJobPanel({
     [api, entityId, jobId, onAccessDenied],
   );
   const resource = useResource(`vwork-job:${scope}`, load);
+  useRefreshOnSync(resource.revalidate, entityId);
   const action = useAction(scope);
   // A local result stands only until the next server read, so the panel never shows an older copy.
   const [override, setOverride] = useState<{
@@ -193,6 +195,9 @@ export function VworkJobPanel({
       </p>
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {action.error ? <Failure error={action.error} /> : null}
+      {resource.error ? (
+        <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
+      ) : null}
       {reason ? <Notice>{reason}</Notice> : null}
       <div className="card">
         <h2>vWork</h2>
@@ -229,20 +234,6 @@ export function VworkJobPanel({
             <a href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
               Open in vWork
             </a>
-          ) : null}
-          {canManage ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  (signal) => api.refreshVworkJob(entityId, job.id, signal),
-                  "Refreshed from vWork.",
-                )
-              }
-            >
-              Refresh from vWork
-            </button>
           ) : null}
         </div>
       </div>

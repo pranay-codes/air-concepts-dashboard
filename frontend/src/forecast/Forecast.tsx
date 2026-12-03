@@ -13,6 +13,7 @@ import { XeroItems } from "./XeroItems";
 import { History } from "./History";
 import { downloadForecast } from "./downloadForecast";
 import type { ForecastContext } from "./context";
+import { useRefreshOnSync } from "../sync/syncRevision";
 interface Props {
   api: DashboardApi;
   profile: Profile;
@@ -67,7 +68,7 @@ function EntityForecast(props: Props & { entity: Entity }) {
   );
   const scope = requestedYear ?? "current";
   const resource = useResource(`${props.profile.subject}:${props.entity.id}:${scope}:${tab}`, load);
-  const action = useAction(`${props.profile.subject}:${props.entity.id}:${scope}:sync`);
+  useRefreshOnSync(resource.revalidate, entity.id);
   const exportAction = useAction(`${props.profile.subject}:${props.entity.id}:grid-export`);
   const loadedYear = resource.data ? yearOf(resource.data.financialYearStart) : requestedYear;
   function changed() {
@@ -118,21 +119,8 @@ function EntityForecast(props: Props & { entity: Entity }) {
     <div aria-busy={resource.status === "loading" || resource.status === "refreshing"}>
       <ForecastHeader
         entityName={props.entity.displayName}
-        lastSync={resource.data?.lastSuccessfulSyncAt}
+        lastSync={resource.data?.lastSuccessfulSyncAt ?? null}
         stale={resource.data?.syncStale}
-        busy={action.busy}
-        onSync={() => {
-          void action
-            .run(
-              (signal) => props.api.syncForecast(props.entity.id, signal),
-              (error) => {
-                if (isAccessFailure(error)) props.onAccessDenied();
-              },
-            )
-            .then((result) => {
-              if (result) changed();
-            });
-        }}
         onExport={
           resource.data && !exportAction.busy
             ? () => {
@@ -160,13 +148,6 @@ function EntityForecast(props: Props & { entity: Entity }) {
             View sync history
           </button>
         </Notice>
-      ) : null}
-      {action.error ? (
-        <Failure
-          error={action.error}
-          onRetry={() => setTab("History")}
-          label="Check sync history"
-        />
       ) : null}
       {exportAction.busy ? <p role="status">Preparing forecast workbook…</p> : null}
       {exportAction.error ? <Failure error={exportAction.error} /> : null}

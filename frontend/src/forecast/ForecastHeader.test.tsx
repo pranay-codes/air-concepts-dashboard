@@ -42,7 +42,7 @@ describe("forecast header subtitle", () => {
 describe("Xero sync time", () => {
   it("shows the sync time in Pacific/Auckland without a zone name or a page-load time", () => {
     const { container } = render(
-      <ForecastHeader entityName="Alpha" onSync={vi.fn()} lastSync="2026-11-11T01:16:00Z" />,
+      <ForecastHeader entityName="Alpha" lastSync="2026-11-11T01:16:00Z" />,
     );
 
     const text = container.textContent ?? "";
@@ -55,26 +55,22 @@ describe("Xero sync time", () => {
 
   it("uses New Zealand standard time when daylight saving is not in effect", () => {
     const { container } = render(
-      <ForecastHeader entityName="Alpha" onSync={vi.fn()} lastSync="2026-07-01T00:00:00Z" />,
+      <ForecastHeader entityName="Alpha" lastSync="2026-07-01T00:00:00Z" />,
     );
     expect(container.textContent).toContain("Xero data as at 1 Jul 2026, 12:00 pm");
   });
 
   it("says when the sync time is unknown instead of showing a placeholder date", () => {
-    const { rerender, container } = render(
-      <ForecastHeader entityName="Alpha" onSync={vi.fn()} lastSync={null} />,
-    );
+    const { rerender, container } = render(<ForecastHeader entityName="Alpha" lastSync={null} />);
     expect(container.textContent).toContain("Xero sync time unknown");
 
-    rerender(<ForecastHeader entityName="Alpha" onSync={vi.fn()} lastSync="not-a-date" />);
+    rerender(<ForecastHeader entityName="Alpha" lastSync="not-a-date" />);
     expect(container.textContent).toContain("Xero sync time unknown");
     expect(container.querySelector("time")).toBeNull();
   });
 
   it("marks stale data with a text label", () => {
-    render(
-      <ForecastHeader entityName="Alpha" onSync={vi.fn()} lastSync="2026-11-11T01:16:00Z" stale />,
-    );
+    render(<ForecastHeader entityName="Alpha" lastSync="2026-11-11T01:16:00Z" stale />);
     expect(screen.getByText("Stale or not synced")).toBeTruthy();
   });
 });
