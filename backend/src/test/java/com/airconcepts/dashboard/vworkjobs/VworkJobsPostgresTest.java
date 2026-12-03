@@ -251,7 +251,7 @@ class VworkJobsPostgresTest {
       assertThat(world.invoicing(job.id())).isEqualTo("INVOICED");
       assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_notes where status='POSTED' and kind='INVOICED' and xero_invoice_id=?", Integer.class, invoice.id())).isEqualTo(1);
       world.workflow.evaluate(world.entity, job.id());
-      assertThat(world.vwork.job(world.credential, job.id()).notes()).containsExactly("Invoiced in Xero: INV-1 on 02 December 2026.");
+      assertThat(world.vwork.job(world.credential, job.id()).notes()).containsExactly("invoice - INV-1");
       assertThat(jdbc.queryForObject("select owner_id from public.vwork_jobs where vwork_job_id=?", UUID.class, job.id())).isNull();
     });
   }
@@ -358,7 +358,7 @@ class VworkJobsPostgresTest {
       world.record(job, world.clock.instant());
       var notesRepository = new VworkJobNoteRepository(jdbc);
       var invoice = UUID.randomUUID();
-      var id = notesRepository.enqueue(world.entity, world.idOf(job.id()), VworkJobNoteService.Kind.DRAFT_CREATED, invoice, "Draft Xero invoice created: INV-1 on 02 December 2026.", world.admin);
+      var id = notesRepository.enqueue(world.entity, world.idOf(job.id()), VworkJobNoteService.Kind.DRAFT_CREATED, invoice, VworkJobNoteService.body("INV-1"), world.admin);
       assertThat(notesRepository.enqueue(world.entity, world.idOf(job.id()), VworkJobNoteService.Kind.DRAFT_CREATED, invoice, "again", world.admin)).isEqualTo(id);
       assertThat(notesRepository.claim(id, false, 10, Instant.now().plusSeconds(120))).isPresent();
       assertThat(notesRepository.claim(id, false, 10, Instant.now().plusSeconds(120))).isEmpty();
@@ -368,7 +368,7 @@ class VworkJobsPostgresTest {
       assertThat(notesRepository.due(10, 10)).contains(id);
       assertThat(world.notes.deliver(id).outcome()).isEqualTo(VworkJobNoteService.Outcome.POSTED);
       assertThat(world.notes.deliver(id).outcome()).isEqualTo(VworkJobNoteService.Outcome.ALREADY_POSTED);
-      assertThat(world.vwork.job(world.credential, job.id()).notes()).containsExactly("Draft Xero invoice created: INV-1 on 02 December 2026.");
+      assertThat(world.vwork.job(world.credential, job.id()).notes()).containsExactly("invoice - INV-1");
     });
   }
 
