@@ -27,6 +27,10 @@ const messages = {
     "Xero refresh needs a confirmed invoice check before it can finish.",
   INVOICE_SYNC_PARTIAL:
     "Some invoice checks could not be completed. Retry or ask an administrator to review.",
+  INVOICE_STATUS_PARTIAL: "Some invoices could not be checked in Xero. Try again shortly.",
+  INVOICE_STATUS_REMAINING: "Not all invoices were checked. The rest are checked on the next sync.",
+  INVOICE_STATUS_CHECK_FAILED: "Invoice statuses were not checked. Try again.",
+  GREEN_LINE_DISABLED: "The workflow is not enabled for this entity.",
   XERO_DAILY_BUDGET_RESERVED: "Xero's daily request allowance is nearly used. Try again later.",
   XERO_DAILY_BUDGET_UNAVAILABLE:
     "Xero's remaining request allowance could not be checked. Try again later.",

@@ -6,6 +6,7 @@ import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
+import { useRefresh } from "../workitems/useRefresh";
 import { MarkInvoicedDialog } from "./MarkInvoicedDialog";
 import { VworkJobPanel } from "./VworkJobPanel";
 import {
@@ -109,6 +110,7 @@ export function VworkJobs({
     [api, entity.id, state.query, onAccessDenied],
   );
   const resource = useResource(JSON.stringify([scope, state.query]), load, state.scope === scope);
+  const pull = useRefresh(api, scope, [entity], resource.refresh);
   const loadOwners = useCallback((signal: AbortSignal) => api.staff(signal), [api]);
   const owners = useResource(`vwork-owners:${profile.subject}`, loadOwners, canManage);
 
@@ -378,10 +380,13 @@ export function VworkJobs({
             <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
           ) : null}
         </div>
-        <button type="button" onClick={resource.refresh} disabled={busy}>
-          Refresh jobs
+        <button type="button" onClick={pull.run} disabled={busy || pull.busy}>
+          {pull.busy ? "Refreshing…" : "Refresh jobs"}
         </button>
       </header>
+      {pull.message ? (
+        <Notice tone="warning">{pull.message} Showing the latest recorded data.</Notice>
+      ) : null}
       <div role="tablist" aria-label="Job views" className="tabs">
         {tabs.map((tab) => (
           <button

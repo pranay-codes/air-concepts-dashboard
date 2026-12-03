@@ -277,6 +277,14 @@ class CompletedJobWorkflowTest {
     verify(repository, never()).apply(eq(row.id()), anyInt(), any());
   }
 
+  @Test void glStatus09_aFailedCheckRecordsItsTimeSoTheJobCannotBlockTheQueue() {
+    var row = row(InvoicingStatus.READY_TO_INVOICE, admin, null);
+    when(gateway.find(eq(access), any(), any())).thenThrow(new ProviderFailure("XERO_UNAVAILABLE", "down", 503, null));
+    workflow.evaluate(entity, "55");
+    verify(repository).touchInvoiceCheck(row.id(), JobRows.NOW);
+    verify(repository, never()).apply(eq(row.id()), anyInt(), any());
+  }
+
   @Test void glvj04_aEntityWithoutAXeroConnectionStillQueuesTheJobWithAReason() {
     var row = row(InvoicingStatus.NOT_COMPLETED, null, null);
     when(xero.systemAccess(entity)).thenThrow(new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.CONFLICT, "XERO_NOT_CONNECTED", "x"));

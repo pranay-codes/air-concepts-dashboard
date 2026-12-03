@@ -248,7 +248,11 @@ function WorkflowForm({
         Enable automatic sync
       </label>
       <label htmlFor={`${prefix}-sync-interval`}>Sync interval in minutes</label>
-      <p>Actual timing depends on sync duration and provider limits.</p>
+      <p>
+        Each sync reads Xero quotes, changed vWork jobs and the status of invoices awaiting sending.
+        Short intervals use more of Xero&apos;s daily request limit. Actual timing depends on sync
+        duration and provider limits.
+      </p>
       <input
         id={`${prefix}-sync-interval`}
         type="number"

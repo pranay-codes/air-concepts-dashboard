@@ -296,3 +296,57 @@ describe("UI-ALIGN My Work matches the forecast screen", () => {
     expect(screen.getByRole("button", { name: "Open Q-100" })).toHaveClass("row-title");
   });
 });
+
+describe("GL-STATUS-09 Refresh My Work pulls the latest information", () => {
+  function serve(entity: (typeof entities)[number] | null, sync?: (url: URL) => unknown) {
+    const synced: string[] = [];
+    const { api, fetcher } = testApi((url, init) => {
+      if (url.pathname.endsWith("/green-line/sync")) {
+        const id = url.pathname.split("/")[4]!;
+        if (init?.method === "POST") {
+          synced.push(id);
+          if (sync) return sync(url);
+        }
+        return { entityId: id, xero: {}, vwork: {} };
+      }
+      return result(entities[0]!.id);
+    });
+    render(view(api, entity));
+    const reloads = () =>
+      fetcher.mock.calls.filter(([url]) => String(url).includes("my-work")).length;
+    return { synced, reloads };
+  }
+
+  it("syncs the selected entity and then reloads", async () => {
+    const { synced, reloads } = serve(entities[0]!);
+    await screen.findByText("Q-100");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh My Work" }));
+    await waitFor(() => expect(reloads()).toBe(2));
+    expect(synced).toEqual([entities[0]!.id]);
+  });
+
+  it("syncs each authorised entity in turn in the aggregate view", async () => {
+    const { synced, reloads } = serve(null);
+    await screen.findByText("Q-100");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh My Work" }));
+    await waitFor(() => expect(reloads()).toBe(2));
+    expect(synced).toEqual(entities.map((item) => item.id));
+  });
+
+  it("names the entity that could not be synced and still reloads", async () => {
+    const { reloads } = serve(null, (url) =>
+      url.pathname.includes(entities[1]!.id)
+        ? new Response(JSON.stringify({ code: "INVOICE_STATUS_PARTIAL" }), {
+            status: 409,
+            headers: { "Content-Type": "application/problem+json" },
+          })
+        : { entityId: entities[0]!.id, xero: {}, vwork: {} },
+    );
+    await screen.findByText("Q-100");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh My Work" }));
+    expect(
+      await screen.findByText(/long organisation name: Some invoices could not be checked/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(reloads()).toBe(2));
+  });
+});

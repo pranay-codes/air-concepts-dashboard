@@ -125,6 +125,70 @@ class GreenLineSyncServiceTest {
     verify(repository).succeed(eq(entity), eq(run), eq(access), argThat(result -> result.created() == 1), eq(now));
   }
 
+  private final InvoiceStatusRefresh invoiceStatuses = mock(InvoiceStatusRefresh.class);
+
+  private GreenLineSyncService withInvoiceStatuses() {
+    return new GreenLineSyncService(repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), null, null, invoiceStatuses);
+  }
+
+  private void quotesSucceed(String trigger, UUID triggeredBy) {
+    when(repository.begin(entity, trigger, triggeredBy, now)).thenReturn(run);
+    when(connections.authorisedAccess(user, entity)).thenReturn(access);
+    when(connections.systemAccess(entity)).thenReturn(access);
+    when(sync.run(eq(entity), any(), isNull())).thenReturn(new QuoteSync.Result(0, 0, 0, 0, 0, 0, true));
+  }
+
+  @Test void glStatus09_manualAndScheduledSyncBothCheckInvoiceStatus() {
+    quotesSucceed("MANUAL", actor);
+    quotesSucceed("SCHEDULED", null);
+    when(invoiceStatuses.refresh(eq(entity), any())).thenReturn(new InvoiceStatusRefresh.Result(1, 0, 0));
+    assertThat(withInvoiceStatuses().runManual(user, entity)).isEqualTo(run);
+    when(repository.claimDue(now)).thenReturn(List.of(entity));
+    withInvoiceStatuses().runScheduledDue();
+    verify(invoiceStatuses, times(2)).refresh(eq(entity), any());
+  }
+
+  @Test void glStatus09_invoiceStatusIsCheckedEvenWhenTheQuoteSyncFails() {
+    quotesSucceed("MANUAL", actor);
+    when(sync.run(eq(entity), any(), isNull())).thenThrow(new ApiFailure(HttpStatus.CONFLICT,
+        "QUOTE_SYNC_COMPLETENESS_UNVERIFIED", "Not verified."));
+    when(invoiceStatuses.refresh(eq(entity), any())).thenReturn(new InvoiceStatusRefresh.Result(1, 0, 0));
+    assertThatThrownBy(() -> withInvoiceStatuses().runManual(user, entity))
+        .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("QUOTE_SYNC_COMPLETENESS_UNVERIFIED"));
+    verify(invoiceStatuses).refresh(eq(entity), any());
+  }
+
+  @Test void glStatus09_aRefusedSyncChecksNothing() {
+    when(repository.begin(entity, "MANUAL", actor, now))
+        .thenThrow(new ApiFailure(HttpStatus.TOO_MANY_REQUESTS, "SYNC_RATE_LIMITED", "Wait."));
+    assertThatThrownBy(() -> withInvoiceStatuses().runManual(user, entity)).isInstanceOf(ApiFailure.class);
+    verifyNoInteractions(invoiceStatuses);
+  }
+
+  @Test void glStatus09_uncheckedInvoicesAreReported() {
+    quotesSucceed("MANUAL", actor);
+    when(invoiceStatuses.refresh(eq(entity), any())).thenReturn(new InvoiceStatusRefresh.Result(1, 1, 0));
+    assertThatThrownBy(() -> withInvoiceStatuses().runManual(user, entity))
+        .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("INVOICE_STATUS_PARTIAL"));
+  }
+
+  @Test void glStatus09_invoicesLeftForTheNextSyncAreReported() {
+    quotesSucceed("MANUAL", actor);
+    when(invoiceStatuses.refresh(eq(entity), any())).thenReturn(new InvoiceStatusRefresh.Result(1, 0, 2));
+    assertThatThrownBy(() -> withInvoiceStatuses().runManual(user, entity))
+        .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("INVOICE_STATUS_REMAINING"));
+  }
+
+  @Test void glStatus09_unexpectedInvoiceCheckErrorsAreRedacted() {
+    quotesSucceed("MANUAL", actor);
+    when(invoiceStatuses.refresh(eq(entity), any())).thenThrow(new IllegalStateException("private upstream content"));
+    assertThatThrownBy(() -> withInvoiceStatuses().runManual(user, entity))
+        .isInstanceOfSatisfying(ApiFailure.class, error -> {
+          assertThat(error.code()).isEqualTo("INVOICE_STATUS_CHECK_FAILED");
+          assertThat(error.getMessage()).doesNotContain("private upstream content");
+        });
+  }
+
   @Test void gl25_xeroFailureDoesNotPreventIndependentVworkRun() {
     var vwork = mock(VworkSync.class);
     var vworkConnections = mock(VworkConnectionService.class);

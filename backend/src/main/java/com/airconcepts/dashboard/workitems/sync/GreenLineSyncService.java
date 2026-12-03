@@ -24,14 +24,20 @@ public class GreenLineSyncService {
   private final Clock clock;
   private final VworkSync vwork;
   private final VworkConnectionService vworkConnections;
+  private final InvoiceStatusRefresh invoiceStatuses;
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock) {
     this(repository, quotes, connections, entities, clock, null, null);
   }
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections) {
+    this(repository, quotes, connections, entities, clock, vwork, vworkConnections, null);
+  }
+  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
+      EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
+      InvoiceStatusRefresh invoiceStatuses) {
     this.repository = repository; this.quotes = quotes; this.connections = connections; this.entities = entities; this.clock = clock;
-    this.vwork = vwork; this.vworkConnections = vworkConnections;
+    this.vwork = vwork; this.vworkConnections = vworkConnections; this.invoiceStatuses = invoiceStatuses;
   }
 
   public UUID runManual(CurrentUser user, UUID entity) {
@@ -58,9 +64,10 @@ public class GreenLineSyncService {
     }
   }
 
+  /** The one sync, whether a person or the schedule asked: quotes, changed vWork jobs, then invoice status (GL-STATUS-09). */
   private UUID runBoth(UUID entity, String trigger, UUID actor, Supplier<TenantAccess> resolve) {
     UUID xeroRun = null;
-    ApiFailure xeroFailure = null, vworkFailure = null;
+    ApiFailure xeroFailure = null, vworkFailure = null, invoiceFailure = null;
     try { xeroRun = run(entity, trigger, actor, resolve); }
     catch (ApiFailure failure) {
       if ("SYNC_IN_PROGRESS".equals(failure.code()) || "SYNC_RATE_LIMITED".equals(failure.code())
@@ -71,9 +78,27 @@ public class GreenLineSyncService {
       try { runVwork(entity, trigger, actor); }
       catch (ApiFailure failure) { vworkFailure = failure; }
     }
+    if (invoiceStatuses != null) {
+      try { checkInvoiceStatuses(entity, resolve); }
+      catch (ApiFailure failure) { invoiceFailure = failure; }
+    }
     if (xeroFailure != null) throw xeroFailure;
     if (vworkFailure != null) throw vworkFailure;
+    if (invoiceFailure != null) throw invoiceFailure;
     return xeroRun;
+  }
+
+  private void checkInvoiceStatuses(UUID entity, Supplier<TenantAccess> resolve) {
+    InvoiceStatusRefresh.Result result;
+    try { result = invoiceStatuses.refresh(entity, resolve); }
+    catch (ApiFailure failure) { throw failure; }
+    catch (RuntimeException failure) {
+      throw new ApiFailure(HttpStatus.INTERNAL_SERVER_ERROR, "INVOICE_STATUS_CHECK_FAILED", "Invoice statuses were not checked. Retry the refresh.");
+    }
+    if (result.failed() > 0)
+      throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_STATUS_PARTIAL", "Some invoices could not be checked in Xero. Retry the refresh.");
+    if (result.remaining() > 0)
+      throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_STATUS_REMAINING", "Not all invoices were checked. The rest are checked on the next sync.");
   }
 
   private void runVwork(UUID entity, String trigger, UUID actor) {

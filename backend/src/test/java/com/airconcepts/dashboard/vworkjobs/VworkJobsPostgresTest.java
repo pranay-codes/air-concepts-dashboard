@@ -271,6 +271,19 @@ class VworkJobsPostgresTest {
     });
   }
 
+  @Test void glStatus09_awaitingInvoiceListsUnsentInvoicesFirstForThisEntityOnly() {
+    rolledBack(world -> {
+      var ready = world.vworkJob(true); var drafted = world.vworkJob(true); var invoiced = world.vworkJob(true);
+      for (var job : List.of(ready, drafted, invoiced)) world.record(job, world.clock.instant());
+      world.xero.add(World.ref(drafted), InvoiceStatus.DRAFT, false);
+      world.xero.add(World.ref(invoiced), InvoiceStatus.AUTHORISED, true);
+      for (var job : List.of(ready, drafted, invoiced)) world.workflow.evaluate(world.entity, job.id());
+      assertThat(world.repository.awaitingInvoice(world.entity, 10)).containsExactly(drafted.id(), ready.id());
+      assertThat(world.repository.awaitingInvoice(world.entity, 1)).containsExactly(drafted.id());
+      assertThat(world.repository.awaitingInvoice(UUID.randomUUID(), 10)).isEmpty();
+    });
+  }
+
   @Test void glvj06_markInvoicedRunsEachJobIndependentlyAndIsIdempotent() {
     rolledBack(world -> {
       var sentJob = world.vworkJob(true); var draftJob = world.vworkJob(true); var bareJob = world.vworkJob(true);

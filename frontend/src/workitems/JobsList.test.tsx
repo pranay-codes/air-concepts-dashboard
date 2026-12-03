@@ -574,6 +574,21 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
     expect(screen.queryByText(/Xero sync time is not available/)).toBeNull();
   });
 
+  it("GL-STATUS-09 Refresh jobs runs the sync and then reloads", async () => {
+    const { fetcher } = serve();
+    await screen.findByText("Q-100");
+    const reloads = () =>
+      fetcher.mock.calls.filter(([url]) => String(url).includes("/work-items")).length;
+    const before = reloads();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => expect(reloads()).toBe(before + 1));
+    expect(
+      fetcher.mock.calls.some(
+        ([url, init]) => String(url).includes("/green-line/sync") && init?.method === "POST",
+      ),
+    ).toBe(true);
+  });
+
   it("UI-ALIGN-04 and UI-ALIGN-05 renders one captioned grid with readable statuses", async () => {
     serve();
     const table = await screen.findByRole("table", { name: "Service jobs · First entity" });

@@ -8,12 +8,14 @@ import { Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { PageHeader, type PageHeaderProps } from "../ui/PageHeader";
 import { syncView } from "./myWorkModel";
+import { useRefresh } from "./useRefresh";
 
 type SystemStatus = GreenLineSyncStatus["xero"];
 
 /**
  * The page header of a work screen together with the selected entity's Xero and vWork freshness:
  * "data as at" lines and "Sync now" in the header, warnings and technical details below it (UI-ALIGN-02).
+ * The page's own Refresh button, when named, runs the same sync before reloading (GL-STATUS-09).
  */
 export function SyncFreshness({
   api,
@@ -22,6 +24,8 @@ export function SyncFreshness({
   header,
   onChanged,
   onAccessDenied,
+  refreshLabel,
+  reloading = false,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -29,6 +33,8 @@ export function SyncFreshness({
   header: PageHeaderProps;
   onChanged(): void;
   onAccessDenied(): void;
+  refreshLabel?: string | undefined;
+  reloading?: boolean;
 }) {
   const key = `${profile.subject}:${profile.role}:${entity.id}`;
   const load = useCallback(
@@ -44,7 +50,13 @@ export function SyncFreshness({
   );
   const status = useResource(`sync:${key}`, load);
   const action = useAction(`sync:${key}`);
+  const pull = useRefresh(api, key, [entity], () => {
+    status.refresh();
+    onChanged();
+  });
+  const syncing = action.busy || pull.busy;
   async function refresh() {
+    pull.clear();
     const result = await action.run(
       (signal) => api.refreshGreenLine(entity.id, signal),
       (error) => {
@@ -85,9 +97,14 @@ export function SyncFreshness({
         }
         actions={
           <>
-            <button type="button" onClick={refresh} disabled={action.busy}>
+            <button type="button" onClick={refresh} disabled={syncing}>
               {action.busy ? "Syncing…" : "Sync now"}
             </button>
+            {refreshLabel ? (
+              <button type="button" onClick={pull.run} disabled={syncing || reloading}>
+                {pull.busy ? "Refreshing…" : refreshLabel}
+              </button>
+            ) : null}
             {header.actions}
           </>
         }
@@ -110,6 +127,13 @@ export function SyncFreshness({
             </Notice>
           </div>
         ))}
+      {pull.message ? (
+        <div className="page-alert">
+          <Notice tone="warning">
+            <p>{pull.message} Showing the latest recorded data.</p>
+          </Notice>
+        </div>
+      ) : null}
       {action.error ? (
         <p role="alert" className="notice error page-alert">
           {action.error instanceof ApiError && action.error.status === 403

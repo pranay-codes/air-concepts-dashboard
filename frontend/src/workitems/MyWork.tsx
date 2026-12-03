@@ -11,6 +11,7 @@ import { useMediaQuery } from "../ui/useMediaQuery";
 import { JobDetail } from "./JobDetail";
 import { SyncFreshness } from "./SyncFreshness";
 import type { WorkItem } from "./contracts";
+import { useRefresh } from "./useRefresh";
 import {
   businessToday,
   categoryCounts,
@@ -123,6 +124,8 @@ export function MyWork({
     [api, entityId, authorised, onAccessDenied],
   );
   const resource = useResource(key, load);
+  // Used by the "All entities" view; a selected entity refreshes through its sync header.
+  const pull = useRefresh(api, key, entities, resource.refresh);
   useEffect(() => {
     if (!selection && resource.status === "success" && restore.current) {
       document.getElementById(`mywork-action-${restore.current}`)?.focus();
@@ -329,12 +332,8 @@ export function MyWork({
     meta: data ? (
       <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
     ) : null,
-    actions: data ? (
-      <button type="button" onClick={resource.refresh} disabled={resource.status === "refreshing"}>
-        Refresh My Work
-      </button>
-    ) : null,
   };
+  const reloading = resource.status === "refreshing";
   return (
     <section aria-labelledby="mywork-heading">
       {entity ? (
@@ -345,10 +344,19 @@ export function MyWork({
           header={header}
           onChanged={resource.refresh}
           onAccessDenied={onAccessDenied}
+          refreshLabel={data ? "Refresh My Work" : undefined}
+          reloading={reloading}
         />
       ) : (
         <PageHeader
           {...header}
+          actions={
+            data ? (
+              <button type="button" onClick={pull.run} disabled={pull.busy || reloading}>
+                {pull.busy ? "Refreshing…" : "Refresh My Work"}
+              </button>
+            ) : null
+          }
           meta={
             <>
               <p className="page-sync-line">
@@ -359,6 +367,9 @@ export function MyWork({
           }
         />
       )}
+      {!entity && pull.message ? (
+        <Notice tone="warning">{pull.message} Showing the latest recorded data.</Notice>
+      ) : null}
       {resource.status === "loading" ? <Loading label="Loading your work…" /> : null}
       {resource.status === "error" ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry My Work" />

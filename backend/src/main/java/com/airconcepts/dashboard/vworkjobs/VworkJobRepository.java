@@ -176,6 +176,15 @@ public class VworkJobRepository {
   }
   public record RecheckTarget(UUID entityId, String vworkJobId) {}
 
+  /** One entity's jobs still awaiting invoicing: unsent invoices first, then the least recently checked (GL-STATUS-09). */
+  public List<String> awaitingInvoice(UUID entity, int limit) {
+    return jdbc.queryForList("""
+        select vwork_job_id from public.vwork_jobs
+        where entity_id=? and invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW') and not vwork_deleted
+        order by (invoicing_status<>'INVOICE_CREATED'),last_invoice_check_at nulls first,id limit ?
+        """, String.class, entity, limit);
+  }
+
   /** Completed jobs never checked against Xero (the lookup failed or the entity was not connected at the time). */
   public List<RecheckTarget> uncheckedCompleted(int limit) {
     return jdbc.query("""
