@@ -162,7 +162,7 @@ class CompletedJobWorkflowTest {
     var change = change(row);
     assertThat(change.ownerId()).isNull();
     assertThat(change.invoicedAt()).isEqualTo(JobRows.NOW);
-    verify(notes).enqueue(entity, row.id(), VworkJobNoteService.Kind.INVOICED, sent.id(), "Invoiced in Xero: INV-001234 on 02 December 2026.", null);
+    verify(notes).enqueue(entity, row.id(), VworkJobNoteService.Kind.INVOICED, sent.id(), "invoice - INV-001234", null);
     verify(notes).deliver(noteId);
   }
 

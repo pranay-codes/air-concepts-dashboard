@@ -1,7 +1,6 @@
 package com.airconcepts.dashboard.vworkjobs;
 
 import com.airconcepts.dashboard.invoices.InvoiceStatus;
-import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.web.ProviderFailure;
 import com.airconcepts.dashboard.workitems.operations.InvoiceGateway;
@@ -195,9 +194,8 @@ public class CompletedJobWorkflow {
     boolean newlyReady = next == InvoicingStatus.READY_TO_INVOICE && (row.invoicing() != InvoicingStatus.READY_TO_INVOICE || !Objects.equals(nextOwner, row.ownerId()));
     if (newlyReady && nextOwner != null && !row.historic()) repository.enqueueNotification(entity, row.id(), nextOwner);
     if (enqueueInvoicedNote && invoice != null) {
-      var date = invoice.date() != null ? invoice.date() : BusinessTime.dateOf(now);
       noteIds.add(notes.enqueue(entity, row.id(), VworkJobNoteService.Kind.INVOICED, invoice.id(),
-          VworkJobNoteService.body(VworkJobNoteService.Kind.INVOICED, invoice.number(), invoice.reference(), date), null));
+          VworkJobNoteService.body(invoice.number()), null));
     }
     return new Applied(next, review, List.copyOf(noteIds));
   }

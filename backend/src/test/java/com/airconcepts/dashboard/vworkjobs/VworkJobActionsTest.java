@@ -55,28 +55,38 @@ class VworkJobActionsTest {
     when(xero.authorisedAccess(user, entity)).thenReturn(access);
     when(staff.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
     when(workflow.apply(eq(entity), eq("55"), eq(3), any())).thenReturn(new CompletedJobWorkflow.Applied(InvoicingStatus.INVOICE_CREATED, null, List.of()));
+    lenient().when(notes.enqueue(any(), any(), any(), any(), anyString(), any())).thenAnswer(call -> UUID.randomUUID());
   }
   private XeroInvoiceClient.WorkflowInvoice xeroInvoice(InvoiceStatus status, UUID contact) {
-    return new XeroInvoiceClient.WorkflowInvoice(invoiceId, "INV-5", status, BigDecimal.TEN, BigDecimal.TEN, null, false, "J-55", contact, LocalDate.of(2026, 12, 2));
+    return xeroInvoice(status, contact, false);
+  }
+  private XeroInvoiceClient.WorkflowInvoice xeroInvoice(InvoiceStatus status, UUID contact, boolean sent) {
+    return new XeroInvoiceClient.WorkflowInvoice(invoiceId, "INV-5", status, BigDecimal.TEN, BigDecimal.TEN, null, sent, "J-55", contact, LocalDate.of(2026, 12, 2));
   }
 
   @Test void glvj07_aSalesInvoiceFromTheEntitysOwnXeroOrganisationIsLinkedAndAudited() {
     job(InvoicingStatus.READY_TO_INVOICE, null);
+    var note = UUID.randomUUID();
     when(gateway.read(access, invoiceId)).thenReturn(xeroInvoice(InvoiceStatus.DRAFT, null));
+    when(notes.enqueue(entity, row.id(), VworkJobNoteService.Kind.DRAFT_CREATED, invoiceId, "invoice - INV-5", actor)).thenReturn(note);
     actions.linkInvoice(user, entity, "55", 3, invoiceId);
     var captor = ArgumentCaptor.forClass(CompletedJobWorkflow.Discovery.class);
     verify(workflow).apply(eq(entity), eq("55"), eq(3), captor.capture());
     assertThat(captor.getValue().invoice().origin()).isEqualTo("MANUAL");
     assertThat(captor.getValue().invoice().tenantId()).isEqualTo(tenant);
     verify(repository).event(entity, row.id(), actor, "USER", "INVOICE_LINKED", "MANUAL", null, invoiceId.toString());
+    verify(notes).enqueue(entity, row.id(), VworkJobNoteService.Kind.DRAFT_CREATED, invoiceId, "invoice - INV-5", actor);
+    verify(notes).deliver(note);
   }
 
   @Test void glvj07_aSentInvoiceLinkedByHandQueuesTheInvoicedNoteThroughTheSameService() {
     job(InvoicingStatus.READY_TO_INVOICE, null);
     var note = UUID.randomUUID();
-    when(gateway.read(access, invoiceId)).thenReturn(xeroInvoice(InvoiceStatus.AUTHORISED, null));
+    when(gateway.read(access, invoiceId)).thenReturn(xeroInvoice(InvoiceStatus.AUTHORISED, null, true));
     when(workflow.apply(eq(entity), eq("55"), eq(3), any())).thenReturn(new CompletedJobWorkflow.Applied(InvoicingStatus.INVOICED, null, List.of(note)));
+    when(notes.enqueue(entity, row.id(), VworkJobNoteService.Kind.INVOICED, invoiceId, "invoice - INV-5", actor)).thenReturn(note);
     actions.linkInvoice(user, entity, "55", 3, invoiceId);
+    verify(notes).enqueue(entity, row.id(), VworkJobNoteService.Kind.INVOICED, invoiceId, "invoice - INV-5", actor);
     verify(notes).deliver(note);
   }
 
@@ -90,6 +100,7 @@ class VworkJobActionsTest {
     assertThatThrownBy(() -> actions.linkInvoice(user, entity, "55", 3, invoiceId)).isInstanceOfSatisfying(ApiFailure.class,
         failure -> assertThat(failure.code()).isEqualTo("INVOICE_NOT_FOUND"));
     verify(workflow, never()).apply(any(), any(), anyInt(), any());
+    verifyNoInteractions(notes);
   }
 
   @Test void glvj01_aJobHoldsOnlyOneInvoiceSoALinkNeedsTheOldOneUnlinkedFirst() {

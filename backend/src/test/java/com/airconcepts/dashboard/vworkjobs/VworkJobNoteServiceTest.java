@@ -9,7 +9,6 @@ import com.airconcepts.dashboard.vwork.VworkConnectionService;
 import com.airconcepts.dashboard.vwork.VworkCredential;
 import com.airconcepts.dashboard.vwork.VworkFailure;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +24,7 @@ class VworkJobNoteServiceTest {
   private final MockVworkClient vwork = new MockVworkClient();
   private final VworkCredential credential = new VworkCredential("synthetic");
   private final Clock clock = Clock.fixed(JobRows.NOW, ZoneOffset.UTC);
-  private final String body = "Invoiced in Xero: INV-001234 on 02 December 2026.";
+  private final String body = "invoice - INV-001234";
   private String vworkJobId;
 
   private VworkJobNoteService service(boolean enabled) {
@@ -36,14 +35,10 @@ class VworkJobNoteServiceTest {
     return new VworkJobNoteService(repository, connections, clock, enabled);
   }
 
-  @Test void glvj05_theNoteTextNamesTheInvoiceAndDateAsSpecified() {
-    assertThat(VworkJobNoteService.body(VworkJobNoteService.Kind.DRAFT_CREATED, "INV-001234", null, LocalDate.of(2026, 12, 2)))
-        .isEqualTo("Draft Xero invoice created: INV-001234 on 02 December 2026.");
-    assertThat(VworkJobNoteService.body(VworkJobNoteService.Kind.INVOICED, "INV-001234", null, LocalDate.of(2026, 12, 2)))
-        .isEqualTo("Invoiced in Xero: INV-001234 on 02 December 2026.");
-    assertThat(VworkJobNoteService.body(VworkJobNoteService.Kind.INVOICED, null, "J-55 / Q-1", LocalDate.of(2026, 12, 2)))
-        .isEqualTo("Invoiced in Xero: J-55 / Q-1 on 02 December 2026.");
-    assertThat(VworkJobNoteService.body(VworkJobNoteService.Kind.INVOICED, " ", null, LocalDate.of(2026, 12, 2))).contains("number pending");
+  @Test void glvj11_theNoteUsesTheXeroInvoiceNumberAndNeverItsUuidOrReference() {
+    assertThat(VworkJobNoteService.body(" INV-00001 ")).isEqualTo("invoice - INV-00001");
+    assertThat(VworkJobNoteService.body(null)).isEqualTo("invoice - number pending");
+    assertThat(VworkJobNoteService.body(" ")).isEqualTo("invoice - number pending");
   }
 
   @Test void glvj06_theNoteIsAppendedAndEveryExistingNoteIsPreserved() {

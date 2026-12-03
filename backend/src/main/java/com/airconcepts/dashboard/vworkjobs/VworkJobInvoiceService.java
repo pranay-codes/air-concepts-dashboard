@@ -193,9 +193,8 @@ public class VworkJobInvoiceService {
           invoice.id().toString());
       // A draft that now exists is reported to vWork once; an invoice already sent is reported as invoiced by the workflow.
       if (applied[0].status() == InvoicingStatus.INVOICE_CREATED) {
-        LocalDate date = invoice.date() != null ? invoice.date() : BusinessTime.today(clock);
         noteIds.add(notes.enqueue(entity, row.id(), VworkJobNoteService.Kind.DRAFT_CREATED, invoice.id(),
-            VworkJobNoteService.body(VworkJobNoteService.Kind.DRAFT_CREATED, invoice.number(), invoice.reference(), date), actor));
+            VworkJobNoteService.body(invoice.number()), actor));
       }
     });
     noteIds.addAll(applied[0].notes());
