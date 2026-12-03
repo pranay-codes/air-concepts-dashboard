@@ -152,8 +152,9 @@ public class CompletedJobWorkflow {
     boolean enqueueInvoicedNote = false;
     switch (discovery.kind()) {
       case UNAVAILABLE -> {
-        // The check could not be made. A job already in a finance state keeps it and is checked again later.
-        if (row.invoicing() != InvoicingStatus.NOT_COMPLETED) return null;
+        // The check could not be made. A job already in a finance state keeps it and is checked again later; recording the
+        // attempt moves it behind the others, so a job that keeps failing cannot hold up the rest.
+        if (row.invoicing() != InvoicingStatus.NOT_COMPLETED) { repository.touchInvoiceCheck(row.id(), now); return null; }
         next = InvoicingStatus.READY_TO_INVOICE; review = discovery.reason(); checkedAt = null;
       }
       case NONE -> { next = InvoicingStatus.READY_TO_INVOICE; review = noOwner; invoice = null; invoicedAt = null; }

@@ -472,6 +472,8 @@ export function JobsList({
         profile={profile}
         onChanged={resource.refresh}
         onAccessDenied={onAccessDenied}
+        refreshLabel="Refresh jobs"
+        reloading={busy}
         header={{
           title: "Service jobs",
           headingId: "jobs-heading",
@@ -483,11 +485,6 @@ export function JobsList({
           meta: resource.loadedAt ? (
             <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
           ) : null,
-          actions: (
-            <button type="button" onClick={resource.refresh} disabled={busy}>
-              Refresh jobs
-            </button>
-          ),
         }}
       />
       <div className="work-toolbar">

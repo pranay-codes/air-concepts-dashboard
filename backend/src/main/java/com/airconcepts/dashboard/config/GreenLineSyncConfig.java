@@ -48,7 +48,8 @@ public class GreenLineSyncConfig {
   }
 
   @Bean GreenLineSyncService greenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes,
-      XeroConnectionService connections, EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections) {
-    return new GreenLineSyncService(repository, quotes, connections, entities, clock, vwork, vworkConnections);
+      XeroConnectionService connections, EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
+      InvoiceStatusRefresh invoiceStatuses) {
+    return new GreenLineSyncService(repository, quotes, connections, entities, clock, vwork, vworkConnections, invoiceStatuses);
   }
 }
