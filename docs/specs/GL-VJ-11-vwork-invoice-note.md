@@ -14,6 +14,7 @@ When a Finance Admin creates a draft invoice for a completed vWork job or links 
 
 - **GL-VJ-11**: After a Xero invoice is confirmed and linked to a completed vWork job, queue a vWork note with the exact format `invoice - {Xero invoice number}` (for example, `invoice - INV-00001`). Use the Xero invoice number, never its internal UUID or reference.
 - The note is delivered through the existing persisted, idempotent vWork note workflow. A note delivery failure does not undo a confirmed invoice or link and remains retryable.
+- Note delivery is always attempted when the vWork connection is configured; there is no `VWORK_NOTES_ENABLED` flag or disabled delivery outcome.
 - The note is queued for both draft invoice creation and manual linking of an existing invoice. Existing workflow notes for sent invoices remain supported and use the same body format.
 - No note is queued before Xero confirms the invoice and the job link is recorded.
 

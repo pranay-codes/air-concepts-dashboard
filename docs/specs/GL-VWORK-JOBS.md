@@ -40,7 +40,7 @@
 - AC-7 (GL-VJ-04): Historical completed jobs found by reconciliation appear as Ready to Invoice, are assigned, send no email, and create no invoice.
 - AC-8 (GL-VJ-05): Create draft invoice requires a user with role Director or Financial Admin, searches Xero first, links a single existing invoice instead of creating one, and refuses when the search is incomplete or ambiguous.
 - AC-9 (GL-VJ-05): A job without a quote needs a user-supplied Xero contact and every line field; nothing is defaulted.
-- AC-10 (GL-VJ-05): After creation the invoice ID is stored, the job is Invoice Created, one "Draft Xero invoice created: INV-… on 02 December 2026." note is queued, and the action becomes Review and Send Invoice.
+- AC-10 (GL-VJ-05): After creation the invoice ID is stored, the job is Invoice Created, one `invoice - INV-…` note is queued and written to the vWork job, and the action becomes Review and Send Invoice.
 - AC-11 (GL-VJ-05): An unknown outcome (timeout) marks the operation unknown and never retries blindly; the next attempt searches Xero first.
 - AC-12 (GL-VJ-06): Mark as Invoiced processes each selected job independently; a draft, unverifiable, missing or ambiguous invoice is not marked and is flagged for review; a repeat adds no second note.
 - AC-13 (GL-VJ-06): The summary reports selected, updated, already invoiced, needs review and failed (with reasons); every result is audited with user, time and result.

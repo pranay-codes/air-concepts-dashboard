@@ -126,10 +126,10 @@ class MarkInvoicedServiceTest {
     assertThat(service.markInvoiced(user, entity, List.of("1")).failed()).isEqualTo(1);
   }
 
-  @Test void glvj06_notesNotYetEnabledStillMarkTheJobInvoicedAndSayTheNoteIsPending() {
+  @Test void glvj06_aNoteWaitingForAnotherDeliveryWorkerStillMarksTheJobInvoiced() {
     var before = job("1", InvoicingStatus.INVOICE_CREATED, "COMPLETED");
     evaluates("1", before, CompletedJobWorkflow.Kind.FOUND, invoiced());
-    when(notes.deliver(noteId)).thenReturn(delivery(VworkJobNoteService.Outcome.DISABLED));
+    when(notes.deliver(noteId)).thenReturn(delivery(VworkJobNoteService.Outcome.WAITING));
     var summary = service.markInvoiced(user, entity, List.of("1"));
     assertThat(summary.updated()).isEqualTo(1);
     assertThat(summary.results().getFirst().reason()).isEqualTo("NOTE_PENDING");

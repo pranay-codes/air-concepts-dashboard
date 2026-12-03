@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -20,17 +19,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class VworkJobNoteService {
   public enum Kind { DRAFT_CREATED, INVOICED }
-  public enum Outcome { POSTED, ALREADY_POSTED, WAITING, FAILED, UNKNOWN, DISABLED, NOT_FOUND }
+  public enum Outcome { POSTED, ALREADY_POSTED, WAITING, FAILED, UNKNOWN, NOT_FOUND }
   public record Delivery(Outcome outcome, String error) {}
   static final int AUTOMATIC_ATTEMPTS = 10;
   private static final Duration LEASE = Duration.ofMinutes(2);
   private final VworkJobNoteRepository repository;
   private final VworkConnectionService connections;
   private final Clock clock;
-  private final boolean enabled;
-  public VworkJobNoteService(VworkJobNoteRepository repository, VworkConnectionService connections, Clock clock,
-      @Value("${dashboard.vwork.notes-enabled:false}") boolean enabled) {
-    this.repository = repository; this.connections = connections; this.clock = clock; this.enabled = enabled;
+  public VworkJobNoteService(VworkJobNoteRepository repository, VworkConnectionService connections, Clock clock) {
+    this.repository = repository; this.connections = connections; this.clock = clock;
   }
 
   /** The text vWork receives, for example "invoice - INV-001234". */
@@ -55,7 +52,6 @@ public class VworkJobNoteService {
   }
 
   private Delivery deliver(UUID noteId, boolean manual) {
-    if (!enabled) return new Delivery(Outcome.DISABLED, null);
     var claimed = repository.claim(noteId, manual, AUTOMATIC_ATTEMPTS, clock.instant().plus(LEASE));
     if (claimed.isEmpty()) return new Delivery(repository.isPosted(noteId) ? Outcome.ALREADY_POSTED : Outcome.WAITING, null);
     var note = claimed.get();
@@ -88,7 +84,6 @@ public class VworkJobNoteService {
     for (UUID id : repository.due(AUTOMATIC_ATTEMPTS, limit)) {
       var result = deliver(id, false);
       if (result.outcome() == Outcome.POSTED) done++;
-      if (result.outcome() == Outcome.DISABLED) break;
     }
     return done;
   }

@@ -147,7 +147,7 @@ class VworkJobsMigrationTest {
       var job = text("select id::text from public.vwork_jobs where vwork_job_id='10002'");
       var invoice = INVOICE_A;
       statement.execute("insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body) values ('" + ENTITY + "','" + job
-          + "','DRAFT_CREATED','" + invoice + "','Draft Xero invoice created: INV-1 on 02 December 2026.')");
+          + "','DRAFT_CREATED','" + invoice + "','invoice - INV-1')");
       rejected(connection, statement, "insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body) values ('" + ENTITY
           + "','" + job + "','DRAFT_CREATED','" + invoice + "','again')");
       statement.execute("insert into public.vwork_job_notifications(entity_id,job_id,kind,recipient_id) values ('" + ENTITY + "','" + job + "','READY_TO_INVOICE','" + FINANCE + "')");

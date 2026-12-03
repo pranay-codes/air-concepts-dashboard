@@ -43,7 +43,6 @@ declare -A key_for=(
   [vwork/mode]=VWORK_MODE
   [vwork/credential-encryption-key]=VWORK_CREDENTIAL_ENCRYPTION_KEY
   [vwork/job-creation-enabled]=VWORK_JOB_CREATION_ENABLED
-  [vwork/notes-enabled]=VWORK_NOTES_ENABLED
   [vwork/job-url-template]=VWORK_JOB_URL_TEMPLATE
   [vwork-jobs/scheduler-enabled]=VWORK_JOBS_SCHEDULER_ENABLED
   [vwork-jobs/backfill-days]=VWORK_JOBS_BACKFILL_DAYS

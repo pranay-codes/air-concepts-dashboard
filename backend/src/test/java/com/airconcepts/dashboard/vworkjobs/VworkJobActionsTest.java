@@ -257,9 +257,6 @@ class VworkJobActionsTest {
     when(notes.retry(entity, note)).thenReturn(new VworkJobNoteService.Delivery(VworkJobNoteService.Outcome.NOT_FOUND, null));
     assertThatThrownBy(() -> actions.retryNote(user, entity, "55", note)).isInstanceOfSatisfying(ApiFailure.class,
         failure -> assertThat(failure.code()).isEqualTo("NOTE_NOT_FOUND"));
-    when(notes.retry(entity, note)).thenReturn(new VworkJobNoteService.Delivery(VworkJobNoteService.Outcome.DISABLED, null));
-    assertThatThrownBy(() -> actions.retryNote(user, entity, "55", note)).isInstanceOfSatisfying(ApiFailure.class,
-        failure -> assertThat(failure.code()).isEqualTo("VWORK_NOTES_DISABLED"));
     verifyNoInteractions(gateway);
   }
 }

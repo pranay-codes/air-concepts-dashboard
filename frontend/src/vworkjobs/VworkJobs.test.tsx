@@ -303,7 +303,7 @@ describe("GL-VJ-05 vWork job record", () => {
       kind: "INVOICED",
       status: "FAILED",
       attempts: 2,
-      body: "Invoiced in Xero: INV-001234 on 02 December 2026.",
+      body: "invoice - INV-001234",
       error: "vWork unavailable",
     };
     const { api, fetcher } = testApi((url) => {

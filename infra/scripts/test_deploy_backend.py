@@ -52,7 +52,6 @@ BAD_VALUES = {
     "diagnostics/xero-include-bodies": "bad-bodies-value",
     "diagnostics/xero-max-body-chars": "bad-chars-value",
     "xero/invoice-idempotency-verified": "bad-idempotency-value",
-    "vwork/notes-enabled": "bad-notes-value",
     "vwork-jobs/scheduler-enabled": "bad-scheduler-value",
     "vwork-jobs/backfill-days": "bad-backfill-value",
     "vwork-jobs/notify-max-age-days": "bad-notify-value",

@@ -29,13 +29,13 @@ class VworkNoteClientTest {
 
   @Test void glvj06_theNoteIsSentAsAnUpdateOfThatJobWithTheDocumentedNoteArray() {
     var calls = new ArrayList<Sent>();
-    replying(200, job("8621412"), calls).addNote(credential, "8621412", "Invoiced in Xero: INV-001234 on 02 December 2026.");
+    replying(200, job("8621412"), calls).addNote(credential, "8621412", "invoice - INV-001234");
     var call = calls.getFirst();
     assertThat(call.method()).isEqualTo("PUT");
     assertThat(call.uri().getPath()).isEqualTo("/api/v5/jobs/8621412.xml");
     assertThat(call.uri().getQuery()).isEqualTo("api_key=synthetic-key");
     assertThat(call.headers()).containsEntry("Accept-Encoding", "gzip").containsEntry("Content-Type", "application/xml; charset=utf-8");
-    assertThat(call.body()).contains("<notes type=\"array\"><note><body>Invoiced in Xero: INV-001234 on 02 December 2026.</body></note></notes>");
+    assertThat(call.body()).contains("<notes type=\"array\"><note><body>invoice - INV-001234</body></note></notes>");
     // Only the note is sent, so every other job field is left alone.
     assertThat(call.body()).doesNotContain("<status>").doesNotContain("<steps").doesNotContain("<third_party_id>");
   }
@@ -104,8 +104,8 @@ class VworkNoteClientTest {
   @Test void glvj06_theMockProviderAppendsAndKeepsExistingNotes() {
     var mock = new MockVworkClient();
     var job = mock.manualJob(java.util.Set.of("9001"), List.of("Technician note"));
-    mock.addNote(credential, job.id(), "Draft Xero invoice created: INV-1 on 02 December 2026.");
-    assertThat(mock.job(credential, job.id()).notes()).containsExactly("Technician note", "Draft Xero invoice created: INV-1 on 02 December 2026.");
+    mock.addNote(credential, job.id(), "invoice - INV-1");
+    assertThat(mock.job(credential, job.id()).notes()).containsExactly("Technician note", "invoice - INV-1");
     assertThatThrownBy(() -> mock.addNote(credential, "missing", "x")).isInstanceOf(VworkFailure.class);
     assertThatThrownBy(() -> mock.addNote(credential, job.id(), " ")).isInstanceOf(VworkFailure.class);
   }

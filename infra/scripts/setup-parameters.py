@@ -101,7 +101,6 @@ KEYS = (
     Key("backend/vwork/mode", "String", "API VWORK_MODE (mock or live; optional)", required=False, accepts=VWORK_MODES),
     Key("backend/vwork/credential-encryption-key", "SecureString", "API VWORK_CREDENTIAL_ENCRYPTION_KEY (separate base64 32-byte key)", required=False),
     Key("backend/vwork/job-creation-enabled", "String", "API VWORK_JOB_CREATION_ENABLED (true or false; creates real jobs in live mode)", required=False, accepts=TRUE_OR_FALSE),
-    Key("backend/vwork/notes-enabled", "String", "API VWORK_NOTES_ENABLED (true or false; writes invoice notes to vWork jobs)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/vwork/job-url-template", "String", "API VWORK_JOB_URL_TEMPLATE (https URL containing {id}; optional)", required=False),
     Key("backend/vwork-jobs/scheduler-enabled", "String", "API VWORK_JOBS_SCHEDULER_ENABLED (true or false; default true)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/vwork-jobs/backfill-days", "String", "API VWORK_JOBS_BACKFILL_DAYS (integer; default 90)", required=False, accepts=WHOLE_NUMBER),
