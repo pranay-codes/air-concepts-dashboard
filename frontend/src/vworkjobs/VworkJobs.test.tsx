@@ -296,7 +296,7 @@ describe("GL-VJ-05 vWork job record", () => {
     expect(screen.queryByRole("button", { name: "Refresh from vWork" })).not.toBeInTheDocument();
   });
 
-  it("offers a retry for a failed note and reports it separately from the invoice", async () => {
+  it("reports a failed note separately from the invoice without a manual retry action", async () => {
     const invoiced = job("12", { invoicingStatus: "INVOICED", nextAction: undefined });
     const note = {
       id: uuid(40),
@@ -304,19 +304,18 @@ describe("GL-VJ-05 vWork job record", () => {
       status: "FAILED",
       attempts: 2,
       body: "invoice - INV-001234",
-      error: "vWork unavailable",
+      error: "VWORK_JOB_NOT_FOUND",
     };
     const { api, fetcher } = testApi((url) => {
-      if (url.pathname.endsWith("/retry"))
-        return { ...detail(invoiced), notes: [{ ...note, status: "PENDING" }] };
       return url.pathname.endsWith("/vwork-jobs/12")
         ? { ...detail({ ...invoiced, note }), notes: [note] }
         : (ok(url) ?? page([invoiced]));
     });
     render(view(api, profile.role, { target: "12" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Retry vWork note" }));
-    expect(await screen.findByText("Note retry requested.")).toBeInTheDocument();
-    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/notes/"))).toBe(true);
+    expect(await screen.findByText(/Latest: Failed — retry/)).toBeInTheDocument();
+    expect(screen.getByText(/VWORK_JOB_NOT_FOUND/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry vWork note" })).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/notes/"))).toBe(false);
   });
 });
 

@@ -179,9 +179,6 @@ export function VworkJobPanel({
     (status === "READY_TO_INVOICE" || status === "NEEDS_REVIEW");
   const canMark = canManage && completed && status !== "INVOICED" && status !== "NO_INVOICE_NEEDED";
   const canLink = canManage && completed && !job.invoice && status !== "NO_INVOICE_NEEDED";
-  const failedNote = detail.notes.find(
-    (note) => note.status === "FAILED" || note.status === "UNKNOWN",
-  );
   const busy = action.busy;
 
   return (
@@ -447,20 +444,6 @@ export function VworkJobPanel({
               </li>
             ))}
           </ul>
-        ) : null}
-        {canManage && failedNote ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                (signal) => api.retryVworkJobNote(entityId, job.id, failedNote.id, signal),
-                "Note retry requested.",
-              )
-            }
-          >
-            Retry vWork note
-          </button>
         ) : null}
       </div>
       <div className="card">
