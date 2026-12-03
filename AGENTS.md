@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- For vWork job creation, populate `third_party_id` with the Xero quote number (for example `QU-0023`), not the Xero quote UUID (human correction, 3 December 2026).
 - Keep vWork customer resolution simple and focused on successfully creating the job (human clarification, 2 December 2026).
 - Do not perform price checks during vWork job creation (human correction, 2 December 2026).
 - For vWork job creation, search for an existing customer by customer name as the primary match before creating a customer (human clarification, 1 December 2026).
