@@ -71,6 +71,11 @@ public class VworkJobActions {
         applied[0] = workflow.apply(entity, jobId, row.version(), found);
         if (applied[0] == null) throw changed();
         repository.event(entity, row.id(), actor, "USER", "INVOICE_LINKED", "MANUAL", null, invoiceId.toString());
+        var noteKind = CompletedJobWorkflow.isSent(invoice.sentToContact(), invoice.status())
+            ? VworkJobNoteService.Kind.INVOICED : VworkJobNoteService.Kind.DRAFT_CREATED;
+        applied[0] = new CompletedJobWorkflow.Applied(applied[0].status(), applied[0].reviewReason(),
+            append(applied[0].notes(), notes.enqueue(entity, row.id(), noteKind, invoice.id(),
+                VworkJobNoteService.body(invoice.number()), actor)));
       });
     } catch (DuplicateKeyException duplicate) {
       throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LINKED_ELSEWHERE", "This invoice is already linked to another vWork job.");
@@ -181,6 +186,11 @@ public class VworkJobActions {
     for (UUID id : new ArrayList<>(ids)) {
       try { notes.deliver(id); } catch (RuntimeException failure) { log.warn("vWork note delivery deferred"); }
     }
+  }
+  private static List<UUID> append(List<UUID> ids, UUID id) {
+    var result = new ArrayList<>(ids);
+    if (!result.contains(id)) result.add(id);
+    return List.copyOf(result);
   }
   private static UUID finance(CurrentUser user) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN);

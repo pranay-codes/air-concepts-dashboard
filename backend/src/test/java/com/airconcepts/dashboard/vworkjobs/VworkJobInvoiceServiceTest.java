@@ -139,7 +139,7 @@ class VworkJobInvoiceServiceTest {
     order.verify(operations).complete(any(), eq("CREATED"), eq(invoice.id()));
     order.verify(workflow).apply(eq(entity), eq("55"), eq(3), any());
     order.verify(notes).enqueue(entity, job.id(), VworkJobNoteService.Kind.DRAFT_CREATED, invoice.id(),
-        "Draft Xero invoice created: INV-001234 on 02 December 2026.", actor);
+        "invoice - INV-001234", actor);
     verify(notes).deliver(any());
     verify(repository).event(entity, job.id(), actor, "USER", "INVOICE_CREATED", "CREATED", null, invoice.id().toString());
   }

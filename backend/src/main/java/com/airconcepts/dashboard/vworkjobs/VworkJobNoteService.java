@@ -5,9 +5,6 @@ import com.airconcepts.dashboard.vwork.VworkConnectionService;
 import com.airconcepts.dashboard.vwork.VworkFailure;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -25,7 +22,6 @@ public class VworkJobNoteService {
   public enum Kind { DRAFT_CREATED, INVOICED }
   public enum Outcome { POSTED, ALREADY_POSTED, WAITING, FAILED, UNKNOWN, DISABLED, NOT_FOUND }
   public record Delivery(Outcome outcome, String error) {}
-  private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
   static final int AUTOMATIC_ATTEMPTS = 10;
   private static final Duration LEASE = Duration.ofMinutes(2);
   private final VworkJobNoteRepository repository;
@@ -37,13 +33,10 @@ public class VworkJobNoteService {
     this.repository = repository; this.connections = connections; this.clock = clock; this.enabled = enabled;
   }
 
-  /** The text vWork receives, for example "Invoiced in Xero: INV-001234 on 02 December 2026." */
-  public static String body(Kind kind, String invoiceNumber, String reference, LocalDate date) {
-    String label = invoiceNumber != null && !invoiceNumber.isBlank() ? invoiceNumber.strip()
-        : reference != null && !reference.isBlank() ? reference.strip() : "number pending";
-    String prefix = kind == Kind.DRAFT_CREATED ? "Draft Xero invoice created: " : "Invoiced in Xero: ";
-    String text = prefix + label + " on " + DATE.format(date) + ".";
-    return text.length() > 1000 ? text.substring(0, 1000) : text;
+  /** The text vWork receives, for example "invoice - INV-001234". */
+  public static String body(String invoiceNumber) {
+    String number = invoiceNumber != null && !invoiceNumber.isBlank() ? invoiceNumber.strip() : "number pending";
+    return "invoice - " + number;
   }
 
   /** Records the wish to write the note; a repeat returns the existing row. Runs in the caller's transaction. */
