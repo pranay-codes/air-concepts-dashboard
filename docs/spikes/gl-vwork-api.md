@@ -48,4 +48,11 @@ Because templates are shared, template identity (D5) cannot attribute a job to a
 
 **Verification required on Test:** the `group_ids` format in job responses, `updated_at` filtering and ordering, the accepted `per_page` value, and step `completed_at` on completed jobs.
 
+**Account observation, 3 December 2026** (one read-only request run by the human; no request was made by an agent). A group search (`group_ids`, `updated_at` 90 days back, `page=1`, `per_page=200`) matched 42 jobs and answered `current_page="1" per_page="42" total_pages="1" total_entries="42"`.
+
+- `per_page` in the reply is the number of jobs returned, not the size asked for. The dashboard accepts any value from zero to the size asked for, and takes later pages from `total_pages`.
+- All 42 jobs passed the script's checks of status, `group_ids`, date formats, repeated fields and note limits.
+- Requests need `Accept-Encoding: gzip`, as the [Tech Notes](https://apidocs.vworkapp.com/v5-jobs/section/tech-notes) state; a request without it returned HTTP 406.
+- Still unverified: the reply to a search that matches nothing, the largest page vWork will return, and paging beyond one page.
+
 **Manual jobs (human decision, 30 November 2026):** staff creating a job by hand in vWork write the quote reference in a job note. Job reads document `notes` as an array; each note's `body` is parsed for the reference. The exact note structure in job responses needs verifying on Test.

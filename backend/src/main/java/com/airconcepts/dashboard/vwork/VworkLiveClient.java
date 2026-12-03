@@ -10,6 +10,8 @@ import java.util.*;
 import java.util.zip.GZIPInputStream;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.w3c.dom.Element;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
@@ -22,6 +24,7 @@ public final class VworkLiveClient implements VworkClient {
   /** Documented host for the v5 API (see the v5 API overview and the Templated Jobs OpenAPI servers entry). */
   private static final String HOST = "https://go.vworkapp.com/api/v5";
   private static final String BASE = HOST + "/jobs";
+  private static final Logger log = LoggerFactory.getLogger(VworkLiveClient.class);
   private static final int MAX_BYTES = 10 * 1024 * 1024;
   private static final int PAGE_SIZE = 50;
   /** The documented example page size for searches; vWork documents no maximum (GL-COMPLETE-03). */
@@ -222,23 +225,31 @@ public final class VworkLiveClient implements VworkClient {
     return new Customer(id, returnedName);
   }
 
-  private static Page page(Element root, int page, int expectedSize) {
-    if (!"jobs".equals(root.getTagName())) throw malformed();
+  /**
+   * vWork reports per_page as the number of jobs it returned, which can be fewer than asked for and zero when nothing
+   * matches (docs/spikes/gl-vwork-api.md). Later pages are found from total_pages.
+   */
+  private static Page page(Element root, int page, int requestedSize) {
+    if (!"jobs".equals(root.getTagName())) throw rejected("job list root element");
     int current = attribute(root, "current_page"), perPage = attribute(root, "per_page");
     int totalPages = attribute(root, "total_pages"), totalEntries = attribute(root, "total_entries");
-    if (current != page || perPage != expectedSize || totalPages < 0 || totalEntries < 0) throw malformed();
+    if (current != page || perPage < 0 || perPage > requestedSize || totalPages < 0 || totalEntries < 0)
+      throw rejected("job list header: current_page=" + current + " per_page=" + perPage + " total_pages=" + totalPages
+          + " total_entries=" + totalEntries + ", asked for page " + page + " of " + requestedSize);
     var jobs = new ArrayList<Job>();
     var seen = new HashSet<String>();
     var children = root.getChildNodes();
     for (int i = 0; i < children.getLength(); i++) {
       if (children.item(i) instanceof Element element) {
-        if (!"job".equals(element.getTagName())) throw malformed();
-        Job job = parseJob(element);
-        if (!seen.add(job.id())) throw malformed();
+        if (!"job".equals(element.getTagName())) throw rejected("job list holds an element that is not a job");
+        Job job;
+        try { job = parseJob(element); }
+        catch (VworkFailure failure) { log.warn("Rejected a vWork reply: job {} in the job list", safeId(element)); throw failure; }
+        if (!seen.add(job.id())) throw rejected("job list holds the same job twice");
         jobs.add(job);
       }
     }
-    if (jobs.size() > perPage) throw malformed();
+    if (jobs.size() > perPage) throw rejected("job list holds more jobs than per_page");
     return new Page(jobs, current, perPage, totalPages, totalEntries);
   }
 
@@ -371,16 +382,16 @@ public final class VworkLiveClient implements VworkClient {
         @Override public void fatalError(SAXParseException error) throws SAXException { throw error; }
       });
       return parser.parse(new ByteArrayInputStream(bytes)).getDocumentElement();
-    } catch (Exception failure) { throw malformed(); }
+    } catch (Exception failure) { throw rejected("body is not readable XML within the size limit"); }
   }
 
   private static Job parseJob(Element root) {
-    if (root == null || !"job".equals(root.getTagName())) throw malformed();
+    if (root == null || !"job".equals(root.getTagName())) throw rejected("job element missing");
     String id = child(root, "id"), rawStatus = child(root, "status");
-    if (id == null || !id.matches("[0-9]{1,32}") || rawStatus == null) throw malformed();
+    if (id == null || !id.matches("[0-9]{1,32}") || rawStatus == null) throw rejected("job id or status");
     Status status;
     try { status = Status.valueOf(rawStatus.toUpperCase(Locale.ROOT)); }
-    catch (IllegalArgumentException invalid) { throw malformed(); }
+    catch (IllegalArgumentException invalid) { throw rejected("unknown job status"); }
     Instant planned = time(child(root, "planned_start_at"));
     // The documented free-text template_name is not proof of a stable template ID.
     return new Job(id, child(root, "third_party_id"), null, child(root, "template_name"), status,
@@ -423,7 +434,7 @@ public final class VworkLiveClient implements VworkClient {
       return value.endsWith("Z") || value.matches(".*[+-]\\d{2}(?::?\\d{2})?$")
           ? OffsetDateTime.parse(value, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
           : LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME).toInstant(ZoneOffset.UTC);
-    } catch (RuntimeException invalid) { throw malformed(); }
+    } catch (RuntimeException invalid) { throw rejected("date or time format"); }
   }
 
   private static Set<String> groupIds(String value) {
@@ -431,7 +442,7 @@ public final class VworkLiveClient implements VworkClient {
     var result = new HashSet<String>();
     for (String part : value.split(",")) {
       String id = part.strip();
-      if (!id.matches("[0-9]{1,32}") || result.size() >= 50) throw malformed();
+      if (!id.matches("[0-9]{1,32}") || result.size() >= 50) throw rejected("group_ids format");
       result.add(id);
     }
     return result;
@@ -445,7 +456,7 @@ public final class VworkLiveClient implements VworkClient {
     for (var note : elements(container, "note")) {
       String body = child(note, "body");
       if (body != null) {
-        if (body.length() > MAX_NOTES || result.size() >= 100) throw malformed();
+        if (body.length() > MAX_NOTES || result.size() >= 100) throw rejected("note too long or too many notes");
         result.add(body);
       }
     }
@@ -466,7 +477,7 @@ public final class VworkLiveClient implements VworkClient {
 
   private static Element element(Element parent, String name) {
     var found = elements(parent, name);
-    if (found.size() > 1) throw malformed();
+    if (found.size() > 1) throw rejected("repeated element " + name);
     return found.isEmpty() ? null : found.getFirst();
   }
 
@@ -483,7 +494,7 @@ public final class VworkLiveClient implements VworkClient {
     var children = parent.getChildNodes();
     for (int i = 0; i < children.getLength(); i++) {
       if (children.item(i) instanceof Element element && name.equals(element.getTagName())) {
-        if (found) throw malformed();
+        if (found) throw rejected("repeated element " + name);
         found = true;
         value = element.getTextContent().strip();
       }
@@ -492,7 +503,7 @@ public final class VworkLiveClient implements VworkClient {
   }
   private static int attribute(Element root, String name) {
     try { return Integer.parseInt(root.getAttribute(name)); }
-    catch (NumberFormatException invalid) { throw malformed(); }
+    catch (NumberFormatException invalid) { throw rejected("page attribute " + name); }
   }
   private VworkFailure httpFailure(Response response) {
     int status = response.status();
@@ -517,4 +528,14 @@ public final class VworkLiveClient implements VworkClient {
   private static String encode(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20"); }
   private static VworkFailure unavailable() { return new VworkFailure("VWORK_UNAVAILABLE", "vWork is unavailable. Retry later.", 0, null); }
   private static VworkFailure malformed() { return new VworkFailure("VWORK_PROVIDER_FAILED", "vWork returned an invalid response.", 0, null); }
+  /** Says which check failed. The reason must never carry provider text, customer data or the key. */
+  private static VworkFailure rejected(String reason) {
+    log.warn("Rejected a vWork reply: {}", reason);
+    return malformed();
+  }
+  private static String safeId(Element job) {
+    var ids = elements(job, "id");
+    String id = ids.isEmpty() ? "" : ids.getFirst().getTextContent().strip();
+    return id.matches("[0-9]{1,32}") ? id : "unknown";
+  }
 }
