@@ -27,12 +27,12 @@ class VworkJobNoteServiceTest {
   private final String body = "invoice - INV-001234";
   private String vworkJobId;
 
-  private VworkJobNoteService service(boolean enabled) {
+  private VworkJobNoteService service() {
     vworkJobId = vwork.manualJob(Set.of("9001"), List.of("Existing technician note")).id();
     when(connections.syncAccess()).thenReturn(new VworkConnectionService.Access("1", credential, vwork, true));
     when(repository.claim(eq(noteId), anyBoolean(), anyInt(), any())).thenAnswer(call ->
         Optional.of(new VworkJobNoteRepository.Note(noteId, entity, jobUuid, vworkJobId, VworkJobNoteService.Kind.INVOICED, body, "PENDING", 1)));
-    return new VworkJobNoteService(repository, connections, clock, enabled);
+    return new VworkJobNoteService(repository, connections, clock);
   }
 
   @Test void glvj11_theNoteUsesTheXeroInvoiceNumberAndNeverItsUuidOrReference() {
@@ -42,14 +42,14 @@ class VworkJobNoteServiceTest {
   }
 
   @Test void glvj06_theNoteIsAppendedAndEveryExistingNoteIsPreserved() {
-    var service = service(true);
+    var service = service();
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.POSTED);
     assertThat(vwork.job(credential, vworkJobId).notes()).containsExactly("Existing technician note", body);
     verify(repository).markPosted(any());
   }
 
   @Test void glvj06_aRepeatedDeliveryAdoptsTheNoteAlreadyOnTheJobInsteadOfPostingAgain() {
-    var service = service(true);
+    var service = service();
     service.deliver(noteId);
     service.deliver(noteId);
     assertThat(vwork.job(credential, vworkJobId).notes()).containsExactly("Existing technician note", body);
@@ -58,7 +58,7 @@ class VworkJobNoteServiceTest {
   }
 
   @Test void glvj06_aLostResponseIsSettledByReadingTheNotesBeforeAnyRepost() {
-    var service = service(true);
+    var service = service();
     vwork.failNextNote(new VworkFailure("VWORK_UNAVAILABLE", "timeout", 0, null), true);
     var first = service.deliver(noteId);
     assertThat(first.outcome()).isEqualTo(VworkJobNoteService.Outcome.UNKNOWN);
@@ -70,7 +70,7 @@ class VworkJobNoteServiceTest {
   }
 
   @Test void glvj06_aLostResponseThatNeverReachedVworkIsPostedOnTheRetry() {
-    var service = service(true);
+    var service = service();
     vwork.failNextNote(new VworkFailure("VWORK_UNAVAILABLE", "timeout", 0, null), false);
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.UNKNOWN);
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.POSTED);
@@ -78,7 +78,7 @@ class VworkJobNoteServiceTest {
   }
 
   @Test void glvj06_aDefiniteRejectionIsAFailureAndTheRateLimitIsRecorded() {
-    var service = service(true);
+    var service = service();
     vwork.failNextNote(new VworkFailure("VWORK_RATE_LIMITED", "slow down", 429, 120), false);
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.FAILED);
     verify(connections).recordRateLimit(any(), argThat(failure -> failure.upstreamStatus() == 429));
@@ -88,27 +88,20 @@ class VworkJobNoteServiceTest {
   }
 
   @Test void glvj06_aServerErrorMayHaveBeenAppliedSoItIsUnknownNotFailed() {
-    var service = service(true);
+    var service = service();
     vwork.failNextNote(new VworkFailure("VWORK_PROVIDER_FAILED", "boom", 503, null), true);
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.UNKNOWN);
   }
 
   @Test void glvj06_aCredentialOrConnectionProblemIsAFailureWithoutCallingVwork() {
-    var service = service(true);
+    var service = service();
     when(connections.syncAccess()).thenThrow(new IllegalStateException("not connected"));
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.FAILED);
     assertThat(vwork.noteCalls()).isZero();
   }
 
-  @Test void glvj06_notesStayPendingWhileWritingIsNotEnabled() {
-    var service = service(false);
-    assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.DISABLED);
-    verifyNoInteractions(repository);
-    assertThat(vwork.noteCalls()).isZero();
-  }
-
   @Test void glvj06_aLeaseHeldByAnotherCallerMeansNothingIsPostedHere() {
-    var service = service(true);
+    var service = service();
     when(repository.claim(eq(noteId), anyBoolean(), anyInt(), any())).thenReturn(Optional.empty());
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.WAITING);
     when(repository.isPosted(noteId)).thenReturn(true);
@@ -117,7 +110,7 @@ class VworkJobNoteServiceTest {
   }
 
   @Test void glvj06_aPersonsRetryIgnoresTheBackoffButNeverPostsTwice() {
-    var service = service(true);
+    var service = service();
     when(repository.resetForRetry(entity, noteId)).thenReturn(true);
     assertThat(service.retry(entity, noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.POSTED);
     verify(repository).claim(eq(noteId), eq(true), anyInt(), any());
@@ -129,16 +122,14 @@ class VworkJobNoteServiceTest {
     assertThat(vwork.noteCalls()).isEqualTo(1);
   }
 
-  @Test void glvj06_retryDueWorksThroughOwedNotesAndStopsWhenWritingIsOff() {
-    var service = service(true);
+  @Test void glvj06_retryDueWorksThroughOwedNotes() {
+    var service = service();
     when(repository.due(anyInt(), eq(20))).thenReturn(List.of(noteId));
     assertThat(service.retryDue(20)).isEqualTo(1);
-    var off = new VworkJobNoteService(repository, connections, clock, false);
-    assertThat(off.retryDue(20)).isZero();
   }
 
   @Test void glvj06_enqueueingARepeatReturnsTheSameRow() {
-    var service = service(true);
+    var service = service();
     var invoice = UUID.randomUUID();
     when(repository.enqueue(entity, jobUuid, VworkJobNoteService.Kind.INVOICED, invoice, body, null)).thenReturn(noteId);
     assertThat(service.enqueue(entity, jobUuid, VworkJobNoteService.Kind.INVOICED, invoice, body, null)).isEqualTo(noteId);

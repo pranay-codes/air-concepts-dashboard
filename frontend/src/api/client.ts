@@ -116,7 +116,6 @@ const messages = {
   VWORK_NOT_CONNECTED: "vWork is not connected. Ask a Director to check the connection.",
   VWORK_RATE_LIMITED: "vWork has limited requests. Wait before retrying.",
   VWORK_NOTE_FAILED: "vWork did not accept the note yet. It will be retried.",
-  VWORK_NOTES_DISABLED: "Writing notes to vWork is not enabled yet.",
   NOTE_NOT_FOUND: "This note is no longer available. Refresh the job.",
   INVALID_VWORK_JOB: "This vWork job is not valid.",
   INVALID_VWORK_JOB_QUERY: "Check the search and page limits.",

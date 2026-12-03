@@ -138,7 +138,7 @@ class VworkJobsPostgresTest {
       when(vworkConnections.syncAccess()).thenReturn(new VworkConnectionService.Access("1", credential, vwork, true));
       var xeroConnections = mock(XeroConnectionService.class);
       when(xeroConnections.systemAccess(entity)).thenReturn(access);
-      notes = new VworkJobNoteService(new VworkJobNoteRepository(jdbc), vworkConnections, Clock.systemUTC(), true);
+      notes = new VworkJobNoteService(new VworkJobNoteRepository(jdbc), vworkConnections, Clock.systemUTC());
       workflow = new CompletedJobWorkflow(repository, xero, xeroConnections, notes, transaction, clock);
       emails = new JobNotificationService(jdbc, (to, subject, text) -> sent.add(to + "|" + subject + "|" + text), ExternalLinks.withoutVwork(),
           Clock.systemUTC(), "https://dashboard.example.invalid");

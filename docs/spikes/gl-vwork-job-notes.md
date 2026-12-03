@@ -23,10 +23,10 @@ Inference, not documented (unverified):
 ## Decision
 - Partial. The dashboard sends `PUT /v5/jobs/{id}.xml` with `<job><notes type="array"><note><body>…</body></note></notes></job>`.
 - Duplicate guard: one database row per job, kind and invoice, plus an exact-body match against the notes read back before any post, and after any timeout or unknown outcome. A match marks the note as posted without a second post. No marker text is added to the visible note.
-- Writing is off by default (`dashboard.vwork.notes-enabled=false`) until Test confirms the wrapper and the append behaviour; notes wait as PENDING and are posted once enabled. A 422 or other rejection is stored as FAILED and can be retried.
+- **Human decision, 3 December 2026:** always attempt invoice-note writes when the vWork connection is configured; remove the `VWORK_NOTES_ENABLED` flag. Persisted notes remain pending or retryable when the connection is unavailable or vWork rejects or does not confirm a write. The job update wrapper remains unverified against the account; use the documented `PUT` job update and record account-specific verification separately.
 
 ## Date
-- 2026-12-02
+- 2026-12-03
 
 ## Evidence
 - The vWork pages listed above (read 2026-12-02).

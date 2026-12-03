@@ -42,7 +42,6 @@ CHECKED = {
     "backend/forecast/sync-enabled": ("false", "daily"),
     "backend/forecast/financial-year-start-month": ("4", "13"),
     "backend/xero/invoice-idempotency-verified": ("false", "maybe"),
-    "backend/vwork/notes-enabled": ("false", "later"),
     "backend/vwork-jobs/scheduler-enabled": ("true", "sometimes"),
     "backend/vwork-jobs/backfill-days": ("90", "many"),
     "backend/vwork-jobs/notify-max-age-days": ("7", "week"),
@@ -63,6 +62,7 @@ def test_gl26_vwork_configuration_uses_separate_secure_key_and_retires_placehold
     assert keys["backend/vwork/credential-encryption-key"].kind == "SecureString"
     assert keys["backend/vwork/mode"].kind == "String"
     assert "backend/vwork/api-key" not in keys
+    assert "backend/vwork/notes-enabled" not in keys
     deployment = (REPO_ROOT / "infra" / "deploy" / "deploy-backend.sh").read_text(encoding="utf-8")
     assert "[vwork/mode]=VWORK_MODE" in deployment
     assert "printf 'DASHBOARD_VWORK_MODE=%s\\n'" in deployment

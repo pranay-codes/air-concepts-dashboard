@@ -14,7 +14,7 @@ Nothing here has been run against a vWork or Xero account. Anything marked **unv
 | A draft invoice is created in Xero | **A person only**, from the job's page. Never automatic. |
 | An invoice is approved or sent | **A person in Xero.** The dashboard never approves or sends. |
 | A job becomes Invoiced | Automatic when Xero shows the invoice sent, or a person uses Mark as Invoiced, which verifies the same thing. |
-| The vWork note is written | Automatic after the step above, only when `VWORK_NOTES_ENABLED` is `true`. |
+| The vWork note is written | Automatically after a confirmed invoice link; failed or uncertain writes stay queued for retry. |
 
 ## Configure the vWork webhook
 
@@ -43,15 +43,14 @@ How the endpoint behaves:
 3. Configure the webhook above. Optional: `VWORK_JOB_URL_TEMPLATE` once the real vWork job URL form is known.
 4. `MAIL_ENABLED=true` with `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` and `DASHBOARD_URL`. Until then the email is only logged (no body) and still recorded once.
 5. After deploying the invoice workflow, have a Director reconnect each Xero organisation in Settings and grant the requested `accounting.invoices` scope. The dashboard requests this scope on every new consent. Draft creation remains user-initiated and is refused until the stored grant includes the scope.
-6. `VWORK_NOTES_ENABLED=true` last, after the note update is verified on Test. Waiting notes are then sent.
-7. Leave `XERO_INVOICE_IDEMPOTENCY_VERIFIED=false` until a spike confirms Xero honours `Idempotency-Key`.
+6. Leave `XERO_INVOICE_IDEMPOTENCY_VERIFIED=false` until a spike confirms Xero honours `Idempotency-Key`.
 
 ## Verify on Test
 
 1. Complete a job in vWork with no quote. It appears on vWork jobs as Ready to Invoice, assigned to the Financial admin, and My Work lists it. One email is sent.
 2. Refresh it again and complete it again: no second assignment or email.
-3. Create a draft invoice from the job page (supplying the Xero contact and lines). A draft appears in Xero, the job shows Invoice Created and Review and Send Invoice, and the vWork job gets the note `Draft Xero invoice created: INV-… on …`.
-4. Send the invoice in Xero. After the next re-check, or Mark as Invoiced, the job shows Invoiced and the vWork job gets `Invoiced in Xero: INV-… on …`, with earlier notes kept.
+3. Create a draft invoice from the job page (supplying the Xero contact and lines). A draft appears in Xero, the job shows Invoice Created and Review and Send Invoice, and the existing vWork job is updated with `invoice - INV-00001`.
+4. Send the invoice in Xero. After the next re-check, or Mark as Invoiced, the job shows Invoiced; the existing `invoice - INV-00001` note is not duplicated.
 5. Select several jobs and use Mark as Invoiced. Check the summary for updated, already invoiced, needs review and failed, and that one failure does not stop the others.
 6. Repeat step 1 with a job that has an accepted quote. The quote's Xero status is never changed.
 7. Confirm each of these is **unverified until seen**: the `event_type` strings, whether vWork signs the raw or the whitespace-stripped body, that the note update keeps other job fields, and the vWork and Xero deep-link forms.

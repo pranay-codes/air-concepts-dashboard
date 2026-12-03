@@ -47,8 +47,6 @@ dashboard:
     # mock or live; blank leaves vWork off. DASHBOARD_VWORK_MODE is the older name.
     mode: ${VWORK_MODE:${DASHBOARD_VWORK_MODE:}}
     job-creation-enabled: ${VWORK_JOB_CREATION_ENABLED:false}
-    # Writes the draft-created and invoiced notes to vWork jobs. Off until verified on Test; notes wait and are sent once on.
-    notes-enabled: ${VWORK_NOTES_ENABLED:false}
     # https URL with {id}, for links to a vWork job in emails and pages. vWork documents no job URL, so none is assumed.
     job-url-template: ${VWORK_JOB_URL_TEMPLATE:}
   vwork-jobs:

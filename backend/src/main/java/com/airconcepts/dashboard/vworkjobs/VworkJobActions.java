@@ -170,8 +170,6 @@ public class VworkJobActions {
       throw new ApiFailure(HttpStatus.NOT_FOUND, "NOTE_NOT_FOUND", "This note is unavailable.");
     if (result.outcome() == VworkJobNoteService.Outcome.FAILED || result.outcome() == VworkJobNoteService.Outcome.UNKNOWN)
       throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_NOTE_FAILED", "vWork did not accept the note yet. It will be retried.");
-    if (result.outcome() == VworkJobNoteService.Outcome.DISABLED)
-      throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_NOTES_DISABLED", "Writing notes to vWork is not enabled yet.");
   }
 
   private com.airconcepts.dashboard.xero.XeroInvoiceClient.WorkflowInvoice readInvoice(TenantAccess access, UUID invoiceId) {
