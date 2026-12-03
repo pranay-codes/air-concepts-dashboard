@@ -28,7 +28,7 @@
 - GL-VJ-07 Invoices page shows linked job and quote; Xero is the source of truth; sent, void, delete and wrong link update the linked job without changing the vWork status.
 - GL-VJ-08 My Work actions: Follow Up Quote, Create vWork Job, Ready to Invoice, Review and Send Invoice, Review Invoice Match.
 - GL-VJ-09 vWork webhook authentication, duplicate, out-of-order and retry handling, with reconciliation as the backstop.
-- GL-VJ-10 For dashboard-created vWork jobs, use the linked Xero `xero_quote_id` as `third_party_id`; use the supplied reference only when the quote ID is unavailable.
+- GL-VJ-10 For dashboard-created vWork jobs, use the linked Xero quote number (for example `QU-0023`) as `third_party_id`; use the supplied reference only when the quote number is unavailable.
 
 ## Acceptance criteria
 - AC-1 (GL-VJ-01): The database rejects a second job with the same Xero invoice in the same entity, and a second vWork job row for the same vWork job ID.
@@ -49,7 +49,7 @@
 - AC-16 (GL-VJ-07): A voided, deleted or wrongly linked invoice flags the job Needs Review and leaves the vWork status unchanged.
 - AC-17 (GL-VJ-09): A webhook without a valid signature is rejected and nothing is stored; a valid duplicate returns 200 and is processed once; an older event never overwrites a newer read.
 - AC-18 (security): Every vWork Jobs endpoint checks role and entity; a user cannot read or act on another entity's job or invoice; Standard users cannot invoice.
-- AC-19 (GL-VJ-10): When a linked Xero quote ID exists, job reservation, duplicate lookup and vWork creation use that ID as the vWork reference/`third_party_id`; when the quote ID is unavailable, they use the supplied reference.
+- AC-19 (GL-VJ-10): When a linked Xero quote number exists, job reservation, duplicate lookup and vWork creation use that number as the vWork reference/`third_party_id`; when the quote number is unavailable, they use the supplied reference.
 
 ## Confirmed decisions
 - One quote and one invoice per job for this scope (human, 2 December 2026).

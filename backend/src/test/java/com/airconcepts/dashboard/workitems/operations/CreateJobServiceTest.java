@@ -55,25 +55,28 @@ class CreateJobServiceTest {
     order.verify(client).create(credential,sent);
     order.verify(completion).complete(eq(entity),eq(item),eq(operation),eq("revision"),any(),eq(OperationState.Result.CREATED));
   }
-  @Test void glVj10_usesXeroQuoteIdAsTheVworkReferenceWhenAvailable() {
+  @Test void glVj10_usesXeroQuoteNumberAsTheVworkReferenceWhenAvailable() {
     setup();
     var quoteId=UUID.fromString("2e3e2a39-127a-4d28-99ef-1a2245bc4af0");
-    when(contexts.load(user,entity,item)).thenReturn(new VworkJobDraftContext.Context(quoteId,"PO492","PO492",4,List.of()));
-    when(reservation.reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq(quoteId.toString()),anyString(),isNull()))
+    when(contexts.load(user,entity,item)).thenReturn(new VworkJobDraftContext.Context(quoteId,"QU-0023","PO492",4,List.of()));
+    when(reservation.reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("QU-0023"),anyString(),isNull()))
         .thenReturn(new OperationReservationService.Reservation(operation,1));
 
     assertThat(service.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
 
-    verify(client).findByReference(credential,quoteId.toString());
-    verify(client).create(eq(credential),argThat(job -> quoteId.toString().equals(job.reference())));
-    verify(reservation).reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq(quoteId.toString()),anyString(),isNull());
+    verify(client).findByReference(credential,"QU-0023");
+    verify(client,never()).findByReference(credential,quoteId.toString());
+    verify(client).create(eq(credential),argThat(job -> "QU-0023".equals(job.reference())));
+    verify(reservation).reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("QU-0023"),anyString(),isNull());
   }
-  @Test void glVj10_fallsBackToRequestReferenceWhenXeroQuoteIdIsUnavailable() {
+  @Test void glVj10_fallsBackToRequestReferenceWhenXeroQuoteNumberIsUnavailable() {
     setup();
-    when(contexts.load(user,entity,item)).thenReturn(new VworkJobDraftContext.Context(null,"PO492","PO492",4,List.of()));
+    var quoteId=UUID.fromString("2e3e2a39-127a-4d28-99ef-1a2245bc4af0");
+    when(contexts.load(user,entity,item)).thenReturn(new VworkJobDraftContext.Context(quoteId,null,"PO492",4,List.of()));
 
     assertThat(service.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
 
+    verify(reservation).reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("J-1"),anyString(),isNull());
     verify(client).findByReference(credential,"J-1");
     verify(client).create(eq(credential),argThat(job -> "J-1".equals(job.reference())));
   }
