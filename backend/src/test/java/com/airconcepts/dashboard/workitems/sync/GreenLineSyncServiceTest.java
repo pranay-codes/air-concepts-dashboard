@@ -13,8 +13,10 @@ import com.airconcepts.dashboard.workitems.WorkItemStage;
 import com.airconcepts.dashboard.xero.TenantAccess;
 import com.airconcepts.dashboard.xero.XeroConnectionService;
 import com.airconcepts.dashboard.xero.XeroQuoteClient;
+import com.airconcepts.dashboard.xero.XeroSyncCursors;
 import com.airconcepts.dashboard.vwork.*;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Set;
@@ -36,6 +38,48 @@ class GreenLineSyncServiceTest {
   private final QuoteSync sync = mock(QuoteSync.class);
   private final GreenLineSyncService service = new GreenLineSyncService(repository, sync, connections, entities,
       Clock.fixed(now, ZoneOffset.UTC));
+
+  private final XeroSyncCursors cursors = mock(XeroSyncCursors.class);
+
+  private void quoteRun(XeroSyncCursors.Cursor cursor) {
+    when(repository.begin(entity, "MANUAL", actor, now)).thenReturn(run);
+    when(connections.authorisedAccess(user, entity)).thenReturn(access);
+    when(cursors.find(entity, XeroSyncCursors.Kind.QUOTES)).thenReturn(Optional.ofNullable(cursor));
+    when(sync.run(eq(entity), any(), any())).thenReturn(new QuoteSync.Result(0, 0, 0, 0, 0, 0, true));
+  }
+
+  private void runWithCursors() {
+    new GreenLineSyncService(repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), null, null, null, cursors)
+        .runManual(user, entity);
+  }
+
+  @Test void glXb04_aRecentFullReadMeansOnlyChangedQuotesAreRead() {
+    var last = now.minus(Duration.ofHours(1));
+    quoteRun(new XeroSyncCursors.Cursor(tenant, last, last));
+    runWithCursors();
+    verify(sync).run(eq(entity), any(), eq(last.minus(Duration.ofMinutes(5))));
+    verify(cursors).synced(entity, XeroSyncCursors.Kind.QUOTES, tenant, now, null);
+  }
+
+  @Test void glXb04_aFullReadHappensFirstDailyAndAfterAXeroOrganisationChange() {
+    var recent = now.minus(Duration.ofHours(1));
+    for (var cursor : new XeroSyncCursors.Cursor[] {null,
+        new XeroSyncCursors.Cursor(tenant, recent, now.minus(Duration.ofHours(25))),
+        new XeroSyncCursors.Cursor(UUID.randomUUID(), recent, recent)}) {
+      clearInvocations(sync, cursors);
+      quoteRun(cursor);
+      runWithCursors();
+      verify(sync).run(eq(entity), any(), isNull());
+      verify(cursors).synced(entity, XeroSyncCursors.Kind.QUOTES, tenant, now, now);
+    }
+  }
+
+  @Test void glXb04_aFailedReadDoesNotAdvanceTheCursor() {
+    quoteRun(null);
+    when(sync.run(eq(entity), any(), any())).thenThrow(new ApiFailure(HttpStatus.TOO_MANY_REQUESTS, "XERO_RATE_LIMITED", "Limited."));
+    assertThatThrownBy(this::runWithCursors).isInstanceOf(ApiFailure.class);
+    verify(cursors, never()).synced(any(), any(), any(), any(), any());
+  }
 
   @Test void glAutoSync01_aFailedEntityDoesNotPreventOtherDueEntities() {
     UUID other = UUID.randomUUID();

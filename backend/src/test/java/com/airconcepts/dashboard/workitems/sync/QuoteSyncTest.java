@@ -113,7 +113,7 @@ class QuoteSyncTest {
     when(source.page(any(), eq(XeroQuoteClient.Status.SENT), eq(2), any())).thenReturn(new QuoteSync.Page(List.of(row), QuoteSync.Continuation.COMPLETE));
     when(mirror.apply(any(), any(), any())).thenReturn(QuoteMirrorService.Outcome.CREATED);
     assertThatThrownBy(() -> new QuoteSync(mirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND)
-        .run(entity, () -> access, modified)).isInstanceOf(ApiFailure.class)
+        .run(entity, () -> access, null)).isInstanceOf(ApiFailure.class)
         .extracting(e -> ((ApiFailure)e).code()).isEqualTo("QUOTE_SYNC_INVALID_PAGE");
   }
 
@@ -125,7 +125,7 @@ class QuoteSyncTest {
     when(mirror.apply(mapping, row, QuoteMirrorService.InvoiceMatch.UNCHECKED))
         .thenThrow(new ApiFailure(org.springframework.http.HttpStatus.CONFLICT, "QUOTE_SYNC_OPERATION_IN_PROGRESS", "Resolve operation."));
     assertThatThrownBy(() -> new QuoteSync(mirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND)
-        .run(entity, () -> access, modified))
+        .run(entity, () -> access, null))
         .isInstanceOfSatisfying(ApiFailure.class, error -> assertThat(error.code()).isEqualTo("QUOTE_SYNC_OPERATION_IN_PROGRESS"));
     verify(source, times(1)).page(any(), any(), anyInt(), any());
   }
@@ -156,6 +156,29 @@ class QuoteSyncTest {
     verify(client).page(access, 2, XeroQuoteClient.Status.SENT, null);
   }
 
+  @Test void glXb04_aChangedSinceReadAsksOnceWithNoStatusFilter() {
+    var source = mock(QuoteSync.Source.class);
+    var changed = quote(XeroQuoteClient.Status.ACCEPTED);
+    when(source.page(any(), isNull(), eq(1), eq(modified)))
+        .thenReturn(new QuoteSync.Page(List.of(changed), QuoteSync.Continuation.COMPLETE));
+    when(mirror.apply(mapping, changed, QuoteMirrorService.InvoiceMatch.UNCHECKED)).thenReturn(QuoteMirrorService.Outcome.UPDATED);
+    var result = new QuoteSync(mirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND)
+        .run(entity, () -> access, modified);
+    assertThat(result.updated()).isEqualTo(1);
+    verify(source).page(any(), any(), anyInt(), any());
+  }
+
+  @Test void glXb04_aChangedSinceReadStopsAtTheFirstShortPage() {
+    var client = mock(XeroQuoteClient.class);
+    var row = quote(XeroQuoteClient.Status.SENT);
+    when(client.page(access, 1, null, modified)).thenReturn(List.of(row));
+    assertThat(new DocumentedQuoteSource(client).page(access, null, 1, modified).continuation())
+        .isEqualTo(QuoteSync.Continuation.COMPLETE);
+    when(client.page(access, 1, null, modified)).thenReturn(Collections.nCopies(100, row));
+    assertThat(new DocumentedQuoteSource(client).page(access, null, 1, modified).continuation())
+        .isEqualTo(QuoteSync.Continuation.MORE);
+  }
+
   @Test void gl25_fullPageContinuesToNextPage() {
     var client = mock(XeroQuoteClient.class);
     when(client.page(access, 1, XeroQuoteClient.Status.SENT, modified))
@@ -168,11 +191,11 @@ class QuoteSyncTest {
     var source = mock(QuoteSync.Source.class);
     when(source.page(any(), any(), anyInt(), any())).thenReturn(new QuoteSync.Page(List.of(), QuoteSync.Continuation.MORE));
     assertThatThrownBy(() -> new QuoteSync(mirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND)
-        .run(entity, () -> access, modified)).isInstanceOf(ApiFailure.class)
+        .run(entity, () -> access, null)).isInstanceOf(ApiFailure.class)
         .extracting(e -> ((ApiFailure)e).code()).isEqualTo("QUOTE_SYNC_INVALID_PAGE");
     when(source.page(any(), any(), anyInt(), any())).thenReturn(new QuoteSync.Page(List.of(quote(XeroQuoteClient.Status.ACCEPTED)), QuoteSync.Continuation.COMPLETE));
     assertThatThrownBy(() -> new QuoteSync(mirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND)
-        .run(entity, () -> access, modified)).isInstanceOf(ApiFailure.class)
+        .run(entity, () -> access, null)).isInstanceOf(ApiFailure.class)
         .extracting(e -> ((ApiFailure)e).code()).isEqualTo("QUOTE_SYNC_INVALID_PAGE");
     verifyNoInteractions(mirror);
   }
@@ -190,7 +213,7 @@ class QuoteSyncTest {
         original.total(), original.currency(), original.lineAmountTypes(), original.lines());
     var observed = new AtomicReference<>(original);
     QuoteSync.Source source = (ctx, status, page, since) -> new QuoteSync.Page(
-        status == observed.get().status() ? List.of(observed.get()) : List.of(), QuoteSync.Continuation.COMPLETE);
+        status == null || status == observed.get().status() ? List.of(observed.get()) : List.of(), QuoteSync.Continuation.COMPLETE);
     when(repository.lockQuote(entity, original.id())).thenReturn(Optional.empty());
     when(repository.insert(any(), any(), any(), any(), any(), anyString())).thenReturn(itemId);
     when(repository.update(any(), any(), any(), any(), anyInt(), any(), anyBoolean(), any())).thenReturn(1);

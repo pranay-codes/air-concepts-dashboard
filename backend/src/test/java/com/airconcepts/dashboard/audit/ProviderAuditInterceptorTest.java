@@ -38,6 +38,20 @@ class ProviderAuditInterceptorTest {
     verify(recorder).record(eq("XERO"), eq("POST"), anyString(), eq(200), anyLong(), isNull(), isNull());
   }
 
+  @Test void glXb02_theLimitHitAndTheRemainingDailyCallsAreRecorded() {
+    var recorder = mock(ProviderAuditRecorder.class);
+    var builder = RestClient.builder().baseUrl("https://api.xero.com")
+        .requestInterceptor(new ProviderAuditInterceptor(recorder, "XERO", false));
+    var server = MockRestServiceServer.bindTo(builder).build();
+    var headers = new org.springframework.http.HttpHeaders();
+    headers.add("X-Rate-Limit-Problem", "day");
+    headers.add("X-DayLimit-Remaining", "0");
+    server.expect(anything()).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON).headers(headers));
+    builder.build().get().uri("/api.xro/2.0/Invoices").retrieve().body(String.class);
+    verify(recorder).record(eq("XERO"), eq("GET"), anyString(), eq(200), anyLong(), any(), any(), eq("day"), eq(0));
+    server.verify();
+  }
+
   @Test void audit01_transportFailureRecordsUnknownWithoutSecrets() {
     var recorder = mock(ProviderAuditRecorder.class);
     var builder = RestClient.builder().baseUrl("https://api.xero.com")

@@ -163,17 +163,21 @@ public class VworkJobRepository {
   }
 
   /** A completed job whose Xero invoice, or lack of one, has not been checked lately. Oldest check first. */
-  public List<RecheckTarget> recheckTargets(Instant olderThan, int limit) {
+  /** GL-XB-01/03: entities with jobs awaiting invoicing whose invoice recheck interval has passed. */
+  public List<UUID> invoiceRefreshDue(Instant now) {
     return jdbc.query("""
-        select j.entity_id,j.vwork_job_id from public.vwork_jobs j
-        join public.entities e on e.id=j.entity_id and e.archived_at is null
-        join public.green_line_entity_settings s on s.entity_id=j.entity_id and s.enabled
-        join public.xero_entity_connections c on c.entity_id=j.entity_id
-        where j.invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW')
-          and (j.last_invoice_check_at is null or j.last_invoice_check_at<?)
-        order by j.last_invoice_check_at nulls first,j.id limit ?
-        """, (rs, n) -> new RecheckTarget(rs.getObject("entity_id", UUID.class), rs.getString("vwork_job_id")), ts(olderThan), limit);
+        select s.entity_id from public.green_line_entity_settings s
+        join public.entities e on e.id=s.entity_id and e.archived_at is null
+        join public.xero_entity_connections c on c.entity_id=s.entity_id
+        left join public.xero_sync_cursors k on k.entity_id=s.entity_id and k.kind='INVOICES'
+        where s.enabled
+          and (k.attempted_at is null
+            or k.attempted_at<cast(? as timestamptz) - s.invoice_recheck_minutes * interval '1 minute')
+          and exists(select 1 from public.vwork_jobs j where j.entity_id=s.entity_id and not j.vwork_deleted
+            and j.invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW'))
+        """, (rs, n) -> rs.getObject("entity_id", UUID.class), ts(now));
   }
+
   public record RecheckTarget(UUID entityId, String vworkJobId) {}
 
   /** One entity's jobs still awaiting invoicing: unsent invoices first, then the least recently checked (GL-STATUS-09). */

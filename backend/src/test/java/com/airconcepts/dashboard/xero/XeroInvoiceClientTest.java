@@ -212,6 +212,34 @@ class XeroInvoiceClientTest {
     }
   }
 
+  @Test void glXb03_changedSalesInvoicesAreReadWithIfModifiedSinceAndTheServerTenant() {
+    server.expect(request -> {
+      assertThat(request.getURI().getQuery()).contains("where=Type==\"ACCREC\"", "order=UpdatedDateUTC ASC", "page=1");
+      assertThat(request.getHeaders().getFirst("If-Modified-Since")).isEqualTo("2026-11-06T23:30:00");
+      assertThat(request.getHeaders().getFirst("xero-tenant-id")).isEqualTo(access.tenantId().toString());
+    }).andRespond(withSuccess("{\"Invoices\":[]}", MediaType.APPLICATION_JSON));
+    var result = client.salesInvoices(access, Instant.parse("2026-11-06T23:30:00Z"), 1);
+    assertThat(result.invoices()).isEmpty();
+    assertThat(result.more()).isFalse();
+    server.verify();
+  }
+
+  @Test void glXb03_aByIdReadRejectsAnInvoiceThatWasNotRequested() {
+    server.expect(request -> assertThat(request.getURI().getQuery()).isEqualTo("IDs=" + id))
+        .andRespond(withSuccess("{\"Invoices\":[{\"InvoiceID\":\"" + UUID.randomUUID()
+            + "\",\"Type\":\"ACCREC\",\"Status\":\"DRAFT\"}]}", MediaType.APPLICATION_JSON));
+    assertThatThrownBy(() -> client.salesInvoicesById(access, java.util.List.of(id))).isInstanceOf(ProviderFailure.class);
+  }
+
+  @Test void glXb03_rateLimitsServerErrorsAndTimeoutsAreNeverAnEmptyResult() {
+    for (var status : java.util.List.of(HttpStatus.TOO_MANY_REQUESTS, HttpStatus.SERVICE_UNAVAILABLE)) {
+      server.reset(); server.expect(anything()).andRespond(withStatus(status));
+      assertThatThrownBy(() -> client.salesInvoices(access, Instant.parse("2026-11-06T23:30:00Z"), 1)).isInstanceOf(ProviderFailure.class);
+    }
+    server.reset(); server.expect(anything()).andRespond(request -> { throw new java.net.SocketTimeoutException("synthetic"); });
+    assertThatThrownBy(() -> client.salesInvoicesById(access, java.util.List.of(id))).isInstanceOf(ProviderFailure.class);
+  }
+
   private String page(String rows) {
     return "{\"pagination\":{\"page\":1,\"pageSize\":25,\"pageCount\":1,\"itemCount\":1},\"Invoices\":[" + rows + "]}";
   }

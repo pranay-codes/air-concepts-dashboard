@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.airconcepts.dashboard.config.VworkJobsConfig;
+import com.airconcepts.dashboard.workitems.sync.InvoiceStatusRefresh;
+import com.airconcepts.dashboard.xero.XeroConnectionService;
 import com.airconcepts.dashboard.xero.DraftInvoice;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -117,8 +119,9 @@ class VworkJobsSupportTest {
     var inbox = mock(VworkWebhookInbox.class);
     when(webhooks.processDue(anyInt())).thenThrow(new IllegalStateException("database"));
     when(repository.uncheckedCompleted(anyInt())).thenReturn(List.of(new VworkJobRepository.RecheckTarget(UUID.randomUUID(), "55")));
-    when(repository.recheckTargets(any(), anyInt())).thenReturn(List.of());
-    var scheduler = new VworkJobsScheduler(webhooks, notes, emails, repository, workflow, inbox, Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC), 30, 25);
+    when(repository.invoiceRefreshDue(any())).thenReturn(List.of());
+    var scheduler = new VworkJobsScheduler(webhooks, notes, emails, repository, workflow, inbox, Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC),
+        mock(InvoiceStatusRefresh.class), mock(XeroConnectionService.class), 25);
     scheduler.tick();
     verify(notes).retryDue(anyInt());
     verify(emails).dispatchDue(anyInt());
@@ -133,12 +136,29 @@ class VworkJobsSupportTest {
     var targets = new java.util.ArrayList<VworkJobRepository.RecheckTarget>();
     for (int i = 0; i < 10; i++) targets.add(new VworkJobRepository.RecheckTarget(entity, Integer.toString(i % 4)));
     when(repository.uncheckedCompleted(anyInt())).thenReturn(targets);
-    when(repository.recheckTargets(any(), anyInt())).thenReturn(targets);
+    var invoices = mock(InvoiceStatusRefresh.class);
     var scheduler = new VworkJobsScheduler(mock(VworkWebhookProcessor.class), mock(VworkJobNoteService.class), mock(JobNotificationService.class),
-        repository, workflow, mock(VworkWebhookInbox.class), Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC), 30, 3);
+        repository, workflow, mock(VworkWebhookInbox.class), Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC),
+        invoices, mock(XeroConnectionService.class), 3);
     assertThat(scheduler.recheck()).isEqualTo(3);
+    // GL-XB-01: the repository applies each organisation's stored interval, measured from now.
+    verify(repository).invoiceRefreshDue(Instant.parse("2026-12-02T01:00:00Z"));
     verify(workflow, times(3)).evaluate(eq(entity), anyString());
     when(workflow.evaluate(eq(entity), eq("0"))).thenThrow(new IllegalStateException("xero"));
     assertThat(scheduler.recheck()).isEqualTo(3);
+  }
+
+  @Test void glXb03_eachDueEntityIsRefreshedOnItsOwnAndAFailureDoesNotStopTheRest() {
+    var repository = mock(VworkJobRepository.class);
+    var invoices = mock(InvoiceStatusRefresh.class);
+    UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+    when(repository.uncheckedCompleted(anyInt())).thenReturn(List.of());
+    when(repository.invoiceRefreshDue(any())).thenReturn(List.of(first, second));
+    when(invoices.refresh(eq(first), any())).thenThrow(new IllegalStateException("xero"));
+    when(invoices.refresh(eq(second), any())).thenReturn(new InvoiceStatusRefresh.Result(2, 0, 0));
+    var scheduler = new VworkJobsScheduler(mock(VworkWebhookProcessor.class), mock(VworkJobNoteService.class), mock(JobNotificationService.class),
+        repository, mock(CompletedJobWorkflow.class), mock(VworkWebhookInbox.class),
+        Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC), invoices, mock(XeroConnectionService.class), 3);
+    assertThat(scheduler.recheck()).isEqualTo(2);
   }
 }

@@ -32,6 +32,9 @@ public class ForecastSyncService {
   }
   /** Scheduler only. Manual requests use the independently authorised entry point above. */
   public void runScheduled() {
+    XeroCallBudget.inBackground(this::runAll);
+  }
+  private void runAll() {
     for(UUID entity:repository.connectedEntities()) {
       try { run(entity,"SCHEDULED",null,()->connections.systemAccess(entity)); }
       catch(RuntimeException failure) { /* Safe run diagnostics already persisted; continue with the next entity. */ }

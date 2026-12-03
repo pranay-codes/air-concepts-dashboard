@@ -48,9 +48,12 @@ public class GreenLineSettingsService {
     settings = new GreenLineSettingsRepository.Settings(settings.entityId(), settings.enabled(), settings.defaultOwnerId(),
         settings.serviceManagerId(), settings.lateThresholdWorkingDays(), settings.backfillDays(),
         settings.automaticSyncEnabled() == null ? before.automaticSyncEnabled() : settings.automaticSyncEnabled(),
-        settings.automaticSyncIntervalMinutes() == null ? before.automaticSyncIntervalMinutes() : settings.automaticSyncIntervalMinutes());
+        settings.automaticSyncIntervalMinutes() == null ? before.automaticSyncIntervalMinutes() : settings.automaticSyncIntervalMinutes(),
+        settings.invoiceRecheckMinutes() == null ? before.invoiceRecheckMinutes() : settings.invoiceRecheckMinutes());
     if (settings.automaticSyncIntervalMinutes() < 1 || settings.automaticSyncIntervalMinutes() > 1440)
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORKFLOW_SETTINGS", "Enter an interval from 1 to 1440 minutes.");
+    if (settings.invoiceRecheckMinutes() < 5 || settings.invoiceRecheckMinutes() > 1440)
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORKFLOW_SETTINGS", "Enter an invoice recheck interval from 5 to 1440 minutes.");
     if (!before.equals(settings)) {
       repository.save(settings, actor);
       repository.auditSettings(settings.entityId(), actor, before, settings);

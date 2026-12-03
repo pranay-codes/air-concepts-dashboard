@@ -4020,6 +4020,12 @@
             "format" : "int32",
             "maximum" : 1440,
             "minimum" : 1
+          },
+          "invoiceRecheckMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 1440,
+            "minimum" : 5
           }
         },
         "required" : [ "backfillDays", "enabled", "lateThresholdWorkingDays" ]
@@ -4060,6 +4066,10 @@
           },
           "automaticSyncAvailable" : {
             "type" : "boolean"
+          },
+          "invoiceRecheckMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
         "required" : [ "enabled", "entityId" ]

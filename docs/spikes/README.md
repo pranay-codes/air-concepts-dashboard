@@ -15,6 +15,7 @@
 | Green-line Xero invoice writes and attachments | partial (documentation only) | [gl-xero-invoice-write.md](gl-xero-invoice-write.md) |
 | vWork webhooks: signature, events and delivery guarantees | partial (documentation only) | [gl-vwork-webhooks.md](gl-vwork-webhooks.md) |
 | vWork job note append (`PUT /v5/jobs/{id}.xml` with a `notes` array) | partial (documentation only; implemented, disabled by flag) | [gl-vwork-job-notes.md](gl-vwork-job-notes.md) |
+| Xero changed-since reads of invoices and quotes | partial (documentation only) | [gl-xero-incremental-reads.md](gl-xero-incremental-reads.md) |
 | Xero quote send, invoice recipient override and invoice attachments | not started | |
 | Xero API tier and limits for three organisations | not started | |
 | Supabase email passcode login with a 6-digit code, single use and 10-minute expiry | not started | |

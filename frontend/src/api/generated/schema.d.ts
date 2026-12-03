@@ -1343,6 +1343,8 @@ export interface components {
             automaticSyncEnabled?: boolean;
             /** Format: int32 */
             automaticSyncIntervalMinutes?: number;
+            /** Format: int32 */
+            invoiceRecheckMinutes?: number;
         };
         /** @description All active staff see entity and enabled status; only Directors receive the other settings. */
         GreenLineSettings: {
@@ -1361,6 +1363,8 @@ export interface components {
             /** Format: int32 */
             automaticSyncIntervalMinutes?: number;
             automaticSyncAvailable?: boolean;
+            /** Format: int32 */
+            invoiceRecheckMinutes?: number;
         };
         NoteRequest: {
             note?: string;

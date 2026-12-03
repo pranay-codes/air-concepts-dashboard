@@ -2,6 +2,7 @@ package com.airconcepts.dashboard.vworkjobs;
 
 import com.airconcepts.dashboard.workitems.sync.InvoiceStatusRefresh;
 import com.airconcepts.dashboard.xero.TenantAccess;
+import com.airconcepts.dashboard.xero.XeroSyncCursors;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * GL-STATUS-09: checks Xero for each of an entity's jobs that still awaits invoicing, as part of every sync. It applies the
+ * GL-STATUS-09 and GL-XB-03: checks each of an entity's jobs that still awaits invoicing, after one changed-invoices read. It applies the
  * same completed-job workflow as the background recheck, so it only reads Xero and repeating it changes nothing further.
  */
 @Service
@@ -27,19 +28,36 @@ public class VworkInvoiceStatusRefresh implements InvoiceStatusRefresh {
   private final CompletedJobWorkflow workflow;
   private final TransactionTemplate tx;
   private final Clock clock;
-  public VworkInvoiceStatusRefresh(VworkJobRepository repository, CompletedJobWorkflow workflow, TransactionTemplate tx, Clock clock) {
+  private final StoredInvoices stored;
+  private final XeroSyncCursors cursors;
+  public VworkInvoiceStatusRefresh(VworkJobRepository repository, CompletedJobWorkflow workflow, TransactionTemplate tx, Clock clock,
+      StoredInvoices stored, XeroSyncCursors cursors) {
     this.repository = repository; this.workflow = workflow; this.tx = tx; this.clock = clock;
+    this.stored = stored; this.cursors = cursors;
   }
 
   /** Not transactional: each job runs its own short transactions around its provider calls. */
   @Override public Result refresh(UUID entity, Supplier<TenantAccess> access) {
     List<String> jobs = tx.execute(status -> repository.awaitingInvoice(entity, MAX_JOBS));
+    cursors.attempted(entity, XeroSyncCursors.Kind.INVOICES, clock.instant());
+    // Nothing waiting means nothing to ask Xero; the next refresh still reads from the same cursor.
+    if (jobs.isEmpty()) return new Result(0, 0, 0);
+    CompletedJobWorkflow.InvoiceReads copied = null;
+    Supplier<TenantAccess> resolved = access;
+    if (stored.enabled()) {
+      TenantAccess current = access.get();
+      stored.refresh(entity, current);
+      copied = stored.reads(entity);
+      resolved = () -> current;
+    }
+    var reads = copied;
+    var provider = resolved;
     Instant deadline = clock.instant().plus(TIME_LIMIT);
     int checked = 0, failed = 0;
     for (String job : jobs) {
       if (clock.instant().isAfter(deadline)) break;
       try {
-        var evaluation = workflow.run(entity, job, access, true);
+        var evaluation = reads == null ? workflow.run(entity, job, provider, true) : workflow.run(entity, job, provider, true, reads);
         if (evaluation.isPresent() && evaluation.get().discovery().kind() == CompletedJobWorkflow.Kind.UNAVAILABLE) failed++;
         else checked++;
       } catch (RuntimeException failure) {

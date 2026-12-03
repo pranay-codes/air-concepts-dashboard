@@ -47,7 +47,6 @@ declare -A key_for=(
   [vwork-jobs/scheduler-enabled]=VWORK_JOBS_SCHEDULER_ENABLED
   [vwork-jobs/backfill-days]=VWORK_JOBS_BACKFILL_DAYS
   [vwork-jobs/notify-max-age-days]=VWORK_JOBS_NOTIFY_MAX_AGE_DAYS
-  [vwork-jobs/recheck-minutes]=VWORK_JOBS_RECHECK_MINUTES
   [vwork-jobs/recheck-batch]=VWORK_JOBS_RECHECK_BATCH
   [mail/enabled]=MAIL_ENABLED
   [mail/from]=MAIL_FROM
@@ -137,7 +136,7 @@ unusable_value() {
       [[ "$2" =~ ^([1-9]|1[0-2])$ ]] || echo "a month number from 1 to 12" ;;
     DASHBOARD_PROVIDER_AUDIT_RETENTION_DAYS)
       [[ "$2" =~ ^([1-9][0-9]{0,2}|[12][0-9]{3}|3[0-5][0-9]{2}|36[0-4][0-9]|3650)$ ]] || echo "a number from 1 to 3650" ;;
-    XERO_DIAGNOSTICS_MAX_BODY_CHARS|VWORK_JOBS_BACKFILL_DAYS|VWORK_JOBS_NOTIFY_MAX_AGE_DAYS|VWORK_JOBS_RECHECK_MINUTES|VWORK_JOBS_RECHECK_BATCH|MAIL_PORT)
+    XERO_DIAGNOSTICS_MAX_BODY_CHARS|VWORK_JOBS_BACKFILL_DAYS|VWORK_JOBS_NOTIFY_MAX_AGE_DAYS|VWORK_JOBS_RECHECK_BATCH|MAIL_PORT)
       [[ "$2" =~ ^[0-9]{1,6}$ ]] || echo "a whole number of up to 6 digits" ;;
     VWORK_MODE)
       [[ "$2" =~ ^(mock|live)$ ]] || echo "mock or live" ;;

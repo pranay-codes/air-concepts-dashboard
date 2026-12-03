@@ -41,7 +41,9 @@ public final class QuoteSync {
     Set<UUID> seenIds = new HashSet<>();
     int seen = 0, created = 0, updated = 0, unchanged = 0, skipped = 0, stale = 0;
     boolean incomplete = false;
-    for (var status : STATUSES) {
+    // A changed-since read asks once with no status filter; a full read goes status by status.
+    List<XeroQuoteClient.Status> statuses = modifiedSince == null ? STATUSES : Collections.singletonList(null);
+    for (var status : statuses) {
       boolean complete = false;
       for (int index = 1; index <= MAX_PAGES_PER_STATUS; index++) {
         var current = checkAccess(entity, access.get(), original);
@@ -49,7 +51,8 @@ public final class QuoteSync {
         if (page == null || page.quotes().size() > MAX_PAGE_SIZE
             || (page.continuation() == Continuation.MORE && page.quotes().isEmpty())) throw invalidPage();
         for (var quote : page.quotes()) {
-          if (quote.id() == null || quote.status() != status || !seenIds.add(quote.id())) throw invalidPage();
+          if (quote.id() == null || quote.status() == null || (status != null && quote.status() != status) || !seenIds.add(quote.id()))
+            throw invalidPage();
           current = checkAccess(entity, access.get(), original);
           var outcome = mirror.apply(mapping(current), quote, QuoteMirrorService.InvoiceMatch.UNCHECKED);
           if (outcome == QuoteMirrorService.Outcome.NEEDS_INVOICE_CHECK) {

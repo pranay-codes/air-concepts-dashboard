@@ -27,19 +27,21 @@ public class GreenLineSettingsController {
   public record SettingsRequest(@NotNull Boolean enabled, UUID defaultOwnerId, UUID serviceManagerId,
       @NotNull @Min(1) @Max(30) Integer lateThresholdWorkingDays,
       @NotNull @Min(0) @Max(365) Integer backfillDays, Boolean automaticSyncEnabled,
-      @Min(1) @Max(1440) Integer automaticSyncIntervalMinutes) {}
+      @Min(1) @Max(1440) Integer automaticSyncIntervalMinutes,
+      @Min(5) @Max(1440) Integer invoiceRecheckMinutes) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   @Schema(name = "GreenLineSettings", requiredProperties = {"entityId", "enabled"},
       description = "All active staff see entity and enabled status; only Directors receive the other settings.")
   public record SettingsResponse(UUID entityId, boolean enabled, UUID defaultOwnerId, UUID serviceManagerId,
       Integer lateThresholdWorkingDays, Integer backfillDays, Boolean automaticSyncEnabled,
-      Integer automaticSyncIntervalMinutes, Boolean automaticSyncAvailable) {
+      Integer automaticSyncIntervalMinutes, Boolean automaticSyncAvailable, Integer invoiceRecheckMinutes) {
     static SettingsResponse from(Settings value, boolean director, boolean available) {
       return new SettingsResponse(value.entityId(), value.enabled(), director ? value.defaultOwnerId() : null,
           director ? value.serviceManagerId() : null, director ? value.lateThresholdWorkingDays() : null,
           director ? value.backfillDays() : null, director ? value.automaticSyncEnabled() : null,
-          director ? value.automaticSyncIntervalMinutes() : null, director ? available : null);
+          director ? value.automaticSyncIntervalMinutes() : null, director ? available : null,
+          director ? value.invoiceRecheckMinutes() : null);
     }
   }
 
@@ -68,7 +70,8 @@ public class GreenLineSettingsController {
     var user = users.from(jwt);
     user.requireRole(Role.DIRECTOR);
     var input = new Settings(entityId, request.enabled(), request.defaultOwnerId(), request.serviceManagerId(),
-        request.lateThresholdWorkingDays(), request.backfillDays(), request.automaticSyncEnabled(), request.automaticSyncIntervalMinutes());
+        request.lateThresholdWorkingDays(), request.backfillDays(), request.automaticSyncEnabled(), request.automaticSyncIntervalMinutes(),
+        request.invoiceRecheckMinutes());
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SettingsResponse.from(settings.save(user, input), true, automaticSyncAvailable));
   }
 }

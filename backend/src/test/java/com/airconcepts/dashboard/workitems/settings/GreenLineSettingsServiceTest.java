@@ -39,24 +39,51 @@ class GreenLineSettingsServiceTest {
   }
 
   @Test void glAutoSync01_oldClientsPreserveStoredSchedule() {
-    var stored = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, true, 30);
+    var stored = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, true, 30, 30);
     when(repository.get(entity)).thenReturn(Optional.of(stored));
-    var oldClient = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 3, 90, null, null);
+    var oldClient = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 3, 90, null, null, null);
     var result = service.save(director, oldClient);
     assertThat(result.automaticSyncEnabled()).isTrue();
     assertThat(result.automaticSyncIntervalMinutes()).isEqualTo(30);
   }
 
   @Test void glAutoSync01_rejectsAnInvalidInterval() {
-    var invalid = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, true, 0);
+    var invalid = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, true, 0, 30);
     assertThatThrownBy(() -> service.save(director, invalid)).isInstanceOf(ApiFailure.class);
     verify(repository, never()).save(any(), any());
   }
 
   @Test void glAutoSync01_acceptsOneMinuteInterval() {
-    var oneMinute = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, true, 1);
+    var oneMinute = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, true, 1, 30);
     assertThat(service.save(director, oneMinute).automaticSyncIntervalMinutes()).isEqualTo(1);
     verify(repository).save(oneMinute, actor);
+  }
+
+  @Test void glXb01_savesTheInvoiceRecheckIntervalAtBothLimits() {
+    for (int minutes : new int[] {5, 1440}) {
+      var chosen = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, minutes);
+      assertThat(service.save(director, chosen).invoiceRecheckMinutes()).isEqualTo(minutes);
+      verify(repository).save(chosen, actor);
+    }
+  }
+
+  @Test void glXb01_defaultsToThirtyMinutes() {
+    assertThat(GreenLineSettingsRepository.Settings.defaults(entity).invoiceRecheckMinutes()).isEqualTo(30);
+  }
+
+  @Test void glXb01_rejectsAnIntervalOutsideTheLimits() {
+    for (int minutes : new int[] {4, 1441}) {
+      var invalid = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, minutes);
+      assertThatThrownBy(() -> service.save(director, invalid)).isInstanceOf(ApiFailure.class);
+    }
+    verify(repository, never()).save(any(), any());
+  }
+
+  @Test void glXb01_aClientThatOmitsItKeepsTheStoredValue() {
+    var stored = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 360);
+    when(repository.get(entity)).thenReturn(Optional.of(stored));
+    var oldClient = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 3, 90, null, null, null);
+    assertThat(service.save(director, oldClient).invoiceRecheckMinutes()).isEqualTo(360);
   }
 
   @Test void gl09_directorMustStillBeActiveAndDirectorInsideTransaction() {
