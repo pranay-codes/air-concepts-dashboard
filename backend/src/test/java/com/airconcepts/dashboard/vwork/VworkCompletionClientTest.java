@@ -8,8 +8,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** GL-COMPLETE-01 to 05: documented v5 groups, notes, step completion and incremental search. */
+@ExtendWith(OutputCaptureExtension.class)
 class VworkCompletionClientTest {
   private final VworkCredential credential = new VworkCredential("synthetic-key");
 
@@ -64,6 +68,44 @@ class VworkCompletionClientTest {
     assertThat(query).contains("group_ids=101,102", "updated_at=2026-11-30T00:00:00+00:00", "sort_by=updated_at",
         "sort_dir=asc", "page=2", "per_page=200");
     assertThat(uri.getRawQuery()).contains("updated_at=2026-11-30T00%3A00%3A00%2B00%3A00");
+  }
+
+  private static String jobs(int currentPage, String perPage, int totalPages, int totalEntries, String... ids) {
+    var body = new StringBuilder("<jobs type=\"array\" current_page=\"" + currentPage + "\" per_page=\"" + perPage
+        + "\" total_pages=\"" + totalPages + "\" total_entries=\"" + totalEntries + "\">");
+    for (String id : ids) body.append(completedJob(id));
+    return body.append("</jobs>").toString();
+  }
+
+  private static VworkClient.Page search(String xml) {
+    return replying(xml, new ArrayList<>()).updatedSince(new VworkCredential("synthetic-key"), Set.of("101"), Instant.EPOCH, 1);
+  }
+
+  /** Observed on the account: per_page is the number of jobs returned, not the 200 asked for (docs/spikes/gl-vwork-api.md). */
+  @Test void gl_vj_04_acceptsThePageSizeVworkReportsWhenFewerJobsMatch() {
+    var result = search(jobs(1, "2", 1, 2, "8", "9"));
+    assertThat(result.jobs()).extracting(VworkClient.Job::id).containsExactly("8", "9");
+    assertThat(result.totalPages()).isEqualTo(1);
+  }
+
+  @Test void gl_vj_04_acceptsAnEmptySearchResult() {
+    assertThat(search(jobs(1, "0", 0, 0)).jobs()).isEmpty();
+    assertThat(search(jobs(1, "0", 1, 0)).jobs()).isEmpty();
+  }
+
+  @Test void gl_vj_04_rejectsPageSizesThatContradictTheRequestOrTheJobs() {
+    assertThatThrownBy(() -> search(jobs(1, "201", 1, 1, "9"))).isInstanceOf(VworkFailure.class);
+    assertThatThrownBy(() -> search(jobs(1, "-1", 1, 0))).isInstanceOf(VworkFailure.class);
+    assertThatThrownBy(() -> search(jobs(1, "1", 1, 2, "8", "9"))).isInstanceOf(VworkFailure.class);
+    assertThatThrownBy(() -> search(jobs(1, "0", 1, 1, "9"))).isInstanceOf(VworkFailure.class);
+    assertThatThrownBy(() -> search(jobs(2, "1", 2, 2, "9"))).isInstanceOf(VworkFailure.class);
+  }
+
+  @Test void gl_vj_04_logsWhichCheckRejectedASearchWithoutThePayload(CapturedOutput output) {
+    var bad = "<jobs current_page=\"1\" per_page=\"1\" total_pages=\"1\" total_entries=\"1\"><job><id>9</id>"
+        + "<status>assigned</status><group_ids>101,abc</group_ids><customer_name>Synthetic customer</customer_name></job></jobs>";
+    assertThatThrownBy(() -> search(bad)).isInstanceOf(VworkFailure.class);
+    assertThat(output.getAll()).contains("group_ids", "job 9").doesNotContain("Synthetic customer", "synthetic-key", "abc");
   }
 
   @Test void gl_complete_03_incrementalSearchRequiresGroups() {

@@ -111,6 +111,37 @@ class VworkGroupSyncTest {
     verify(repository, never()).saveCursor(any(), any());
   }
 
+  /** The real client, answering as the account does: per_page is the number of jobs on the page. */
+  private VworkConnectionService.Access liveAccess(List<String> replies) {
+    var calls = new java.util.concurrent.atomic.AtomicInteger();
+    var live = new VworkLiveClient((uri, headers) -> new VworkLiveClient.Response(200, Map.of(),
+        replies.get(calls.getAndIncrement()).getBytes(java.nio.charset.StandardCharsets.UTF_8)), clock);
+    return new VworkConnectionService.Access("revision", credential, live, false);
+  }
+  private static String reply(int page, int perPage, int totalPages, int totalEntries, String body) {
+    return "<jobs current_page=\"" + page + "\" per_page=\"" + perPage + "\" total_pages=\"" + totalPages
+        + "\" total_entries=\"" + totalEntries + "\">" + body + "</jobs>";
+  }
+
+  @Test void gl_vj_04_readsEveryPageWhenVworkReturnsFewerJobsPerPage() {
+    when(repository.groupOwners()).thenReturn(Map.of("101", entity));
+    when(repository.cursor(entity)).thenReturn(Optional.empty());
+    when(repository.openItemForJob(any(), any())).thenReturn(Optional.of(item));
+    var live = liveAccess(List.of(
+        reply(1, 1, 2, 2, "<job><id>1</id><status>assigned</status><group_ids>101</group_ids></job>"),
+        reply(2, 1, 2, 2, "<job><id>2</id><status>assigned</status><group_ids>101</group_ids></job>")));
+    assertThat(sync.run(entity, () -> live)).isEqualTo(new VworkSync.Result(2, 0, 0));
+    verify(repository).saveCursor(entity, now);
+  }
+
+  @Test void gl_vj_04_aRunWithNoChangedJobsSucceeds() {
+    when(repository.groupOwners()).thenReturn(Map.of("101", entity));
+    when(repository.cursor(entity)).thenReturn(Optional.empty());
+    var live = liveAccess(List.of(reply(1, 0, 0, 0, "")));
+    assertThat(sync.run(entity, () -> live)).isEqualTo(new VworkSync.Result(0, 0, 0));
+    verify(repository).saveCursor(entity, now);
+  }
+
   @Test void gl_complete_02_entityWithoutGroupsKeepsTheExistingPerJobSync() {
     when(repository.groupOwners()).thenReturn(Map.of("201", other));
     sync.run(entity, () -> access);
