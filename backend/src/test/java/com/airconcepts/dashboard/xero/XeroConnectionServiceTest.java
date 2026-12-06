@@ -89,6 +89,62 @@ class XeroConnectionServiceTest {
     verify(repository).completeMapping(attempt(OAuthAttempt.State.READY), tenant, List.of(tenant), clock.instant());
   }
 
+  private void entityLinkedTo(UUID tenantId, String name) {
+    when(repository.connection(entity)).thenReturn(Optional.of(new StoredConnection(entity, UUID.randomUUID(), tenantId,
+        name, clock.instant(), null, null, GrantState.ACTIVE, null)));
+  }
+
+  @Test
+  void frUc15_18_reconnectAttemptMarksOnlyTheEntitysLinkedTenantAndNamesTheExpectedOrganisation() {
+    var linkedTenant = UUID.randomUUID();
+    entityLinkedTo(linkedTenant, "Linked organisation");
+    when(repository.ownedAttempt(attemptId, directorId)).thenReturn(Optional.of(attempt(OAuthAttempt.State.READY)));
+    when(grants.access(grant)).thenReturn(new XeroAccess(grant, "synthetic-access"));
+    // Xero issues a new connection ID on re-consent; the tenant ID is what stays the same.
+    var linked = new XeroTenant(UUID.randomUUID(), linkedTenant, "Linked organisation");
+    var other = new XeroTenant(UUID.randomUUID(), UUID.randomUUID(), "Other organisation");
+    when(provider.connections("synthetic-access")).thenReturn(List.of(other, linked));
+    var view = service.attempt(director, attemptId);
+    assertThat(view.expectedOrganisation()).isEqualTo("Linked organisation");
+    assertThat(view.choices()).extracting(ConnectionViews.Choice::connectionId, ConnectionViews.Choice::linked)
+        .containsExactly(tuple(other.connectionId(), false), tuple(linked.connectionId(), true));
+  }
+
+  @Test
+  void frUc15_18_firstTimeAttemptHasNoExpectedOrganisationAndNoLinkedChoice() {
+    when(repository.ownedAttempt(attemptId, directorId)).thenReturn(Optional.of(attempt(OAuthAttempt.State.READY)));
+    when(grants.access(grant)).thenReturn(new XeroAccess(grant, "synthetic-access"));
+    var tenant = new XeroTenant(UUID.randomUUID(), UUID.randomUUID(), "New organisation");
+    when(provider.connections("synthetic-access")).thenReturn(List.of(tenant));
+    var view = service.attempt(director, attemptId);
+    assertThat(view.expectedOrganisation()).isNull();
+    assertThat(view.choices()).extracting(ConnectionViews.Choice::linked).containsExactly(false);
+  }
+
+  @Test
+  void frUc15_18_reconnectToADifferentOrganisationIsAlwaysRejectedBeforeAnyMappingChange() {
+    entityLinkedTo(UUID.randomUUID(), "Linked organisation");
+    when(repository.ownedAttempt(attemptId, directorId)).thenReturn(Optional.of(attempt(OAuthAttempt.State.READY)));
+    when(grants.access(grant)).thenReturn(new XeroAccess(grant, "synthetic-access"));
+    var different = new XeroTenant(UUID.randomUUID(), UUID.randomUUID(), "Different organisation");
+    when(provider.connections("synthetic-access")).thenReturn(List.of(different));
+    assertThatThrownBy(() -> service.confirm(director, attemptId, different.connectionId()))
+        .isInstanceOfSatisfying(ApiFailure.class, failure -> assertThat(failure.code()).isEqualTo("XERO_TENANT_MISMATCH"));
+    verify(repository, never()).completeMapping(any(), any(), anyList(), any());
+  }
+
+  @Test
+  void frUc15_18_reconnectToTheSameOrganisationAcceptsTheNewConnectionId() {
+    var linkedTenant = UUID.randomUUID();
+    entityLinkedTo(linkedTenant, "Linked organisation");
+    when(repository.ownedAttempt(attemptId, directorId)).thenReturn(Optional.of(attempt(OAuthAttempt.State.READY)));
+    when(grants.access(grant)).thenReturn(new XeroAccess(grant, "synthetic-access"));
+    var renewed = new XeroTenant(UUID.randomUUID(), linkedTenant, "Linked organisation");
+    when(provider.connections("synthetic-access")).thenReturn(List.of(renewed));
+    service.confirm(director, attemptId, renewed.connectionId());
+    verify(repository).completeMapping(attempt(OAuthAttempt.State.READY), renewed, List.of(renewed), clock.instant());
+  }
+
   @Test
   void frUc15_01_anotherDirectorsAttemptNeverReachesTheProvider() {
     when(repository.ownedAttempt(attemptId, directorId)).thenReturn(Optional.empty());

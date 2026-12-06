@@ -5772,6 +5772,9 @@
             "items" : {
               "$ref" : "#/components/schemas/XeroTenantChoice"
             }
+          },
+          "expectedOrganisation" : {
+            "type" : "string"
           }
         },
         "required" : [ "choices", "entityId", "id", "state" ]
@@ -5785,9 +5788,12 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "linked" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "connectionId", "name" ]
+        "required" : [ "connectionId", "linked", "name" ]
       },
       "WorkItemPage" : {
         "type" : "object",

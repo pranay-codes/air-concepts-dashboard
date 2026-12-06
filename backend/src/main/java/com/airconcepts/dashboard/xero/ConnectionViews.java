@@ -15,16 +15,20 @@ public final class ConnectionViews {
   public record Start(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID attemptId,
       @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String authorizationUrl,
       @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt) {}
+  /** linked is true when this organisation is the one the entity is already mapped to. The tenant ID itself is never sent. */
   @Schema(name = "XeroTenantChoice")
   public record Choice(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID connectionId,
-      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name) {}
+      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean linked) {}
+  /** expectedOrganisation is the organisation the entity is already linked to; absent for a first-time connection. */
   @Schema(name = "XeroAuthorizationAttempt")
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Attempt(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
       @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID entityId,
       @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OAuthAttempt.State state,
       String errorCode, Integer upstreamStatus,
-      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Choice> choices) {}
+      @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Choice> choices,
+      String expectedOrganisation) {}
   /** maskedTenantId shows only the first and last four characters of the Xero tenant ID. */
   @Schema(name = "XeroConnection")
   @JsonInclude(JsonInclude.Include.NON_NULL)

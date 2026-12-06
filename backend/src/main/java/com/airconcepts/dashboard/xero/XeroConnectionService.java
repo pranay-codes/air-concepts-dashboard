@@ -67,11 +67,15 @@ public class XeroConnectionService {
     var attempt = owned(user, id);
     if (attempt.state() != OAuthAttempt.State.COMPLETED && attempt.state() != OAuthAttempt.State.FAILED
         && !attempt.expiresAt().isAfter(clock.instant())) {
-      return new ConnectionViews.Attempt(id, attempt.entityId(), OAuthAttempt.State.FAILED, "XERO_AUTH_EXPIRED", null, List.of());
+      return new ConnectionViews.Attempt(id, attempt.entityId(), OAuthAttempt.State.FAILED, "XERO_AUTH_EXPIRED", null, List.of(), null);
     }
+    // The entity's current mapping decides which discovered organisation is "linked"; tenant IDs stay on the server.
+    var linked = repository.connection(attempt.entityId());
     var choices = attempt.state() == OAuthAttempt.State.READY ? discover(attempt.grantId()).stream()
-        .map(t -> new ConnectionViews.Choice(t.connectionId(), t.name())).toList() : List.<ConnectionViews.Choice>of();
-    return new ConnectionViews.Attempt(id, attempt.entityId(), attempt.state(), attempt.errorCode(), attempt.upstreamStatus(), choices);
+        .map(t -> new ConnectionViews.Choice(t.connectionId(), t.name(), linked.filter(c -> c.tenantId().equals(t.tenantId())).isPresent()))
+        .toList() : List.<ConnectionViews.Choice>of();
+    return new ConnectionViews.Attempt(id, attempt.entityId(), attempt.state(), attempt.errorCode(), attempt.upstreamStatus(), choices,
+        linked.map(StoredConnection::tenantName).orElse(null));
   }
 
   public ConnectionViews.Connection confirm(CurrentUser user, UUID id, UUID connectionId) {
@@ -82,6 +86,11 @@ public class XeroConnectionService {
     var authorised = discover(attempt.grantId());
     var selected = authorised.stream().filter(t -> t.connectionId().equals(connectionId)).findFirst()
         .orElseThrow(() -> new ApiFailure(HttpStatus.BAD_REQUEST, "XERO_TENANT_NOT_AUTHORISED", "Choose a currently authorised Xero organisation."));
+    // A reconnect must return the organisation the entity is already linked to; changing it is never done here.
+    repository.connection(attempt.entityId()).filter(c -> !c.tenantId().equals(selected.tenantId())).ifPresent(c -> {
+      throw new ApiFailure(HttpStatus.CONFLICT, "XERO_TENANT_MISMATCH",
+          "Xero authorised a different organisation. Reconnect using " + c.tenantName() + ".");
+    });
     repository.completeMapping(attempt, selected, authorised, clock.instant());
     return status(user, attempt.entityId());
   }

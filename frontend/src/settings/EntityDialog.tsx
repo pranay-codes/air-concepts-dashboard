@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Attempt, Entity } from "../api/contracts";
 import { useAction } from "../api/useAction";
@@ -8,10 +8,15 @@ import { Modal } from "../ui/Modal";
 import type { SettingsProps } from "./Settings";
 
 export type EntityDialogMode =
-  { kind: "add" } | { kind: "connect"; entity: Entity } | { kind: "resume"; attemptId: string };
+  | { kind: "add" }
+  /** reconnectOrganisation is set when the entity is already linked, so no organisation choice is needed. */
+  | { kind: "connect"; entity: Entity; reconnectOrganisation?: string }
+  | { kind: "resume"; attemptId: string };
 
 type Step = 1 | 2 | 3 | 4;
 const stepLabels = ["Name", "Sign in to Xero", "Choose organisation", "Confirm"] as const;
+// A reconnection has no name or organisation choice: Xero includes the linked organisation automatically.
+const reconnectStepLabels = ["Sign in to Xero", "Reconnected"] as const;
 
 interface Props extends Pick<
   SettingsProps,
@@ -33,6 +38,7 @@ export function EntityDialog(props: Props) {
     mode.kind === "connect" ? mode.entity : null,
   );
   const [selected, setSelected] = useState("");
+  const autoConfirmStarted = useRef(false);
   const createAction = useAction("entity-dialog:create");
   const startAction = useAction("entity-dialog:start");
   const confirmAction = useAction("entity-dialog:confirm");
@@ -60,6 +66,16 @@ export function EntityDialog(props: Props) {
   const chosen = choices.find((choice) => choice.connectionId === selected);
   const completed = attempt?.state === "COMPLETED";
   const failed = attempt?.state === "FAILED";
+  // The server reports the linked organisation on a reconnection; the card supplies it before leaving for Xero.
+  const reconnectName =
+    mode.kind === "connect" ? mode.reconnectOrganisation : attempt?.expectedOrganisation;
+  const reconnect = Boolean(reconnectName);
+  const linkedChoice = choices.find((choice) => choice.linked);
+  const reconnecting = reconnect && attempt?.state === "READY" && Boolean(linkedChoice);
+  const labels = reconnect ? reconnectStepLabels : stepLabels;
+  const displayStep: number = reconnect ? (reconnecting || completed ? 2 : 1) : shownStep;
+  const mismatch =
+    confirmAction.error instanceof ApiError && confirmAction.error.code === "XERO_TENANT_MISMATCH";
 
   function startAuthorisation(target: Entity) {
     setStep(2);
@@ -98,12 +114,11 @@ export function EntityDialog(props: Props) {
     startAuthorisation(result);
   }
 
-  async function confirm(event: FormEvent) {
-    event.preventDefault();
-    if (!attemptId || !attempt || !entity || !selected) return;
+  async function confirmConnection(connectionId: string, organisationName: string | undefined) {
+    if (!attemptId || !attempt || !entity) return;
     const result = await confirmAction.run(
       async (signal) => {
-        const value = await api.confirmConnection(attemptId, selected, signal);
+        const value = await api.confirmConnection(attemptId, connectionId, signal);
         if (value.entityId !== attempt.entityId) throw new ApiError(502, "INVALID_RESPONSE");
         return value;
       },
@@ -111,8 +126,24 @@ export function EntityDialog(props: Props) {
         if (isAccessFailure(error)) onAccessDenied();
       },
     );
-    if (result) onConfirmed(`Connected ${entity.displayName} to ${chosen?.name ?? "Xero"}.`);
+    if (result)
+      onConfirmed(
+        `${reconnect ? "Reconnected" : "Connected"} ${entity.displayName} to ${organisationName ?? "Xero"}.`,
+      );
   }
+
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
+    if (selected) await confirmConnection(selected, chosen?.name);
+  }
+
+  // A reconnection returns to the organisation the entity is already linked to, so there is nothing to choose.
+  // The ref makes this a single automatic attempt; a failure is retried only by an explicit click.
+  useEffect(() => {
+    if (!reconnecting || !linkedChoice || autoConfirmStarted.current) return;
+    autoConfirmStarted.current = true;
+    void confirmConnection(linkedChoice.connectionId, linkedChoice.name);
+  });
 
   function requestClose() {
     // A typed name that has not been saved is unsaved input; closing it needs an explicit choice.
@@ -126,22 +157,23 @@ export function EntityDialog(props: Props) {
     onClose();
   }
 
+  const verb = reconnect ? "Reconnect" : "Connect";
   const title =
     mode.kind === "add"
       ? "Add entity"
       : entity
-        ? `Connect ${entity.displayName} to Xero`
-        : "Connect to Xero";
+        ? `${verb} ${entity.displayName} to Xero`
+        : `${verb} to Xero`;
 
   return (
     <Modal title={title} onClose={requestClose} describedBy="entity-dialog-steps">
       <ol id="entity-dialog-steps" className="stepper" aria-label="Progress">
-        {stepLabels.map((label, index) => {
-          const number = (index + 1) as Step;
+        {labels.map((label, index) => {
+          const number = index + 1;
           const state =
-            number < shownStep || (completed && number <= 4)
+            number < displayStep || completed
               ? "complete"
-              : number === shownStep
+              : number === displayStep
                 ? "current"
                 : "upcoming";
           return (
@@ -203,18 +235,29 @@ export function EntityDialog(props: Props) {
 
       {shownStep === 2 && mode.kind !== "resume" ? (
         <div>
-          <p>
-            You&apos;ll be taken to Xero to sign in and approve access for{" "}
-            <strong>{entity?.displayName ?? "this entity"}</strong>. You&apos;ll then come back here
-            to choose the organisation.
-          </p>
-          {created && !startAction.error && !startAction.busy ? (
+          {reconnect ? (
+            <p>
+              You&apos;ll be taken to Xero to sign in and approve access for{" "}
+              <strong>{entity?.displayName ?? "this entity"}</strong>, which uses{" "}
+              <strong>{reconnectName}</strong>. On Xero&apos;s screen, your already-connected
+              organisations are included automatically. You don&apos;t need to pick one: select
+              Continue to approve access, and you&apos;ll return here.
+            </p>
+          ) : (
+            <p>
+              You&apos;ll be taken to Xero to sign in and approve access for{" "}
+              <strong>{entity?.displayName ?? "this entity"}</strong>. You&apos;ll then come back
+              here to choose the organisation.
+            </p>
+          )}
+          {mode.kind === "add" && created && !startAction.error && !startAction.busy ? (
             <Notice>{created.displayName} was added. It is not connected to Xero yet.</Notice>
           ) : null}
           {startAction.error ? <Failure error={startAction.error} /> : null}
           <p className="supporting">
-            If you close this dialog now, {entity?.displayName ?? "the entity"} stays in the list as
-            Not connected. Connect it again from its card.
+            {reconnect
+              ? `If you close this dialog now, nothing changes. Reconnect again from ${entity?.displayName ?? "the entity"}'s card.`
+              : `If you close this dialog now, ${entity?.displayName ?? "the entity"} stays in the list as Not connected. Connect it again from its card.`}
           </p>
           <div className="dialog-actions">
             <button type="button" disabled={startAction.busy} onClick={requestClose}>
@@ -283,7 +326,47 @@ export function EntityDialog(props: Props) {
         </div>
       ) : null}
 
-      {shownStep === 3 && attempt?.state === "READY" ? (
+      {mode.kind === "resume" && reconnect && attempt?.state === "READY" ? (
+        linkedChoice && !confirmAction.error ? (
+          <Loading label={`Reconnecting ${reconnectName}…`} />
+        ) : (
+          <div>
+            {linkedChoice ? (
+              <Failure error={confirmAction.error} />
+            ) : (
+              <Notice tone="warning">
+                Xero didn&apos;t include {reconnectName}. If it was disconnected in Xero, remove the
+                old connection there, then try again. A different organisation can&apos;t be used to
+                reconnect this entity.
+              </Notice>
+            )}
+            <div className="dialog-actions">
+              <button type="button" disabled={confirmAction.busy} onClick={requestClose}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={startAction.busy || confirmAction.busy || !entity}
+                onClick={() => {
+                  if (!entity) return;
+                  // A refused or failed confirmation is retried with a fresh Xero sign-in, never silently.
+                  if (linkedChoice && !mismatch) {
+                    void confirmConnection(linkedChoice.connectionId, linkedChoice.name);
+                  } else {
+                    startAuthorisation(entity);
+                  }
+                }}
+              >
+                Try again
+              </button>
+            </div>
+            {startAction.error ? <Failure error={startAction.error} /> : null}
+          </div>
+        )
+      ) : null}
+
+      {!reconnect && shownStep === 3 && attempt?.state === "READY" ? (
         choices.length ? (
           <form
             onSubmit={(event) => {
@@ -340,7 +423,7 @@ export function EntityDialog(props: Props) {
         )
       ) : null}
 
-      {shownStep === 4 && attempt?.state === "READY" ? (
+      {!reconnect && shownStep === 4 && attempt?.state === "READY" ? (
         <form onSubmit={confirm} aria-label="Confirm Xero connection">
           <p>
             <strong>{entity?.displayName ?? "This entity"}</strong> will use{" "}

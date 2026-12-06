@@ -103,6 +103,8 @@ const messages = {
   XERO_CONSENT_DENIED: "Xero permission was not granted. You can connect again when ready.",
   XERO_AUTHORIZATION_FAILED: "Xero authorisation could not be confirmed. Connect again.",
   XERO_TENANT_NOT_AUTHORISED: "Choose a currently authorised Xero organisation.",
+  XERO_TENANT_MISMATCH:
+    "Xero authorised a different organisation. Reconnect again to use the organisation already linked to this entity.",
   XERO_DOCUMENT_UNAVAILABLE: "Xero could not find this document. Refresh the list.",
   ATTACHMENT_UNAVAILABLE: "This attachment is no longer available. Refresh the document.",
   ATTACHMENT_TOO_LARGE: "This attachment exceeds the 25 MiB download limit.",
