@@ -129,7 +129,10 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
               id: ATTEMPT,
               entityId: attemptEntity,
               state: state.confirmed ? "COMPLETED" : "READY",
-              choices: [{ connectionId: CONNECTION, name: "Synthetic Xero organisation" }],
+              // First-time connection: the entity has no linked organisation yet, so nothing is `linked`.
+              choices: [
+                { connectionId: CONNECTION, name: "Synthetic Xero organisation", linked: false },
+              ],
             };
     } else if (path.endsWith("/authorization")) {
       result = {
