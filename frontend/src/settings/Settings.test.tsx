@@ -57,7 +57,9 @@ describe("UC5 Director settings", () => {
             id: ATTEMPT,
             entityId: entities[0]!.id,
             state: "READY",
-            choices: [{ connectionId: entities[1]!.id, name: "Authorised organisation" }],
+            choices: [
+              { connectionId: entities[1]!.id, name: "Authorised organisation", linked: false },
+            ],
           };
         }
         return notConnected;
@@ -225,7 +227,9 @@ describe("UC5 Director settings", () => {
           id: ATTEMPT,
           entityId: entities[0]!.id,
           state: "READY",
-          choices: [{ connectionId: entities[1]!.id, name: "Authorised organisation" }],
+          choices: [
+            { connectionId: entities[1]!.id, name: "Authorised organisation", linked: false },
+          ],
         };
       }
       return notConnected;
@@ -247,6 +251,121 @@ describe("UC5 Director settings", () => {
     } finally {
       window.history.replaceState(null, "", "/");
     }
+  });
+  describe("FR-UC15-18 reconnecting an entity that is already linked to a Xero organisation", () => {
+    const needsReconnect = { ...connected, quoteAccess: "RECONNECT_REQUIRED" };
+    const linkedAttempt = (choices: { connectionId: string; name: string; linked: boolean }[]) => ({
+      id: ATTEMPT,
+      entityId: entities[0]!.id,
+      state: "READY",
+      expectedOrganisation: "Air Concepts Service Ltd",
+      choices,
+    });
+    const mismatch = () =>
+      new Response(JSON.stringify({ code: "XERO_TENANT_MISMATCH" }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    it("explains the Xero screen without calling the entity new or asking for a choice", async () => {
+      const openAuthorization = vi.fn();
+      const { api } = testApi((url, init) =>
+        init?.method === "POST" && url.pathname.endsWith("/xero/authorization")
+          ? authorization
+          : needsReconnect,
+      );
+      renderSettings(api, { openAuthorization });
+      fireEvent.click(await screen.findByRole("button", { name: "Reconnect First entity" }));
+      const dialog = screen.getByRole("dialog", { name: "Reconnect First entity to Xero" });
+      expect(dialog).not.toHaveTextContent("was added");
+      expect(dialog).not.toHaveTextContent("Choose organisation");
+      expect(dialog).not.toHaveTextContent("choose the organisation");
+      expect(dialog).toHaveTextContent(
+        "already-connected organisations are included automatically",
+      );
+      expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Xero" }));
+      await waitFor(() =>
+        expect(openAuthorization).toHaveBeenCalledWith(authorization.authorizationUrl),
+      );
+    });
+
+    it("confirms the linked organisation once, with no choice or confirm step", async () => {
+      window.history.replaceState(null, "", `/?xeroAttempt=${ATTEMPT}`);
+      const put = vi.fn();
+      const linkedConnection = "00000000-0000-4000-8000-0000000000a1";
+      const { api } = testApi((url, init) => {
+        if (url.pathname.includes("/attempts/")) {
+          if (init?.method === "PUT") {
+            put(JSON.parse(String(init.body)));
+            return connected;
+          }
+          return linkedAttempt([
+            { connectionId: entities[1]!.id, name: "Demo Company (NZ)", linked: false },
+            { connectionId: linkedConnection, name: "Air Concepts Service Ltd", linked: true },
+          ]);
+        }
+        return needsReconnect;
+      });
+      try {
+        renderSettings(api);
+        expect(
+          await screen.findByText("Reconnected First entity to Air Concepts Service Ltd."),
+        ).toBeInTheDocument();
+        expect(screen.queryByLabelText("Xero organisation")).not.toBeInTheDocument();
+        expect(put).toHaveBeenCalledTimes(1);
+        expect(put).toHaveBeenCalledWith({ connectionId: linkedConnection });
+        expect(window.location.search).toBe("");
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
+    });
+
+    it("blocks a return that does not include the linked organisation and lets the user retry", async () => {
+      window.history.replaceState(null, "", `/?xeroAttempt=${ATTEMPT}`);
+      const put = vi.fn();
+      const { api } = testApi((url, init) => {
+        if (url.pathname.includes("/attempts/")) {
+          if (init?.method === "PUT") put();
+          return linkedAttempt([
+            { connectionId: entities[1]!.id, name: "Demo Company (NZ)", linked: false },
+          ]);
+        }
+        return needsReconnect;
+      });
+      try {
+        renderSettings(api);
+        const dialog = await screen.findByRole("dialog", { name: /Reconnect First entity/ });
+        expect(await within(dialog).findByText(/Xero didn.t include/)).toHaveTextContent(
+          "Air Concepts Service Ltd",
+        );
+        expect(within(dialog).queryByLabelText("Xero organisation")).not.toBeInTheDocument();
+        expect(within(dialog).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+        expect(put).not.toHaveBeenCalled();
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
+    });
+
+    it("shows the server's mismatch refusal and never reports a reconnection", async () => {
+      window.history.replaceState(null, "", `/?xeroAttempt=${ATTEMPT}`);
+      const { api } = testApi((url, init) => {
+        if (url.pathname.includes("/attempts/")) {
+          if (init?.method === "PUT") return mismatch();
+          return linkedAttempt([
+            { connectionId: entities[1]!.id, name: "Air Concepts Service Ltd", linked: true },
+          ]);
+        }
+        return needsReconnect;
+      });
+      try {
+        renderSettings(api);
+        expect(await screen.findByText(/different organisation/)).toBeInTheDocument();
+        expect(screen.queryByText(/Reconnected First entity/)).not.toBeInTheDocument();
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
+    });
   });
   it("FR-UC15-02 renames an entity and keeps the typed name when saving fails", async () => {
     const patched = vi.fn();

@@ -295,7 +295,12 @@ export function isAuthorization(value: unknown): value is Authorization {
   }
 }
 function isChoice(value: unknown): value is Schemas["XeroTenantChoice"] {
-  return isRecord(value) && isUuid(value.connectionId) && name(value.name);
+  return (
+    isRecord(value) &&
+    isUuid(value.connectionId) &&
+    name(value.name) &&
+    typeof value.linked === "boolean"
+  );
 }
 export function isAttempt(value: unknown): value is Attempt {
   return (
@@ -307,7 +312,8 @@ export function isAttempt(value: unknown): value is Attempt {
     optionalText(value.errorCode) &&
     (value.upstreamStatus === undefined ||
       (integer(value.upstreamStatus) && value.upstreamStatus <= 599)) &&
-    arrayOf(isChoice)(value.choices)
+    arrayOf(isChoice)(value.choices) &&
+    (value.expectedOrganisation === undefined || name(value.expectedOrganisation))
   );
 }
 export function isStaffOption(value: unknown): value is StaffOption {

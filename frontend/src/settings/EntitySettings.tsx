@@ -97,7 +97,9 @@ export function EntitySettings(props: SettingsProps) {
             api={api}
             entity={entity}
             onAccessDenied={onAccessDenied}
-            onConnect={() => setDialog({ kind: "connect", entity })}
+            onConnect={(reconnectOrganisation) =>
+              setDialog({ kind: "connect", entity, reconnectOrganisation })
+            }
             onRename={() => setDialog({ kind: "rename", entity })}
             onArchive={(organisationName) =>
               setDialog({ kind: "archive", entity, organisationName })
@@ -171,7 +173,8 @@ function EntityCard({
   api: DashboardApi;
   entity: Entity;
   onAccessDenied(): void;
-  onConnect(): void;
+  /** Receives the linked organisation's name when this is a reconnection, so the dialog can skip the choice. */
+  onConnect(reconnectOrganisation?: string): void;
   onRename(): void;
   onArchive(organisationName: string | null): void;
 }) {
@@ -257,7 +260,15 @@ function EntityCard({
       ) : null}
       <div className="action-row">
         {connection && (!connected || reconnect) ? (
-          <button type="button" className="primary" onClick={onConnect}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              onConnect(
+                reconnect ? (connection.organisationName ?? "the linked organisation") : undefined,
+              )
+            }
+          >
             {reconnect ? `Reconnect ${entity.displayName}` : `Connect ${entity.displayName}`}
           </button>
         ) : null}

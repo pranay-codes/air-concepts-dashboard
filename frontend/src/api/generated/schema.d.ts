@@ -1998,11 +1998,13 @@ export interface components {
             /** Format: int32 */
             upstreamStatus?: number;
             choices: components["schemas"]["XeroTenantChoice"][];
+            expectedOrganisation?: string;
         };
         XeroTenantChoice: {
             /** Format: uuid */
             connectionId: string;
             name: string;
+            linked: boolean;
         };
         WorkItemPage: {
             items?: components["schemas"]["Summary"][];
