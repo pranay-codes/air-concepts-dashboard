@@ -61,7 +61,8 @@ public class JobSheetPdf {
           var lines = report.lines().stream().filter(line -> section.equals(line.section())).toList();
           var images = report.images().stream().filter(image -> section.equals(image.section())).toList();
           if (lines.isEmpty() && images.isEmpty()) continue;
-          pages.heading(section);
+          float minimum = lines.isEmpty() ? Pages.imageHeight(section) + 50 : 22;
+          pages.heading(section, minimum);
           for (var line : lines) pages.field(line.label(), localTime(line.value()));
           for (var image : images) pages.image(image, pixels, quality);
         }
@@ -155,8 +156,8 @@ public class JobSheetPdf {
       y -= 48;
     }
 
-    void heading(String title) throws IOException {
-      ensure(48);
+    void heading(String title, float minimum) throws IOException {
+      ensure(26 + minimum);
       content.setNonStrokingColor(new Color(231, 242, 245));
       content.addRect(LEFT - 5, y - 6, WIDTH + 10, 22);
       content.fill();
@@ -173,7 +174,7 @@ public class JobSheetPdf {
       var bitmap = resize(image.bytes(), pixels);
       try {
         var jpeg = JPEGFactory.createFromImage(doc, bitmap, quality);
-        float scale = Math.min(WIDTH / jpeg.getWidth(), 280f / jpeg.getHeight());
+        float scale = Math.min(WIDTH / jpeg.getWidth(), imageHeight(image.section()) / jpeg.getHeight());
         float height = jpeg.getHeight() * scale;
         ensure(height + 50);
         lineWrap(image.label(), 11);
@@ -182,6 +183,8 @@ public class JobSheetPdf {
         y -= height + 18;
       } finally { bitmap.flush(); }
     }
+
+    static float imageHeight(String section) { return "Proof of delivery".equals(section) ? 140f : 260f; }
 
     private void lineWrap(String value, float size) throws IOException {
       for (String paragraph : value.split("\\R", -1)) {
