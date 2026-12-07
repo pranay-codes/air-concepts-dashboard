@@ -87,6 +87,23 @@ public class VworkJobsController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.detail(user, entity, job));
   }
 
+  @Schema(name = "VworkJobSheetRequest")
+  public record JobSheetRequest(@NotNull UUID invoiceId, @NotNull JobSheetRepository.Action action) {
+    @JsonAnySetter public void rejectUnknown(String name, Object value) { throw new IllegalArgumentException("Unsupported field"); }
+  }
+
+  @PostMapping("/{jobId}/job-sheet")
+  @Operation(operationId = "requestVworkJobSheet", summary = "Create or recreate a linked invoice job sheet")
+  public ResponseEntity<VworkJobViews.Detail> requestJobSheet(@AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID entityId, @PathVariable String jobId, @Valid @RequestBody JobSheetRequest request) {
+    var user = finance(jwt, entityId);
+    String job = id(jobId);
+    if (!sheets.request(entityId, job, request.invoiceId(), request.action()))
+      throw new ApiFailure(HttpStatus.CONFLICT, "JOB_SHEET_REQUEST_UNAVAILABLE",
+          "The job sheet has changed. Refresh the job before trying again.");
+    return detail(user, entityId, job);
+  }
+
   @PostMapping("/{jobId}/job-sheet/retry")
   @Operation(operationId = "retryVworkJobSheet", summary = "Queue job sheet attachment delivery again")
   public ResponseEntity<VworkJobViews.Detail> retryJobSheet(@AuthenticationPrincipal Jwt jwt,

@@ -184,6 +184,33 @@ class VworkJobsPostgresTest {
       queue.attached(retry, UUID.randomUUID());
       assertThat(queue.view(world.entity, job.id()).status()).isEqualTo(JobSheetRepository.Status.ATTACHED);
       assertThat(queue.retry(world.entity, job.id())).isFalse();
+      assertThat(queue.request(world.entity, job.id(), UUID.randomUUID(), JobSheetRepository.Action.RECREATE)).isFalse();
+      assertThat(queue.request(world.entity, job.id(), invoice, JobSheetRepository.Action.RECREATE)).isTrue();
+      assertThat(queue.request(world.entity, job.id(), invoice, JobSheetRepository.Action.RECREATE)).isFalse();
+      var recreation = queue.claim(lease).orElseThrow();
+      assertThat(recreation.attachmentId()).isNotNull();
+      assertThat(recreation.uploadSha256()).isNull();
+      assertThat(queue.startUpload(recreation, 8, "c".repeat(64))).isTrue();
+      queue.failed(recreation, false, "XERO_RATE_LIMITED", 429, null);
+      assertThat(queue.retry(world.entity, job.id())).isTrue();
+      assertThat(queue.claim(lease).orElseThrow().uploadSha256()).isNull();
+    });
+  }
+
+  @Test void glVjManualCreateRequiresALinkedInvoiceAndIsScopedToEntity() {
+    rolledBack(world -> {
+      var job = world.vworkJob(true);
+      world.record(job, world.clock.instant());
+      UUID jobRow = world.idOf(job.id()), invoice = UUID.randomUUID();
+      var queue = new JobSheetRepository(jdbc);
+      assertThat(queue.request(world.entity, job.id(), invoice, JobSheetRepository.Action.CREATE)).isFalse();
+      jdbc.update("update public.vwork_jobs set xero_invoice_id=?,invoice_tenant_id=? where id=?",
+          invoice, world.tenant, jobRow);
+      assertThat(queue.request(UUID.randomUUID(), job.id(), invoice, JobSheetRepository.Action.CREATE)).isFalse();
+      assertThat(queue.request(world.entity, job.id(), UUID.randomUUID(), JobSheetRepository.Action.CREATE)).isFalse();
+      assertThat(queue.request(world.entity, job.id(), invoice, JobSheetRepository.Action.CREATE)).isTrue();
+      assertThat(queue.request(world.entity, job.id(), invoice, JobSheetRepository.Action.CREATE)).isFalse();
+      assertThat(queue.view(world.entity, job.id()).status()).isEqualTo(JobSheetRepository.Status.PENDING);
     });
   }
 

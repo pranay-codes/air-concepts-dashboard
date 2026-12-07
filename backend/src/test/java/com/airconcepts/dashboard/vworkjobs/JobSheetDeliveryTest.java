@@ -100,6 +100,45 @@ class JobSheetDeliveryTest {
     verify(attachments, never()).uploadPdf(any(), any(), any(), any());
   }
 
+  @Test void glVjRecreatesOnlyThePreviouslyConfirmedAttachment() throws IOException {
+    var replacement = new JobSheetRepository.Delivery(delivery, entity, job, tenant, invoice, "123", 1,
+        null, null, UUID.randomUUID(), attachment);
+    inputs();
+    when(attachments.list(access, invoice)).thenReturn(List.of(
+        new AttachmentViews.Attachment(attachment, name, "application/pdf", 4, true)));
+    when(pdf.render(report, clock.instant())).thenReturn(PDF);
+    when(sheets.startUpload(replacement, PDF.length, JobSheetDelivery.digest(PDF))).thenReturn(true);
+    when(attachments.uploadPdf(access, invoice, name, PDF)).thenReturn(attachment);
+    worker.deliver(replacement);
+    verify(attachments).uploadPdf(access, invoice, name, PDF);
+    verify(sheets).attached(replacement, attachment);
+  }
+
+  @Test void glVjDoesNotReplaceAnUnrelatedSameNameFile() {
+    var replacement = new JobSheetRepository.Delivery(delivery, entity, job, tenant, invoice, "123", 1,
+        null, null, UUID.randomUUID(), attachment);
+    when(xero.systemAccess(entity)).thenReturn(access);
+    when(attachments.list(access, invoice)).thenReturn(List.of(
+        new AttachmentViews.Attachment(UUID.randomUUID(), name, "application/pdf", 4, true)));
+    worker.deliver(replacement);
+    verify(sheets).failed(replacement, false, "JOB_SHEET_FILENAME_IN_USE", null, null);
+    verify(attachments, never()).uploadPdf(any(), any(), any(), any());
+  }
+
+  @Test void glVjReconcilesAndRetriesWhenTheRecordedOldAttachmentRemains() throws IOException {
+    var replacement = new JobSheetRepository.Delivery(delivery, entity, job, tenant, invoice, "123", 2,
+        PDF.length, JobSheetDelivery.digest(PDF), UUID.randomUUID(), attachment);
+    inputs();
+    when(attachments.list(access, invoice)).thenReturn(List.of(
+        new AttachmentViews.Attachment(attachment, name, "application/pdf", 4, true)));
+    when(pdf.render(report, clock.instant())).thenReturn(PDF);
+    when(sheets.startUpload(replacement, PDF.length, JobSheetDelivery.digest(PDF))).thenReturn(true);
+    when(attachments.uploadPdf(access, invoice, name, PDF)).thenReturn(attachment);
+    worker.deliver(replacement);
+    verify(attachments).uploadPdf(access, invoice, name, PDF);
+    verify(sheets).attached(replacement, attachment);
+  }
+
   @Test void aReconnectedOrganisationCannotReceiveAnotherTenantsPdf() {
     var first = attempt(1, false);
     when(xero.systemAccess(entity)).thenReturn(new TenantAccess(entity, UUID.randomUUID(), UUID.randomUUID(), "synthetic"));
@@ -110,7 +149,7 @@ class JobSheetDeliveryTest {
 
   private JobSheetRepository.Delivery attempt(int number, boolean uploaded) {
     return new JobSheetRepository.Delivery(delivery, entity, job, tenant, invoice, "123", number,
-        uploaded ? PDF.length : null, uploaded ? JobSheetDelivery.digest(PDF) : null, UUID.randomUUID());
+        uploaded ? PDF.length : null, uploaded ? JobSheetDelivery.digest(PDF) : null, UUID.randomUUID(), null);
   }
 
   private void inputs() {

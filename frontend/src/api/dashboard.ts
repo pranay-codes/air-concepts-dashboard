@@ -530,6 +530,21 @@ export class DashboardApi {
       { method: "PATCH", body },
     );
   }
+  async requestVworkJobSheet(
+    entity: string,
+    job: string,
+    invoiceId: string,
+    action: "CREATE" | "RECREATE",
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/job-sheet`,
+      signal,
+      { method: "POST", body: { invoiceId, action } },
+    );
+  }
   async retryVworkJobSheet(entity: string, job: string, signal?: AbortSignal) {
     return this.vworkJobDetail(
       entity,

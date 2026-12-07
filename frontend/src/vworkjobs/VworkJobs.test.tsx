@@ -117,6 +117,31 @@ describe("GL-VJ-03 vWork jobs page", () => {
 });
 
 describe("vWork job sheet attachment", () => {
+  it.each([
+    [undefined, "Create job sheet"],
+    [{ status: "ATTACHED", retryScheduled: false }, "Recreate job sheet"],
+  ])("offers %s for a linked invoice", async (sheet, label) => {
+    const draft = job("1", {
+      invoicingStatus: "INVOICE_CREATED",
+      nextAction: "REVIEW_AND_SEND",
+      invoice: { xeroInvoiceId: uuid(44), number: "INV-44", status: "DRAFT" },
+    });
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/job-sheet"))
+        return { ...detail(draft), jobSheet: { status: "PENDING", retryScheduled: true } };
+      if (url.pathname.endsWith("/vwork-jobs/1")) return { ...detail(draft), jobSheet: sheet };
+      return ok(url) ?? page([draft]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    if (label === "Recreate job sheet") {
+      const dialog = screen.getByRole("dialog", { name: "Recreate job sheet?" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Replace job sheet" }));
+    }
+    expect(await screen.findByText("Job sheet is being prepared.")).toBeInTheDocument();
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+  });
+
   it("keeps the confirmed invoice visible and retries only the attachment", async () => {
     const draft = job("1", {
       invoicingStatus: "INVOICE_CREATED",
