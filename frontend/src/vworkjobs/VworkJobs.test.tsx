@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
@@ -135,14 +135,10 @@ describe("vWork job sheet attachment", () => {
     });
     render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
     expect(await screen.findByText("INV-44")).toBeInTheDocument();
-    expect(
-      await screen.findByText("Draft invoice created. The job sheet attachment failed."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Job sheet attachment failed.")).toBeInTheDocument();
     expect(screen.getByText(/reconnect this Xero organisation/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry job sheet attachment" }));
-    expect(
-      await screen.findByText("Draft invoice created. The job sheet is being prepared."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Job sheet is being prepared.")).toBeInTheDocument();
     expect(
       fetcher.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => String(url)),
     ).toEqual([expect.stringMatching(/\/vwork-jobs\/1\/job-sheet\/retry$/)]);
@@ -283,9 +279,23 @@ describe("GL-VJ-05 vWork job record", () => {
     expect((within(dialog).getByLabelText("Unit amount") as HTMLInputElement).value).toBe("");
   });
 
-  it("creates the draft only after the review is shown and the user confirms", async () => {
+  it("confirms the linked draft and shows job sheet progress until Xero confirms the attachment", async () => {
     const ready = job("10");
+    const draft = job("10", {
+      invoicingStatus: "INVOICE_CREATED",
+      nextAction: "REVIEW_AND_SEND",
+      invoice: { xeroInvoiceId: uuid(45), number: "INV-45", status: "DRAFT" },
+    });
+    const note = {
+      id: uuid(46),
+      kind: "DRAFT_CREATED",
+      status: "POSTED",
+      attempts: 1,
+      body: "invoice - INV-45",
+    };
+    const interval = vi.spyOn(window, "setInterval");
     let created = false;
+    let attached = false;
     const { api, fetcher } = testApi((url) => {
       if (url.pathname.endsWith("/invoice-review"))
         return {
@@ -305,7 +315,17 @@ describe("GL-VJ-05 vWork job record", () => {
         return { operationId: uuid(77), outcome: "CREATED" };
       }
       return url.pathname.endsWith("/vwork-jobs/10")
-        ? detail(created ? job("10", { invoicingStatus: "INVOICE_CREATED" }) : ready)
+        ? created
+          ? {
+              ...detail(draft),
+              notes: [note],
+              jobSheet: {
+                status: attached ? "ATTACHED" : "PENDING",
+                retryScheduled: !attached,
+                error: null,
+              },
+            }
+          : detail(ready)
         : (ok(url) ?? page([ready]));
     });
     render(view(api, profile.role, { target: "10" }));
@@ -315,6 +335,17 @@ describe("GL-VJ-05 vWork job record", () => {
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/invoice"))).toBe(false);
     fireEvent.click(within(dialog).getByRole("button", { name: "Create draft invoice" }));
     expect(await screen.findByText("Draft invoice created in Xero.")).toBeInTheDocument();
+    expect(await screen.findByText("INV-45")).toBeInTheDocument();
+    const progress = screen.getByText("Job sheet is being prepared.");
+    expect(progress.closest("dd")).toHaveTextContent("INV-45");
+    expect(screen.getByText(/invoice - INV-45/)).toBeInTheDocument();
+    attached = true;
+    const poll = interval.mock.calls.find(([, delay]) => delay === 10_000)?.[0];
+    interval.mockRestore();
+    expect(typeof poll).toBe("function");
+    if (typeof poll === "function") act(() => poll());
+    const confirmation = await screen.findByText("Job sheet attached.");
+    expect(confirmation.closest("dd")).toHaveTextContent("INV-45");
     const write = fetcher.mock.calls.find(([url]) => String(url).endsWith("/invoice"))!;
     expect(JSON.parse(String(write[1]?.body))).toEqual({ version: 1, fingerprint: "a".repeat(64) });
   });

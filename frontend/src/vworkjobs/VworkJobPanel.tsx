@@ -367,6 +367,52 @@ export function VworkJobPanel({
               ) : (
                 "No invoice linked"
               )}
+              {jobSheet ? (
+                <div>
+                  <p role="status">
+                    {jobSheetStatus === "ATTACHED"
+                      ? "Job sheet attached."
+                      : jobSheetStatus === "PENDING"
+                        ? "Job sheet is being prepared."
+                        : jobSheetStatus === "UNKNOWN"
+                          ? "Waiting for Xero to confirm the job sheet attachment."
+                          : "Job sheet attachment failed."}
+                  </p>
+                  {jobSheet.error === "XERO_SCOPE_REQUIRED" ? (
+                    <p>
+                      Ask a Director to reconnect this Xero organisation with attachment
+                      permissions.
+                    </p>
+                  ) : null}
+                  {jobSheet.error === "JOB_SHEET_TOO_LARGE" ||
+                  jobSheet.error === "VWORK_JOB_SHEET_TOO_COMPLEX" ? (
+                    <p>The job sheet exceeds the size limit. Review the job files in vWork.</p>
+                  ) : null}
+                  {jobSheet.error === "VWORK_JOB_SHEET_MEDIA_UNSUPPORTED" ? (
+                    <p>vWork could not supply a recorded job file in an image format.</p>
+                  ) : null}
+                  {jobSheet.error === "JOB_SHEET_XERO_ATTACHMENT_LIMIT" ? (
+                    <p>The invoice already has 10 attachments in Xero.</p>
+                  ) : null}
+                  {jobSheet.error === "JOB_SHEET_FILENAME_IN_USE" ? (
+                    <p>An attachment with the job sheet filename already exists in Xero.</p>
+                  ) : null}
+                  {canManage && (jobSheetStatus === "FAILED" || jobSheetStatus === "UNKNOWN") ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          (signal) => api.retryVworkJobSheet(entityId, job.id, signal),
+                          "Job sheet retry queued.",
+                        )
+                      }
+                    >
+                      Retry job sheet attachment
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </dd>
           </div>
           {job.noInvoiceReason ? (
@@ -428,50 +474,6 @@ export function VworkJobPanel({
         </div>
       </div>
       <div className="card">
-        {jobSheet ? (
-          <section aria-labelledby="job-sheet-heading">
-            <h2 id="job-sheet-heading">Job sheet</h2>
-            <p role="status">
-              {jobSheetStatus === "ATTACHED"
-                ? "Job sheet attached to the Xero invoice."
-                : jobSheetStatus === "PENDING"
-                  ? "Draft invoice created. The job sheet is being prepared."
-                  : jobSheetStatus === "UNKNOWN"
-                    ? "Draft invoice created. Xero has yet to confirm the job sheet attachment."
-                    : "Draft invoice created. The job sheet attachment failed."}
-            </p>
-            {jobSheet.error === "XERO_SCOPE_REQUIRED" ? (
-              <p>Ask a Director to reconnect this Xero organisation with attachment permissions.</p>
-            ) : null}
-            {jobSheet.error === "JOB_SHEET_TOO_LARGE" ||
-            jobSheet.error === "VWORK_JOB_SHEET_TOO_COMPLEX" ? (
-              <p>The job sheet exceeds the size limit. Review the job files in vWork.</p>
-            ) : null}
-            {jobSheet.error === "VWORK_JOB_SHEET_MEDIA_UNSUPPORTED" ? (
-              <p>vWork could not supply a recorded job file in an image format.</p>
-            ) : null}
-            {jobSheet.error === "JOB_SHEET_XERO_ATTACHMENT_LIMIT" ? (
-              <p>The invoice already has 10 attachments in Xero.</p>
-            ) : null}
-            {jobSheet.error === "JOB_SHEET_FILENAME_IN_USE" ? (
-              <p>An attachment with the job sheet filename already exists in Xero.</p>
-            ) : null}
-            {canManage && (jobSheetStatus === "FAILED" || jobSheetStatus === "UNKNOWN") ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void run(
-                    (signal) => api.retryVworkJobSheet(entityId, job.id, signal),
-                    "Job sheet retry queued.",
-                  )
-                }
-              >
-                Retry job sheet attachment
-              </button>
-            ) : null}
-          </section>
-        ) : null}
         <h2>vWork notes</h2>
         <p className="supporting">
           Note sync is tracked separately from the invoice.{" "}
@@ -519,7 +521,7 @@ export function VworkJobPanel({
                 ? "Draft invoice created in Xero."
                 : "An existing Xero invoice was linked.",
             );
-            resource.refresh();
+            resource.revalidate();
             onChanged();
           }}
         />
