@@ -155,7 +155,7 @@ export function isVworkJobDetail(v: unknown): v is VworkJobDetail {
         typeof v.jobSheet.status === "string" &&
         ["PENDING", "ATTACHED", "FAILED", "UNKNOWN"].includes(v.jobSheet.status) &&
         typeof v.jobSheet.retryScheduled === "boolean" &&
-        optionalText(v.jobSheet.error))) &&
+        (v.jobSheet.error === null || optionalText(v.jobSheet.error)))) &&
     Array.isArray(v.events) &&
     v.events.every(
       (event: unknown) =>
