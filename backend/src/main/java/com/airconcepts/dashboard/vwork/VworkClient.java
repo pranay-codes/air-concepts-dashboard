@@ -66,6 +66,11 @@ public interface VworkClient {
     @Override public String toString() { return "VworkNewJob[redacted]"; }
   }
   Job job(VworkCredential credential, String id);
+  default VworkJobSheet jobSheet(VworkCredential credential, String id, java.util.function.Predicate<Set<String>> permitted) {
+    var job = job(credential, id);
+    if (!permitted.test(job.groupIds())) throw new VworkFailure("VWORK_JOB_OWNERSHIP_CHANGED", "Job ownership changed.", 422, null);
+    return new VworkJobSheet(id, List.of(new VworkJobSheet.Line("Job information", "Status", job.status().name())), List.of());
+  }
   Page jobs(VworkCredential credential, int page);
   /** Jobs in any of the groups updated after the given time, oldest change first (GL-COMPLETE-03). */
   Page updatedSince(VworkCredential credential, Set<String> groupIds, Instant after, int page);

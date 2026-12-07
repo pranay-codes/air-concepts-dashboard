@@ -33,6 +33,9 @@ public final class VworkLiveClient implements VworkClient {
   private static final int MAX_NOTES = 8000;
   @FunctionalInterface public interface Transport {
     Response send(URI uri, Map<String, String> headers) throws Exception;
+    default Response sendJobSheetRead(URI uri, Map<String, String> headers) throws Exception {
+      return send(uri, headers);
+    }
     /** Writes need a method and body. Read-only transports keep the default and reject writes. */
     default Response send(String method, URI uri, byte[] body, Map<String, String> headers) throws Exception {
       throw new UnsupportedOperationException("This transport is read-only");
@@ -59,6 +62,19 @@ public final class VworkLiveClient implements VworkClient {
     Transport transport = new Transport() {
       @Override public Response send(URI uri, Map<String, String> headers) throws Exception {
         return exchange(http, "GET", uri, null, headers);
+      }
+      @Override public Response sendJobSheetRead(URI uri, Map<String, String> headers) throws Exception {
+        var pending = http.sendAsync(buildRequest("GET", uri, null, headers),
+            ignored -> HttpResponse.BodySubscribers.limiting(HttpResponse.BodySubscribers.ofByteArray(), MAX_BYTES));
+        try {
+          var response = pending.get(20, java.util.concurrent.TimeUnit.SECONDS);
+          var selected = new HashMap<String, String>();
+          response.headers().firstValue("Content-Encoding").ifPresent(v -> selected.put("Content-Encoding", v));
+          response.headers().firstValue("Retry-After").ifPresent(v -> selected.put("Retry-After", v));
+          return new Response(response.statusCode(), selected, response.body());
+        } finally {
+          if (!pending.isDone()) pending.cancel(true);
+        }
       }
       @Override public Response send(String method, URI uri, byte[] body, Map<String, String> headers) throws Exception {
         return exchange(http, method, uri, body, headers);
@@ -92,6 +108,52 @@ public final class VworkLiveClient implements VworkClient {
     var result = parseJob(request(credential, "/" + id + ".xml", ""));
     if (!id.equals(result.id())) throw malformed();
     return result;
+  }
+
+  @Override public VworkJobSheet jobSheet(VworkCredential credential, String id, java.util.function.Predicate<Set<String>> permitted) {
+    if (id == null || !id.matches("[0-9]{1,32}")) throw malformed();
+    var root = document(jobSheetRead(credential, "/jobs/" + id + ".xml", "application/xml"));
+    var job = parseJob(root);
+    if (!id.equals(job.id()) || !permitted.test(job.groupIds()))
+      throw new VworkFailure("VWORK_JOB_OWNERSHIP_CHANGED", "Job ownership changed.", 422, null);
+    long deadline = System.nanoTime() + java.time.Duration.ofMinutes(2).toNanos();
+    var report = new VworkJobSheetData(path -> {
+      if (System.nanoTime() >= deadline) throw unavailable();
+      try { return decoded(jobSheetRead(credential, path, "image/jpeg, image/png")); }
+      catch (IOException invalid) { throw malformed(); }
+    });
+    String customerId = child(root, "customer_id"), assetId = child(root, "asset_id");
+    if (customerId != null && !customerId.isBlank())
+      report.customer(sheetRecord(credential, "customers", "customer", customerId));
+    if (assetId != null && !assetId.isBlank()) {
+      var asset = sheetRecord(credential, "assets", "asset", assetId);
+      var assetGroups = groupIds(child(asset, "group_ids"));
+      String assetCustomer = child(asset, "customer_id");
+      if ((!assetGroups.isEmpty() && !permitted.test(assetGroups))
+          || (assetCustomer != null && !assetCustomer.isBlank() && !assetCustomer.equals(customerId))
+          || (assetGroups.isEmpty() && (assetCustomer == null || assetCustomer.isBlank())))
+        throw new VworkFailure("VWORK_JOB_OWNERSHIP_CHANGED", "Asset ownership could not be verified.", 422, null);
+      report.asset(asset);
+    }
+    return report.read(job, root);
+  }
+
+  private Element sheetRecord(VworkCredential credential, String collection, String type, String id) {
+    if (!id.matches("[0-9]{1,32}")) throw malformed();
+    var record = document(jobSheetRead(credential, "/" + collection + "/" + id + ".xml", "application/xml"));
+    if (!type.equals(record.getTagName()) || !id.equals(child(record, "id"))) throw malformed();
+    return record;
+  }
+
+  private Response jobSheetRead(VworkCredential credential, String path, String accept) {
+    var uri = URI.create(HOST + path + "?api_key=" + encode(credential.value()));
+    Response response;
+    try { response = transport.sendJobSheetRead(uri, Map.of("Accept-Encoding", "gzip", "Accept", accept)); }
+    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
+    catch (Exception failure) { throw unavailable(); }
+    if (response == null) throw unavailable();
+    if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
+    return response;
   }
 
   @Override public List<Job> findByReference(VworkCredential credential, String reference) {
@@ -358,8 +420,7 @@ public final class VworkLiveClient implements VworkClient {
     return document(response);
   }
 
-  private static Element document(Response response) {
-    try {
+  private static byte[] decoded(Response response) throws IOException {
       byte[] bytes = response.body();
       if (bytes == null || bytes.length > MAX_BYTES) throw new IOException("Response exceeds limit");
       String encoding = header(response.headers(), "Content-Encoding");
@@ -368,6 +429,12 @@ public final class VworkLiveClient implements VworkClient {
         try (var input = new GZIPInputStream(new ByteArrayInputStream(bytes))) { bytes = input.readNBytes(MAX_BYTES + 1); }
         if (bytes.length > MAX_BYTES) throw new IOException("Response exceeds limit");
       }
+      return bytes;
+  }
+
+  private static Element document(Response response) {
+    try {
+      byte[] bytes = decoded(response);
       var factory = DocumentBuilderFactory.newInstance();
       factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
       factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);

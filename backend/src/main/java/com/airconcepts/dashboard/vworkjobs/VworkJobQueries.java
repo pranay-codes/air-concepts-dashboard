@@ -54,7 +54,10 @@ public class VworkJobQueries {
   private final JdbcTemplate jdbc;
   private final ExternalLinks links;
   private final Clock clock;
-  public VworkJobQueries(JdbcTemplate jdbc, ExternalLinks links, Clock clock) { this.jdbc = jdbc; this.links = links; this.clock = clock; }
+  private final JobSheetRepository sheets;
+  public VworkJobQueries(JdbcTemplate jdbc, ExternalLinks links, Clock clock, JobSheetRepository sheets) {
+    this.jdbc = jdbc; this.links = links; this.clock = clock; this.sheets = sheets;
+  }
 
   @Transactional(readOnly = true)
   public VworkJobViews.Page list(CurrentUser user, UUID entity, Query query) {
@@ -116,7 +119,7 @@ public class VworkJobQueries {
         """, (rs, n) -> new VworkJobViews.Note(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getString("status"),
         rs.getInt("attempts"), rs.getString("body"), rs.getString("last_error"), instant(rs, "posted_at"),
         instant(rs, "next_attempt_at")), entity, vworkJobId);
-    return new VworkJobViews.Detail(job, events, notes);
+    return new VworkJobViews.Detail(job, events, notes, masked ? null : sheets.view(entity, vworkJobId));
   }
 
   /** The user's outstanding invoicing actions. A Director also sees unassigned jobs and jobs needing review. */

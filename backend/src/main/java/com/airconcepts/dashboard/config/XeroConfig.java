@@ -53,7 +53,7 @@ public class XeroConfig {
       @Value("${XERO_CLIENT_SECRET:}") String secret, @Value("${XERO_REDIRECT_URI:}") String redirect,
       @Value("${XERO_FRONTEND_CALLBACK_URI:}") String frontendCallback,
       @Value("${dashboard.xero.quote-workflow-enabled:false}") boolean quoteWorkflow,
-      @Value("${dashboard.xero.attachment-write-enabled:false}") boolean attachmentWrite) {
+      @Value("${dashboard.xero.attachment-write-enabled:true}") boolean attachmentWrite) {
     return new XeroSettings(clientId, secret, redirect, frontendCallback, quoteWorkflow, attachmentWrite);
   }
   @Bean XeroOAuthClient xeroOAuthClient(XeroSettings settings, Clock clock, ProviderAuditRecorder audit) {

@@ -116,6 +116,39 @@ describe("GL-VJ-03 vWork jobs page", () => {
   });
 });
 
+describe("vWork job sheet attachment", () => {
+  it("keeps the confirmed invoice visible and retries only the attachment", async () => {
+    const draft = job("1", {
+      invoicingStatus: "INVOICE_CREATED",
+      nextAction: "REVIEW_AND_SEND",
+      invoice: { xeroInvoiceId: uuid(44), number: "INV-44", status: "DRAFT" },
+    });
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/job-sheet/retry"))
+        return { ...detail(draft), jobSheet: { status: "PENDING", retryScheduled: true } };
+      if (url.pathname.endsWith("/vwork-jobs/1"))
+        return {
+          ...detail(draft),
+          jobSheet: { status: "FAILED", error: "XERO_SCOPE_REQUIRED", retryScheduled: false },
+        };
+      return ok(url) ?? page([draft]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    expect(await screen.findByText("INV-44")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Draft invoice created. The job sheet attachment failed."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/reconnect this Xero organisation/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry job sheet attachment" }));
+    expect(
+      await screen.findByText("Draft invoice created. The job sheet is being prepared."),
+    ).toBeInTheDocument();
+    expect(
+      fetcher.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => String(url)),
+    ).toEqual([expect.stringMatching(/\/vwork-jobs\/1\/job-sheet\/retry$/)]);
+  });
+});
+
 describe("GL-VJ-06 bulk Mark as Invoiced", () => {
   const jobs = [job("1"), job("2"), job("3")];
 

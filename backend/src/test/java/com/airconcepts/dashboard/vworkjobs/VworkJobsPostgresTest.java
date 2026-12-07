@@ -159,6 +159,34 @@ class VworkJobsPostgresTest {
     String invoicing(String vworkJobId) { return jdbc.queryForObject("select invoicing_status from public.vwork_jobs where vwork_job_id=?", String.class, vworkJobId); }
   }
 
+  @Test void jobSheetQueueIsIdempotentAndRetryIsScopedToTheLinkedInvoiceAndEntity() {
+    rolledBack(world -> {
+      var job = world.vworkJob(true);
+      world.record(job, world.clock.instant());
+      UUID jobRow = world.idOf(job.id()), invoice = UUID.randomUUID();
+      jdbc.update("update public.vwork_jobs set xero_invoice_id=?,invoice_tenant_id=? where id=?", invoice, world.tenant, jobRow);
+      var queue = new JobSheetRepository(jdbc);
+      queue.enqueue(world.entity, jobRow, world.tenant, invoice);
+      queue.enqueue(world.entity, jobRow, world.tenant, invoice);
+      var lease = Instant.now().plusSeconds(300);
+      var first = queue.claim(lease).orElseThrow();
+      assertThat(first.invoice()).isEqualTo(invoice);
+      assertThat(first.vworkJobId()).isEqualTo(job.id());
+      assertThat(queue.claim(lease)).isEmpty();
+      assertThat(queue.startUpload(first, 8, "a".repeat(64))).isTrue();
+      queue.failed(first, true, "XERO_UNAVAILABLE", 0, null);
+      assertThat(queue.retry(UUID.randomUUID(), job.id())).isFalse();
+      assertThat(queue.retry(world.entity, job.id())).isTrue();
+      assertThat(queue.startUpload(first, 8, "b".repeat(64))).isFalse();
+      var retry = queue.claim(lease).orElseThrow();
+      assertThat(retry.invoice()).isEqualTo(first.invoice());
+      assertThat(retry.uploadSha256()).isEqualTo("a".repeat(64));
+      queue.attached(retry, UUID.randomUUID());
+      assertThat(queue.view(world.entity, job.id()).status()).isEqualTo(JobSheetRepository.Status.ATTACHED);
+      assertThat(queue.retry(world.entity, job.id())).isFalse();
+    });
+  }
+
   private static UUID staff(String role, String name) {
     var id = UUID.randomUUID();
     jdbc.update("insert into auth.users(id) values (?)", id);
@@ -347,7 +375,7 @@ class VworkJobsPostgresTest {
 
   @Test void glvj03_listFiltersByTabSearchesLiterallyPagesStablyAndMasksAmountsForStandardUsers() {
     rolledBack(world -> {
-      var queries = new VworkJobQueries(jdbc, ExternalLinks.withoutVwork(), world.clock);
+      var queries = new VworkJobQueries(jdbc, ExternalLinks.withoutVwork(), world.clock, new JobSheetRepository(jdbc));
       var ready = world.vworkJob(true); var plain = world.vworkJob(false); var invoiced = world.vworkJob(true);
       for (var job : List.of(ready, plain, invoiced)) world.record(job, world.clock.instant());
       world.workflow.evaluate(world.entity, ready.id());
@@ -381,7 +409,7 @@ class VworkJobsPostgresTest {
 
   @Test void glvj08_myWorkListsTheAssigneesActionsAndADirectorAlsoSeesUnassignedAndReviewJobs() {
     rolledBack(world -> {
-      var queries = new VworkJobQueries(jdbc, ExternalLinks.withoutVwork(), world.clock);
+      var queries = new VworkJobQueries(jdbc, ExternalLinks.withoutVwork(), world.clock, new JobSheetRepository(jdbc));
       var mine = world.vworkJob(true); var review = world.vworkJob(true);
       world.record(mine, world.clock.instant()); world.record(review, world.clock.instant());
       world.workflow.evaluate(world.entity, mine.id());
@@ -475,7 +503,7 @@ class VworkJobsPostgresTest {
           values (?,?,gen_random_uuid(),'Q-9','J-9','INVOICED','Quote customer','JOB_CREATED',?)
           """, world.entity, world.tenant, job.id());
       world.record(job, world.clock.instant());
-      var queries = new VworkJobQueries(jdbc, ExternalLinks.withoutVwork(), world.clock);
+      var queries = new VworkJobQueries(jdbc, ExternalLinks.withoutVwork(), world.clock, new JobSheetRepository(jdbc));
       var row = queries.list(new CurrentUser(world.director.toString(), Role.DIRECTOR), world.entity,
           new VworkJobQueries.Query(null, null, null, null, "Q-9", null, null, 1, 25)).items().getFirst();
       assertThat(row.quote().quoteNumber()).isEqualTo("Q-9");

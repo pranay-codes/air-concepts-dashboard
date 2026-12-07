@@ -61,9 +61,10 @@ public class VworkJobsController {
   private final VworkJobActions actions;
   private final VworkJobInvoiceService invoices;
   private final MarkInvoicedService marking;
+  private final JobSheetRepository sheets;
   public VworkJobsController(CurrentUserResolver users, EntityService entities, VworkJobQueries queries, VworkJobActions actions,
-      VworkJobInvoiceService invoices, MarkInvoicedService marking) {
-    this.users = users; this.entities = entities; this.queries = queries; this.actions = actions; this.invoices = invoices; this.marking = marking;
+      VworkJobInvoiceService invoices, MarkInvoicedService marking, JobSheetRepository sheets) {
+    this.users = users; this.entities = entities; this.queries = queries; this.actions = actions; this.invoices = invoices; this.marking = marking; this.sheets = sheets;
   }
 
   private CurrentUser active(Jwt jwt, UUID entity) {
@@ -84,6 +85,18 @@ public class VworkJobsController {
   }
   private ResponseEntity<VworkJobViews.Detail> detail(CurrentUser user, UUID entity, String job) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.detail(user, entity, job));
+  }
+
+  @PostMapping("/{jobId}/job-sheet/retry")
+  @Operation(operationId = "retryVworkJobSheet", summary = "Queue job sheet attachment delivery again")
+  public ResponseEntity<VworkJobViews.Detail> retryJobSheet(@AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID entityId, @PathVariable String jobId) {
+    var user = finance(jwt, entityId);
+    String job = id(jobId);
+    if (!sheets.retry(entityId, job))
+      throw new ApiFailure(HttpStatus.CONFLICT, "JOB_SHEET_RETRY_UNAVAILABLE",
+          "Job sheet retry is unavailable. Refresh the job or wait for Xero’s rate limit to clear.");
+    return detail(user, entityId, job);
   }
 
   @GetMapping

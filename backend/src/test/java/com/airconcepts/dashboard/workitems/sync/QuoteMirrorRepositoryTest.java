@@ -256,7 +256,8 @@ class QuoteMirrorRepositoryTest {
           .extracting(e -> ((ApiFailure)e).code()).isEqualTo("XERO_TENANT_CHANGED");
       assertThatThrownBy(() -> list.list(user, query)).isInstanceOf(ApiFailure.class)
           .extracting(e -> ((ApiFailure)e).code()).isEqualTo("XERO_TENANT_CHANGED");
-      assertThatThrownBy(() -> new MyWorkService(jdbc, reads, clock, new com.airconcepts.dashboard.vworkjobs.VworkJobQueries(jdbc, com.airconcepts.dashboard.vworkjobs.ExternalLinks.withoutVwork(), clock)).get(user, entity)).isInstanceOf(ApiFailure.class)
+      assertThatThrownBy(() -> new MyWorkService(jdbc, reads, clock, new com.airconcepts.dashboard.vworkjobs.VworkJobQueries(jdbc, com.airconcepts.dashboard.vworkjobs.ExternalLinks.withoutVwork(), clock,
+          new com.airconcepts.dashboard.vworkjobs.JobSheetRepository(jdbc))).get(user, entity)).isInstanceOf(ApiFailure.class)
           .extracting(e -> ((ApiFailure)e).code()).isEqualTo("XERO_TENANT_CHANGED");
       assertThatThrownBy(() -> new WorkItemService(new WorkItemRepository(jdbc)).edit(user, entity, id, 0, null, "Changed"))
           .isInstanceOf(ApiFailure.class).extracting(e -> ((ApiFailure)e).code()).isEqualTo("WORK_ITEM_NOT_FOUND");
@@ -383,7 +384,8 @@ class QuoteMirrorRepositoryTest {
       jdbc.update("update public.work_items set xero_tenant_id=? where entity_id=?", otherMapping.tenantId(), otherEntity);
       jdbc.execute("set local role service_role");
       var clock = Clock.fixed(NOW, ZoneOffset.UTC);
-      var work = new MyWorkService(jdbc, new WorkItemReadService(jdbc, clock), clock, new com.airconcepts.dashboard.vworkjobs.VworkJobQueries(jdbc, com.airconcepts.dashboard.vworkjobs.ExternalLinks.withoutVwork(), clock));
+      var work = new MyWorkService(jdbc, new WorkItemReadService(jdbc, clock), clock, new com.airconcepts.dashboard.vworkjobs.VworkJobQueries(jdbc, com.airconcepts.dashboard.vworkjobs.ExternalLinks.withoutVwork(), clock,
+          new com.airconcepts.dashboard.vworkjobs.JobSheetRepository(jdbc)));
       var result = work.get(new CurrentUser(actor.toString(), Role.STANDARD_USER), entity);
       assertThat(result.needsAction()).extracting(WorkItemReadService.Summary::quoteNumber).containsExactly("Q-action");
       assertThat(result.waiting()).extracting(WorkItemReadService.Summary::quoteNumber).containsExactly("Q-wait");

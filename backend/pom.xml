@@ -24,6 +24,11 @@
   </properties>
 
   <dependencies>
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>3.0.8</version>
+    </dependency>
     <!-- FR-UC04-09/11/12: approved in-memory OOXML validation/population only. -->
     <dependency>
       <groupId>org.apache.poi</groupId>

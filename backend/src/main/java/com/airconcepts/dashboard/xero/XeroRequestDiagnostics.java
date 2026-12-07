@@ -43,7 +43,8 @@ public final class XeroRequestDiagnostics implements ClientHttpRequestIntercepto
 
   @Override
   public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-    if (!enabled) return execution.execute(request, body);
+    if (!enabled || com.airconcepts.dashboard.audit.ProviderAuditInterceptor.isAttachmentPath(request.getURI()))
+      return execution.execute(request, body);
     long started = System.nanoTime();
     ClientHttpResponse response = execution.execute(request, body);
     byte[] bytes = response.getBody().readAllBytes();
