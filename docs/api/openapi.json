@@ -1287,6 +1287,54 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/job-sheet" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Create or recreate a linked invoice job sheet",
+        "operationId" : "requestVworkJobSheet",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobSheetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/job-sheet/retry" : {
       "post" : {
         "tags" : [ "vwork-jobs-controller" ],
@@ -5103,6 +5151,20 @@
           }
         },
         "required" : [ "reason", "version" ]
+      },
+      "VworkJobSheetRequest" : {
+        "type" : "object",
+        "properties" : {
+          "invoiceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "action" : {
+            "type" : "string",
+            "enum" : [ "CREATE", "RECREATE" ]
+          }
+        },
+        "required" : [ "action", "invoiceId" ]
       },
       "VworkJobBilling" : {
         "type" : "object",

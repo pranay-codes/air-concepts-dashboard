@@ -63,6 +63,21 @@ class VworkJobEndpointsTest {
     verifyNoInteractions(invoices);
   }
 
+  @Test void glVjCreateAndRecreateRequireFinanceAndExplicitIntent() throws Exception {
+    String path = base() + "/55/job-sheet";
+    as(Role.STANDARD_USER);
+    mvc.perform(post(path).header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"action\":\"CREATE\",\"invoiceId\":\"" + entity + "\"}")).andExpect(status().isForbidden());
+    verifyNoInteractions(sheets);
+    as(Role.FINANCIAL_ADMIN);
+    when(sheets.request(entity, "55", entity, JobSheetRepository.Action.CREATE)).thenReturn(true);
+    when(queries.detail(any(), eq(entity), eq("55"))).thenReturn(detail());
+    mvc.perform(post(path).header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"action\":\"CREATE\",\"invoiceId\":\"" + entity + "\"}")).andExpect(status().isOk());
+    mvc.perform(post(path).header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"action\":\"RECREATE\",\"invoiceId\":\"" + entity + "\"}")).andExpect(status().isConflict());
+  }
+
   @Test void glvj03_listRequiresAnActiveUserValidatesTheEntityAndIsNeverCached() throws Exception {
     mvc.perform(get(base())).andExpect(status().isUnauthorized());
     as(null);

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JobSheetRepository {
   public record Delivery(UUID id, UUID entity, UUID job, UUID tenant, UUID invoice, String vworkJobId, int attempt, Integer uploadSize, String uploadSha256, UUID claimToken, UUID attachmentId) {}
+  public enum Action { CREATE, RECREATE }
   public enum Status { PENDING, ATTACHED, FAILED, UNKNOWN }
   @io.swagger.v3.oas.annotations.media.Schema(name = "VworkJobSheetStatus", requiredProperties = {"status", "retryScheduled"})
   public record View(Status status, String error, boolean retryScheduled) {}
@@ -35,18 +36,25 @@ public class JobSheetRepository {
 
   public boolean retry(UUID entity, String job) {
     return jdbc.update("""
+        update public.vwork_job_sheets s set status='PENDING',last_error=null,upstream_status=null,attempts=0,next_attempt_at=now(),claim_token=null
+        from public.vwork_jobs j where
+        """ + LINK + "and j.entity_id=? and j.vwork_job_id=? and s.status in ('FAILED','UNKNOWN')"
+        + " and (s.upstream_status is distinct from 429 or s.next_attempt_at is null or s.next_attempt_at<=now())", entity, job) == 1;
+  }
+
+  public boolean request(UUID entity, String job, UUID invoice, Action action) {
+    if (action == Action.CREATE) return jdbc.update("""
         insert into public.vwork_job_sheets(entity_id,job_id,tenant_id,invoice_id)
         select j.entity_id,j.id,j.invoice_tenant_id,j.xero_invoice_id from public.vwork_jobs j
-        where j.entity_id=? and j.vwork_job_id=? and j.xero_invoice_id is not null and j.invoice_tenant_id is not null
-        on conflict (entity_id,job_id,tenant_id,invoice_id) do update set
-          status='PENDING',last_error=null,upstream_status=null,attempts=0,next_attempt_at=now(),claim_token=null,
-          replacement_attachment_id=case when vwork_job_sheets.status='ATTACHED' then vwork_job_sheets.attachment_id else vwork_job_sheets.replacement_attachment_id end,
-          attachment_id=null,
-          upload_size=case when vwork_job_sheets.status='ATTACHED' then null else vwork_job_sheets.upload_size end,
-          upload_sha256=case when vwork_job_sheets.status='ATTACHED' then null else vwork_job_sheets.upload_sha256 end
-        where vwork_job_sheets.status in ('ATTACHED','FAILED','UNKNOWN')
-          and (vwork_job_sheets.upstream_status is distinct from 429 or vwork_job_sheets.next_attempt_at is null or vwork_job_sheets.next_attempt_at<=now())
-        """, entity, job) == 1;
+        where j.entity_id=? and j.vwork_job_id=? and j.xero_invoice_id=? and j.invoice_tenant_id is not null
+        on conflict (entity_id,job_id,tenant_id,invoice_id) do nothing
+        """, entity, job, invoice) == 1;
+    return jdbc.update("""
+        update public.vwork_job_sheets s set status='PENDING',last_error=null,upstream_status=null,attempts=0,
+          next_attempt_at=now(),claim_token=null,replacement_attachment_id=s.attachment_id,attachment_id=null,
+          upload_size=null,upload_sha256=null
+        from public.vwork_jobs j where
+        """ + LINK + "and j.entity_id=? and j.vwork_job_id=? and j.xero_invoice_id=? and s.status='ATTACHED'", entity, job, invoice) == 1;
   }
 
   public Optional<Delivery> claim(Instant lease) {

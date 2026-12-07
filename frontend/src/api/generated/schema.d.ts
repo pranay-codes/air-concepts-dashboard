@@ -408,6 +408,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/job-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or recreate a linked invoice job sheet */
+        post: operations["requestVworkJobSheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/job-sheet/retry": {
         parameters: {
             query?: never;
@@ -1743,6 +1760,12 @@ export interface components {
             /** Format: int32 */
             version: number;
             reason: string;
+        };
+        VworkJobSheetRequest: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @enum {string} */
+            action: "CREATE" | "RECREATE";
         };
         VworkJobBilling: {
             /** Format: uuid */
@@ -3280,6 +3303,33 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VworkJobReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    requestVworkJobSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobSheetRequest"];
             };
         };
         responses: {

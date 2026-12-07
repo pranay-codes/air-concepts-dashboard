@@ -22,7 +22,7 @@ import {
 } from "./contracts";
 import { useRefreshOnSync } from "../sync/syncRevision";
 
-type Dialog = "invoice" | "mark" | "link" | "unlink" | "no-invoice" | null;
+type Dialog = "invoice" | "mark" | "link" | "unlink" | "no-invoice" | "recreate-sheet" | null;
 
 function ReasonDialog({
   title,
@@ -208,6 +208,36 @@ export function VworkJobPanel({
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
       ) : null}
       {reason ? <Notice>{reason}</Notice> : null}
+      {dialog === "recreate-sheet" && job.invoice ? (
+        <Modal title="Recreate job sheet?" onClose={() => !busy && setDialog(null)}>
+          <p>This replaces the existing job sheet on the linked invoice in Xero.</p>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  (signal) =>
+                    api.requestVworkJobSheet(
+                      entityId,
+                      job.id,
+                      job.invoice!.xeroInvoiceId,
+                      "RECREATE",
+                      signal,
+                    ),
+                  "Job sheet queued.",
+                )
+              }
+            >
+              Replace job sheet
+            </button>
+            <button type="button" disabled={busy} onClick={() => setDialog(null)}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      ) : null}
       <div className="card">
         <h2>vWork</h2>
         <dl className="detail-metadata">
@@ -371,12 +401,21 @@ export function VworkJobPanel({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    void run(
-                      (signal) => api.retryVworkJobSheet(entityId, job.id, signal),
-                      "Job sheet queued.",
-                    )
-                  }
+                  onClick={() => {
+                    if (jobSheet) setDialog("recreate-sheet");
+                    else
+                      void run(
+                        (signal) =>
+                          api.requestVworkJobSheet(
+                            entityId,
+                            job.id,
+                            job.invoice!.xeroInvoiceId,
+                            "CREATE",
+                            signal,
+                          ),
+                        "Job sheet queued.",
+                      );
+                  }}
                 >
                   {jobSheet ? "Recreate job sheet" : "Create job sheet"}
                 </button>
@@ -407,6 +446,13 @@ export function VworkJobPanel({
                   ) : null}
                   {jobSheet.error === "JOB_SHEET_XERO_ATTACHMENT_LIMIT" ? (
                     <p>The invoice already has 10 attachments in Xero.</p>
+                  ) : null}
+                  {jobSheetStatus === "UNKNOWN" && !jobSheet.retryScheduled ? (
+                    <p>
+                      Check the attachment in Xero, then retry the status check. If Xero still shows
+                      the previous file, contact your administrator before attempting another
+                      replacement.
+                    </p>
                   ) : null}
                   {jobSheet.error === "JOB_SHEET_FILENAME_IN_USE" ? (
                     <p>An attachment with the job sheet filename already exists in Xero.</p>
