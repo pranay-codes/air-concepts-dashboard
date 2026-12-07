@@ -83,24 +83,23 @@ public class JobSheetDelivery {
         return;
       }
       XeroScopes.require(access.grantedScopes(), XeroScopes.ATTACHMENTS_WRITE);
-      String name = "job-sheet-" + delivery.vworkJobId() + ".pdf";
+      String expectedName = "job-sheet-" + delivery.vworkJobId() + ".pdf";
+      String name = expectedName;
       var existing = attachments.list(access, delivery.invoice());
-      var match = existing.stream().filter(item -> name.equalsIgnoreCase(item.fileName())).findFirst();
+      var match = existing.stream().filter(item -> expectedName.equalsIgnoreCase(item.fileName())).findFirst();
       if (match.isPresent()) {
         var item = match.get();
-        if (uncertain) {
-          if (delivery.uploadSize().longValue() == item.size() && "application/pdf".equals(item.contentType())
-              && digest(attachments.file(access, delivery.invoice(), item.id()).content()).equals(delivery.uploadSha256())) {
-            sheets.attached(delivery, item.id());
-          } else {
-            failed(delivery, true, "JOB_SHEET_FILENAME_IN_USE", null, null);
-          }
+        if (uncertain && delivery.uploadSize().longValue() == item.size() && "application/pdf".equals(item.contentType())
+            && digest(attachments.file(access, delivery.invoice(), item.id()).content()).equals(delivery.uploadSha256())) {
+          sheets.attached(delivery, item.id());
           return;
         }
-        if (!item.id().equals(delivery.attachmentId()) || !name.equals(item.fileName())) {
-          failed(delivery, false, "JOB_SHEET_FILENAME_IN_USE", null, null);
+        if (!item.id().equals(delivery.attachmentId())) {
+          failed(delivery, uncertain, "JOB_SHEET_FILENAME_IN_USE", null, null);
           return;
         }
+        // Use the provider's exact spelling so replacement targets the verified existing filename.
+        name = item.fileName();
       }
       uncertain = false;
       if (match.isEmpty() && existing.size() >= 10) {

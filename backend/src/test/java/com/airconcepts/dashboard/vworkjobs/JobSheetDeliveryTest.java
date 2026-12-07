@@ -125,15 +125,18 @@ class JobSheetDeliveryTest {
     verify(attachments, never()).uploadPdf(any(), any(), any(), any());
   }
 
-  @Test void glVjDoesNotOverwriteWhenAReplacementOutcomeIsUncertain() {
+  @Test void glVjReconcilesAndRetriesWhenTheRecordedOldAttachmentRemains() throws IOException {
     var replacement = new JobSheetRepository.Delivery(delivery, entity, job, tenant, invoice, "123", 2,
         PDF.length, JobSheetDelivery.digest(PDF), UUID.randomUUID(), attachment);
-    when(xero.systemAccess(entity)).thenReturn(access);
+    inputs();
     when(attachments.list(access, invoice)).thenReturn(List.of(
         new AttachmentViews.Attachment(attachment, name, "application/pdf", 4, true)));
+    when(pdf.render(report, clock.instant())).thenReturn(PDF);
+    when(sheets.startUpload(replacement, PDF.length, JobSheetDelivery.digest(PDF))).thenReturn(true);
+    when(attachments.uploadPdf(access, invoice, name, PDF)).thenReturn(attachment);
     worker.deliver(replacement);
-    verify(sheets).failed(replacement, true, "JOB_SHEET_FILENAME_IN_USE", null, null);
-    verify(attachments, never()).uploadPdf(any(), any(), any(), any());
+    verify(attachments).uploadPdf(access, invoice, name, PDF);
+    verify(sheets).attached(replacement, attachment);
   }
 
   @Test void aReconnectedOrganisationCannotReceiveAnotherTenantsPdf() {
