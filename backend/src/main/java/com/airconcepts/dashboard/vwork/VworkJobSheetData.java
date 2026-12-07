@@ -57,7 +57,7 @@ final class VworkJobSheetData {
       String key = element.getTagName();
       if (INTERNAL.contains(key)) continue;
       if ("custom_field".equals(key)) {
-        customField(prefix, element);
+        customField(section, prefix, element);
       } else if (!children(element).isEmpty()) {
         String heading = depth == 0 ? sectionFor(key) : section;
         String name = depth == 0 ? "" : label(key);
@@ -72,9 +72,10 @@ final class VworkJobSheetData {
     }
   }
 
-  private void customField(String prefix, Element field) {
+  private void customField(String section, String prefix, Element field) {
     String name = value(field, "name");
-    if (details.size() >= 4000) throw invalid("VWORK_JOB_SHEET_TOO_COMPLEX");
+    boolean jobField = !"Customer and asset information".equals(section);
+    if (jobField && details.size() >= 4000) throw invalid("VWORK_JOB_SHEET_TOO_COMPLEX");
     String label = name.isBlank() ? "Custom field" : name;
     String type = value(field, "type").toLowerCase(Locale.ROOT);
     String content = value(field, "value");
@@ -84,14 +85,14 @@ final class VworkJobSheetData {
       boolean signed = "signature".equals(type) || !signature.isBlank();
       String id = !signature.isBlank() ? signature : !attachment.isBlank() ? attachment : content;
       if (id.isBlank()) {
-        details.add(new VworkJobSheet.Field(safe(label), "", null));
+        if (jobField) details.add(new VworkJobSheet.Field(safe(label), "", null));
         return;
       }
       if (!id.matches("[A-Za-z0-9_-]{1,128}") || content.toLowerCase(Locale.ROOT).contains(".pdf"))
         throw invalid("VWORK_JOB_SHEET_MEDIA_UNSUPPORTED");
-      var media = image(signed ? "Proof of delivery" : "Photos", label,
+      var media = image(signed ? "Proof of delivery" : "Photos", jobField ? label : join(prefix, label),
           signed ? "/signatures/" + id + ".png" : "/attachments/" + id + ".jpeg");
-      details.add(new VworkJobSheet.Field(safe(label), "", media));
+      if (jobField) details.add(new VworkJobSheet.Field(safe(label), "", media));
       return;
     }
     var values = new ArrayList<String>();
@@ -102,8 +103,8 @@ final class VworkJobSheetData {
       }
     }
     String text = String.join("\n", values);
-    add("Job details", join(prefix, label), text);
-    details.add(new VworkJobSheet.Field(safe(label), safe(text), null));
+    add(jobField ? "Job details" : section, join(prefix, label), text);
+    if (jobField) details.add(new VworkJobSheet.Field(safe(label), safe(text), null));
   }
 
   private VworkJobSheet.Image image(String section, String label, String path) {

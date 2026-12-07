@@ -37,23 +37,30 @@ class JobSheetPdfTest {
     var bytes = new ByteArrayOutputStream();
     ImageIO.write(new BufferedImage(900, 600, BufferedImage.TYPE_INT_RGB), "jpg", bytes);
     var photo = new VworkJobSheet.Image("Photos", "Before", bytes.toByteArray());
+    var after = new VworkJobSheet.Image("Photos", "After", bytes.toByteArray());
+    var after2 = new VworkJobSheet.Image("Photos", "After 2", bytes.toByteArray());
     var report = new VworkJobSheet("123", List.of(
         new VworkJobSheet.Line("Job information", "Third party id", "QU-123"),
         new VworkJobSheet.Line("Job information", "Worker name", "Test worker"),
         new VworkJobSheet.Line("Job information", "Description", "Service call"),
+        new VworkJobSheet.Line("Job information", "Service outcome", "Supply restored"),
+        new VworkJobSheet.Line("Customer and asset information", "Customer contact name", "Test contact"),
+        new VworkJobSheet.Line("Job steps", "Step 1 / Location / Latitude", "-36.8"),
         new VworkJobSheet.Line("Job details", "A different template field", "Checked"),
         new VworkJobSheet.Line("Job steps", "Completed at", "2026-12-07T00:00:00Z")),
-        List.of(photo), List.of(new VworkJobSheet.Field("A different template field", "Checked", null),
-            new VworkJobSheet.Field("Before", "", photo), new VworkJobSheet.Field("Empty photo slot", "", null)));
+        List.of(photo, after, after2), List.of(new VworkJobSheet.Field("A different template field", "Checked", null),
+            new VworkJobSheet.Field("Before", "", photo), new VworkJobSheet.Field("After", "", after),
+            new VworkJobSheet.Field("After 2", "", after2), new VworkJobSheet.Field("Empty photo slot", "", null)));
     try (var pdf = Loader.loadPDF(new JobSheetPdf().render(report, Instant.parse("2026-12-07T00:00:00Z")))) {
       assertThat(new PDFTextStripper().getText(pdf)).contains("Job Sheet: QU-123", "Assigned to: Test worker",
           "Job Information", "Actual start time:", "Planned Duration:", "A different template field:", "Empty photo slot:",
-          "Steps", "Proof of delivery", "Ran at:").doesNotContain("Page 1", "Third party id:");
+          "Steps", "Latitude: -36.8", "Proof of delivery", "Service outcome: Supply restored",
+          "Customer contact name: Test contact", "Ran at:").doesNotContain("Page 1", "Third party id:");
       int images = 0;
       for (var page : pdf.getPages()) for (var name : page.getResources().getXObjectNames()) {
         if (page.getResources().isImageXObject(name)) images++;
       }
-      assertThat(images).isEqualTo(2);
+      assertThat(images).isEqualTo(4);
     }
   }
 }

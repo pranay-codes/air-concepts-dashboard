@@ -258,16 +258,20 @@ public class JobSheetPdf {
     }
 
     private static boolean supplementary(VworkJobSheet.Line line) {
+      String label = line.label();
+      String field = fieldName(label);
+      if (List.of("Created at", "Updated at", "Created by user id", "Job type", "Worker id", "Customer id",
+          "Customer third party id").contains(field)) return false;
       return switch (line.section()) {
-        case "Job information" -> List.of("Status", "Description", "Completed at", "Actual finish", "Planned end",
-            "Worker duration").contains(line.label());
-        case "Customer and asset information" -> line.label().startsWith("Asset")
-            || line.label().startsWith("Delivery contact / ") && List.of("First name", "Last name", "Email", "Phone",
-                "Mobile", "Formatted address").contains(line.label().substring(line.label().lastIndexOf(" / ") + 3));
-        case "Job notes" -> line.label().endsWith("Body");
-        case "Materials and equipment" -> !line.label().equals("Tax rate");
-        case "Health and safety" -> true;
-        default -> false;
+        case "Job information" -> !List.of("Third party id", "Template name", "Worker name", "Actual start at",
+            "Planned start at", "Actual duration", "Planned duration", "Published at", "Published by", "Created by").contains(label)
+            && !label.startsWith("Section / Title");
+        case "Customer and asset information" -> !"Customer name".equals(label);
+        case "Job details", "Location" -> false;
+        case "Job steps" -> label.contains(" / ") && !stepField(field);
+        case "Proof of delivery" -> !"Signed by".equals(label) && !"Signed at".equals(label);
+        case "Materials and equipment" -> !"Tax rate".equals(label) || !"0.0".equals(line.value());
+        default -> true;
       };
     }
 
@@ -281,7 +285,7 @@ public class JobSheetPdf {
         String label = line.label();
         if (label.endsWith(" / Name")) steps.put(label.substring(0, label.length() - 7), line.value());
         if (label.endsWith(" / Completed at")) completed.put(label.substring(0, label.length() - 15), line.value());
-        if (label.endsWith(" / Formatted address") || label.endsWith(" / Lat") || label.endsWith(" / Lng"))
+        if (label.contains(" / ") && locationField(fieldName(label)))
           locations.add(label + ": " + line.value());
         if (!label.contains(" / ")) steps.put(label, localTime(line.value()));
       }
@@ -304,6 +308,19 @@ public class JobSheetPdf {
         for (String location : locations) paragraph(location);
       }
       endSection();
+    }
+
+    private static String fieldName(String label) {
+      int separator = label.lastIndexOf(" / ");
+      return separator < 0 ? label : label.substring(separator + 3);
+    }
+
+    private static boolean locationField(String field) {
+      return List.of("Formatted address", "Lat", "Lng", "Latitude", "Longitude").contains(field);
+    }
+
+    private static boolean stepField(String field) {
+      return "Name".equals(field) || "Completed at".equals(field) || locationField(field);
     }
 
     private void timing(String leftLabel, String leftValue, String rightLabel, String rightValue) throws IOException {
