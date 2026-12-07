@@ -1,6 +1,6 @@
 # Automated vWork job sheet attachments
 
-Approved on 7 December 2026. Scope: a dashboard-initiated Xero draft for a completed vWork job, including a recovered creation attempt when the invoice ID from the creation response was saved. An existing invoice found on the initial lookup or linked manually does not trigger a job sheet.
+Approved on 7 December 2026. Scope: a dashboard-initiated Xero draft for a completed vWork job, including a recovered creation attempt when the invoice ID from the creation response was saved. An existing invoice found on the initial lookup or linked manually does not automatically trigger a job sheet. On 8 December 2026 the human approved a manual create action for linked invoices and recreation of a previously attached dashboard job sheet.
 
 ## Prompt contract
 
@@ -24,3 +24,9 @@ vWork's public API provides location text and coordinates, so the report include
 ## Definition of done
 
 A confirmed draft triggers one verified PDF on the same invoice and tenant. Partial failures preserve the invoice and allow attachment-only retry. Tests cover extraction, embedded images, missing values, size, failure and reconciliation. GitHub CI is green and Xero Demo verifies upload and readability. Provider acceptance follows controlled verification when credentials are available.
+
+## Manual create and recreation
+
+Finance Admins and Directors can queue a job sheet for a linked invoice with no delivery record, or recreate a confirmed dashboard attachment. The worker only replaces the recorded attachment ID using its exact deterministic filename; an unrelated same-name attachment is a conflict. Duplicate requests do not interrupt an in-progress operation. Unknown uploads are reconciled by content before any retry. The existing status and rate-limit handling remain in force.
+
+The additive `replacement_attachment_id` queue column retains the previously confirmed attachment while recreation is pending. Rollback leaves this nullable column in place.

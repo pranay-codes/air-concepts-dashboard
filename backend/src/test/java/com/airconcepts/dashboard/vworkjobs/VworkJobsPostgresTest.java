@@ -183,7 +183,31 @@ class VworkJobsPostgresTest {
       assertThat(retry.uploadSha256()).isEqualTo("a".repeat(64));
       queue.attached(retry, UUID.randomUUID());
       assertThat(queue.view(world.entity, job.id()).status()).isEqualTo(JobSheetRepository.Status.ATTACHED);
+      assertThat(queue.retry(world.entity, job.id())).isTrue();
       assertThat(queue.retry(world.entity, job.id())).isFalse();
+      var recreation = queue.claim(lease).orElseThrow();
+      assertThat(recreation.attachmentId()).isNotNull();
+      assertThat(recreation.uploadSha256()).isNull();
+      assertThat(queue.startUpload(recreation, 8, "c".repeat(64))).isTrue();
+      queue.failed(recreation, false, "XERO_RATE_LIMITED", 429, null);
+      assertThat(queue.retry(world.entity, job.id())).isTrue();
+      assertThat(queue.claim(lease).orElseThrow().uploadSha256()).isNull();
+    });
+  }
+
+  @Test void glVjManualCreateRequiresALinkedInvoiceAndIsScopedToEntity() {
+    rolledBack(world -> {
+      var job = world.vworkJob(true);
+      world.record(job, world.clock.instant());
+      UUID jobRow = world.idOf(job.id());
+      var queue = new JobSheetRepository(jdbc);
+      assertThat(queue.retry(world.entity, job.id())).isFalse();
+      jdbc.update("update public.vwork_jobs set xero_invoice_id=?,invoice_tenant_id=? where id=?",
+          UUID.randomUUID(), world.tenant, jobRow);
+      assertThat(queue.retry(UUID.randomUUID(), job.id())).isFalse();
+      assertThat(queue.retry(world.entity, job.id())).isTrue();
+      assertThat(queue.retry(world.entity, job.id())).isFalse();
+      assertThat(queue.view(world.entity, job.id()).status()).isEqualTo(JobSheetRepository.Status.PENDING);
     });
   }
 

@@ -88,16 +88,22 @@ public class JobSheetDelivery {
       var match = existing.stream().filter(item -> name.equalsIgnoreCase(item.fileName())).findFirst();
       if (match.isPresent()) {
         var item = match.get();
-        if (uncertain && delivery.uploadSize().longValue() == item.size() && "application/pdf".equals(item.contentType())
-            && digest(attachments.file(access, delivery.invoice(), item.id()).content()).equals(delivery.uploadSha256())) {
-          sheets.attached(delivery, item.id());
-        } else {
-          failed(delivery, false, "JOB_SHEET_FILENAME_IN_USE", null, null);
+        if (uncertain) {
+          if (delivery.uploadSize().longValue() == item.size() && "application/pdf".equals(item.contentType())
+              && digest(attachments.file(access, delivery.invoice(), item.id()).content()).equals(delivery.uploadSha256())) {
+            sheets.attached(delivery, item.id());
+          } else {
+            failed(delivery, true, "JOB_SHEET_FILENAME_IN_USE", null, null);
+          }
+          return;
         }
-        return;
+        if (!item.id().equals(delivery.attachmentId()) || !name.equals(item.fileName())) {
+          failed(delivery, false, "JOB_SHEET_FILENAME_IN_USE", null, null);
+          return;
+        }
       }
       uncertain = false;
-      if (existing.size() >= 10) {
+      if (match.isEmpty() && existing.size() >= 10) {
         failed(delivery, false, "JOB_SHEET_XERO_ATTACHMENT_LIMIT", null, null);
         return;
       }

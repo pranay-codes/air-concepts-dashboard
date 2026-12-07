@@ -367,6 +367,20 @@ export function VworkJobPanel({
               ) : (
                 "No invoice linked"
               )}
+              {canManage && job.invoice && (!jobSheet || jobSheetStatus === "ATTACHED") ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(
+                      (signal) => api.retryVworkJobSheet(entityId, job.id, signal),
+                      "Job sheet queued.",
+                    )
+                  }
+                >
+                  {jobSheet ? "Recreate job sheet" : "Create job sheet"}
+                </button>
+              ) : null}
               {jobSheet ? (
                 <div>
                   <p role="status">
