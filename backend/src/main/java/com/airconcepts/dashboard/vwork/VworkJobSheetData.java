@@ -15,6 +15,7 @@ final class VworkJobSheetData {
       "has_pod", "api_key", "token", "data", "url", "attachment_url", "signature_url");
   private final List<VworkJobSheet.Line> lines = new ArrayList<>();
   private final List<VworkJobSheet.Image> images = new ArrayList<>();
+  private final List<VworkJobSheet.Field> details = new ArrayList<>();
   private final Function<String, byte[]> download;
   private long imageBytes;
 
@@ -29,7 +30,7 @@ final class VworkJobSheetData {
     if ("true".equalsIgnoreCase(value(root, "has_pod"))) {
       image("Proof of delivery", "Proof of delivery", "/jobs/" + job.id() + "/proof_of_delivery.png");
     }
-    return new VworkJobSheet(job.id(), List.copyOf(lines), List.copyOf(images));
+    return new VworkJobSheet(job.id(), List.copyOf(lines), List.copyOf(images), List.copyOf(details));
   }
 
   void customer(Element root) {
@@ -73,7 +74,8 @@ final class VworkJobSheetData {
 
   private void customField(String prefix, Element field) {
     String name = value(field, "name");
-    String label = join(prefix, name.isBlank() ? "Custom field" : name);
+    if (details.size() >= 4000) throw invalid("VWORK_JOB_SHEET_TOO_COMPLEX");
+    String label = name.isBlank() ? "Custom field" : name;
     String type = value(field, "type").toLowerCase(Locale.ROOT);
     String content = value(field, "value");
     String attachment = value(field, "attachment_id");
@@ -81,27 +83,37 @@ final class VworkJobSheetData {
     if (!attachment.isBlank() || !signature.isBlank() || "image".equals(type) || "signature".equals(type)) {
       boolean signed = "signature".equals(type) || !signature.isBlank();
       String id = !signature.isBlank() ? signature : !attachment.isBlank() ? attachment : content;
-      if (id.isBlank()) return;
+      if (id.isBlank()) {
+        details.add(new VworkJobSheet.Field(safe(label), "", null));
+        return;
+      }
       if (!id.matches("[A-Za-z0-9_-]{1,128}") || content.toLowerCase(Locale.ROOT).contains(".pdf"))
         throw invalid("VWORK_JOB_SHEET_MEDIA_UNSUPPORTED");
-      image(signed ? "Proof of delivery" : "Photos", label,
+      var media = image(signed ? "Proof of delivery" : "Photos", label,
           signed ? "/signatures/" + id + ".png" : "/attachments/" + id + ".jpeg");
+      details.add(new VworkJobSheet.Field(safe(label), "", media));
       return;
     }
-    add("Job details", label, content);
-    for (var values : children(field)) {
-      if ("values".equals(values.getTagName())) {
-        for (var item : children(values)) add("Job details", label, item.getTextContent());
+    var values = new ArrayList<String>();
+    if (!content.isBlank()) values.add(content);
+    for (var group : children(field)) {
+      if ("values".equals(group.getTagName())) {
+        for (var item : children(group)) if (!item.getTextContent().isBlank()) values.add(item.getTextContent().strip());
       }
     }
+    String text = String.join("\n", values);
+    add("Job details", join(prefix, label), text);
+    details.add(new VworkJobSheet.Field(safe(label), safe(text), null));
   }
 
-  private void image(String section, String label, String path) {
+  private VworkJobSheet.Image image(String section, String label, String path) {
     if (images.size() >= 60) throw invalid("VWORK_JOB_SHEET_TOO_COMPLEX");
     byte[] content = download.apply(path);
     imageBytes += content.length;
     if (imageBytes > 24_000_000) throw invalid("VWORK_JOB_SHEET_TOO_COMPLEX");
-    images.add(new VworkJobSheet.Image(section, safe(label), content));
+    var image = new VworkJobSheet.Image(section, safe(label), content);
+    images.add(image);
+    return image;
   }
 
   private void add(String section, String label, String text) {

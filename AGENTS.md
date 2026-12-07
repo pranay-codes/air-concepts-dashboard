@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Match the supplied vWork print layout for generated job sheets. Keep the letterhead, boxed timings and two-column detail grid, including empty custom fields in template order.
 - Confirm the linked Xero draft before showing invoice creation success. Run vWork job sheet retrieval, PDF generation and upload in the background, and show “Job sheet attached” beside the linked invoice after upload is confirmed.
 - A Xero refresh retrieves only the quotes and invoices created or modified since the last refresh, not one call per job (human instruction, 4 December 2026).
 - The Xero invoice recheck interval is a per-organisation dashboard setting, not an environment variable (human instruction, 4 December 2026).
