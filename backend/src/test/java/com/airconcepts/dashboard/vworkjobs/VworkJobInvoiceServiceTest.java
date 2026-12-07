@@ -39,12 +39,13 @@ class VworkJobInvoiceServiceTest {
   private final XeroContactClient contacts = mock(XeroContactClient.class);
   private final CompletedJobWorkflow workflow = mock(CompletedJobWorkflow.class);
   private final VworkJobNoteService notes = mock(VworkJobNoteService.class);
+  private final JobSheetRepository sheets = mock(JobSheetRepository.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC);
   private final TenantAccess access = new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic",
       Set.of("accounting.invoices.read", "accounting.invoices", "accounting.contacts.read"));
   private final CurrentUser user = new CurrentUser(actor.toString(), Role.FINANCIAL_ADMIN);
   private final VworkJobInvoiceService service = new VworkJobInvoiceService(repository, operations, staff, gateway, xero, quotes, contacts,
-      workflow, notes, Tx.template(), clock);
+      workflow, notes, sheets, Tx.template(), clock);
   private VworkJobRepository.Row job;
 
   private void job(InvoicingStatus status, boolean quote) {
@@ -58,6 +59,7 @@ class VworkJobInvoiceServiceTest {
     when(staff.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
     when(operations.latest(job.id())).thenReturn(Optional.empty());
     when(operations.complete(any(), anyString(), any())).thenReturn(1);
+    lenient().when(operations.markCreateConfirmed(any(), any())).thenReturn(1);
     when(workflow.apply(eq(entity), eq("55"), eq(3), any())).thenReturn(new CompletedJobWorkflow.Applied(InvoicingStatus.INVOICE_CREATED, null, List.of()));
     when(notes.enqueue(any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
     if (quote) {
@@ -132,16 +134,30 @@ class VworkJobInvoiceServiceTest {
     when(gateway.create(eq(access), any(), any())).thenReturn(invoice);
     var result = service.create(user, entity, "55", 3, fingerprint, null);
     assertThat(result.outcome()).isEqualTo("CREATED");
-    InOrder order = inOrder(operations, gateway, workflow, notes);
+    InOrder order = inOrder(operations, gateway, workflow, notes, sheets);
     order.verify(operations).reserve(any(), eq(entity), eq(job.id()), eq(1), eq("J-55"), eq(fingerprint), eq(actor));
     order.verify(gateway).find(access, "J-55", "Q-1");
     order.verify(gateway).create(eq(access), any(), any());
     order.verify(operations).complete(any(), eq("CREATED"), eq(invoice.id()));
     order.verify(workflow).apply(eq(entity), eq("55"), eq(3), any());
+    order.verify(sheets).enqueue(entity, job.id(), tenant, invoice.id());
     order.verify(notes).enqueue(entity, job.id(), VworkJobNoteService.Kind.DRAFT_CREATED, invoice.id(),
         "invoice - INV-001234", actor);
     verify(notes).deliver(any());
     verify(repository).event(entity, job.id(), actor, "USER", "INVOICE_CREATED", "CREATED", null, invoice.id().toString());
+  }
+
+  @Test void aSavedXeroInvoiceIdIsRecoveredDirectlyWithoutSearchingOrCreatingAnotherInvoice() {
+    job(InvoicingStatus.READY_TO_INVOICE, true);
+    var fingerprint = fingerprint();
+    var invoice = created(InvoiceStatus.DRAFT);
+    when(operations.latest(job.id())).thenReturn(Optional.of(
+        new VworkJobOperationRepository.Op(operation, "UNKNOWN", 1, clock.instant(), invoice.id())));
+    when(gateway.read(access, invoice.id())).thenReturn(invoice);
+    assertThat(service.create(user, entity, "55", 3, fingerprint, null).outcome()).isEqualTo("CREATED");
+    verify(sheets).enqueue(entity, job.id(), tenant, invoice.id());
+    verify(gateway, never()).find(any(), any(), any());
+    verify(gateway, never()).create(any(), any(), any());
   }
 
   @Test void glvj05_aFailedVworkNoteDeliveryDoesNotTurnAConfirmedXeroDraftIntoAnUnknownInvoiceOutcome() {

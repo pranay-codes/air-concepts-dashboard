@@ -22,14 +22,19 @@ public final class ProviderAuditInterceptor implements ClientHttpRequestIntercep
   @Override public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
     long started = System.nanoTime();
     String method = request.getMethod().name(), operation = safePath(request.getURI());
-    String requestBody = omitBodies ? null : ProviderBodySanitizer.sanitize(request.getHeaders().getFirst("Content-Type"), body);
+    boolean metadataOnly = omitBodies || ("XERO".equals(provider) && isAttachmentPath(request.getURI()));
+    String requestBody = metadataOnly ? null : ProviderBodySanitizer.sanitize(request.getHeaders().getFirst("Content-Type"), body);
     try {
       ClientHttpResponse response = execution.execute(request, body);
-      return new Captured(response, recorder, provider, method, operation, requestBody, started, omitBodies);
+      return new Captured(response, recorder, provider, method, operation, requestBody, started, metadataOnly);
     } catch (IOException | RuntimeException failure) {
       record(recorder, provider, method, operation, null, started, requestBody, null);
       throw failure;
     }
+  }
+
+  public static boolean isAttachmentPath(URI uri) {
+    return java.util.Arrays.stream(uri.getPath().split("/")).anyMatch("attachments"::equalsIgnoreCase);
   }
 
   static String safePath(URI uri) {

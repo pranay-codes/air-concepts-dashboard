@@ -530,6 +530,15 @@ export class DashboardApi {
       { method: "PATCH", body },
     );
   }
+  async retryVworkJobSheet(entity: string, job: string, signal?: AbortSignal) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/job-sheet/retry`,
+      signal,
+      { method: "POST" },
+    );
+  }
   async retryVworkJobNote(entity: string, job: string, note: string, signal?: AbortSignal) {
     return this.vworkJobDetail(
       entity,

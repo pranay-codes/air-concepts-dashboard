@@ -55,13 +55,14 @@ public class VworkJobInvoiceService {
   private final XeroContactClient contacts;
   private final CompletedJobWorkflow workflow;
   private final VworkJobNoteService notes;
+  private final JobSheetRepository sheets;
   private final TransactionTemplate tx;
   private final Clock clock;
   public VworkJobInvoiceService(VworkJobRepository repository, VworkJobOperationRepository operations, WorkItemRepository staff,
       InvoiceGateway gateway, XeroConnectionService xero, XeroQuoteClient quotes, XeroContactClient contacts,
-      CompletedJobWorkflow workflow, VworkJobNoteService notes, TransactionTemplate tx, Clock clock) {
+      CompletedJobWorkflow workflow, VworkJobNoteService notes, JobSheetRepository sheets, TransactionTemplate tx, Clock clock) {
     this.repository = repository; this.operations = operations; this.staff = staff; this.gateway = gateway; this.xero = xero;
-    this.quotes = quotes; this.contacts = contacts; this.workflow = workflow; this.notes = notes; this.tx = tx; this.clock = clock;
+    this.quotes = quotes; this.contacts = contacts; this.workflow = workflow; this.notes = notes; this.sheets = sheets; this.tx = tx; this.clock = clock;
   }
 
   public List<ContactOption> contacts(CurrentUser user, UUID entity, String term) {
@@ -102,7 +103,7 @@ public class VworkJobInvoiceService {
     var earlier = tx.execute(status -> operations.latest(job.id())).orElse(null);
     if (earlier != null && (earlier.status().equals("UNKNOWN")
         || (earlier.status().equals("PENDING") && earlier.requestedAt().isBefore(clock.instant().minus(STALE_PENDING))))) {
-      var settled = settle(entity, prepared, earlier.id(), actor);
+      var settled = settle(entity, prepared, earlier, actor);
       if (settled != null) return settled;
     } else if (earlier != null && (earlier.status().equals("PENDING") || earlier.status().equals("SUCCEEDED")))
       throw new ApiFailure(HttpStatus.CONFLICT, "OPERATION_IN_PROGRESS", "An invoice operation for this job is already in progress or complete.");
@@ -132,7 +133,10 @@ public class VworkJobInvoiceService {
       tx.executeWithoutResult(status -> operations.unknown(operation, diagnosticCode(failure), upstreamStatus(failure)));
       throw new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", "The invoice outcome needs review before retrying.");
     }
-    try { return finish(entity, jobId, operation, "CREATED", created, prepared, actor); }
+    try {
+      if (operations.markCreateConfirmed(operation, created.id()) != 1) throw changed();
+      return finish(entity, jobId, operation, "CREATED", created, prepared, actor);
+    }
     catch (RuntimeException failure) {
       // The invoice exists in Xero but could not be recorded: leave the operation unknown so the next attempt links it.
       tx.executeWithoutResult(status -> operations.unknown(operation, "INVOICE_LINK_FAILED", null));
@@ -140,16 +144,28 @@ public class VworkJobInvoiceService {
     }
   }
 
-  private Result settle(UUID entity, Prepared prepared, UUID operation, UUID actor) {
+  private Result settle(UUID entity, Prepared prepared, VworkJobOperationRepository.Op earlier, UUID actor) {
+    if (earlier.confirmedInvoiceId() != null) {
+      XeroInvoiceClient.WorkflowInvoice confirmed;
+      try { confirmed = gateway.read(prepared.access(), earlier.confirmedInvoiceId()); }
+      catch (RuntimeException failure) { throw confirmedUnavailable(); }
+      if (confirmed == null || !earlier.confirmedInvoiceId().equals(confirmed.id())) throw confirmedUnavailable();
+      String outcome = com.airconcepts.dashboard.invoices.InvoiceStatus.DRAFT == confirmed.status() ? "CREATED" : "LINKED_EXISTING";
+      return finish(entity, prepared.job().vworkJobId(), earlier.id(), outcome, confirmed, prepared, actor);
+    }
     InvoiceGateway.Search search;
     try { search = gateway.find(prepared.access(), prepared.key(), prepared.draft().quoteNumber()); }
     catch (RuntimeException failure) { throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE", "Existing invoices need review before creating another."); }
     if (search == null || !search.complete() || search.matches().size() > 1)
       throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE", "Existing invoices need review before creating another.");
     if (search.matches().size() == 1)
-      return finish(entity, prepared.job().vworkJobId(), operation, "LINKED_EXISTING", search.matches().getFirst(), prepared, actor);
-    tx.executeWithoutResult(status -> operations.fail(operation, "NOT_FOUND_AFTER_UNKNOWN"));
+      return finish(entity, prepared.job().vworkJobId(), earlier.id(), "LINKED_EXISTING", search.matches().getFirst(), prepared, actor);
+    tx.executeWithoutResult(status -> operations.fail(earlier.id(), "NOT_FOUND_AFTER_UNKNOWN"));
     return null;
+  }
+
+  private static ApiFailure confirmedUnavailable() {
+    return new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE", "The confirmed Xero invoice could not be loaded. Retry the lookup.");
   }
 
   private UUID reserve(UUID entity, String jobId, int version, Prepared prepared, String fingerprint, UUID actor) {
@@ -189,6 +205,8 @@ public class VworkJobInvoiceService {
           CompletedJobWorkflow.fields(invoice, origin, prepared.access()), null);
       applied[0] = workflow.apply(entity, jobId, row.version(), found);
       if (applied[0] == null) throw changed();
+      if ("CREATED".equals(outcome) && com.airconcepts.dashboard.invoices.InvoiceStatus.DRAFT == invoice.status())
+        sheets.enqueue(entity, row.id(), prepared.access().tenantId(), invoice.id());
       repository.event(entity, row.id(), actor, "USER", "CREATED".equals(outcome) ? "INVOICE_CREATED" : "INVOICE_LINKED", outcome, null,
           invoice.id().toString());
       // A draft that now exists is reported to vWork once; an invoice already sent is reported as invoiced by the workflow.

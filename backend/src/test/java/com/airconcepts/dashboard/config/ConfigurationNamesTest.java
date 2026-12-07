@@ -20,7 +20,7 @@ class ConfigurationNamesTest {
   /** variable, application property, default, sample value. */
   private static final String[][] SETTINGS = {
     {"XERO_QUOTE_WORKFLOW_ENABLED", "dashboard.xero.quote-workflow-enabled", "false", "true"},
-    {"XERO_ATTACHMENT_WRITE_ENABLED", "dashboard.xero.attachment-write-enabled", "false", "true"},
+    {"XERO_ATTACHMENT_WRITE_ENABLED", "dashboard.xero.attachment-write-enabled", "true", "false"},
     {"XERO_QUOTE_ACCEPT_MODE", "dashboard.xero.quote-accept-mode", "disabled", "mock"},
     {"WORKFLOW_SYNC_ENABLED", "dashboard.workflow.sync.enabled", "true", "false"},
     {"FORECAST_SYNC_ENABLED", "dashboard.forecast.sync.enabled", "true", "false"},
@@ -34,7 +34,7 @@ class ConfigurationNamesTest {
   };
 
   @Test
-  void cfg02_defaultsAreUnchangedWhenNothingIsSet() throws IOException {
+  void cfg02_appliesDocumentedDefaultsWhenNothingIsSet() throws IOException {
     var environment = applicationYml(Map.of());
     for (String[] setting : SETTINGS) {
       assertThat(environment.getProperty(setting[1])).as(setting[1]).isEqualTo(setting[2]);

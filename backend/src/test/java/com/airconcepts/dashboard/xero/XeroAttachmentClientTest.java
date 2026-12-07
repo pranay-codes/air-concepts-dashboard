@@ -71,6 +71,31 @@ class XeroAttachmentClientTest {
     });
   }
 
+  @Test void uploadsRawPdfToTheExpectedOrganisationAndChecksAcknowledgement() {
+    var writable = new TenantAccess(access.entityId(), access.tenantId(), access.grantId(), access.accessToken(),
+        java.util.Set.of(XeroScopes.ATTACHMENTS_WRITE));
+    var bytes = "%PDF-1.7".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    server.expect(requestTo("https://api.xero.com/api.xro/2.0/Invoices/" + invoice
+        + "/Attachments/job-sheet-123.pdf?IncludeOnline=false"))
+        .andExpect(method(HttpMethod.POST)).andExpect(header("xero-tenant-id", access.tenantId().toString()))
+        .andExpect(content().contentType(MediaType.APPLICATION_PDF)).andExpect(content().bytes(bytes))
+        .andRespond(withSuccess("""
+            {"Attachments":[{"AttachmentID":"%s","FileName":"job-sheet-123.pdf","MimeType":"application/pdf","ContentLength":8}]}
+            """.formatted(attachment), MediaType.APPLICATION_JSON));
+    assertThat(client.uploadPdf(writable, invoice, "job-sheet-123.pdf", bytes)).isEqualTo(attachment);
+    server.verify();
+  }
+
+  @Test void oversizedPdfIsRejectedBeforeContactingXero() {
+    var writable = new TenantAccess(access.entityId(), access.tenantId(), access.grantId(), access.accessToken(),
+        java.util.Set.of(XeroScopes.ATTACHMENTS_WRITE));
+    byte[] bytes = new byte[10_000_001];
+    System.arraycopy("%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, bytes, 0, 5);
+    assertThatThrownBy(() -> client.uploadPdf(writable, invoice, "job-sheet-123.pdf", bytes))
+        .isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.status()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE));
+    server.verify();
+  }
+
   private void metadata(String filename, String mime, long size) {
     server.expect(requestTo("https://api.xero.com/api.xro/2.0/Invoices/" + invoice + "/Attachments"))
         .andRespond(withSuccess("{\"Attachments\":[{\"AttachmentID\":\"" + attachment + "\",\"FileName\":\"" + filename

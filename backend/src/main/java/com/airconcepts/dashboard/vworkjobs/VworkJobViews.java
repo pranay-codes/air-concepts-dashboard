@@ -44,7 +44,7 @@ public final class VworkJobViews {
   public record Event(long id, Instant at, StaffRef actor, String source, String eventType, String result) {}
 
   @Schema(name = "VworkJobDetail", requiredProperties = {"job", "events", "notes"})
-  public record Detail(Job job, List<Event> events, List<Note> notes) {}
+  public record Detail(Job job, List<Event> events, List<Note> notes, JobSheetRepository.View jobSheet) {}
 
   /** One job's outcome in a mark-as-invoiced request. */
   @JsonInclude(JsonInclude.Include.NON_NULL)

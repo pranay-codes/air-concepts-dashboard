@@ -37,6 +37,24 @@ public class XeroAttachmentClient {
     }).toList();
   }
 
+  public UUID uploadPdf(TenantAccess access, UUID invoice, String name, byte[] pdf) {
+    XeroScopes.require(access.grantedScopes(), XeroScopes.ATTACHMENTS_WRITE);
+    if (!safeName(name) || !name.endsWith(".pdf") || !signature("application/pdf", pdf))
+      throw new IllegalArgumentException("Invalid PDF attachment");
+    if (pdf.length > 10_000_000)
+      throw new ApiFailure(HttpStatus.PAYLOAD_TOO_LARGE, "JOB_SHEET_TOO_LARGE", "This job sheet exceeds the 10 MB upload limit.");
+    var request = api.post().uri("/api.xro/2.0/Invoices/{invoice}/Attachments/{name}?IncludeOnline=false", invoice, name)
+        .contentType(MediaType.APPLICATION_PDF).contentLength(pdf.length).accept(MediaType.APPLICATION_JSON).body(pdf);
+    var result = XeroReadErrors.call(() -> headers(request, access).retrieve().body(Envelope.class), clock);
+    if (result == null || result.attachments() == null || result.attachments().size() != 1)
+      throw XeroReadErrors.malformed();
+    var confirmed = result.attachments().getFirst();
+    if (confirmed == null || confirmed.id() == null || !name.equals(confirmed.name())
+        || !Long.valueOf(pdf.length).equals(confirmed.size()) || !"application/pdf".equals(safeType(confirmed.type())))
+      throw XeroReadErrors.malformed();
+    return confirmed.id();
+  }
+
   public AttachmentViews.File file(TenantAccess access, UUID invoice, UUID id) {
     var metadata = list(access, invoice).stream().filter(a -> a.id().equals(id)).findFirst().orElseThrow(() ->
         new ApiFailure(HttpStatus.NOT_FOUND, "ATTACHMENT_UNAVAILABLE", "This attachment is no longer available on this document. Refresh its details."));

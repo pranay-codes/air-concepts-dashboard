@@ -1287,6 +1287,44 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/job-sheet/retry" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Queue job sheet attachment delivery again",
+        "operationId" : "retryVworkJobSheet",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice" : {
       "post" : {
         "tags" : [ "vwork-jobs-controller" ],
@@ -4895,6 +4933,9 @@
             "items" : {
               "$ref" : "#/components/schemas/VworkJobNote"
             }
+          },
+          "jobSheet" : {
+            "$ref" : "#/components/schemas/VworkJobSheetStatus"
           }
         },
         "required" : [ "events", "job", "notes" ]
@@ -5030,6 +5071,22 @@
           }
         },
         "required" : [ "quoteNumber", "workItemId", "workflowStage", "xeroQuoteId", "xeroQuoteStatus" ]
+      },
+      "VworkJobSheetStatus" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "ATTACHED", "FAILED", "UNKNOWN" ]
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "retryScheduled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "retryScheduled", "status" ]
       },
       "VworkJobReasonRequest" : {
         "type" : "object",

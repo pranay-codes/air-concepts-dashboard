@@ -14,21 +14,25 @@ public final class VworkAuditTransport implements VworkLiveClient.Transport {
     this.delegate = delegate; this.recorder = recorder;
   }
   @Override public VworkLiveClient.Response send(URI uri, Map<String, String> headers) throws Exception {
-    return invoke("GET", uri, null, headers);
+    return invoke("GET", uri, null, headers, true);
+  }
+  @Override public VworkLiveClient.Response sendJobSheetRead(URI uri, Map<String, String> headers) throws Exception {
+    return invoke("GET", uri, null, headers, false);
   }
   @Override public VworkLiveClient.Response send(String method, URI uri, byte[] body, Map<String, String> headers) throws Exception {
-    return invoke(method, uri, body, headers);
+    return invoke(method, uri, body, headers, true);
   }
-  private VworkLiveClient.Response invoke(String method, URI uri, byte[] body, Map<String, String> headers) throws Exception {
+  private VworkLiveClient.Response invoke(String method, URI uri, byte[] body, Map<String, String> headers, boolean fullAudit) throws Exception {
     long started = System.nanoTime();
     VworkLiveClient.Response response = null;
     try {
-      response = body == null && "GET".equals(method) ? delegate.send(uri, headers) : delegate.send(method, uri, body, headers);
+      if (!fullAudit) response = delegate.sendJobSheetRead(uri, headers);
+      else response = body == null && "GET".equals(method) ? delegate.send(uri, headers) : delegate.send(method, uri, body, headers);
       return response;
     } finally {
       try {
         String request = ProviderBodySanitizer.sanitize("application/xml", body);
-        String result = response == null ? null : responseBody(response);
+        String result = response == null || !fullAudit ? null : responseBody(response);
         recorder.record("VWORK", method, ProviderAuditInterceptor.safePath(uri), response == null ? null : response.status(),
             (System.nanoTime() - started) / 1_000_000, request, result);
       } catch (RuntimeException ignored) { /* auditing must not change provider behaviour */ }

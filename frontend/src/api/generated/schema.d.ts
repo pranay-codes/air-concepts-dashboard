@@ -408,6 +408,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/job-sheet/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue job sheet attachment delivery again */
+        post: operations["retryVworkJobSheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/invoice": {
         parameters: {
             query?: never;
@@ -1662,6 +1679,7 @@ export interface components {
             job: components["schemas"]["VworkJob"];
             events: components["schemas"]["VworkJobEvent"][];
             notes: components["schemas"]["VworkJobNote"][];
+            jobSheet?: components["schemas"]["VworkJobSheetStatus"];
         };
         VworkJobEvent: {
             /** Format: int64 */
@@ -1714,6 +1732,12 @@ export interface components {
             xeroQuoteStatus: string;
             workflowStage: string;
             url?: string;
+        };
+        VworkJobSheetStatus: {
+            /** @enum {string} */
+            status: "PENDING" | "ATTACHED" | "FAILED" | "UNKNOWN";
+            error?: string;
+            retryScheduled: boolean;
         };
         VworkJobReasonRequest: {
             /** Format: int32 */
@@ -3258,6 +3282,29 @@ export interface operations {
                 "application/json": components["schemas"]["VworkJobReasonRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobDetail"];
+                };
+            };
+        };
+    };
+    retryVworkJobSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

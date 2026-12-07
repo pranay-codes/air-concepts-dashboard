@@ -34,6 +34,7 @@ class VworkJobEndpointsTest {
   @MockitoBean RoleLookup roles;
   @MockitoBean EntityService entities;
   @MockitoBean VworkJobQueries queries;
+  @MockitoBean JobSheetRepository sheets;
   @MockitoBean VworkJobActions actions;
   @MockitoBean VworkJobInvoiceService invoices;
   @MockitoBean MarkInvoicedService marking;
@@ -46,7 +47,21 @@ class VworkJobEndpointsTest {
   }
   private String base() { return "/api/v1/entities/" + entity + "/vwork-jobs"; }
   private String auth() { return "Bearer " + TestJwts.TOKEN; }
-  private VworkJobViews.Detail detail() { return new VworkJobViews.Detail(null, List.of(), List.of()); }
+  private VworkJobViews.Detail detail() { return new VworkJobViews.Detail(null, List.of(), List.of(), null); }
+
+  @Test void jobSheetRetryRequiresFinanceAndReturnsJobDetail() throws Exception {
+    String path = base() + "/55/job-sheet/retry";
+    as(Role.STANDARD_USER);
+    mvc.perform(post(path).header("Authorization", auth())).andExpect(status().isForbidden());
+    verifyNoInteractions(sheets);
+    as(Role.FINANCIAL_ADMIN);
+    when(sheets.retry(entity, "55")).thenReturn(true);
+    when(queries.detail(any(), eq(entity), eq("55"))).thenReturn(detail());
+    mvc.perform(post(path).header("Authorization", auth()))
+        .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+    verify(entities).get(any(), eq(entity));
+    verifyNoInteractions(invoices);
+  }
 
   @Test void glvj03_listRequiresAnActiveUserValidatesTheEntityAndIsNeverCached() throws Exception {
     mvc.perform(get(base())).andExpect(status().isUnauthorized());
