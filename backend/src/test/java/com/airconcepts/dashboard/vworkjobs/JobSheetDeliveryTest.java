@@ -76,6 +76,15 @@ class JobSheetDeliveryTest {
         argThat(time -> !time.isBefore(clock.instant().plusSeconds(600))));
   }
 
+  @Test void aRateLimitedReconciliationLeavesTheEarlierWriteUnconfirmed() {
+    var retry = attempt(2, true);
+    when(xero.systemAccess(entity)).thenReturn(access);
+    when(attachments.list(access, invoice)).thenThrow(new ProviderFailure("XERO_RATE_LIMITED", "safe", 429, 600));
+    worker.deliver(retry);
+    verify(sheets).failed(eq(retry), eq(true), eq("XERO_RATE_LIMITED"), eq(429), notNull());
+    verify(attachments, never()).uploadPdf(any(), any(), any(), any());
+  }
+
   @Test void providerAndPdfFailuresRemainVisibleWithoutUploading() throws IOException {
     var first = attempt(1, false);
     inputs();

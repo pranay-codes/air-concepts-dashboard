@@ -75,6 +75,7 @@ public class JobSheetDelivery {
 
   void deliver(JobSheetRepository.Delivery delivery) {
     boolean uncertain = delivery.uploadSize() != null;
+    boolean uploading = false;
     try {
       var access = xero.systemAccess(delivery.entity());
       if (!delivery.entity().equals(access.entityId()) || !delivery.tenant().equals(access.tenantId())) {
@@ -113,6 +114,7 @@ public class JobSheetDelivery {
         return;
       }
       if (!sheets.startUpload(delivery, bytes.length, digest(bytes))) return;
+      uploading = true;
       uncertain = true;
       sheets.attached(delivery, attachments.uploadPdf(access, delivery.invoice(), name, bytes));
     } catch (JobSheetPdf.TooLarge failure) {
@@ -121,10 +123,10 @@ public class JobSheetDelivery {
       failed(delivery, false, "JOB_SHEET_PDF_FAILED", null, null);
     } catch (ProviderFailure failure) {
       int status = failure.upstreamStatus();
-      failed(delivery, uncertain && (status == 0 || status >= 500 || (status >= 200 && status < 300)),
-          failure.code(), status, failure.retryAfterSeconds());
+      boolean unknown = uncertain && (!uploading || status == 0 || status >= 500 || (status >= 200 && status < 300));
+      failed(delivery, unknown, failure.code(), status, failure.retryAfterSeconds());
     } catch (ApiFailure failure) {
-      failed(delivery, false, failure.code(), null, null);
+      failed(delivery, uncertain && !uploading, failure.code(), null, null);
     } catch (RuntimeException failure) {
       failed(delivery, uncertain, "JOB_SHEET_DELIVERY_FAILED", uncertain ? 0 : null, null);
     }
@@ -137,7 +139,9 @@ public class JobSheetDelivery {
 
   private void failed(JobSheetRepository.Delivery delivery, boolean uncertain, String code, Integer status, Integer retryAfter) {
     Instant next = null;
-    if ((uncertain || status != null && (status == 0 || status == 429 || status >= 500)) && delivery.attempt() < MAX_ATTEMPTS) {
+    boolean transientFailure = status != null
+        && (status == 0 || status == 429 || status >= 500 || uncertain && status >= 200 && status < 300);
+    if (transientFailure && delivery.attempt() < MAX_ATTEMPTS) {
       long delay = Math.max(60L << delivery.attempt(), retryAfter == null ? 0 : retryAfter.longValue());
       next = clock.instant().plusSeconds(delay + ThreadLocalRandom.current().nextInt(1, 30));
     }
