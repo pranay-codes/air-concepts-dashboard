@@ -16,6 +16,9 @@ class VworkJobSheetTest {
     assertThat(report.lines()).extracting(VworkJobSheet.Line::value)
         .contains("Heat pump commissioned", "4.1", "2h 00m 00s", "Synthetic address")
         .noneMatch(value -> value.contains("private-token"));
+    assertThat(report.details()).extracting(VworkJobSheet.Field::label)
+        .containsExactly("Test reading", "Before", "After", "Customer signature", "Optional");
+    assertThat(report.details().getLast().image()).isNull();
     assertThat(report.images()).extracting(VworkJobSheet.Image::label)
         .containsExactly("Before", "After", "Customer signature", "Proof of delivery");
     assertThat(paths).containsExactly("/api/v5/jobs/123.xml", "/api/v5/attachments/356.jpeg",

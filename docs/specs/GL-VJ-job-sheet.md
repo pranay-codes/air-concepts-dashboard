@@ -9,6 +9,10 @@ Approved on 7 December 2026. Scope: a dashboard-initiated Xero draft for a compl
 - Persist the entity, invoice, tenant, delivery outcome and safe diagnostics. Retry only delivery. Reconcile an uncertain write by deterministic filename before uploading again. Keep PDFs internal to Xero.
 - Expose delivery state and retry to Finance Admins and Directors in the job panel. A reconnect with attachment-write permission may be needed for existing connections.
 
+## Report layout
+
+Use the supplied vWork print layout for the letterhead, boxed actual and planned timings, two-column Details grid, Steps and Proof of delivery. Render custom fields in template order, including empty fields. Keep recorded job information that has no corresponding slot in an additional information panel.
+
 ## Operations
 
 The job panel reports queued delivery, confirmed attachment, failure, or an upload awaiting reconciliation. Finance staff can retry delivery without submitting another invoice. Retry honours a provider rate-limit delay. The worker checks the invoice's current link, Xero tenant, and vWork job group before sending any file. The worker retains file size and SHA-256 to reconcile a lost upload response. It checks the actual content before accepting a same-name file. Photo and PDF content stays in memory and is excluded from diagnostic bodies.
