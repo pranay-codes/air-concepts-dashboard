@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
-import { entities, profile } from "../test/fixtures";
+import { entities, invoice, profile } from "../test/fixtures";
 import { renderWithSync } from "../test/sync";
 import { isVworkNote } from "./contracts";
 import { VworkJobs } from "./VworkJobs";
@@ -46,6 +46,79 @@ const view = (api: ReturnType<typeof testApi>["api"], role = profile.role, extra
 );
 const ok = (url: URL) =>
   url.pathname.endsWith("/staff") ? [{ id: uuid(30), displayName: "Finance Person" }] : null;
+
+describe("GL-VJ-05 manual invoice selection", () => {
+  it("keeps later pages reachable when the first page contains only linked invoices", async () => {
+    const linked = invoice({
+      id: uuid(45),
+      linkedJob: { vworkJobId: "2", invoicingStatus: "INVOICED" },
+    });
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/invoices")) {
+        const current = Number(url.searchParams.get("page"));
+        return {
+          items:
+            current === 1
+              ? Array.from({ length: 25 }, (_, index) => ({ ...linked, id: uuid(index + 100) }))
+              : [invoice({ id: uuid(46), number: "INV-0074" })],
+          page: current,
+          pageSize: 25,
+          pageCount: 2,
+          itemCount: 26,
+        };
+      }
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
+    expect(
+      await within(dialog).findByText(/No unlinked invoices on this page/),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next page" }));
+    expect(await within(dialog).findByText("INV-0074")).toBeInTheDocument();
+  });
+  it("searches by invoice number, excludes linked invoices and submits the selected invoice ID", async () => {
+    const selected = invoice({ id: uuid(44), number: "INV-0072", contact: "Example customer" });
+    const linked = invoice({
+      id: uuid(45),
+      number: "INV-0073",
+      linkedJob: { vworkJobId: "2", invoicingStatus: "INVOICED" },
+    });
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/invoices"))
+        return { items: [selected, linked], page: 1, pageSize: 25, pageCount: 1, itemCount: 2 };
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      if (url.pathname.endsWith("/invoice-link")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
+    expect(await within(dialog).findByText("INV-0072")).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: /Example customer/ })).toBeInTheDocument();
+    expect(within(dialog).queryByText("INV-0073")).not.toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Invoice number"), {
+      target: { value: "INV-0072" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Search" }));
+    await waitFor(() =>
+      expect(fetcher.mock.calls.some(([url]) => String(url).includes("search=INV-0072"))).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /INV-0072/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Link invoice" }));
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(
+          ([, init]) => init?.method === "POST" && String(init.body).includes(uuid(44)),
+        ),
+      ).toBe(true),
+    );
+  });
+});
 
 describe("GL-VJ-03 vWork jobs page", () => {
   it("shows the four tabs and sends the chosen tab to the server", async () => {

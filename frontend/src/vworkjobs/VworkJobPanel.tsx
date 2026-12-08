@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Profile, StaffOption } from "../api/contracts";
-import { isUuid } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
@@ -9,6 +8,7 @@ import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime, formatMoney } from "../ui/format";
 import { Modal } from "../ui/Modal";
 import { InvoiceDialog } from "./InvoiceDialog";
+import { LinkInvoiceDialog } from "./LinkInvoiceDialog";
 import { MarkInvoicedDialog } from "./MarkInvoicedDialog";
 import {
   invoicingLabels,
@@ -600,17 +600,16 @@ export function VworkJobPanel({
         />
       ) : null}
       {dialog === "link" ? (
-        <ReasonDialog
-          title="Link an existing invoice"
-          label="Xero invoice ID"
-          submit="Link invoice"
+        <LinkInvoiceDialog
+          key={scope}
+          api={api}
+          entityId={entityId}
+          scope={scope}
           busy={busy}
           error={action.error}
-          pattern={/^[0-9a-fA-F-]{36}$/}
-          hint="The invoice must be a sales invoice in this entity's Xero organisation and not linked to another job."
+          onAccessDenied={onAccessDenied}
           onClose={() => setDialog(null)}
-          onSubmit={(value) =>
-            isUuid(value) &&
+          onSelect={(value) =>
             void run(
               (signal) =>
                 api.linkVworkJobInvoice(
