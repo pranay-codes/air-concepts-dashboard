@@ -209,6 +209,65 @@ describe("GL-VJ-05 manual invoice selection", () => {
   });
 });
 
+describe("GL-VJ-13 manual quote selection", () => {
+  it("selects and links a matching quote", async () => {
+    const item = {
+      id: uuid(70),
+      entityId: entity.id,
+      entityName: entity.displayName,
+      xeroQuoteId: uuid(71),
+      quoteNumber: "QU-007",
+      customerName: "Example customer",
+      xeroQuoteStatus: "ACCEPTED",
+      stage: "TO_SCHEDULE",
+      stageEnteredAt: "2026-12-01T01:00:00Z",
+      daysInStage: 0,
+      late: false,
+      version: 1,
+      flags: [],
+      attention: [],
+    };
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/work-items"))
+        return { items: [item], page: 1, pageSize: 100, total: 1, totalPages: 1 };
+      if (url.pathname.endsWith("/quote-link")) return detail(job("1", { version: 2 }));
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing quote" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing quote" });
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "QU-007" } });
+    fireEvent.click(await within(dialog).findByRole("option"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Link quote" }));
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(
+          ([url, init]) =>
+            String(url).endsWith("/quote-link") &&
+            JSON.parse(String(init?.body)).workItemId === item.id,
+        ),
+      ).toBe(true),
+    );
+  });
+  it("offers a search for a job without a quote and requires a selection", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/work-items"))
+        return { items: [], page: 1, pageSize: 100, total: 0, totalPages: 0 };
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing quote" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing quote" });
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "QU-999" } });
+    expect(
+      await within(dialog).findByText("No unlinked quotes match this search."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Link quote" })).toBeDisabled();
+  });
+});
+
 describe("GL-VJ-03 vWork jobs page", () => {
   it("shows the four tabs and sends the chosen tab to the server", async () => {
     const { api, fetcher } = testApi((url) => ok(url) ?? page([job("1")]));

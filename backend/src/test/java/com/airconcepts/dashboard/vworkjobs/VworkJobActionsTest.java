@@ -60,6 +60,37 @@ class VworkJobActionsTest {
   private XeroInvoiceClient.WorkflowInvoice xeroInvoice(InvoiceStatus status, UUID contact) {
     return xeroInvoice(status, contact, false);
   }
+
+  @Test void glvj13_linkingAQuoteRequiresAnUnlinkedJobAndRecordsTheActor() {
+    job(InvoicingStatus.READY_TO_INVOICE, null);
+    var item = UUID.randomUUID();
+    when(repository.attachQuote(entity, "55", item)).thenReturn(1);
+    when(repository.bumpVersion(row.id(), 3)).thenReturn(1);
+    actions.linkQuote(user, entity, "55", 3, item);
+    verify(repository).event(entity, row.id(), actor, "USER", "QUOTE_LINKED", "MANUAL", null, item.toString());
+  }
+
+  @Test void glvj13_rejectsUnavailableQuoteAndStaleJob() {
+    job(InvoicingStatus.READY_TO_INVOICE, null);
+    var item = UUID.randomUUID();
+    assertThatThrownBy(() -> actions.linkQuote(user, entity, "55", 3, item))
+        .isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.code()).isEqualTo("QUOTE_NOT_LINKABLE"));
+    assertThatThrownBy(() -> actions.linkQuote(user, entity, "55", 2, item))
+        .isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.code()).isEqualTo("VWORK_JOB_CHANGED"));
+    verify(repository, never()).event(eq(entity), eq(row.id()), eq(actor), eq("USER"), eq("QUOTE_LINKED"), any(), any(), any());
+  }
+
+  @Test void glvj13_rejectsNonFinanceUsersAndJobsWithExistingQuotes() {
+    job(InvoicingStatus.READY_TO_INVOICE, null);
+    var item = UUID.randomUUID();
+    assertThatThrownBy(() -> actions.linkQuote(new CurrentUser(actor.toString(), Role.STANDARD_USER), entity, "55", 3, item))
+        .isInstanceOf(AccessDeniedException.class);
+    when(repository.quoteFor(entity, "55")).thenReturn(Optional.of(new VworkJobRepository.QuoteLink(
+        UUID.randomUUID(), UUID.randomUUID(), "QU-1", "ACCEPTED", "JOB_CREATED", null, "Customer", "55")));
+    assertThatThrownBy(() -> actions.linkQuote(user, entity, "55", 3, item))
+        .isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.code()).isEqualTo("QUOTE_ALREADY_LINKED"));
+    verify(repository, never()).attachQuote(any(), any(), any());
+  }
   private XeroInvoiceClient.WorkflowInvoice xeroInvoice(InvoiceStatus status, UUID contact, boolean sent) {
     return new XeroInvoiceClient.WorkflowInvoice(invoiceId, "INV-5", status, BigDecimal.TEN, BigDecimal.TEN, null, sent, "J-55", contact, LocalDate.of(2026, 12, 2));
   }

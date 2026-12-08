@@ -159,6 +159,22 @@ class VworkJobsPostgresTest {
     String invoicing(String vworkJobId) { return jdbc.queryForObject("select invoicing_status from public.vwork_jobs where vwork_job_id=?", String.class, vworkJobId); }
   }
 
+  @Test void glvj13_quoteLinkUsesTheJobsEntityAndCannotBeReused() {
+    rolledBack(world -> {
+      var job = world.vworkJob(true);
+      world.record(job, world.clock.instant());
+      UUID item = UUID.randomUUID();
+      jdbc.update("""
+          insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,xero_quote_status,customer_name,stage)
+          values (?,?,?,gen_random_uuid(),'QU-13','ACCEPTED','Customer','TO_SCHEDULE')
+          """, item, world.entity, world.tenant);
+      assertThat(world.repository.attachQuote(UUID.randomUUID(), job.id(), item)).isZero();
+      assertThat(world.repository.attachQuote(world.entity, job.id(), item)).isEqualTo(1);
+      assertThat(world.repository.quoteFor(world.entity, job.id())).hasValueSatisfying(q -> assertThat(q.workItemId()).isEqualTo(item));
+      assertThat(world.repository.attachQuote(world.entity, job.id(), item)).isZero();
+    });
+  }
+
   @Test void jobSheetQueueIsIdempotentAndRetryIsScopedToTheLinkedInvoiceAndEntity() {
     rolledBack(world -> {
       var job = world.vworkJob(true);

@@ -42,6 +42,10 @@ public class VworkJobsController {
   public record LinkRequest(@NotNull @Min(0) Integer version, @NotNull UUID invoiceId) {
     @JsonAnySetter public void rejectUnknown(String name, Object value) { throw new IllegalArgumentException("Unsupported field"); }
   }
+  @Schema(name = "VworkJobQuoteLinkRequest")
+  public record QuoteLinkRequest(@NotNull @Min(0) Integer version, @NotNull UUID workItemId) {
+    @JsonAnySetter public void rejectUnknown(String name, Object value) { throw new IllegalArgumentException("Unsupported field"); }
+  }
   @Schema(name = "VworkJobAssignRequest")
   public record AssignRequest(@NotNull @Min(0) Integer version, UUID ownerId) {
     @JsonAnySetter public void rejectUnknown(String name, Object value) { throw new IllegalArgumentException("Unsupported field"); }
@@ -178,6 +182,15 @@ public class VworkJobsController {
       @Valid @RequestBody LinkRequest request) {
     var user = finance(jwt, entityId);
     actions.linkInvoice(user, entityId, id(jobId), request.version(), request.invoiceId());
+    return detail(user, entityId, jobId);
+  }
+
+  @PostMapping("/{jobId}/quote-link")
+  @Operation(operationId = "linkVworkJobQuote", summary = "Link an existing quote to a vWork job")
+  public ResponseEntity<VworkJobViews.Detail> linkQuote(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entityId,
+      @PathVariable String jobId, @Valid @RequestBody QuoteLinkRequest request) {
+    var user = finance(jwt, entityId);
+    actions.linkQuote(user, entityId, id(jobId), request.version(), request.workItemId());
     return detail(user, entityId, jobId);
   }
 

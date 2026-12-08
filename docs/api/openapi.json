@@ -1193,6 +1193,54 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/quote-link" : {
+      "post" : {
+        "tags" : [ "vwork-jobs-controller" ],
+        "summary" : "Link an existing quote to a vWork job",
+        "operationId" : "linkVworkJobQuote",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobQuoteLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-jobs/{jobId}/notes/{noteId}/retry" : {
       "post" : {
         "tags" : [ "vwork-jobs-controller" ],
@@ -5141,6 +5189,21 @@
           }
         },
         "required" : [ "retryScheduled", "status" ]
+      },
+      "VworkJobQuoteLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "workItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "version", "workItemId" ]
       },
       "VworkJobReasonRequest" : {
         "type" : "object",

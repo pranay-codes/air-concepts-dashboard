@@ -45,6 +45,25 @@ public class VworkJobActions {
   }
 
   /** Links an existing Xero invoice, for example one made directly in Xero that could not be matched by reference. */
+  public void linkQuote(CurrentUser user, UUID entity, String jobId, int version, UUID itemId) {
+    UUID actor = finance(user);
+    try {
+      tx.executeWithoutResult(status -> {
+        repository.lockJob(jobId);
+        var row = repository.lockInEntity(entity, jobId).orElseThrow(VworkJobActions::notFound);
+        if (row.version() != version) throw changed();
+        if (row.deleted() || repository.quoteFor(entity, jobId).isPresent())
+          throw new ApiFailure(HttpStatus.CONFLICT, "QUOTE_ALREADY_LINKED", "This job already has a quote or is unavailable.");
+        if (repository.attachQuote(entity, jobId, itemId) != 1)
+          throw new ApiFailure(HttpStatus.CONFLICT, "QUOTE_NOT_LINKABLE", "This quote is unavailable or already linked. Refresh and try again.");
+        if (repository.bumpVersion(row.id(), version) != 1) throw changed();
+        repository.event(entity, row.id(), actor, "USER", "QUOTE_LINKED", "MANUAL", null, itemId.toString());
+      });
+    } catch (DuplicateKeyException duplicate) {
+      throw new ApiFailure(HttpStatus.CONFLICT, "QUOTE_NOT_LINKABLE", "This job or quote is already linked.");
+    }
+  }
+
   public void linkInvoice(CurrentUser user, UUID entity, String jobId, int version, UUID invoiceId) {
     UUID actor = finance(user);
     var snapshot = tx.execute(status -> repository.find(entity, jobId)).orElseThrow(VworkJobActions::notFound);

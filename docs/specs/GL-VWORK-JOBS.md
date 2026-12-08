@@ -26,6 +26,7 @@
 - GL-VJ-05 Draft invoice creation is user-initiated, checks Xero first, supports manual link, never approves or sends, records the draft note once.
 - GL-VJ-05 manual link (human clarification, 8 December 2026): search by Xero invoice number or browse sales invoices not linked to a job, displaying customer details for selection. Retain entity, contact and duplicate-link checks when linking.
 - GL-VJ-05 manual link update (human instruction, 8 December 2026): use an accessible autocomplete with a 300 ms debounce across all matching pages; show invoice number, customer, status, date and amount, and require a selection before linking.
+- GL-VJ-13 (human instruction, 9 December 2026): Finance users may link an existing unlinked Xero quote to a vWork job with no quote. Use the invoice-linking autocomplete experience, searching synchronised quotes by number or customer and showing quote details. Enforce entity isolation, duplicate and stale-version checks and retain an audit event. Linking does not itself create an invoice.
 - GL-VJ-06 Individual and bulk "Mark as Invoiced" with independent processing, duplicate-safe notes, audit and summary.
 - GL-VJ-07 Invoices page shows linked job and quote; Xero is the source of truth; sent, void, delete and wrong link update the linked job without changing the vWork status.
 - GL-VJ-08 My Work actions: Follow Up Quote, Create vWork Job, Ready to Invoice, Review and Send Invoice, Review Invoice Match.

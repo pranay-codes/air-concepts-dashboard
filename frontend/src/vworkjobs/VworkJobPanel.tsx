@@ -8,6 +8,7 @@ import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime, formatMoney } from "../ui/format";
 import { Modal } from "../ui/Modal";
 import { InvoiceDialog } from "./InvoiceDialog";
+import { LinkQuoteDialog } from "./LinkQuoteDialog";
 import { LinkInvoiceDialog } from "./LinkInvoiceDialog";
 import { MarkInvoicedDialog } from "./MarkInvoicedDialog";
 import {
@@ -22,7 +23,8 @@ import {
 } from "./contracts";
 import { useRefreshOnSync } from "../sync/syncRevision";
 
-type Dialog = "invoice" | "mark" | "link" | "unlink" | "no-invoice" | "recreate-sheet" | null;
+type Dialog =
+  "quote-link" | "invoice" | "mark" | "link" | "unlink" | "no-invoice" | "recreate-sheet" | null;
 
 function ReasonDialog({
   title,
@@ -493,6 +495,11 @@ export function VworkJobPanel({
               Create draft invoice
             </button>
           ) : null}
+          {canManage && !job.quote && !job.deleted ? (
+            <button type="button" disabled={busy} onClick={() => setDialog("quote-link")}>
+              Link existing quote
+            </button>
+          ) : null}
           {canLink ? (
             <button type="button" disabled={busy} onClick={() => setDialog("link")}>
               Link existing invoice
@@ -597,6 +604,30 @@ export function VworkJobPanel({
             resource.refresh();
             onChanged();
           }}
+        />
+      ) : null}
+      {dialog === "quote-link" ? (
+        <LinkQuoteDialog
+          key={scope}
+          api={api}
+          entityId={entityId}
+          scope={scope}
+          busy={busy}
+          error={action.error}
+          onAccessDenied={onAccessDenied}
+          onClose={() => setDialog(null)}
+          onSelect={(value) =>
+            void run(
+              (signal) =>
+                api.linkVworkJobQuote(
+                  entityId,
+                  job.id,
+                  { version: job.version, workItemId: value },
+                  signal,
+                ),
+              "Quote linked.",
+            )
+          }
         />
       ) : null}
       {dialog === "link" ? (

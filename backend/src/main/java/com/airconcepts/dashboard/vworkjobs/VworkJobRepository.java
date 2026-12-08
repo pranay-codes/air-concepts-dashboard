@@ -123,6 +123,25 @@ public class VworkJobRepository {
         rs.getString("customer_name"), rs.getString("job_id")), entity, vworkJobId).stream().findFirst();
   }
 
+  public int bumpVersion(UUID job, int version) {
+    return jdbc.update("update public.vwork_jobs set version=version+1,updated_at=now() where id=? and version=?", job, version);
+  }
+
+  public int attachQuote(UUID entity, String jobId, UUID item) {
+    return jdbc.update("""
+        update public.work_items w set vwork_job_id=?,stage='JOB_CREATED',stage_entered_at=now(),late_after=null,
+          vwork_status=j.vwork_status,technician_name=j.worker_name,scheduled_start=j.scheduled_start,completed_at=j.completed_at,
+          vwork_search_state='FOUND',attention_codes=array_remove(array_remove(array_remove(w.attention_codes,'NO_SERVICE_MANAGER'),'NO_DEFAULT_OWNER'),'OWNER_INACTIVE'),
+          version=w.version+1,updated_at=now()
+        from public.vwork_jobs j
+        where w.entity_id=? and w.id=? and j.entity_id=w.entity_id and j.vwork_job_id=?
+          and w.vwork_job_id is null and w.stage<>'CLOSED' and w.xero_quote_status not in ('DELETED','DECLINED')
+          and (j.invoice_contact_id is null or w.xero_contact_id is null or j.invoice_contact_id=w.xero_contact_id)
+          and exists (select 1 from public.xero_entity_connections c where c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id)
+          and not exists (select 1 from public.external_operations o where o.entity_id=w.entity_id and o.work_item_id=w.id and o.status in ('PENDING','UNKNOWN'))
+        """, jobId, entity, item, jobId);
+  }
+
   /** Another job in the entity that already holds this Xero invoice. */
   public Optional<String> jobHoldingInvoice(UUID entity, UUID invoice, UUID exceptJob) {
     return jdbc.query("select vwork_job_id from public.vwork_jobs where entity_id=? and xero_invoice_id=? and id<>?",
