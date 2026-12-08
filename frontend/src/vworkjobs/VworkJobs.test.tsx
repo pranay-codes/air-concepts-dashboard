@@ -48,7 +48,95 @@ const ok = (url: URL) =>
   url.pathname.endsWith("/staff") ? [{ id: uuid(30), displayName: "Finance Person" }] : null;
 
 describe("GL-VJ-05 manual invoice selection", () => {
-  it("keeps later pages reachable when the first page contains only linked invoices", async () => {
+  it("explains when no eligible invoice matches", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/invoices"))
+        return { items: [], page: 1, pageSize: 100, pageCount: 1, itemCount: 0 };
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "INV-9999" } });
+    expect(
+      await within(dialog).findByText("No unlinked invoices match this search."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Link invoice" })).toBeDisabled();
+  });
+  it("waits 300 ms after typing before searching", async () => {
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith("/invoices"))
+        return { items: [], page: 1, pageSize: 100, pageCount: 1, itemCount: 0 };
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
+    const input = screen.getByRole("combobox", { name: "Invoice number" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(input, { target: { value: "INV-0072" } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(299);
+      });
+      expect(fetcher.mock.calls.some(([url]) => String(url).includes("/invoices?"))).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(fetcher.mock.calls.some(([url]) => String(url).includes("search=INV-0072"))).toBe(
+        true,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("shows search errors and does not allow linking", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/invoices"))
+        return new Response(JSON.stringify({ code: "XERO_UNAVAILABLE" }), { status: 503 });
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "INV-0072" } });
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Retry search" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Link invoice" })).toBeDisabled();
+  });
+  it("prioritises an exact match, selects by mouse and clears the selection on editing", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/invoices"))
+        return {
+          items: [
+            invoice({ id: uuid(47), number: "INV-00720" }),
+            invoice({ id: uuid(48), number: "INV-0072" }),
+          ],
+          page: 1,
+          pageSize: 100,
+          pageCount: 1,
+          itemCount: 2,
+        };
+      if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
+      return ok(url) ?? page([job("1")]);
+    });
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
+    const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
+    const input = within(dialog).getByRole("combobox");
+    fireEvent.change(input, { target: { value: "INV-0072" } });
+    const choices = await within(dialog).findAllByRole("option");
+    expect(choices[0]).toHaveTextContent("INV-0072");
+    expect(choices[0]).not.toHaveTextContent("INV-00720");
+    fireEvent.click(choices[0]!);
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(within(dialog).getByRole("button", { name: "Link invoice" })).toBeEnabled();
+    fireEvent.change(input, { target: { value: "INV-0073" } });
+    expect(within(dialog).getByRole("button", { name: "Link invoice" })).toBeDisabled();
+  });
+  it("finds an unlinked exact match beyond the first provider page", async () => {
     const linked = invoice({
       id: uuid(45),
       linkedJob: { vworkJobId: "2", invoicingStatus: "INVOICED" },
@@ -59,12 +147,12 @@ describe("GL-VJ-05 manual invoice selection", () => {
         return {
           items:
             current === 1
-              ? Array.from({ length: 25 }, (_, index) => ({ ...linked, id: uuid(index + 100) }))
+              ? Array.from({ length: 100 }, (_, index) => ({ ...linked, id: uuid(index + 100) }))
               : [invoice({ id: uuid(46), number: "INV-0074" })],
           page: current,
-          pageSize: 25,
+          pageSize: 100,
           pageCount: 2,
-          itemCount: 26,
+          itemCount: 101,
         };
       }
       if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
@@ -73,11 +161,8 @@ describe("GL-VJ-05 manual invoice selection", () => {
     render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
     const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
-    expect(
-      await within(dialog).findByText(/No unlinked invoices on this page/),
-    ).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Next page" }));
-    expect(await within(dialog).findByText("INV-0074")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "INV-0074" } });
+    expect(await within(dialog).findByRole("option", { name: /INV-0074/ })).toBeInTheDocument();
   });
   it("searches by invoice number, excludes linked invoices and submits the selected invoice ID", async () => {
     const selected = invoice({ id: uuid(44), number: "INV-0072", contact: "Example customer" });
@@ -88,7 +173,7 @@ describe("GL-VJ-05 manual invoice selection", () => {
     });
     const { api, fetcher } = testApi((url) => {
       if (url.pathname.endsWith("/invoices"))
-        return { items: [selected, linked], page: 1, pageSize: 25, pageCount: 1, itemCount: 2 };
+        return { items: [selected, linked], page: 1, pageSize: 100, pageCount: 1, itemCount: 2 };
       if (url.pathname.endsWith("/vwork-jobs/1")) return detail(job("1"));
       if (url.pathname.endsWith("/invoice-link")) return detail(job("1"));
       return ok(url) ?? page([job("1")]);
@@ -96,19 +181,23 @@ describe("GL-VJ-05 manual invoice selection", () => {
     render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Link existing invoice" }));
     const dialog = screen.getByRole("dialog", { name: "Link an existing invoice" });
-    expect(await within(dialog).findByText("INV-0072")).toBeInTheDocument();
-    expect(within(dialog).getByRole("radio", { name: /Example customer/ })).toBeInTheDocument();
-    expect(within(dialog).queryByText("INV-0073")).not.toBeInTheDocument();
-    fireEvent.change(within(dialog).getByLabelText("Invoice number"), {
+    const input = within(dialog).getByRole("combobox", { name: "Invoice number" });
+    expect(within(dialog).getByRole("button", { name: "Link invoice" })).toBeDisabled();
+    fireEvent.change(input, {
       target: { value: "INV-0072" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Search" }));
     await waitFor(() =>
       expect(fetcher.mock.calls.some(([url]) => String(url).includes("search=INV-0072"))).toBe(
         true,
       ),
     );
-    fireEvent.click(await within(dialog).findByRole("radio", { name: /INV-0072/ }));
+    expect(
+      await within(dialog).findByRole("option", { name: /INV-0072.*Example customer/ }),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText("INV-0073")).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(within(dialog).getByRole("button", { name: "Link invoice" }));
     await waitFor(() =>
       expect(

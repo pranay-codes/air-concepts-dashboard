@@ -1,0 +1,42 @@
+.invoice-autocomplete {
+  position: relative;
+}
+.invoice-suggestions {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--boundary);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(23 36 46 / 15%);
+}
+.invoice-suggestions li {
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--divider);
+}
+.invoice-suggestions li[aria-selected="true"] {
+  background: var(--selected);
+}
+.invoice-suggestions strong,
+.invoice-suggestions span,
+.invoice-selection strong,
+.invoice-selection span {
+  display: block;
+}
+.invoice-suggestions span,
+.invoice-selection span {
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.invoice-selection {
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
