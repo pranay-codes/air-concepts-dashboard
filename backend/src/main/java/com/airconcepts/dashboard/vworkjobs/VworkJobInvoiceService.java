@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,9 +24,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * GL-VJ-05: a Financial Admin creates, or links, the draft Xero sales invoice for a completed vWork job. Nothing here runs
- * on its own. Xero is searched first; an empty search only permits creation when it is complete; a lost response leaves
- * the operation unknown and the next attempt searches Xero before anything else. Nothing approves or sends the invoice.
+ * GL-VJ-05: a Financial Admin creates, or links, the draft Xero sales invoice for a completed vWork job. GL-VJ-12: the same
+ * flow runs once on its own, as the system, for a quote-linked job that has just become Ready to Invoice. Xero is searched
+ * first; an empty search only permits creation when it is complete; a lost response leaves the operation unknown and the
+ * next attempt searches Xero before anything else. Nothing approves or sends the invoice.
  */
 @Service
 public class VworkJobInvoiceService {
@@ -81,7 +83,7 @@ public class VworkJobInvoiceService {
     var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
     if (quote == null && billing == null) return new Review(jobId, "BILLING", true, null, job.customerName(),
         CompletedJobWorkflow.searchKey(job), null, null, null, null);
-    var prepared = prepare(user, entity, job, quote, billing);
+    var prepared = prepare(xero.authorisedAccess(user, entity), job, quote, billing);
     var draft = prepared.draft();
     return new Review(jobId, quote == null ? "BILLING" : "QUOTE", false, draft.quoteNumber(), draft.customer(), draft.reference(),
         draft.lines().size(), draft.quoteTotal().toPlainString(), draft.currency(), draft.fingerprint());
@@ -94,13 +96,41 @@ public class VworkJobInvoiceService {
     if (fingerprint == null || !fingerprint.matches("[0-9a-f]{64}")) throw changed();
     var job = loadEligible(entity, jobId);
     var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
-    var prepared = prepare(user, entity, job, quote, billing);
+    var prepared = prepare(xero.authorisedAccess(user, entity), job, quote, billing);
     if (job.version() != version || !prepared.draft().fingerprint().equals(fingerprint)) throw changed();
     XeroScopes.require(prepared.access().grantedScopes(), XeroScopes.INVOICES_WRITE);
-    UUID actor = UUID.fromString(user.subject());
+    return execute(entity, jobId, version, prepared, fingerprint, UUID.fromString(user.subject()));
+  }
 
+  /**
+   * GL-VJ-12: one automatic attempt for a quote-linked job that has just become Ready to Invoice, as the system and with the
+   * job's own organisation's Xero connection. Returns empty when the job does not qualify or the attempt failed; the
+   * operation ledger records a failed or unknown attempt, so no later pass repeats it and the manual button can settle it.
+   * Never throws.
+   */
+  Optional<Result> createAutomatically(UUID entity, String jobId) {
+    try {
+      var job = tx.execute(status -> repository.find(entity, jobId)).orElse(null);
+      if (job == null || job.deleted() || !job.completed() || job.historic() || job.manuallyInvoiced() || job.hasInvoice()
+          || job.invoicing() != InvoicingStatus.READY_TO_INVOICE) return Optional.empty();
+      var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
+      if (quote == null || (!"ACCEPTED".equals(quote.quoteStatus()) && !"INVOICED".equals(quote.quoteStatus()))) return Optional.empty();
+      if (tx.execute(status -> operations.latest(job.id())).isPresent()) return Optional.empty();
+      if (!gateway.available()) return Optional.empty();
+      TenantAccess access = xero.systemAccess(entity);
+      if (access.grantedScopes() == null || !access.grantedScopes().contains(XeroScopes.INVOICES_WRITE)) return Optional.empty();
+      var prepared = prepare(access, job, quote, null);
+      return Optional.of(execute(entity, jobId, job.version(), prepared, prepared.draft().fingerprint(), null));
+    } catch (RuntimeException failure) {
+      log.warn("Automatic draft invoice not created for a vWork job; left for the manual action");
+      return Optional.empty();
+    }
+  }
+
+  /** Reserve, search Xero, then link or create. The actor is null when the system acts (GL-VJ-12). */
+  private Result execute(UUID entity, String jobId, int version, Prepared prepared, String fingerprint, UUID actor) {
     // An earlier attempt whose outcome is unknown is settled by searching Xero, never by creating again.
-    var earlier = tx.execute(status -> operations.latest(job.id())).orElse(null);
+    var earlier = tx.execute(status -> operations.latest(prepared.job().id())).orElse(null);
     if (earlier != null && (earlier.status().equals("UNKNOWN")
         || (earlier.status().equals("PENDING") && earlier.requestedAt().isBefore(clock.instant().minus(STALE_PENDING))))) {
       var settled = settle(entity, prepared, earlier, actor);
@@ -178,8 +208,10 @@ public class VworkJobInvoiceService {
   private UUID reserve(UUID entity, String jobId, int version, Prepared prepared, String fingerprint, UUID actor) {
     return tx.execute(status -> {
       repository.lockJob(jobId);
-      Role role = staff.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
-      if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
+      if (actor != null) {
+        Role role = staff.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
+        if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
+      }
       var row = repository.lockInEntity(entity, jobId).orElseThrow(VworkJobInvoiceService::notFound);
       if (row.version() != version || row.hasInvoice() || !row.completed()) throw changed();
       var latest = operations.latest(row.id());
@@ -194,7 +226,7 @@ public class VworkJobInvoiceService {
       catch (org.springframework.dao.DuplicateKeyException conflict) {
         throw new ApiFailure(HttpStatus.CONFLICT, "OPERATION_IN_PROGRESS", "An invoice operation for this job is already in progress.");
       }
-      repository.event(entity, row.id(), actor, "USER", "INVOICE_REQUESTED", null, null, id.toString());
+      repository.event(entity, row.id(), actor, source(actor), "INVOICE_REQUESTED", null, null, id.toString());
       return id;
     });
   }
@@ -216,7 +248,7 @@ public class VworkJobInvoiceService {
         throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LINKED_ELSEWHERE", "This invoice is already linked to another vWork job.");
       if ("CREATED".equals(outcome) && com.airconcepts.dashboard.invoices.InvoiceStatus.DRAFT == invoice.status())
         sheets.enqueue(entity, row.id(), prepared.access().tenantId(), invoice.id());
-      repository.event(entity, row.id(), actor, "USER", "CREATED".equals(outcome) ? "INVOICE_CREATED" : "INVOICE_LINKED", outcome, null,
+      repository.event(entity, row.id(), actor, source(actor), "CREATED".equals(outcome) ? "INVOICE_CREATED" : "INVOICE_LINKED", outcome, null,
           invoice.id().toString());
       // A draft that now exists is reported to vWork once; an invoice already sent is reported as invoiced by the workflow.
       if (applied[0].status() == InvoicingStatus.INVOICE_CREATED) {
@@ -231,8 +263,7 @@ public class VworkJobInvoiceService {
     return new Result(operation, outcome);
   }
 
-  private Prepared prepare(CurrentUser user, UUID entity, VworkJobRepository.Row job, VworkJobRepository.QuoteLink quote, Billing billing) {
-    TenantAccess access = xero.authorisedAccess(user, entity);
+  private Prepared prepare(TenantAccess access, VworkJobRepository.Row job, VworkJobRepository.QuoteLink quote, Billing billing) {
     XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
     String key = CompletedJobWorkflow.searchKey(job);
     LocalDate today = BusinessTime.today(clock);
@@ -269,6 +300,7 @@ public class VworkJobInvoiceService {
   }
 
   private static void requireFinance(CurrentUser user) { user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN); }
+  private static String source(UUID actor) { return actor == null ? "SYSTEM" : "USER"; }
   private static String trim(String value) { return value == null ? null : value.strip(); }
   private static BigDecimal decimal(String value) {
     try { return value == null || value.isBlank() ? null : new BigDecimal(value.strip()); }

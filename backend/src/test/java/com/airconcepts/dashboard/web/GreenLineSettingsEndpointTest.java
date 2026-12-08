@@ -55,7 +55,7 @@ class GreenLineSettingsEndpointTest {
         .contentType(MediaType.APPLICATION_JSON).content(body(2)))
         .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.entityId").value(entity.toString()));
-    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null)));
+    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null, null)));
   }
 
   @Test void gl09_otherActiveRolesSeeOnlyEnabledAndCannotWrite() throws Exception {
@@ -68,7 +68,8 @@ class GreenLineSettingsEndpointTest {
           .andExpect(jsonPath("$.defaultOwnerId").doesNotExist())
           .andExpect(jsonPath("$.serviceManagerId").doesNotExist())
           .andExpect(jsonPath("$.lateThresholdWorkingDays").doesNotExist())
-          .andExpect(jsonPath("$.invoiceRecheckMinutes").doesNotExist());
+          .andExpect(jsonPath("$.invoiceRecheckMinutes").doesNotExist())
+          .andExpect(jsonPath("$.autoDraftInvoiceEnabled").doesNotExist());
       mvc.perform(put(path()).header("Authorization", "Bearer " + TestJwts.TOKEN)
           .contentType(MediaType.APPLICATION_JSON).content(body(2))).andExpect(status().isForbidden());
     }
@@ -100,6 +101,18 @@ class GreenLineSettingsEndpointTest {
           .contentType(MediaType.APPLICATION_JSON).content(prefix + minutes)).andExpect(status().isBadRequest());
     }
     verify(settings, times(1)).save(any(), any());
+  }
+
+  @Test void glvj12_ac5_aDirectorReadsAndChangesAutomaticDraftInvoices() throws Exception {
+    as(Role.DIRECTOR);
+    when(settings.get(any(), eq(entity))).thenReturn(Settings.defaults(entity));
+    when(settings.save(any(), any())).thenAnswer(call -> call.getArgument(1));
+    mvc.perform(get(path()).header("Authorization", "Bearer " + TestJwts.TOKEN))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.autoDraftInvoiceEnabled").value(true));
+    mvc.perform(put(path()).header("Authorization", "Bearer " + TestJwts.TOKEN).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"enabled\":true,\"lateThresholdWorkingDays\":2,\"backfillDays\":90,\"autoDraftInvoiceEnabled\":false}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.autoDraftInvoiceEnabled").value(false));
+    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null, false)));
   }
 
   @Test void gl11_invalidThresholdAndMissingFieldsAreBadRequests() throws Exception {

@@ -12,16 +12,17 @@ import org.springframework.stereotype.Service;
 
 /**
  * Entry point for every vWork read, whether from reconciliation or a webhook (GL-VJ-03, GL-VJ-09). It records the job, then
- * runs the completed-job workflow when the job's invoicing status needs it. A workflow failure never loses the recorded job.
+ * runs the completed-job workflow when the job's invoicing status needs it, including the automatic draft invoice for a job
+ * that has just become Ready to Invoice (GL-VJ-12). A workflow failure never loses the recorded job.
  */
 @Service
 public class VworkJobIngest implements VworkJobSink {
   private static final Logger log = LoggerFactory.getLogger(VworkJobIngest.class);
   private final VworkJobRecorder recorder;
-  private final CompletedJobWorkflow workflow;
+  private final AutomaticDraftInvoice workflow;
   private final VworkJobRepository repository;
   private final int backfillDays;
-  public VworkJobIngest(VworkJobRecorder recorder, CompletedJobWorkflow workflow, VworkJobRepository repository,
+  public VworkJobIngest(VworkJobRecorder recorder, AutomaticDraftInvoice workflow, VworkJobRepository repository,
       @Value("${dashboard.vwork-jobs.backfill-days:90}") int backfillDays) {
     this.recorder = recorder; this.workflow = workflow; this.repository = repository; this.backfillDays = Math.max(1, Math.min(365, backfillDays));
   }

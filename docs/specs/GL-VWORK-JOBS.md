@@ -55,7 +55,7 @@
 
 ## Confirmed decisions
 - One quote and one invoice per job for this scope (human, 2 December 2026).
-- Draft invoice creation is never automatic (human, 2 December 2026).
+- Draft invoice creation is never automatic (human, 2 December 2026). Superseded by GL-VJ-12 (human, 8 December 2026): quote-linked jobs are created automatically when the organisation setting is on; see docs/specs/GL-VJ-12-auto-draft-invoice.md.
 - Note updates use a supported vWork API mechanism and are off by default until verified on Test (plan approved 2 December 2026).
 - Mark as Invoiced always marks a completed job Invoiced, whatever Xero shows, and posts a generic vWork note when no invoice can be named (human, 8 December 2026; supersedes the original AC-12).
 - Removing the invoice stages from work items also removes the Chase payment and Await payment work-item actions and the Director Overview invoice cycle-time metrics that depended on them (plan approved 2 December 2026).

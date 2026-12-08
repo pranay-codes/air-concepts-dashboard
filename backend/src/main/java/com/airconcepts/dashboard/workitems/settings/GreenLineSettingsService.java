@@ -49,7 +49,8 @@ public class GreenLineSettingsService {
         settings.serviceManagerId(), settings.lateThresholdWorkingDays(), settings.backfillDays(),
         settings.automaticSyncEnabled() == null ? before.automaticSyncEnabled() : settings.automaticSyncEnabled(),
         settings.automaticSyncIntervalMinutes() == null ? before.automaticSyncIntervalMinutes() : settings.automaticSyncIntervalMinutes(),
-        settings.invoiceRecheckMinutes() == null ? before.invoiceRecheckMinutes() : settings.invoiceRecheckMinutes());
+        settings.invoiceRecheckMinutes() == null ? before.invoiceRecheckMinutes() : settings.invoiceRecheckMinutes(),
+        settings.autoDraftInvoiceEnabled() == null ? before.autoDraftInvoiceEnabled() : settings.autoDraftInvoiceEnabled());
     if (settings.automaticSyncIntervalMinutes() < 1 || settings.automaticSyncIntervalMinutes() > 1440)
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORKFLOW_SETTINGS", "Enter an interval from 1 to 1440 minutes.");
     if (settings.invoiceRecheckMinutes() < 5 || settings.invoiceRecheckMinutes() > 1440)

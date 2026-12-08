@@ -12,11 +12,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** GL-VJ-03, GL-VJ-04: ingestion records every job, runs the workflow only when needed, and never loses a recorded job. */
+/** GL-VJ-03, GL-VJ-04, GL-VJ-12: ingestion records every job, runs the workflow only when needed, and never loses a recorded job. */
 class VworkJobIngestTest {
   private final UUID entity = UUID.randomUUID();
   private final VworkJobRecorder recorder = mock(VworkJobRecorder.class);
-  private final CompletedJobWorkflow workflow = mock(CompletedJobWorkflow.class);
+  private final AutomaticDraftInvoice workflow = mock(AutomaticDraftInvoice.class);
   private final VworkJobRepository repository = mock(VworkJobRepository.class);
   private final VworkJobIngest ingest = new VworkJobIngest(recorder, workflow, repository, 90);
   private final VworkClient.Job job = new VworkClient.Job("55", "J-55", null, null, VworkClient.Status.COMPLETED, "Worker", null, null);

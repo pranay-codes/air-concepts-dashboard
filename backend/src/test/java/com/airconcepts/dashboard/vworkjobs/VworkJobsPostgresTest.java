@@ -214,6 +214,24 @@ class VworkJobsPostgresTest {
     });
   }
 
+  @Test void glvj12_automaticDraftInvoicesDefaultOnAndASystemAttemptIsRecordedWithoutAUser() {
+    rolledBack(world -> {
+      var settings = new com.airconcepts.dashboard.workitems.settings.GreenLineSettingsRepository(jdbc);
+      assertThat(settings.autoDraftInvoiceEnabled(world.entity)).isTrue();
+      assertThat(settings.autoDraftInvoiceEnabled(UUID.randomUUID())).isFalse();
+      var job = world.vworkJob(true);
+      world.record(job, world.clock.instant());
+      UUID jobRow = world.idOf(job.id()), operation = UUID.randomUUID();
+      var operations = new VworkJobOperationRepository(jdbc);
+      operations.reserve(operation, world.entity, jobRow, 1, World.ref(job), "a".repeat(64), null);
+      world.repository.event(world.entity, jobRow, null, "SYSTEM", "INVOICE_REQUESTED", null, null, operation.toString());
+      assertThat(operations.unknown(operation, "XERO_CREATE_UNCONFIRMED", null)).isEqualTo(1);
+      assertThat(operations.latest(jobRow)).hasValueSatisfying(op -> assertThat(op.status()).isEqualTo("UNKNOWN"));
+      jdbc.update("update public.green_line_entity_settings set auto_draft_invoice_enabled=false where entity_id=?", world.entity);
+      assertThat(settings.autoDraftInvoiceEnabled(world.entity)).isFalse();
+    });
+  }
+
   private static UUID staff(String role, String name) {
     var id = UUID.randomUUID();
     jdbc.update("insert into auth.users(id) values (?)", id);

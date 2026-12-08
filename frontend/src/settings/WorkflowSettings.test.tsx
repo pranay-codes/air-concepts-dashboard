@@ -135,6 +135,45 @@ describe("GL workflow settings", () => {
     );
   });
 
+  it("GL-VJ-12 shows automatic draft invoices on by default and saves turning them off", async () => {
+    const saved = vi.fn();
+    const { api } = testApi((url, init) => {
+      if (url.pathname.endsWith("/users")) return staff;
+      if (url.pathname.endsWith("/vwork-templates")) return [];
+      if (url.pathname.endsWith("/vwork-connection")) return { status: "DISCONNECTED" };
+      if (init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        saved(body);
+        return { entityId: entities[0]!.id, ...body };
+      }
+      return { ...initial, autoDraftInvoiceEnabled: true };
+    });
+    render(
+      <WorkflowSettings
+        api={api}
+        entities={[entities[0]!]}
+        profile={profile}
+        onDirty={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    const form = await screen.findByRole("form", {
+      name: `Workflow settings for ${entities[0]!.displayName}`,
+    });
+    const toggle = within(form).getByRole("checkbox", {
+      name: "Automatically create draft invoices",
+    });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/accepted quote is completed/);
+    fireEvent.click(toggle);
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(saved).toHaveBeenCalledWith(
+        expect.objectContaining({ autoDraftInvoiceEnabled: false }),
+      ),
+    );
+  });
+
   it("GL-XB-01 rejects a recheck interval below the minimum without saving", async () => {
     const saved = vi.fn();
     const { api } = testApi((url, init) => {
@@ -245,6 +284,7 @@ describe("GL workflow settings", () => {
       automaticSyncEnabled: false,
       automaticSyncIntervalMinutes: 10,
       invoiceRecheckMinutes: 30,
+      autoDraftInvoiceEnabled: true,
       defaultOwnerId: STAFF_A,
       serviceManagerId: manager,
       lateThresholdWorkingDays: 3,

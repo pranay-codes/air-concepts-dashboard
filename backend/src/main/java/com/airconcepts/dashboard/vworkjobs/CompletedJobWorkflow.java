@@ -63,7 +63,22 @@ public class CompletedJobWorkflow {
 
   /** Not transactional. Safe to repeat: the same facts produce the same status, one assignment and one email. */
   public Optional<Applied> evaluate(UUID entity, String vworkJobId) {
-    return run(entity, vworkJobId, () -> xero.systemAccess(entity), true).map(Evaluation::applied);
+    return evaluateDetailed(entity, vworkJobId).map(Evaluation::applied);
+  }
+
+  /** The same system pass, reporting what the job was before it, for callers that act on the transition (GL-VJ-12). */
+  Optional<Evaluation> evaluateDetailed(UUID entity, String vworkJobId) {
+    return run(entity, vworkJobId, () -> xero.systemAccess(entity), true);
+  }
+
+  /**
+   * GL-VJ-12: the pass moved a live (not backfilled) job into Ready to Invoice after a complete Xero search found no
+   * invoice. Only this transition may create a draft automatically; a job already waiting, or one Xero could not check, may not.
+   */
+  static boolean becameReady(Evaluation evaluation) {
+    return evaluation != null && evaluation.applied() != null && evaluation.discovery() != null
+        && evaluation.before().invoicing() != InvoicingStatus.READY_TO_INVOICE && !evaluation.before().historic()
+        && evaluation.applied().status() == InvoicingStatus.READY_TO_INVOICE && evaluation.discovery().kind() == Kind.NONE;
   }
 
   /**

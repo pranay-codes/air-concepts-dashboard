@@ -4112,6 +4112,9 @@
             "format" : "int32",
             "maximum" : 1440,
             "minimum" : 5
+          },
+          "autoDraftInvoiceEnabled" : {
+            "type" : "boolean"
           }
         },
         "required" : [ "backfillDays", "enabled", "lateThresholdWorkingDays" ]
@@ -4156,6 +4159,9 @@
           "invoiceRecheckMinutes" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "autoDraftInvoiceEnabled" : {
+            "type" : "boolean"
           }
         },
         "required" : [ "enabled", "entityId" ]
