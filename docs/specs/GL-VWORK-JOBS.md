@@ -24,6 +24,7 @@
 - GL-VJ-03 vWork Jobs page: all jobs, latest vWork status, invoicing status kept separate from vWork status, tabs, single and multiple selection.
 - GL-VJ-04 Completed job workflow: sync, look for an existing invoice, assign to the Financial Admin, "Ready to Invoice", My Work, one email, no duplicates, quote optional, historical jobs included without generating invoices.
 - GL-VJ-05 Draft invoice creation is user-initiated, checks Xero first, supports manual link, never approves or sends, records the draft note once.
+- GL-VJ-05 manual link (human clarification, 8 December 2026): search by Xero invoice number or browse sales invoices not linked to a job, displaying customer details for selection. Retain entity, contact and duplicate-link checks when linking.
 - GL-VJ-06 Individual and bulk "Mark as Invoiced" with independent processing, duplicate-safe notes, audit and summary.
 - GL-VJ-07 Invoices page shows linked job and quote; Xero is the source of truth; sent, void, delete and wrong link update the linked job without changing the vWork status.
 - GL-VJ-08 My Work actions: Follow Up Quote, Create vWork Job, Ready to Invoice, Review and Send Invoice, Review Invoice Match.
