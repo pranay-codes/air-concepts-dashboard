@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- For manual invoice linking, use a compact, accessible invoice autocomplete that searches all matching unlinked invoices after 300 ms and shows customer and invoice details (human instruction, 8 December 2026).
 - For manual invoice linking, let users search by the Xero invoice number and browse unlinked invoices with customer details (human correction, 8 December 2026).
 - Mark as Invoiced marks every selected completed job as Invoiced whatever Xero shows; when no invoice can be named, post a generic vWork note (human instruction, 8 December 2026).
 - Match the supplied vWork print layout for generated job sheets. Keep the letterhead, boxed timings and two-column detail grid, including empty custom fields in template order.
