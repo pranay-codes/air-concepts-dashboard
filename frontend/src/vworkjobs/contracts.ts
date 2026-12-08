@@ -71,7 +71,7 @@ export function isVworkNote(v: unknown): v is VworkJobNote {
     isRecord(v) &&
     isUuid(v.id) &&
     typeof v.kind === "string" &&
-    ["DRAFT_CREATED", "INVOICED"].includes(v.kind) &&
+    ["DRAFT_CREATED", "INVOICED", "MARKED_INVOICED"].includes(v.kind) &&
     typeof v.status === "string" &&
     noteStatuses.has(v.status) &&
     int(v.attempts) &&
@@ -284,6 +284,7 @@ export const markReasonLabels: Record<string, string> = {
   INVOICE_CHECK_UNAVAILABLE: "Xero could not be checked.",
   XERO_NOT_CONNECTED: "Xero is not connected.",
   XERO_RECONNECT_REQUIRED: "Xero needs to be reconnected.",
+  MARKED_MANUALLY: "Marked as Invoiced without a sent Xero invoice.",
   NOTE_FAILED: "Invoiced, but the vWork note failed. Retry the note.",
   NOTE_PENDING: "Invoiced. The vWork note will be sent when notes are enabled.",
   VWORK_JOB_CHANGED: "The job changed. Try again.",

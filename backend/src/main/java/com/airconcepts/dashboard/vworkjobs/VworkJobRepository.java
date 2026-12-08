@@ -21,7 +21,8 @@ public class VworkJobRepository {
   public record Row(UUID id, UUID entityId, String vworkJobId, String reference, String customerName, String description,
       String vworkStatus, String workerName, Instant scheduledStart, Instant completedAt, boolean deleted,
       InvoiceFields invoice, InvoicingStatus invoicing, String reviewReason, String noInvoiceReason, UUID ownerId,
-      boolean historic, Instant firstCompletedSeenAt, Instant invoicedAt, Instant fetchedAt, Instant lastInvoiceCheckAt, int version) {
+      boolean historic, Instant firstCompletedSeenAt, Instant invoicedAt, Instant fetchedAt, Instant lastInvoiceCheckAt, int version,
+      boolean manuallyInvoiced) {
     public boolean completed() { return "COMPLETED".equals(vworkStatus); }
     public boolean hasInvoice() { return invoice != null && invoice.id() != null; }
   }
@@ -85,13 +86,25 @@ public class VworkJobRepository {
         update public.vwork_jobs set invoicing_status=?,review_reason=?,no_invoice_reason=?,owner_id=?,xero_invoice_id=?,
           invoice_tenant_id=?,invoice_number=?,invoice_status=?,invoice_sent=?,invoice_total=?,invoice_amount_due=?,invoice_date=?,
           invoice_due_date=?,invoice_reference=?,invoice_contact_id=?,invoice_origin=?,invoiced_at=?,last_invoice_check_at=?,
-          updated_at=now(),version=version+1
+          manually_invoiced=false,updated_at=now(),version=version+1
         where id=? and version=?
         """, c.status().name(), c.reviewReason(), c.noInvoiceReason(), c.ownerId(),
         i == null ? null : i.id(), i == null ? null : i.tenantId(), i == null ? null : i.number(), i == null ? null : i.status(),
         i == null ? null : i.sent(), i == null ? null : i.total(), i == null ? null : i.amountDue(), i == null ? null : i.date(),
         i == null ? null : i.dueDate(), i == null ? null : i.reference(), i == null ? null : i.contactId(), i == null ? null : i.origin(),
         ts(c.invoicedAt()), ts(c.checkedAt()), id, version);
+  }
+
+  /**
+   * GL-VJ-06: a person marked the job invoiced whatever Xero shows. Any linked invoice is kept, and the automatic workflow
+   * leaves the job alone from now on; every other status change (through apply) clears the mark.
+   */
+  public int markManuallyInvoiced(UUID id, int version, Instant at) {
+    return jdbc.update("""
+        update public.vwork_jobs set invoicing_status='INVOICED',manually_invoiced=true,review_reason=null,owner_id=null,
+          invoiced_at=coalesce(invoiced_at,?),updated_at=now(),version=version+1
+        where id=? and version=?
+        """, ts(at), id, version);
   }
 
   public int touchInvoiceCheck(UUID id, Instant at) {
@@ -224,7 +237,7 @@ public class VworkJobRepository {
         invoice, InvoicingStatus.valueOf(rs.getString("invoicing_status")), rs.getString("review_reason"),
         rs.getString("no_invoice_reason"), rs.getObject("owner_id", UUID.class), rs.getBoolean("historic"),
         instant(rs, "first_completed_seen_at"), instant(rs, "invoiced_at"), instant(rs, "fetched_at"),
-        instant(rs, "last_invoice_check_at"), rs.getInt("version"));
+        instant(rs, "last_invoice_check_at"), rs.getInt("version"), rs.getBoolean("manually_invoiced"));
   }
   static Instant instant(ResultSet rs, String name) throws SQLException {
     var t = rs.getTimestamp(name); return t == null ? null : t.toInstant();

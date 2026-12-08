@@ -4,6 +4,8 @@ import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.xero.XeroConnectionService;
+import com.airconcepts.dashboard.invoices.InvoiceStatus;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,8 +19,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * GL-VJ-06: Mark as Invoiced, for one job or many. Each job is processed on its own, so one failure never stops the rest, and a
- * repeat adds no second note. It reads Xero fresh, never creates, approves or sends an invoice, and marks a job invoiced only
- * when Xero shows its invoice as sent. The same note service serves the automatic and individual updates.
+ * repeat adds no second note. It reads Xero fresh and never creates, approves or sends an invoice. A job whose invoice Xero
+ * shows as sent is marked from Xero; every other completed job is marked invoiced manually (AC-12, changed 8 December 2026),
+ * audited, and left alone by later automatic checks. The same note service serves the automatic and individual updates.
  */
 @Service
 public class MarkInvoicedService {
@@ -29,9 +32,10 @@ public class MarkInvoicedService {
   private final VworkJobRepository repository;
   private final XeroConnectionService xero;
   private final TransactionTemplate tx;
+  private final Clock clock;
   public MarkInvoicedService(CompletedJobWorkflow workflow, VworkJobNoteService notes, VworkJobRepository repository,
-      XeroConnectionService xero, TransactionTemplate tx) {
-    this.workflow = workflow; this.notes = notes; this.repository = repository; this.xero = xero; this.tx = tx;
+      XeroConnectionService xero, TransactionTemplate tx, Clock clock) {
+    this.workflow = workflow; this.notes = notes; this.repository = repository; this.xero = xero; this.tx = tx; this.clock = clock;
   }
 
   /** Not transactional: each job runs its own short transactions around its provider calls. */
@@ -74,19 +78,13 @@ public class MarkInvoicedService {
     String reference = row.reference();
     if (!row.completed() || row.deleted()) return new VworkJobViews.MarkResult(jobId, reference, "FAILED", "JOB_NOT_COMPLETED");
     if (row.invoicing() == InvoicingStatus.NO_INVOICE_NEEDED) return new VworkJobViews.MarkResult(jobId, reference, "FAILED", "NO_INVOICE_NEEDED");
+    if (row.manuallyInvoiced()) return new VworkJobViews.MarkResult(jobId, reference, "ALREADY_INVOICED", null);
+    // Xero is still read first, so a sent invoice is found, linked and noted as before.
     var evaluation = workflow.run(entity, jobId, () -> xero.authorisedAccess(user, entity), false).orElse(null);
-    if (evaluation == null) return new VworkJobViews.MarkResult(jobId, reference, "FAILED", "JOB_NOT_FOUND");
-    var discovery = evaluation.discovery();
-    if (discovery.kind() == CompletedJobWorkflow.Kind.UNAVAILABLE)
-      return new VworkJobViews.MarkResult(jobId, reference, "FAILED", discovery.reason() == null ? "INVOICE_CHECK_UNAVAILABLE" : discovery.reason());
-    var applied = evaluation.applied();
-    if (applied == null) return new VworkJobViews.MarkResult(jobId, reference, "FAILED", "VWORK_JOB_CHANGED");
-    switch (applied.status()) {
-      case INVOICED -> { /* continue below */ }
-      case INVOICE_CREATED -> { return new VworkJobViews.MarkResult(jobId, reference, "NEEDS_REVIEW", "INVOICE_NOT_SENT"); }
-      case NEEDS_REVIEW -> { return new VworkJobViews.MarkResult(jobId, reference, "NEEDS_REVIEW", applied.reviewReason() == null ? "INVOICE_NEEDS_REVIEW" : applied.reviewReason()); }
-      default -> { return new VworkJobViews.MarkResult(jobId, reference, "NEEDS_REVIEW", "NO_INVOICE_FOUND"); }
-    }
+    var applied = evaluation == null ? null : evaluation.applied();
+    if (evaluation != null && applied == null && evaluation.discovery().kind() != CompletedJobWorkflow.Kind.UNAVAILABLE)
+      return new VworkJobViews.MarkResult(jobId, reference, "FAILED", "VWORK_JOB_CHANGED");
+    if (applied == null || applied.status() != InvoicingStatus.INVOICED) return markManually(actor, entity, jobId, reference);
     boolean wasInvoiced = evaluation.before().invoicing() == InvoicingStatus.INVOICED;
     String reason = null;
     boolean alreadyPosted = false;
@@ -101,6 +99,52 @@ public class MarkInvoicedService {
     }
     if (wasInvoiced && alreadyPosted && reason == null) return new VworkJobViews.MarkResult(jobId, reference, "ALREADY_INVOICED", null);
     return new VworkJobViews.MarkResult(jobId, reference, "UPDATED", reason);
+  }
+
+  /** What the manual mark did under the job lock: a failure code, an earlier mark, or the note it queued. */
+  private record Manual(String failure, boolean already, UUID note) {}
+
+  /**
+   * Marks the job invoiced although Xero shows no sent invoice: none, a draft, several candidates, or Xero could not be read.
+   * The job is re-read under its lock, so a job closed or changed meanwhile is reported rather than overwritten.
+   */
+  private VworkJobViews.MarkResult markManually(UUID actor, UUID entity, String jobId, String reference) {
+    var manual = tx.execute(status -> {
+      repository.lockJob(jobId);
+      var row = repository.lockInEntity(entity, jobId).orElse(null);
+      if (row == null || row.deleted()) return new Manual("JOB_NOT_FOUND", false, null);
+      if (!row.completed()) return new Manual("JOB_NOT_COMPLETED", false, null);
+      if (row.invoicing() == InvoicingStatus.NO_INVOICE_NEEDED) return new Manual("NO_INVOICE_NEEDED", false, null);
+      if (row.manuallyInvoiced()) return new Manual(null, true, null);
+      if (repository.markManuallyInvoiced(row.id(), row.version(), clock.instant()) != 1) return new Manual("VWORK_JOB_CHANGED", false, null);
+      repository.event(entity, row.id(), actor, "USER", "INVOICING_STATUS_CHANGED", "MARKED_INVOICED_MANUALLY", row.invoicing().name(), "INVOICED");
+      // A linked, live invoice is named in the note; otherwise the note says the job was marked in the dashboard.
+      var invoice = row.hasInvoice() && nameable(row.invoice()) ? row.invoice() : null;
+      UUID note = invoice != null
+          ? notes.enqueue(entity, row.id(), VworkJobNoteService.Kind.INVOICED, invoice.id(), VworkJobNoteService.body(invoice.number()), actor)
+          : notes.enqueue(entity, row.id(), VworkJobNoteService.Kind.MARKED_INVOICED, null, VworkJobNoteService.manualBody(), actor);
+      return new Manual(null, false, note);
+    });
+    if (manual.failure() != null) return new VworkJobViews.MarkResult(jobId, reference, "FAILED", manual.failure());
+    if (manual.already()) return new VworkJobViews.MarkResult(jobId, reference, "ALREADY_INVOICED", null);
+    VworkJobNoteService.Delivery delivery;
+    try { delivery = notes.deliver(manual.note()); }
+    catch (RuntimeException failure) {
+      // The note stays queued for the automatic retries; the job is already marked.
+      log.warn("vWork note delivery deferred");
+      return new VworkJobViews.MarkResult(jobId, reference, "UPDATED", "MARKED_MANUALLY");
+    }
+    if (delivery.outcome() == VworkJobNoteService.Outcome.FAILED || delivery.outcome() == VworkJobNoteService.Outcome.UNKNOWN)
+      return new VworkJobViews.MarkResult(jobId, reference, "FAILED", "NOTE_FAILED");
+    return new VworkJobViews.MarkResult(jobId, reference, "UPDATED", "MARKED_MANUALLY");
+  }
+
+  private static boolean nameable(VworkJobRepository.InvoiceFields invoice) {
+    if (invoice.number() == null || invoice.number().isBlank()) return false;
+    try {
+      var status = InvoiceStatus.valueOf(invoice.status());
+      return status != InvoiceStatus.VOIDED && status != InvoiceStatus.DELETED;
+    } catch (IllegalArgumentException | NullPointerException unknown) { return false; }
   }
 
   private void record(UUID entity, String jobId, UUID actor, VworkJobViews.MarkResult result) {

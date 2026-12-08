@@ -77,6 +77,9 @@ public class CompletedJobWorkflow {
   Optional<Evaluation> run(UUID entity, String vworkJobId, Supplier<TenantAccess> access, boolean deliverNotes, InvoiceReads reads) {
     var row = tx.execute(status -> repository.find(entity, vworkJobId)).orElse(null);
     if (row == null || row.deleted()) return Optional.empty();
+    // GL-VJ-06: a person marked this job invoiced whatever Xero shows, so no later check may revert it. A mark made after
+    // this read changes the version, and apply leaves the job alone.
+    if (row.manuallyInvoiced()) return Optional.empty();
     if (!row.completed()) {
       var reset = tx.execute(status -> reset(entity, vworkJobId));
       return Optional.of(new Evaluation(row, new Discovery(Kind.NONE, null, null), reset));

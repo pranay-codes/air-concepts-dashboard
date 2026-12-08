@@ -186,6 +186,19 @@ class VworkJobInvoiceServiceTest {
     verify(operations).complete(any(), eq("LINKED_EXISTING"), eq(existing.id()));
   }
 
+  @Test void glvj05_anInvoiceAlreadyHeldByAnotherJobIsNotReportedAsLinked() {
+    job(InvoicingStatus.READY_TO_INVOICE, true);
+    var fingerprint = fingerprint();
+    var existing = created(InvoiceStatus.DRAFT);
+    search(new InvoiceGateway.Search(List.of(existing), true));
+    when(workflow.apply(eq(entity), eq("55"), eq(3), any())).thenReturn(
+        new CompletedJobWorkflow.Applied(InvoicingStatus.NEEDS_REVIEW, "INVOICE_LINKED_ELSEWHERE", List.of()));
+    assertThatThrownBy(() -> service.create(user, entity, "55", 3, fingerprint, null))
+        .isInstanceOfSatisfying(ApiFailure.class, failure -> assertThat(failure.code()).isEqualTo("INVOICE_LINKED_ELSEWHERE"));
+    verify(gateway, never()).create(any(), any(), any());
+    verify(notes, never()).enqueue(any(), any(), any(), any(), any(), any());
+  }
+
   @Test void glvj05_anIncompleteOrAmbiguousSearchNeverCreatesAnInvoice() {
     job(InvoicingStatus.READY_TO_INVOICE, true);
     var fingerprint = fingerprint();
