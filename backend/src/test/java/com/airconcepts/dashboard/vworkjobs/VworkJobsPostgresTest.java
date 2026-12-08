@@ -375,7 +375,7 @@ class VworkJobsPostgresTest {
     });
   }
 
-  @Test void glvj06_markInvoicedRunsEachJobIndependentlyAndIsIdempotent() {
+  @Test void glvj06_markInvoicedMarksEveryCompletedJobRunsEachIndependentlyAndIsIdempotent() {
     rolledBack(world -> {
       var sentJob = world.vworkJob(true); var draftJob = world.vworkJob(true); var bareJob = world.vworkJob(true);
       for (var job : List.of(sentJob, draftJob, bareJob)) world.record(job, world.clock.instant());
@@ -385,18 +385,33 @@ class VworkJobsPostgresTest {
       var xeroConnections = mock(XeroConnectionService.class);
       var user = new CurrentUser(world.admin.toString(), Role.FINANCIAL_ADMIN);
       when(xeroConnections.authorisedAccess(user, world.entity)).thenReturn(world.access);
-      var service = new MarkInvoicedService(world.workflow, world.notes, world.repository, xeroConnections, transaction);
+      var service = new MarkInvoicedService(world.workflow, world.notes, world.repository, xeroConnections, transaction, world.clock);
       var summary = service.markInvoiced(user, world.entity, List.of(sentJob.id(), draftJob.id(), bareJob.id(), "99999"));
-      assertThat(summary.updated()).isEqualTo(1);
-      assertThat(summary.needsReview()).isEqualTo(2);
+      assertThat(summary.updated()).isEqualTo(3);
+      assertThat(summary.needsReview()).isZero();
       assertThat(summary.failed()).isEqualTo(1);
-      assertThat(summary.results()).extracting(VworkJobViews.MarkResult::reason).containsExactly(null, "INVOICE_NOT_SENT", "NO_INVOICE_FOUND", "JOB_NOT_FOUND");
-      assertThat(world.invoicing(sentJob.id())).isEqualTo("INVOICED");
-      assertThat(world.invoicing(draftJob.id())).isEqualTo("INVOICE_CREATED");
-      var again = service.markInvoiced(user, world.entity, List.of(sentJob.id()));
-      assertThat(again.alreadyInvoiced()).isEqualTo(1);
+      assertThat(summary.results()).extracting(VworkJobViews.MarkResult::reason).containsExactly(null, "MARKED_MANUALLY", "MARKED_MANUALLY", "JOB_NOT_FOUND");
+      for (var job : List.of(sentJob, draftJob, bareJob)) assertThat(world.invoicing(job.id())).isEqualTo("INVOICED");
+      assertThat(jdbc.queryForObject("select manually_invoiced from public.vwork_jobs where vwork_job_id=?", Boolean.class, sentJob.id())).isFalse();
+      assertThat(jdbc.queryForObject("select manually_invoiced from public.vwork_jobs where vwork_job_id=?", Boolean.class, bareJob.id())).isTrue();
+      assertThat(jdbc.queryForObject("select xero_invoice_id is null from public.vwork_jobs where vwork_job_id=?", Boolean.class, bareJob.id())).isTrue();
+      // A draft keeps its link and is named in the note; a job with no invoice gets the generic note.
+      assertThat(world.vwork.job(world.credential, draftJob.id()).notes()).singleElement().asString().contains("invoice - INV");
+      assertThat(world.vwork.job(world.credential, bareJob.id()).notes()).singleElement().asString().contains(VworkJobNoteService.manualBody());
+      // A later automatic check leaves a manual mark alone.
+      world.workflow.evaluate(world.entity, draftJob.id());
+      world.workflow.evaluate(world.entity, bareJob.id());
+      assertThat(world.invoicing(draftJob.id())).isEqualTo("INVOICED");
+      assertThat(world.invoicing(bareJob.id())).isEqualTo("INVOICED");
+      var again = service.markInvoiced(user, world.entity, List.of(sentJob.id(), bareJob.id()));
+      assertThat(again.alreadyInvoiced()).isEqualTo(2);
       assertThat(world.vwork.job(world.credential, sentJob.id()).notes()).hasSize(1);
-      assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_events where event_type='MARK_INVOICED' and actor_id=?", Integer.class, world.admin)).isEqualTo(4);
+      assertThat(world.vwork.job(world.credential, bareJob.id()).notes()).hasSize(1);
+      assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_notes n join public.vwork_jobs j on j.id=n.job_id "
+          + "where j.vwork_job_id=? and n.kind='MARKED_INVOICED' and n.xero_invoice_id is null", Integer.class, bareJob.id())).isEqualTo(1);
+      // The nonexistent job has no job row to attach an event to; its JOB_NOT_FOUND result is asserted above.
+      assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_events where event_type='MARK_INVOICED' and actor_id=?", Integer.class, world.admin)).isEqualTo(5);
+      assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_events where result='MARKED_INVOICED_MANUALLY' and actor_id=?", Integer.class, world.admin)).isEqualTo(2);
     });
   }
 

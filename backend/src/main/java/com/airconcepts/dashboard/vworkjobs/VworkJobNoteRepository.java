@@ -17,6 +17,15 @@ public class VworkJobNoteRepository {
 
   /** Records the wish to write the note; the unique key makes a repeat return the existing row. */
   public UUID enqueue(UUID entity, UUID job, VworkJobNoteService.Kind kind, UUID invoice, String body, UUID requestedBy) {
+    if (invoice == null) {
+      // GL-VJ-06: a manual mark with no invoice to name. The partial unique index keeps it to one note per job and kind.
+      jdbc.update("""
+          insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body,requested_by,next_attempt_at)
+          values (?,?,?,null,?,?,now()) on conflict (job_id,kind) where xero_invoice_id is null do nothing
+          """, entity, job, kind.name(), body, requestedBy);
+      return jdbc.queryForObject("select id from public.vwork_job_notes where job_id=? and kind=? and xero_invoice_id is null",
+          UUID.class, job, kind.name());
+    }
     jdbc.update("""
         insert into public.vwork_job_notes(entity_id,job_id,kind,xero_invoice_id,body,requested_by,next_attempt_at)
         values (?,?,?,?,?,?,now()) on conflict (job_id,kind,xero_invoice_id) do nothing

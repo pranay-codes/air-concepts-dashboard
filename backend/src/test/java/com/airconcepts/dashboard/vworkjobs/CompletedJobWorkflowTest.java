@@ -59,6 +59,17 @@ class CompletedJobWorkflowTest {
     when(gateway.find(eq(access), any(), any())).thenReturn(new InvoiceGateway.Search(List.of(matches), true));
   }
 
+  @Test void glvj06_aJobMarkedInvoicedManuallyIsNeverRevertedByALaterCheck() {
+    var manual = JobRows.manuallyInvoiced(row(InvoicingStatus.READY_TO_INVOICE, admin, null));
+    when(repository.find(entity, "55")).thenReturn(Optional.of(manual));
+    when(repository.lockInEntity(entity, "55")).thenReturn(Optional.of(manual));
+    found();
+    assertThat(workflow.evaluate(entity, "55")).isEmpty();
+    verify(repository, never()).apply(any(), anyInt(), any());
+    verify(repository, never()).touchInvoiceCheck(any(), any());
+    verifyNoInteractions(gateway, notes);
+  }
+
   @Test void glvj04_aCompletedJobWithNoInvoiceIsReadyToInvoiceAssignedToTheFinancialAdminWithOneEmail() {
     var row = row(InvoicingStatus.NOT_COMPLETED, null, null);
     found();
@@ -92,7 +103,7 @@ class CompletedJobWorkflowTest {
   @Test void glvj04_aJobWithNeitherAReferenceNorAQuoteIsSearchedByAStableVworkPhrase() {
     var row = row(InvoicingStatus.NOT_COMPLETED, null, null);
     var noReference = new VworkJobRepository.Row(row.id(), entity, "55", null, null, null, "COMPLETED", null, null, row.completedAt(), false,
-        null, InvoicingStatus.NOT_COMPLETED, null, null, null, false, row.firstCompletedSeenAt(), null, row.fetchedAt(), null, 3);
+        null, InvoicingStatus.NOT_COMPLETED, null, null, null, false, row.firstCompletedSeenAt(), null, row.fetchedAt(), null, 3, false);
     when(repository.find(entity, "55")).thenReturn(Optional.of(noReference));
     when(repository.lockInEntity(entity, "55")).thenReturn(Optional.of(noReference));
     found();
@@ -344,7 +355,7 @@ class CompletedJobWorkflowTest {
 
   @Test void glvj04_aDeletedJobIsIgnored() {
     var deleted = new VworkJobRepository.Row(UUID.randomUUID(), entity, "55", null, null, null, "COMPLETED", null, null, null, true, null,
-        InvoicingStatus.READY_TO_INVOICE, null, null, null, false, null, null, JobRows.NOW, null, 1);
+        InvoicingStatus.READY_TO_INVOICE, null, null, null, false, null, null, JobRows.NOW, null, 1, false);
     when(repository.find(entity, "55")).thenReturn(Optional.of(deleted));
     assertThat(workflow.evaluate(entity, "55")).isEmpty();
   }

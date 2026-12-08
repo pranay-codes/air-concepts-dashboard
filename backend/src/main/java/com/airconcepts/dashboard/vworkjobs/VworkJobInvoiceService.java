@@ -117,7 +117,14 @@ public class VworkJobInvoiceService {
       tx.executeWithoutResult(status -> operations.fail(operation, "LOOKUP_UNAVAILABLE"));
       throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE", "Existing invoices need review before creating another.");
     }
-    if (!search.matches().isEmpty()) return finish(entity, jobId, operation, "LINKED_EXISTING", search.matches().getFirst(), prepared, actor);
+    if (!search.matches().isEmpty()) {
+      try { return finish(entity, jobId, operation, "LINKED_EXISTING", search.matches().getFirst(), prepared, actor); }
+      catch (ApiFailure failure) {
+        if ("INVOICE_LINKED_ELSEWHERE".equals(failure.code()))
+          tx.executeWithoutResult(status -> operations.fail(operation, "INVOICE_LINKED_ELSEWHERE"));
+        throw failure;
+      }
+    }
     XeroInvoiceClient.WorkflowInvoice created;
     try { created = gateway.create(prepared.access(), prepared.draft(), operation); }
     catch (RuntimeException failure) {
@@ -205,6 +212,8 @@ public class VworkJobInvoiceService {
           CompletedJobWorkflow.fields(invoice, origin, prepared.access()), null);
       applied[0] = workflow.apply(entity, jobId, row.version(), found);
       if (applied[0] == null) throw changed();
+      if ("INVOICE_LINKED_ELSEWHERE".equals(applied[0].reviewReason()))
+        throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LINKED_ELSEWHERE", "This invoice is already linked to another vWork job.");
       if ("CREATED".equals(outcome) && com.airconcepts.dashboard.invoices.InvoiceStatus.DRAFT == invoice.status())
         sheets.enqueue(entity, row.id(), prepared.access().tenantId(), invoice.id());
       repository.event(entity, row.id(), actor, "USER", "CREATED".equals(outcome) ? "INVOICE_CREATED" : "INVOICE_LINKED", outcome, null,

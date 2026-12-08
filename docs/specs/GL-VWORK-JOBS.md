@@ -42,7 +42,7 @@
 - AC-9 (GL-VJ-05): A job without a quote needs a user-supplied Xero contact and every line field; nothing is defaulted.
 - AC-10 (GL-VJ-05): After creation the invoice ID is stored, the job is Invoice Created, one `invoice - INV-…` note is queued and written to the vWork job, and the action becomes Review and Send Invoice.
 - AC-11 (GL-VJ-05): An unknown outcome (timeout) marks the operation unknown and never retries blindly; the next attempt searches Xero first.
-- AC-12 (GL-VJ-06): Mark as Invoiced processes each selected job independently; a draft, unverifiable, missing or ambiguous invoice is not marked and is flagged for review; a repeat adds no second note.
+- AC-12 (GL-VJ-06, changed 8 December 2026): Mark as Invoiced processes each selected job independently and marks every completed job Invoiced. Xero is read first: a sent invoice is linked and noted as before. A job with no invoice, a draft, an ambiguous match, or that Xero cannot check is marked Invoiced manually: any linked invoice is kept, the mark is audited with user and time, and later automatic checks leave the job alone until a person unlinks, links or reopens it. The vWork note names a linked live invoice, or otherwise reads "invoiced - marked as invoiced in the dashboard". A job that is not completed, deleted or No invoice needed is not marked. A repeat adds no second note.
 - AC-13 (GL-VJ-06): The summary reports selected, updated, already invoiced, needs review and failed (with reasons); every result is audited with user, time and result.
 - AC-14 (GL-VJ-06): A failed note update can be retried and never recreates or re-links the invoice.
 - AC-15 (GL-VJ-07): The Invoices list and detail show the linked job and quote with navigation; unrelated invoices are unchanged.
@@ -55,6 +55,7 @@
 - One quote and one invoice per job for this scope (human, 2 December 2026).
 - Draft invoice creation is never automatic (human, 2 December 2026).
 - Note updates use a supported vWork API mechanism and are off by default until verified on Test (plan approved 2 December 2026).
+- Mark as Invoiced always marks a completed job Invoiced, whatever Xero shows, and posts a generic vWork note when no invoice can be named (human, 8 December 2026; supersedes the original AC-12).
 - Removing the invoice stages from work items also removes the Chase payment and Await payment work-item actions and the Director Overview invoice cycle-time metrics that depended on them (plan approved 2 December 2026).
 
 ## Out of scope

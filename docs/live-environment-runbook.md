@@ -257,6 +257,8 @@ If you need to look first, run once without `destructive_ack`: the workflow stop
 
 Migration `20261126040000_gl_sync_one_minute.sql` replaces the automatic-sync interval check to allow one minute. Review its constraint drop and replacement before acknowledging it for a Live release; it does not drop a table or data.
 
+Migration `20261208010000_gl_vj06_manual_invoiced.sql` replaces the job invoice requirement and note kind checks to support manual invoiced marks. Review both constraint drops and their replacements before acknowledging a Live release; it does not delete rows.
+
 ### 6.3 What to watch
 The job runs, in order: confirm the target is the Live instance, check the image came from Test, copy it to the Live repository and verify the digest, list pending migrations, stop on destructive statements, apply migrations and run the read-only schema tests, record the in-flight release, deploy the backend (waits for health), build and publish the frontend, smoke test (including a 401 for an unauthenticated call), record the release. A failed step stops the run; the host restores the previous backend by itself if the new one is not healthy.
 

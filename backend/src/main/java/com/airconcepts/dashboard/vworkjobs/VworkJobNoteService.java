@@ -18,7 +18,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class VworkJobNoteService {
-  public enum Kind { DRAFT_CREATED, INVOICED }
+  /** MARKED_INVOICED: a person marked the job invoiced and there is no invoice to name (GL-VJ-06). */
+  public enum Kind { DRAFT_CREATED, INVOICED, MARKED_INVOICED }
   public enum Outcome { POSTED, ALREADY_POSTED, WAITING, FAILED, UNKNOWN, NOT_FOUND }
   public record Delivery(Outcome outcome, String error) {}
   static final int AUTOMATIC_ATTEMPTS = 10;
@@ -35,6 +36,9 @@ public class VworkJobNoteService {
     String number = invoiceNumber != null && !invoiceNumber.isBlank() ? invoiceNumber.strip() : "number pending";
     return "invoice - " + number;
   }
+
+  /** The text vWork receives when a person marked the job invoiced without an invoice to name (GL-VJ-06). */
+  public static String manualBody() { return "invoiced - marked as invoiced in the dashboard"; }
 
   /** Records the wish to write the note; a repeat returns the existing row. Runs in the caller's transaction. */
   public UUID enqueue(UUID entity, UUID job, Kind kind, UUID invoice, String body, UUID requestedBy) {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
 import { renderWithSync } from "../test/sync";
+import { isVworkNote } from "./contracts";
 import { VworkJobs } from "./VworkJobs";
 
 const entity = entities[0]!;
@@ -221,6 +222,48 @@ describe("GL-VJ-06 bulk Mark as Invoiced", () => {
     const calls = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/mark-invoiced"));
     expect(calls).toHaveLength(1);
     expect(JSON.parse(String(calls[0]![1]?.body))).toEqual({ jobIds: ["1", "2", "3"] });
+  });
+
+  it("AC-12: reports a job without a sent Xero invoice as updated and marked manually", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith("/mark-invoiced"))
+        return {
+          selected: 1,
+          updated: 1,
+          alreadyInvoiced: 0,
+          needsReview: 0,
+          failed: 0,
+          results: [{ jobId: "1", outcome: "UPDATED", reason: "MARKED_MANUALLY" }],
+        };
+      return ok(url) ?? page(jobs);
+    });
+    render(view(api));
+    await screen.findByText("3 jobs found");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select JOB-1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as Invoiced" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(/without a sent Xero invoice is marked manually/),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark as Invoiced" }));
+    const summary = await within(dialog).findByLabelText("Results summary");
+    expect(within(summary).getByText("Updated").nextSibling).toHaveTextContent("1");
+    expect(within(summary).getByText("Needs review").nextSibling).toHaveTextContent("0");
+    expect(
+      within(dialog).getByText("Marked as Invoiced without a sent Xero invoice."),
+    ).toBeInTheDocument();
+  });
+
+  it("AC-12: accepts the generic vWork note a manual mark queues, and still rejects unknown kinds", () => {
+    const note = {
+      id: uuid(90),
+      kind: "MARKED_INVOICED",
+      status: "PENDING",
+      attempts: 0,
+      body: "invoiced",
+    };
+    expect(isVworkNote(note)).toBe(true);
+    expect(isVworkNote({ ...note, kind: "SOMETHING_ELSE" })).toBe(false);
   });
 
   it("keeps a failed request visible and does not claim success", async () => {

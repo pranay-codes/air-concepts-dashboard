@@ -15,7 +15,8 @@ const outcomeLabels: Record<string, string> = {
 
 /**
  * GL-VJ-06: confirms and runs "Mark as Invoiced" for one or many jobs, then shows what happened to each job.
- * It never creates, approves or sends an invoice; the server verifies each job against Xero on its own.
+ * It never creates, approves or sends an invoice. The server checks each job against Xero on its own and marks every
+ * completed job Invoiced, manually when Xero shows no sent invoice (AC-12, changed 8 December 2026).
  */
 export function MarkInvoicedDialog({
   api,
@@ -135,9 +136,9 @@ export function MarkInvoicedDialog({
               : `Mark ${names.get(jobs[0]?.id ?? "") ?? "this job"} as Invoiced?`}
           </p>
           <p className="supporting">
-            Each job is checked on its own. Xero must show a sent invoice for it. A note is added to
-            the vWork job. No invoice is created, approved or sent from here, and a draft or
-            unverifiable invoice is flagged for review instead.
+            Each job is checked against Xero on its own and marked as Invoiced. A job without a sent
+            Xero invoice is marked manually and recorded in its history. A note is added to the
+            vWork job. No invoice is created, approved or sent from here.
           </p>
           {action.error ? <Failure error={action.error} /> : null}
           <div className="dialog-actions">
