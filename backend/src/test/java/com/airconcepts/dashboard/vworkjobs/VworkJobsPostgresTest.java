@@ -382,7 +382,8 @@ class VworkJobsPostgresTest {
       assertThat(world.vwork.job(world.credential, bareJob.id()).notes()).hasSize(1);
       assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_notes n join public.vwork_jobs j on j.id=n.job_id "
           + "where j.vwork_job_id=? and n.kind='MARKED_INVOICED' and n.xero_invoice_id is null", Integer.class, bareJob.id())).isEqualTo(1);
-      assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_events where event_type='MARK_INVOICED' and actor_id=?", Integer.class, world.admin)).isEqualTo(6);
+      // The nonexistent job has no job row to attach an event to; its JOB_NOT_FOUND result is asserted above.
+      assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_events where event_type='MARK_INVOICED' and actor_id=?", Integer.class, world.admin)).isEqualTo(5);
       assertThat(jdbc.queryForObject("select count(*) from public.vwork_job_events where result='MARKED_INVOICED_MANUALLY' and actor_id=?", Integer.class, world.admin)).isEqualTo(2);
     });
   }
