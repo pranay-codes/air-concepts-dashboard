@@ -460,6 +460,20 @@ export class DashboardApi {
       signal,
     );
   }
+  async linkVworkJobQuote(
+    entity: string,
+    job: string,
+    body: { version: number; workItemId: string },
+    signal?: AbortSignal,
+  ) {
+    return this.vworkJobDetail(
+      entity,
+      job,
+      `${root(entity)}/vwork-jobs/${jobKey(job)}/quote-link`,
+      signal,
+      { method: "POST", body: { version: body.version, workItemId: id(body.workItemId) } },
+    );
+  }
   async linkVworkJobInvoice(
     entity: string,
     job: string,
