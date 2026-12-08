@@ -341,7 +341,9 @@ export function isDirectorGreenLineSettings(value: unknown): value is GreenLineS
     (value.invoiceRecheckMinutes === undefined ||
       (integer(value.invoiceRecheckMinutes) &&
         value.invoiceRecheckMinutes >= 5 &&
-        value.invoiceRecheckMinutes <= 1440))
+        value.invoiceRecheckMinutes <= 1440)) &&
+    (value.autoDraftInvoiceEnabled === undefined ||
+      typeof value.autoDraftInvoiceEnabled === "boolean")
   );
 }
 export function isVworkConnection(value: unknown): value is VworkConnection {

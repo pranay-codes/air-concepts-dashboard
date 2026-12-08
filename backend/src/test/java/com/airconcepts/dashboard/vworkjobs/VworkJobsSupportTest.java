@@ -115,7 +115,7 @@ class VworkJobsSupportTest {
     var notes = mock(VworkJobNoteService.class);
     var emails = mock(JobNotificationService.class);
     var repository = mock(VworkJobRepository.class);
-    var workflow = mock(CompletedJobWorkflow.class);
+    var workflow = mock(AutomaticDraftInvoice.class);
     var inbox = mock(VworkWebhookInbox.class);
     when(webhooks.processDue(anyInt())).thenThrow(new IllegalStateException("database"));
     when(repository.uncheckedCompleted(anyInt())).thenReturn(List.of(new VworkJobRepository.RecheckTarget(UUID.randomUUID(), "55")));
@@ -131,7 +131,7 @@ class VworkJobsSupportTest {
 
   @Test void glvj04_theRecheckIsBoundedAndEachJobIsEvaluatedOnce() {
     var repository = mock(VworkJobRepository.class);
-    var workflow = mock(CompletedJobWorkflow.class);
+    var workflow = mock(AutomaticDraftInvoice.class);
     var entity = UUID.randomUUID();
     var targets = new java.util.ArrayList<VworkJobRepository.RecheckTarget>();
     for (int i = 0; i < 10; i++) targets.add(new VworkJobRepository.RecheckTarget(entity, Integer.toString(i % 4)));
@@ -157,7 +157,7 @@ class VworkJobsSupportTest {
     when(invoices.refresh(eq(first), any())).thenThrow(new IllegalStateException("xero"));
     when(invoices.refresh(eq(second), any())).thenReturn(new InvoiceStatusRefresh.Result(2, 0, 0));
     var scheduler = new VworkJobsScheduler(mock(VworkWebhookProcessor.class), mock(VworkJobNoteService.class), mock(JobNotificationService.class),
-        repository, mock(CompletedJobWorkflow.class), mock(VworkWebhookInbox.class),
+        repository, mock(AutomaticDraftInvoice.class), mock(VworkWebhookInbox.class),
         Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC), invoices, mock(XeroConnectionService.class), 3);
     assertThat(scheduler.recheck()).isEqualTo(2);
   }

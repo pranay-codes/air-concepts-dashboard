@@ -86,6 +86,31 @@ class GreenLineSettingsServiceTest {
     assertThat(service.save(director, oldClient).invoiceRecheckMinutes()).isEqualTo(360);
   }
 
+  @Test void glvj12_ac5_automaticDraftInvoicesDefaultToOn() {
+    assertThat(GreenLineSettingsRepository.Settings.defaults(entity).autoDraftInvoiceEnabled()).isTrue();
+  }
+
+  @Test void glvj12_ac5_aDirectorCanTurnAutomaticDraftInvoicesOffAndTheChangeIsAudited() {
+    var off = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 30, false);
+    assertThat(service.save(director, off).autoDraftInvoiceEnabled()).isFalse();
+    verify(repository).save(off, actor);
+    verify(repository).auditSettings(entity, actor, GreenLineSettingsRepository.Settings.defaults(entity), off);
+  }
+
+  @Test void glvj12_ac5_aClientThatOmitsItKeepsTheStoredValue() {
+    var stored = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 30, false);
+    when(repository.get(entity)).thenReturn(Optional.of(stored));
+    var oldClient = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 3, 90, null, null, null, null);
+    assertThat(service.save(director, oldClient).autoDraftInvoiceEnabled()).isFalse();
+  }
+
+  @Test void glvj12_ac5_onlyADirectorCanChangeIt() {
+    var off = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 30, false);
+    assertThatThrownBy(() -> service.save(new CurrentUser(actor.toString(), Role.FINANCIAL_ADMIN), off))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(repository, never()).save(any(), any());
+  }
+
   @Test void gl09_directorMustStillBeActiveAndDirectorInsideTransaction() {
     when(repository.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
     assertThatThrownBy(() -> service.save(director, desired)).isInstanceOf(AccessDeniedException.class);

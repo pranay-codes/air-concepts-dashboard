@@ -418,4 +418,128 @@ class VworkJobInvoiceServiceTest {
     assertThatThrownBy(() -> service.contacts(user, entity, "A")).isInstanceOfSatisfying(ApiFailure.class,
         failure -> assertThat(failure.code()).isEqualTo("CONTACT_SEARCH_INVALID"));
   }
+
+  // GL-VJ-12: the same create flow runs automatically, with system Xero access and no acting user.
+
+  private void automaticJob(boolean quote) {
+    job(InvoicingStatus.READY_TO_INVOICE, quote);
+    when(xero.systemAccess(entity)).thenReturn(access);
+  }
+
+  @Test void glvj12_ac1_ac4_aQuoteLinkedReadyJobGetsItsDraftAutomaticallyAsTheSystem() {
+    automaticJob(true);
+    search(new InvoiceGateway.Search(List.of(), true));
+    var invoice = created(InvoiceStatus.DRAFT);
+    when(gateway.create(eq(access), any(), any())).thenReturn(invoice);
+
+    var result = service.createAutomatically(entity, "55");
+
+    assertThat(result).hasValueSatisfying(r -> assertThat(r.outcome()).isEqualTo("CREATED"));
+    InOrder order = inOrder(operations, gateway, workflow, notes, sheets);
+    order.verify(operations).reserve(any(), eq(entity), eq(job.id()), eq(1), eq("J-55"), matches("[0-9a-f]{64}"), isNull());
+    order.verify(gateway).find(access, "J-55", "Q-1");
+    order.verify(gateway).create(eq(access), any(), any());
+    order.verify(operations).complete(any(), eq("CREATED"), eq(invoice.id()));
+    order.verify(workflow).apply(eq(entity), eq("55"), eq(3), any());
+    order.verify(sheets).enqueue(entity, job.id(), tenant, invoice.id());
+    order.verify(notes).enqueue(entity, job.id(), VworkJobNoteService.Kind.DRAFT_CREATED, invoice.id(), "invoice - INV-001234", null);
+    verify(repository).event(eq(entity), eq(job.id()), isNull(), eq("SYSTEM"), eq("INVOICE_REQUESTED"), isNull(), isNull(), anyString());
+    verify(repository).event(entity, job.id(), null, "SYSTEM", "INVOICE_CREATED", "CREATED", null, invoice.id().toString());
+    verify(staff, never()).lockActor(any());
+    verify(xero, never()).authorisedAccess(any(), any());
+  }
+
+  @Test void glvj12_ac1_anExistingSingleXeroInvoiceIsLinkedNotCreated() {
+    automaticJob(true);
+    var existing = created(InvoiceStatus.DRAFT);
+    search(new InvoiceGateway.Search(List.of(existing), true));
+    assertThat(service.createAutomatically(entity, "55")).hasValueSatisfying(r -> assertThat(r.outcome()).isEqualTo("LINKED_EXISTING"));
+    verify(gateway, never()).create(any(), any(), any());
+    verify(repository).event(entity, job.id(), null, "SYSTEM", "INVOICE_LINKED", "LINKED_EXISTING", null, existing.id().toString());
+  }
+
+  @Test void glvj12_ac2_aJobWithoutAQuoteIsLeftForTheManualButton() {
+    automaticJob(false);
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verifyNoInteractions(operations, contacts);
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac2_aQuoteThatIsNotAcceptedIsNotInvoicedAutomatically() {
+    automaticJob(true);
+    when(repository.quoteFor(entity, "55")).thenReturn(Optional.of(new VworkJobRepository.QuoteLink(UUID.randomUUID(), quoteId, "Q-1",
+        "SENT", "JOB_CREATED", contact, "Customer", "J-55")));
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verify(operations, never()).reserve(any(), any(), any(), anyInt(), any(), any(), any());
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac2_historicManualNoInvoiceAndAlreadyInvoicedJobsAreSkipped() {
+    automaticJob(true);
+    for (var row : List.of(JobRows.historic(job), JobRows.manuallyInvoiced(job),
+        JobRows.completed(entity, "55", InvoicingStatus.NO_INVOICE_NEEDED, null, null, 3),
+        JobRows.completed(entity, "55", InvoicingStatus.INVOICE_CREATED, null, JobRows.invoice(UUID.randomUUID(), tenant, "DRAFT", false, "MANUAL"), 3),
+        JobRows.withStatus(job, "ASSIGNED"))) {
+      when(repository.find(entity, "55")).thenReturn(Optional.of(row));
+      assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    }
+    verify(operations, never()).reserve(any(), any(), any(), anyInt(), any(), any(), any());
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac3_anyEarlierOperationMeansNoSecondAutomaticAttempt() {
+    automaticJob(true);
+    for (var status : List.of("FAILED", "UNKNOWN", "PENDING", "SUCCEEDED")) {
+      when(operations.latest(job.id())).thenReturn(Optional.of(new VworkJobOperationRepository.Op(operation, status, 1, clock.instant())));
+      assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    }
+    verify(gateway, never()).find(any(), any(), any());
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac2_missingWriteScopeUnavailableGatewayOrNoConnectionCreateNothing() {
+    automaticJob(true);
+    when(xero.systemAccess(entity)).thenReturn(new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic",
+        Set.of("accounting.invoices.read", "accounting.contacts.read")));
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    when(xero.systemAccess(entity)).thenReturn(access);
+    when(gateway.available()).thenReturn(false);
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    when(gateway.available()).thenReturn(true);
+    when(xero.systemAccess(entity)).thenThrow(new ApiFailure(org.springframework.http.HttpStatus.CONFLICT, "XERO_NOT_CONNECTED", "Not connected."));
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verify(operations, never()).reserve(any(), any(), any(), anyInt(), any(), any(), any());
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac3_anUnknownOutcomeIsRecordedOnceAndNeverRetriedAutomatically() {
+    automaticJob(true);
+    search(new InvoiceGateway.Search(List.of(), true));
+    when(gateway.create(eq(access), any(), any())).thenThrow(new IllegalStateException("simulated timeout"));
+
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+
+    verify(operations).unknown(any(), eq("XERO_CREATE_UNCONFIRMED"), isNull());
+    verify(workflow, never()).apply(any(), any(), anyInt(), any());
+    when(operations.latest(job.id())).thenReturn(Optional.of(new VworkJobOperationRepository.Op(operation, "UNKNOWN", 1, clock.instant())));
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verify(gateway, times(1)).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac3_anInconclusiveLookupFailsTheAttemptWithoutCreating() {
+    automaticJob(true);
+    search(new InvoiceGateway.Search(List.of(created(InvoiceStatus.DRAFT), created(InvoiceStatus.DRAFT)), true));
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verify(operations).fail(any(), eq("LOOKUP_UNAVAILABLE"));
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void glvj12_ac6_automaticCreationUsesOnlyTheJobsOwnOrganisationConnection() {
+    automaticJob(true);
+    search(new InvoiceGateway.Search(List.of(), true));
+    when(gateway.create(eq(access), any(), any())).thenReturn(created(InvoiceStatus.DRAFT));
+    service.createAutomatically(entity, "55");
+    verify(xero).systemAccess(entity);
+    verify(xero, never()).systemAccess(argThat(other -> !entity.equals(other)));
+  }
 }

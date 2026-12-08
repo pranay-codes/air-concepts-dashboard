@@ -15,12 +15,19 @@ import org.springframework.stereotype.Repository;
 public class GreenLineSettingsRepository {
   public record Settings(UUID entityId, boolean enabled, UUID defaultOwnerId, UUID serviceManagerId,
       int lateThresholdWorkingDays, int backfillDays, Boolean automaticSyncEnabled, Integer automaticSyncIntervalMinutes,
-      Integer invoiceRecheckMinutes) {
+      Integer invoiceRecheckMinutes, Boolean autoDraftInvoiceEnabled) {
     public Settings(UUID entityId, boolean enabled, UUID defaultOwnerId, UUID serviceManagerId,
         int lateThresholdWorkingDays, int backfillDays) {
       this(entityId, enabled, defaultOwnerId, serviceManagerId, lateThresholdWorkingDays, backfillDays, false, 10, 30);
     }
-    public static Settings defaults(UUID entityId) { return new Settings(entityId, false, null, null, 2, 90, false, 10, 30); }
+    /** GL-VJ-12: automatic draft invoices default to on. */
+    public Settings(UUID entityId, boolean enabled, UUID defaultOwnerId, UUID serviceManagerId,
+        int lateThresholdWorkingDays, int backfillDays, Boolean automaticSyncEnabled, Integer automaticSyncIntervalMinutes,
+        Integer invoiceRecheckMinutes) {
+      this(entityId, enabled, defaultOwnerId, serviceManagerId, lateThresholdWorkingDays, backfillDays, automaticSyncEnabled,
+          automaticSyncIntervalMinutes, invoiceRecheckMinutes, true);
+    }
+    public static Settings defaults(UUID entityId) { return new Settings(entityId, false, null, null, 2, 90, false, 10, 30, true); }
   }
 
   private final JdbcTemplate jdbc;
@@ -49,19 +56,21 @@ public class GreenLineSettingsRepository {
   public Optional<Settings> get(UUID entity) {
     return jdbc.query("""
         select entity_id,enabled,default_owner_id,service_manager_id,late_threshold_working_days,backfill_days,
-          automatic_sync_enabled,automatic_sync_interval_minutes,invoice_recheck_minutes
+          automatic_sync_enabled,automatic_sync_interval_minutes,invoice_recheck_minutes,auto_draft_invoice_enabled
         from public.green_line_entity_settings where entity_id=?
         """, (row, index) -> new Settings(row.getObject("entity_id", UUID.class), row.getBoolean("enabled"),
         row.getObject("default_owner_id", UUID.class), row.getObject("service_manager_id", UUID.class),
         row.getInt("late_threshold_working_days"), row.getInt("backfill_days"), row.getBoolean("automatic_sync_enabled"),
-        row.getInt("automatic_sync_interval_minutes"), row.getInt("invoice_recheck_minutes")), entity).stream().findFirst();
+        row.getInt("automatic_sync_interval_minutes"), row.getInt("invoice_recheck_minutes"),
+        row.getBoolean("auto_draft_invoice_enabled")), entity).stream().findFirst();
   }
 
   public void save(Settings settings, UUID actor) {
     jdbc.update("""
         insert into public.green_line_entity_settings(entity_id,enabled,default_owner_id,service_manager_id,
-          late_threshold_working_days,backfill_days,updated_by,automatic_sync_enabled,automatic_sync_interval_minutes,automatic_sync_next_at,invoice_recheck_minutes)
-        values (?,?,?,?,?,?,?,?,?,case when cast(? as boolean) then now() + cast(? as integer) * interval '1 minute' end,?)
+          late_threshold_working_days,backfill_days,updated_by,automatic_sync_enabled,automatic_sync_interval_minutes,automatic_sync_next_at,invoice_recheck_minutes,
+          auto_draft_invoice_enabled)
+        values (?,?,?,?,?,?,?,?,?,case when cast(? as boolean) then now() + cast(? as integer) * interval '1 minute' end,?,?)
         on conflict (entity_id) do update set enabled=excluded.enabled,default_owner_id=excluded.default_owner_id,
           service_manager_id=excluded.service_manager_id,late_threshold_working_days=excluded.late_threshold_working_days,
           backfill_days=excluded.backfill_days,updated_by=excluded.updated_by,updated_at=now(),
@@ -71,11 +80,22 @@ public class GreenLineSettingsRepository {
             then excluded.automatic_sync_next_at else green_line_entity_settings.automatic_sync_next_at end,
           automatic_sync_enabled=excluded.automatic_sync_enabled,
           automatic_sync_interval_minutes=excluded.automatic_sync_interval_minutes,
-          invoice_recheck_minutes=excluded.invoice_recheck_minutes
+          invoice_recheck_minutes=excluded.invoice_recheck_minutes,
+          auto_draft_invoice_enabled=excluded.auto_draft_invoice_enabled
         """, settings.entityId(), settings.enabled(), settings.defaultOwnerId(), settings.serviceManagerId(),
         settings.lateThresholdWorkingDays(), settings.backfillDays(), actor, settings.automaticSyncEnabled(),
         settings.automaticSyncIntervalMinutes(), settings.automaticSyncEnabled(), settings.automaticSyncIntervalMinutes(),
-        settings.invoiceRecheckMinutes());
+        settings.invoiceRecheckMinutes(), !Boolean.FALSE.equals(settings.autoDraftInvoiceEnabled()));
+  }
+
+  /**
+   * GL-VJ-12: whether quote-linked jobs that become Ready to Invoice get a draft invoice automatically. An organisation
+   * with no settings row, or with Green Line disabled, creates nothing automatically.
+   */
+  public boolean autoDraftInvoiceEnabled(UUID entity) {
+    return Boolean.TRUE.equals(jdbc.query("""
+        select enabled and auto_draft_invoice_enabled from public.green_line_entity_settings where entity_id=?
+        """, (row, index) -> row.getBoolean(1), entity).stream().findFirst().orElse(false));
   }
 
   public void auditSettings(UUID entity, UUID actor, Settings before, Settings after) {
@@ -85,15 +105,16 @@ public class GreenLineSettingsRepository {
           jsonb_build_object('enabled',cast(? as boolean),'defaultOwnerId',cast(? as uuid),
             'serviceManagerId',cast(? as uuid),'lateThresholdWorkingDays',cast(? as integer),'backfillDays',cast(? as integer),
             'automaticSyncEnabled',cast(? as boolean),'automaticSyncIntervalMinutes',cast(? as integer),
-            'invoiceRecheckMinutes',cast(? as integer)),
+            'invoiceRecheckMinutes',cast(? as integer),'autoDraftInvoiceEnabled',cast(? as boolean)),
           jsonb_build_object('enabled',cast(? as boolean),'defaultOwnerId',cast(? as uuid),
             'serviceManagerId',cast(? as uuid),'lateThresholdWorkingDays',cast(? as integer),'backfillDays',cast(? as integer),
             'automaticSyncEnabled',cast(? as boolean),'automaticSyncIntervalMinutes',cast(? as integer),
-            'invoiceRecheckMinutes',cast(? as integer)))
+            'invoiceRecheckMinutes',cast(? as integer),'autoDraftInvoiceEnabled',cast(? as boolean)))
         """, entity, actor, before.enabled(), before.defaultOwnerId(), before.serviceManagerId(),
         before.lateThresholdWorkingDays(), before.backfillDays(), before.automaticSyncEnabled(), before.automaticSyncIntervalMinutes(), before.invoiceRecheckMinutes(),
+        before.autoDraftInvoiceEnabled(),
         after.enabled(), after.defaultOwnerId(), after.serviceManagerId(), after.lateThresholdWorkingDays(), after.backfillDays(),
-        after.automaticSyncEnabled(), after.automaticSyncIntervalMinutes(), after.invoiceRecheckMinutes());
+        after.automaticSyncEnabled(), after.automaticSyncIntervalMinutes(), after.invoiceRecheckMinutes(), after.autoDraftInvoiceEnabled());
   }
 
   /** Update only currently unowned items and append an event for every assignment. */

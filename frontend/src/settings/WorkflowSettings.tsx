@@ -167,6 +167,7 @@ function WorkflowForm({
     String(initial.automaticSyncIntervalMinutes ?? 10),
   );
   const [recheck, setRecheck] = useState(String(initial.invoiceRecheckMinutes ?? 30));
+  const [autoDraft, setAutoDraft] = useState(initial.autoDraftInvoiceEnabled ?? true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const action = useAction(`workflow-save:${profile.subject}:${entity.id}`);
@@ -224,6 +225,7 @@ function WorkflowForm({
             automaticSyncEnabled: autoSync,
             automaticSyncIntervalMinutes: interval,
             invoiceRecheckMinutes: recheckMinutes,
+            autoDraftInvoiceEnabled: autoDraft,
           },
           signal,
         ),
@@ -319,6 +321,23 @@ function WorkflowForm({
         />{" "}
         Enable quote-to-invoice workflow
       </label>
+      <label className="checkbox-label">
+        <input
+          type="checkbox"
+          checked={autoDraft}
+          disabled={action.busy}
+          aria-describedby={`${prefix}-auto-draft-help`}
+          onChange={(event) => {
+            setAutoDraft(event.target.checked);
+            changed();
+          }}
+        />{" "}
+        Automatically create draft invoices
+      </label>
+      <p id={`${prefix}-auto-draft-help`} className="muted">
+        When a vWork job with an accepted quote is completed, create the Xero draft invoice
+        automatically. Jobs without a quote still need the Create draft invoice button.
+      </p>
       <label htmlFor={`${prefix}-owner`}>Financial admin</label>
       <p id={`${prefix}-owner-help`} className="muted">
         Receives new quotes and completed jobs ready to invoice.

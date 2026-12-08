@@ -83,6 +83,31 @@ class CompletedJobWorkflowTest {
     verify(repository).event(entity, row.id(), null, "SYSTEM", "OWNER_ASSIGNED", "ASSIGNED", null, admin.toString());
   }
 
+  @Test void glvj12_ac1_theDetailedEvaluationReportsThatAJobHasJustBecomeReadyToInvoice() {
+    var row = row(InvoicingStatus.NOT_COMPLETED, null, null);
+    found();
+    var evaluation = workflow.evaluateDetailed(entity, "55").orElseThrow();
+    assertThat(evaluation.before()).isEqualTo(row);
+    assertThat(evaluation.applied().status()).isEqualTo(InvoicingStatus.READY_TO_INVOICE);
+    assertThat(CompletedJobWorkflow.becameReady(evaluation)).isTrue();
+  }
+
+  @Test void glvj12_ac1_aJobAlreadyReadyOrOneXeroCouldNotCheckHasNotJustBecomeReady() {
+    row(InvoicingStatus.READY_TO_INVOICE, admin, null);
+    found();
+    assertThat(CompletedJobWorkflow.becameReady(workflow.evaluateDetailed(entity, "55").orElseThrow())).isFalse();
+    var fresh = row(InvoicingStatus.NOT_COMPLETED, null, null);
+    when(gateway.available()).thenReturn(false);
+    var unavailable = workflow.evaluateDetailed(entity, "55").orElseThrow();
+    assertThat(unavailable.applied().status()).isEqualTo(InvoicingStatus.READY_TO_INVOICE);
+    assertThat(CompletedJobWorkflow.becameReady(unavailable)).isFalse();
+    var historic = new CompletedJobWorkflow.Evaluation(JobRows.historic(fresh),
+        new CompletedJobWorkflow.Discovery(CompletedJobWorkflow.Kind.NONE, null, null),
+        new CompletedJobWorkflow.Applied(InvoicingStatus.READY_TO_INVOICE, null, List.of()));
+    assertThat(CompletedJobWorkflow.becameReady(historic)).isFalse();
+    assertThat(CompletedJobWorkflow.becameReady(null)).isFalse();
+  }
+
   @Test void glvj04_aRepeatedEvaluationAssignsNobodyAndQueuesNoSecondEmail() {
     var row = row(InvoicingStatus.READY_TO_INVOICE, admin, null);
     found();

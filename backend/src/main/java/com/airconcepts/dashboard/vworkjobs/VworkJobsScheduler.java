@@ -25,7 +25,7 @@ public class VworkJobsScheduler {
   private final VworkJobNoteService notes;
   private final JobNotificationService emails;
   private final VworkJobRepository repository;
-  private final CompletedJobWorkflow workflow;
+  private final AutomaticDraftInvoice workflow;
   private final VworkWebhookInbox inbox;
   private final InvoiceStatusRefresh invoices;
   private final XeroConnectionService xero;
@@ -33,7 +33,7 @@ public class VworkJobsScheduler {
   private final int recheckBatch;
   private volatile Instant lastRecheck = Instant.EPOCH, lastPurge = Instant.EPOCH;
   public VworkJobsScheduler(VworkWebhookProcessor webhooks, VworkJobNoteService notes, JobNotificationService emails,
-      VworkJobRepository repository, CompletedJobWorkflow workflow, VworkWebhookInbox inbox, Clock clock,
+      VworkJobRepository repository, AutomaticDraftInvoice workflow, VworkWebhookInbox inbox, Clock clock,
       InvoiceStatusRefresh invoices, XeroConnectionService xero,
       @Value("${dashboard.vwork-jobs.recheck-batch:25}") int recheckBatch) {
     this.webhooks = webhooks; this.notes = notes; this.emails = emails; this.repository = repository; this.workflow = workflow;
