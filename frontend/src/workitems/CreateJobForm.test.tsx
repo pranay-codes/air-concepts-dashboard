@@ -62,6 +62,7 @@ describe("GL-12 create job", () => {
     );
     await selectTemplate();
     expect(await screen.findByLabelText("Email address")).toHaveValue("alex@example.test");
+    expect(screen.queryByLabelText("Fax")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Phone")).toHaveAttribute("type", "tel");
     expect(screen.getByLabelText("Phone")).toHaveValue("+64 02 0012345");
     fireEvent.click(screen.getByRole("button", { name: "Create job" }));
