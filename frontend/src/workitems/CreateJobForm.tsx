@@ -378,17 +378,6 @@ function DraftEditor({
                   }
                 />
               </label>
-              <label>
-                Fax
-                <input
-                  type="tel"
-                  value={form.contactDetails?.fax ?? ""}
-                  maxLength={40}
-                  onChange={(event) =>
-                    update({ contactDetails: { ...form.contactDetails, fax: event.target.value } })
-                  }
-                />
-              </label>
             </div>
             <label>
               Billing address
