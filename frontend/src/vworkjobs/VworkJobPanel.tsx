@@ -7,6 +7,7 @@ import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime, formatMoney } from "../ui/format";
 import { Modal } from "../ui/Modal";
+import { PageHeader } from "../ui/PageHeader";
 import { InvoiceDialog } from "./InvoiceDialog";
 import { LinkQuoteDialog } from "./LinkQuoteDialog";
 import { LinkInvoiceDialog } from "./LinkInvoiceDialog";
@@ -22,6 +23,7 @@ import {
   type VworkJobDetail,
 } from "./contracts";
 import { useRefreshOnSync } from "../sync/syncRevision";
+import "./vwork-job-detail.css";
 
 type Dialog =
   "quote-link" | "invoice" | "mark" | "link" | "unlink" | "no-invoice" | "recreate-sheet" | null;
@@ -135,6 +137,9 @@ export function VworkJobPanel({
   } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // After a draft is created, hold the create action until the next server read replaces the stale job.
+  const [settling, setSettling] = useState<{ scope: string; base: Date | null } | null>(null);
+  const creating = settling?.scope === scope && settling.base === resource.loadedAt;
   const detail =
     override?.scope === scope && override.base === resource.loadedAt
       ? override.detail
@@ -166,12 +171,17 @@ export function VworkJobPanel({
     }
   }
 
+  const back = (
+    <button type="button" className="back-button" onClick={onBack}>
+      <span aria-hidden="true">‹ </span>
+      Back to vWork jobs
+    </button>
+  );
+
   if (!detail)
     return (
-      <section aria-labelledby="vwork-job-heading">
-        <button type="button" onClick={onBack}>
-          Back to vWork jobs
-        </button>
+      <section className="vj-detail" aria-labelledby="vwork-job-heading">
+        {back}
         {resource.status === "error" ? (
           <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
         ) : (
@@ -193,17 +203,59 @@ export function VworkJobPanel({
   const canMark = canManage && completed && status !== "INVOICED" && status !== "NO_INVOICE_NEEDED";
   const canLink = canManage && completed && !job.invoice && status !== "NO_INVOICE_NEEDED";
   const busy = action.busy;
+  const statusLabel = invoicingLabels[status] ?? status;
+
+  // Invoicing still open for this job: offer both actions, disabled with a reason while a prerequisite is pending.
+  const showCreate =
+    canManage && !job.invoice && status !== "INVOICED" && status !== "NO_INVOICE_NEEDED";
+  const showLink = canManage && !job.invoice && status !== "NO_INVOICE_NEEDED";
+  const prerequisite = job.deleted
+    ? "The job was deleted in vWork."
+    : job.vworkStatus !== "COMPLETED"
+      ? "Available when the job is completed in vWork."
+      : null;
+  const createReason = canCreate
+    ? null
+    : (prerequisite ?? `Not available while the job is ${statusLabel}.`);
+  const linkReason = canLink ? null : prerequisite;
+  const reasons = [...new Set([createReason, linkReason].filter((value) => value !== null))];
+  const reasonId = (value: string | null) =>
+    value === null ? undefined : `vj-reason-${reasons.indexOf(value)}`;
+  const sticky = showCreate && canCreate;
+
+  const showLinkQuote = canManage && !job.quote && !job.deleted;
+  const showUnlink = canManage && Boolean(job.invoice) && status !== "INVOICED";
+  const showNoInvoice =
+    canManage &&
+    completed &&
+    status !== "NO_INVOICE_NEEDED" &&
+    status !== "INVOICED" &&
+    !job.invoice;
+  const showReopen = canManage && status === "NO_INVOICE_NEEDED";
+  const showInvoicingCard =
+    showLinkQuote ||
+    showUnlink ||
+    canMark ||
+    showNoInvoice ||
+    showReopen ||
+    Boolean(job.noInvoiceReason);
 
   return (
-    <section aria-labelledby="vwork-job-heading">
-      <button type="button" onClick={onBack}>
-        Back to vWork jobs
-      </button>
-      <h1 id="vwork-job-heading">{name}</h1>
-      <p className="supporting">
-        {job.entityName} · {job.customerName || "Customer not recorded"}
-        {job.historic ? " · Historic job" : ""}
-      </p>
+    <section
+      className={`vj-detail${sticky ? " has-sticky-action" : ""}`}
+      aria-labelledby="vwork-job-heading"
+    >
+      {back}
+      <PageHeader
+        title={name}
+        headingId="vwork-job-heading"
+        context={
+          <>
+            <strong>{job.entityName}</strong> · {job.customerName || "Customer not recorded"}
+            {job.historic ? " · Historic job" : ""}
+          </>
+        }
+      />
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {action.error ? <Failure error={action.error} /> : null}
       {resource.error ? (
@@ -240,63 +292,58 @@ export function VworkJobPanel({
           </div>
         </Modal>
       ) : null}
-      <div className="card">
-        <h2>vWork</h2>
-        <dl className="detail-metadata">
-          <div>
-            <dt>vWork status</dt>
-            <dd>
-              <span className="badge information">
-                {vworkStatusLabels[job.vworkStatus] ?? job.vworkStatus}
-              </span>
-              {job.deleted ? " (deleted in vWork)" : ""}
-            </dd>
-          </div>
-          <div>
-            <dt>Scheduled</dt>
-            <dd>{job.scheduledStart ? formatFetchTime(job.scheduledStart) : "Not scheduled"}</dd>
-          </div>
-          <div>
-            <dt>Completed</dt>
-            <dd>{job.completedAt ? formatFetchTime(job.completedAt) : "Not completed"}</dd>
-          </div>
-          <div>
-            <dt>Worker</dt>
-            <dd>{job.workerName || "Not recorded"}</dd>
-          </div>
-          <div>
-            <dt>Last synced</dt>
-            <dd>{formatFetchTime(new Date(job.syncedAt))}</dd>
-          </div>
-        </dl>
-        {job.description ? <p>{job.description}</p> : null}
-        <div className="stack-actions">
-          {job.vworkUrl ? (
-            <a href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
-              Open in vWork
-            </a>
+
+      <section className="vj-next" aria-label="Next step">
+        <div className="vj-next-status">
+          <p className="vj-next-line">
+            <span
+              className={`badge ${status === "INVOICED" ? "success" : status === "NEEDS_REVIEW" ? "warning" : "information"}`}
+            >
+              {statusLabel}
+            </span>
+            <span>
+              Next action:{" "}
+              <strong>
+                {job.nextAction ? (nextActionLabels[job.nextAction] ?? job.nextAction) : "None"}
+              </strong>
+            </span>
+          </p>
+          {showCreate || showLink ? (
+            <div className="vj-next-actions">
+              {showCreate ? (
+                <div className={`vj-primary-slot${sticky ? " is-sticky" : ""}`}>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={!canCreate || busy || creating || dialog !== null}
+                    aria-busy={creating || undefined}
+                    aria-describedby={reasonId(createReason)}
+                    onClick={() => setDialog("invoice")}
+                  >
+                    {creating ? <span className="sync-spinner" aria-hidden="true" /> : null}
+                    Create draft invoice
+                  </button>
+                </div>
+              ) : null}
+              {showLink ? (
+                <button
+                  type="button"
+                  disabled={!canLink || busy || dialog !== null}
+                  aria-describedby={reasonId(linkReason)}
+                  onClick={() => setDialog("link")}
+                >
+                  Link existing invoice
+                </button>
+              ) : null}
+            </div>
           ) : null}
+          {reasons.map((value) => (
+            <p key={value} id={reasonId(value)} className="supporting vj-reason">
+              {value}
+            </p>
+          ))}
         </div>
-      </div>
-      <div className="card">
-        <h2>Invoicing</h2>
-        <dl className="detail-metadata">
-          <div>
-            <dt>Invoicing status</dt>
-            <dd>
-              <span
-                className={`badge ${status === "INVOICED" ? "success" : status === "NEEDS_REVIEW" ? "warning" : "information"}`}
-              >
-                {invoicingLabels[status] ?? status}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Required next action</dt>
-            <dd>
-              {job.nextAction ? (nextActionLabels[job.nextAction] ?? job.nextAction) : "None"}
-            </dd>
-          </div>
+        <dl className="vj-facts">
           <div>
             <dt>Assigned to</dt>
             <dd>
@@ -356,7 +403,12 @@ export function VworkJobPanel({
                   {job.quote.url ? (
                     <>
                       {" "}
-                      <a href={job.quote.url} target="_blank" rel="noopener noreferrer">
+                      <a
+                        className="vj-link"
+                        href={job.quote.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
                         Open in Xero
                       </a>
                     </>
@@ -390,7 +442,12 @@ export function VworkJobPanel({
                   {job.invoice.url ? (
                     <>
                       {" "}
-                      <a href={job.invoice.url} target="_blank" rel="noopener noreferrer">
+                      <a
+                        className="vj-link"
+                        href={job.invoice.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
                         Open in Xero
                       </a>
                     </>
@@ -402,6 +459,7 @@ export function VworkJobPanel({
               {canManage && job.invoice && (!jobSheet || jobSheetStatus === "ATTACHED") ? (
                 <button
                   type="button"
+                  className="vj-sheet-action"
                   disabled={busy}
                   onClick={() => {
                     if (jobSheet) setDialog("recreate-sheet");
@@ -423,7 +481,7 @@ export function VworkJobPanel({
                 </button>
               ) : null}
               {jobSheet ? (
-                <div>
+                <div className="vj-sheet">
                   <p role="status">
                     {jobSheetStatus === "ATTACHED"
                       ? "Job sheet attached."
@@ -477,66 +535,94 @@ export function VworkJobPanel({
               ) : null}
             </dd>
           </div>
-          {job.noInvoiceReason ? (
-            <div>
-              <dt>No invoice needed because</dt>
-              <dd>{job.noInvoiceReason}</dd>
-            </div>
-          ) : null}
         </dl>
-        <div className="stack-actions">
-          {canCreate ? (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => setDialog("invoice")}
-            >
-              Create draft invoice
-            </button>
-          ) : null}
-          {canManage && !job.quote && !job.deleted ? (
-            <button type="button" disabled={busy} onClick={() => setDialog("quote-link")}>
-              Link existing quote
-            </button>
-          ) : null}
-          {canLink ? (
-            <button type="button" disabled={busy} onClick={() => setDialog("link")}>
-              Link existing invoice
-            </button>
-          ) : null}
-          {canManage && job.invoice && status !== "INVOICED" ? (
-            <button type="button" disabled={busy} onClick={() => setDialog("unlink")}>
-              Unlink invoice
-            </button>
-          ) : null}
-          {canMark ? (
-            <button type="button" disabled={busy} onClick={() => setDialog("mark")}>
-              Mark as Invoiced
-            </button>
-          ) : null}
-          {canManage &&
-          completed &&
-          status !== "NO_INVOICE_NEEDED" &&
-          status !== "INVOICED" &&
-          !job.invoice ? (
-            <button type="button" disabled={busy} onClick={() => setDialog("no-invoice")}>
-              No invoice needed
-            </button>
-          ) : null}
-          {canManage && status === "NO_INVOICE_NEEDED" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  (signal) => api.reopenVworkJobInvoicing(entityId, job.id, job.version, signal),
-                  "Invoicing reopened.",
-                )
-              }
-            >
-              Reopen invoicing
-            </button>
+      </section>
+
+      <div className="vj-cards">
+        {showInvoicingCard ? (
+          <div className="card">
+            <h2>Invoicing</h2>
+            {job.noInvoiceReason ? (
+              <dl className="vj-grid">
+                <div>
+                  <dt>No invoice needed because</dt>
+                  <dd>{job.noInvoiceReason}</dd>
+                </div>
+              </dl>
+            ) : null}
+            <div className="vj-card-actions">
+              {showLinkQuote ? (
+                <button type="button" disabled={busy} onClick={() => setDialog("quote-link")}>
+                  Link existing quote
+                </button>
+              ) : null}
+              {showUnlink ? (
+                <button type="button" disabled={busy} onClick={() => setDialog("unlink")}>
+                  Unlink invoice
+                </button>
+              ) : null}
+              {canMark ? (
+                <button type="button" disabled={busy} onClick={() => setDialog("mark")}>
+                  Mark as Invoiced
+                </button>
+              ) : null}
+              {showNoInvoice ? (
+                <button type="button" disabled={busy} onClick={() => setDialog("no-invoice")}>
+                  No invoice needed
+                </button>
+              ) : null}
+              {showReopen ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(
+                      (signal) =>
+                        api.reopenVworkJobInvoicing(entityId, job.id, job.version, signal),
+                      "Invoicing reopened.",
+                    )
+                  }
+                >
+                  Reopen invoicing
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        <div className="card">
+          <h2>vWork</h2>
+          <dl className="vj-grid">
+            <div>
+              <dt>vWork status</dt>
+              <dd>
+                <span className="badge information">
+                  {vworkStatusLabels[job.vworkStatus] ?? job.vworkStatus}
+                </span>
+                {job.deleted ? " (deleted in vWork)" : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>Scheduled</dt>
+              <dd>{job.scheduledStart ? formatFetchTime(job.scheduledStart) : "Not scheduled"}</dd>
+            </div>
+            <div>
+              <dt>Completed</dt>
+              <dd>{job.completedAt ? formatFetchTime(job.completedAt) : "Not completed"}</dd>
+            </div>
+            <div>
+              <dt>Worker</dt>
+              <dd>{job.workerName || "Not recorded"}</dd>
+            </div>
+            <div>
+              <dt>Last synced</dt>
+              <dd>{formatFetchTime(new Date(job.syncedAt))}</dd>
+            </div>
+          </dl>
+          {job.description ? <p className="vj-description">{job.description}</p> : null}
+          {job.vworkUrl ? (
+            <a className="vj-link" href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
+              Open in vWork
+            </a>
           ) : null}
         </div>
       </div>
@@ -582,6 +668,7 @@ export function VworkJobPanel({
           onClose={() => setDialog(null)}
           onAccessDenied={onAccessDenied}
           onDone={(outcome) => {
+            setSettling({ scope, base: resource.loadedAt });
             setDialog(null);
             setNotice(
               outcome === "CREATED"
