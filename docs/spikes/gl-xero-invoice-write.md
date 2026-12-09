@@ -23,6 +23,10 @@ The human requested documentation-based testing. Xero's [invoice API reference](
 
 Xero's [quote-to-invoice instructions](https://central.xero.com/0/article/Create-an-invoice-from-a-quote) state that creating an invoice copies the quote details; when the quote has no reference, its quote number is copied into the invoice reference. The new invoice can be edited, so the copied reference alone is not an immutable or globally unique link. Duplicate, missing or changed references still require safe review. These are documentation findings, not a Demo-account test.
 
+## Decision, 10 December 2026: first-sync invoice check
+
+The human approved trusting a completed `SearchTerm` search with no matching reference as "not invoiced" during an entity's first sync ([GL-19](../specs/GL-19-first-sync-invoice-check.md)). The basis is the documentation above. Search behaviour on a Xero account remains **unverified**. The accepted risk is that a quote whose invoice reference contains neither the quote reference nor its number is imported to schedule although it was invoiced. This decision covers that read-only check; it does not relax the lookups that guard invoice creation.
+
 ## Addendum, 2 December 2026: invoices for completed vWork jobs
 
 Reviewed the official [Xero accounting OpenAPI file](https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml) (version 20.1.0) for the completed-job invoicing workflow. No demo or live account was accessed, so everything below is documentation only.

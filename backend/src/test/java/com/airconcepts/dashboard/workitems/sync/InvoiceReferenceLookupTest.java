@@ -26,19 +26,27 @@ class InvoiceReferenceLookupTest {
 
   @Test void gl19_matchByReferencePreventsBackfill() {
     when(client.searchReference(access, "J-1", 1)).thenReturn(page(invoice("J-1 / Q-1", InvoiceStatus.AUTHORISED)));
-    assertThat(new InvoiceReferenceLookup(client, false).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.FOUND);
+    assertThat(new InvoiceReferenceLookup(client).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.FOUND);
   }
 
-  @Test void gl19_emptyOrVoidedResultsAreNotProofOfAbsenceWithoutProviderVerification() {
+  @Test void gl19_emptyOrVoidedResultsMeanNotInvoiced() {
+    when(client.searchReference(any(), anyString(), eq(1))).thenReturn(page());
+    assertThat(new InvoiceReferenceLookup(client).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.NOT_FOUND);
     when(client.searchReference(any(), anyString(), eq(1))).thenReturn(page(invoice("J-1", InvoiceStatus.VOIDED)));
-    assertThat(new InvoiceReferenceLookup(client, false).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.UNCHECKED);
-    assertThat(new InvoiceReferenceLookup(client, true).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.NOT_FOUND);
+    assertThat(new InvoiceReferenceLookup(client).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.NOT_FOUND);
     verify(client, times(2)).searchReference(access, "Q-1", 1);
+  }
+
+  @Test void gl19_quoteWithNothingToSearchForStaysUnchecked() {
+    var blank = new XeroQuoteClient.Quote(UUID.randomUUID(), null, " ",
+        XeroQuoteClient.Status.ACCEPTED, null, null, null, null, Instant.EPOCH, null, null, null, List.of());
+    assertThat(new InvoiceReferenceLookup(client).find(access, blank)).isEqualTo(QuoteMirrorService.InvoiceMatch.UNCHECKED);
+    verifyNoInteractions(client);
   }
 
   @Test void gl19_invoiceNumberOnlyMatchesAreNotReferenceMatches() {
     when(client.searchReference(any(), anyString(), eq(1))).thenReturn(page(invoice("unrelated", InvoiceStatus.AUTHORISED)));
-    assertThat(new InvoiceReferenceLookup(client, true).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.NOT_FOUND);
+    assertThat(new InvoiceReferenceLookup(client).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.NOT_FOUND);
   }
 
   @Test void gl19_readsLaterPagesAndFailsIfTheirCountsChange() {
@@ -46,9 +54,9 @@ class InvoiceReferenceLookupTest {
     var match = invoice("job J-1", InvoiceStatus.DRAFT);
     when(client.searchReference(access, "J-1", 1)).thenReturn(new InvoiceViews.Page(List.of(first), 1, 100, 2, 101));
     when(client.searchReference(access, "J-1", 2)).thenReturn(new InvoiceViews.Page(List.of(match), 2, 100, 2, 101));
-    assertThat(new InvoiceReferenceLookup(client, false).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.FOUND);
+    assertThat(new InvoiceReferenceLookup(client).find(access, quote)).isEqualTo(QuoteMirrorService.InvoiceMatch.FOUND);
     when(client.searchReference(access, "J-1", 2)).thenReturn(new InvoiceViews.Page(List.of(match), 2, 100, 3, 201));
-    assertThatThrownBy(() -> new InvoiceReferenceLookup(client, false).find(access, quote))
+    assertThatThrownBy(() -> new InvoiceReferenceLookup(client).find(access, quote))
         .isInstanceOfSatisfying(com.airconcepts.dashboard.web.ApiFailure.class,
             failure -> assertThat(failure.code()).isEqualTo("INVOICE_LOOKUP_INCOMPLETE"));
   }

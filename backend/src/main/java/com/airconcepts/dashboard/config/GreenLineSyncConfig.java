@@ -44,7 +44,7 @@ public class GreenLineSyncConfig {
           ? QuoteMirrorService.InvoiceMatch.NOT_FOUND : QuoteMirrorService.InvoiceMatch.FOUND;
       return new QuoteSync(mirror,source,lookup);
     }
-    return new QuoteSync(mirror, new DocumentedQuoteSource(quotes), new InvoiceReferenceLookup(invoices, false));
+    return new QuoteSync(mirror, new DocumentedQuoteSource(quotes), new InvoiceReferenceLookup(invoices));
   }
 
   @Bean GreenLineSyncService greenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes,
