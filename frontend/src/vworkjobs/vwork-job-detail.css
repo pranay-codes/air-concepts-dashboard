@@ -145,11 +145,26 @@
   }
 }
 
-@media (width >= 64rem) {
+/*
+ * The status keeps its actions on one row: the linked records sit beside it only when both fit at
+ * their natural widths, and otherwise wrap below. This holds for any font, zoom or text size.
+ */
+@media (width >= 48rem) {
   .vj-next {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
   }
+  .vj-next-status {
+    flex: 1 1 auto;
+  }
+  .vj-facts {
+    flex: 1 1 24rem;
+    min-width: 0;
+  }
+}
+
+@media (width >= 64rem) {
   .vj-cards:has(> :nth-child(2)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
