@@ -69,7 +69,7 @@ The vWork client is off unless `VWORK_MODE` is `mock` or `live`. Either mode req
 
 Release gate: [GL-status-tracking](specs/GL-status-tracking.md) keeps live job creation off until the spike's verification items are complete on Test. A human confirms that before setting `backend/vwork/job-creation-enabled` on Live.
 
-Quote refresh can apply individual quote updates before a run fails; failed runs do not advance the successful marker. Quote pagination and negative invoice-search completeness are unverified, so the current live adapters deliberately cannot report a complete sync. The refresh API is synchronous and does not yet enforce the planned hard 60-second cap. Do not use the incomplete workflow operationally.
+Quote refresh can apply individual quote updates before a run fails; failed runs do not advance the successful marker. On an entity's first sync, a recently accepted quote is skipped when a Xero sales invoice reference contains its reference or number, and is imported to schedule when the search finds none ([GL-19](specs/GL-19-first-sync-invoice-check.md)). Quote pagination and invoice-search completeness follow Xero's documentation and are unverified against a Xero account. The refresh API is synchronous and does not yet enforce the planned hard 60-second cap.
 
 ## Frontend build (Vite)
 

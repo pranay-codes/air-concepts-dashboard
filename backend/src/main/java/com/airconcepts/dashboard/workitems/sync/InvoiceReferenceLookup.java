@@ -8,13 +8,15 @@ import com.airconcepts.dashboard.xero.XeroQuoteClient;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 
-/** A positive match is useful immediately; a negative requires independently verified search completeness. */
+/**
+ * Finds a live sales invoice whose reference contains the quote's reference or number. A search read to its end with no
+ * match means not invoiced; a quote with nothing safe to search for stays unchecked.
+ */
 public final class InvoiceReferenceLookup implements QuoteSync.InvoiceLookup {
   private static final int MAX_PAGES = 100;
   private final XeroInvoiceClient client;
-  private final boolean negativeEvidenceVerified;
-  public InvoiceReferenceLookup(XeroInvoiceClient client, boolean negativeEvidenceVerified) {
-    this.client = Objects.requireNonNull(client); this.negativeEvidenceVerified = negativeEvidenceVerified;
+  public InvoiceReferenceLookup(XeroInvoiceClient client) {
+    this.client = Objects.requireNonNull(client);
   }
 
   @Override public QuoteMirrorService.InvoiceMatch find(TenantAccess access, XeroQuoteClient.Quote quote) {
@@ -43,7 +45,7 @@ public final class InvoiceReferenceLookup implements QuoteSync.InvoiceLookup {
         if (page == MAX_PAGES) throw incomplete();
       }
     }
-    return negativeEvidenceVerified ? QuoteMirrorService.InvoiceMatch.NOT_FOUND : QuoteMirrorService.InvoiceMatch.UNCHECKED;
+    return QuoteMirrorService.InvoiceMatch.NOT_FOUND;
   }
 
   private static ApiFailure incomplete() {
