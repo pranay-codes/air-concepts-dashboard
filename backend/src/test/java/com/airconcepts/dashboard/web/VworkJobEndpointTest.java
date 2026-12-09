@@ -78,6 +78,19 @@ class VworkJobEndpointTest {
     }
     verifyNoInteractions(jobs);
   }
+  @Test void glVjContact03_passesNestedDetailsAsTextAndRejectsOversizedFields() throws Exception {
+    as(Role.DIRECTOR);
+    when(jobs.submit(any(),eq(entity),eq(item),eq(4),any())).thenReturn(new CreateJobService.Result(operation,OperationState.Result.CREATED));
+    String value=body().replace("\"notes\":\"\"", "\"contactDetails\":{\"email\":\"alex@example.test\",\"mobile\":\"021 00123\"},\"notes\":\"\"");
+    mvc.perform(post(path()+"/vwork-job").header("Authorization","Bearer "+TestJwts.TOKEN)
+        .contentType(MediaType.APPLICATION_JSON).content(value)).andExpect(status().isOk());
+    verify(jobs).submit(any(),eq(entity),eq(item),eq(4),argThat(job -> "021 00123".equals(job.contactDetails().mobile())
+        && "alex@example.test".equals(job.contactDetails().email())));
+    clearInvocations(jobs);
+    mvc.perform(post(path()+"/vwork-job").header("Authorization","Bearer "+TestJwts.TOKEN)
+        .contentType(MediaType.APPLICATION_JSON).content(value.replace("021 00123","0".repeat(41)))).andExpect(status().isBadRequest());
+    verifyNoInteractions(jobs);
+  }
   @Test void gl06_inactiveAndUnauthenticatedCannotAccessDraftOrCreate() throws Exception {
     as(null);
     mvc.perform(get(path()+"/job-draft").header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isForbidden());

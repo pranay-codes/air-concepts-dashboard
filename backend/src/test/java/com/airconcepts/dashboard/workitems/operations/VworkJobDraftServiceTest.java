@@ -32,6 +32,28 @@ class VworkJobDraftServiceTest {
     return new XeroQuoteClient.Quote(quoteId,"Q-1","J-1",XeroQuoteClient.Status.ACCEPTED,contactId,"Synthetic customer",
         null,null,Instant.parse("2026-11-20T00:00:00Z"),new BigDecimal("282.9"),"NZD","EXCLUSIVE",List.of(line));
   }
+  @Test void glVjContact01_preservesEveryContactDetailAndTextPhone() {
+    when(contexts.load(user,entity,item)).thenReturn(context);
+    when(connections.authorisedAccess(user,entity)).thenReturn(access);
+    when(quotes.detail(access,quoteId)).thenReturn(quote());
+    var street = new XeroContactClient.Address("STREET", "6 Sample Avenue", "Henderson", null, null, "Auckland", null, "0612", "New Zealand", "Reception");
+    var billing = new XeroContactClient.Address("POBOX", "PO Box 001", null, null, null, "Auckland", null, "0612", "New Zealand", "Accounts");
+    when(contacts.detail(access,contactId)).thenReturn(new XeroContactClient.Contact(contactId,"Synthetic customer",
+        "Ada","Example","ada@example.test",List.of(street,billing),List.of(
+            new XeroContactClient.Phone("DEFAULT","02024455","02", "+64"),
+            new XeroContactClient.Phone("MOBILE","02102633197",null,null),
+            new XeroContactClient.Phone("FAX","00123",null,null),
+            new XeroContactClient.Phone("DDI","00999",null,null)),
+        List.of(new XeroContactClient.Person("Other","Person","other@example.test",false))));
+    var draft=service.draft(user,entity,item);
+    assertThat(draft.phone()).isEqualTo("+64 02 02024455");
+    assertThat(draft.contactPerson()).isEqualTo("Ada Example");
+    assertThat(draft.contactDetails().email()).isEqualTo("ada@example.test");
+    assertThat(draft.contactDetails().mobile()).isEqualTo("02102633197");
+    assertThat(draft.contactDetails().fax()).isEqualTo("00123");
+    assertThat(draft.contactDetails().billingAddress()).contains("PO Box 001", "0612");
+    assertThat(draft.contactDetails().additionalDetails()).contains("Other Person", "other@example.test", "DDI: 00999", "Reception", "Accounts");
+  }
   @Test void gl12_prefillsContactStreetAddressForUserReview() {
     when(contexts.load(user,entity,item)).thenReturn(context);
     when(connections.authorisedAccess(user,entity)).thenReturn(access);

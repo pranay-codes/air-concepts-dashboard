@@ -4541,6 +4541,9 @@
             },
             "maxItems" : 200,
             "minItems" : 0
+          },
+          "contactDetails" : {
+            "$ref" : "#/components/schemas/VworkContactDetails"
           }
         },
         "required" : [ "contactPerson", "customer", "description", "phone", "reference", "scope", "siteAddress", "templateId", "version" ]
@@ -4560,6 +4563,51 @@
           }
         },
         "required" : [ "description", "quantity" ]
+      },
+      "VworkContactDetails" : {
+        "type" : "object",
+        "properties" : {
+          "firstName" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "lastName" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "mobile" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          },
+          "fax" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          },
+          "billingAddress" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          },
+          "deliveryAddress" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          },
+          "additionalDetails" : {
+            "type" : "string",
+            "maxLength" : 5000,
+            "minLength" : 0
+          }
+        }
       },
       "CreateJobResult" : {
         "type" : "object",
@@ -6489,6 +6537,9 @@
               "type" : "string"
             },
             "uniqueItems" : true
+          },
+          "contactDetails" : {
+            "$ref" : "#/components/schemas/VworkContactDetails"
           }
         },
         "required" : [ "entityId", "itemId", "missingFields", "quoteNumber", "scope", "templates", "version" ]

@@ -8,6 +8,34 @@ import org.junit.jupiter.api.Test;
 
 class VworkCustomerClientTest {
   private final VworkCredential credential = new VworkCredential("synthetic");
+  @Test void glVjContact03_customerXmlKeepsPhonesAsTextAndMapsBothContacts() {
+    var details = new VworkContactDetails("Ada","Example","ada@example.test","+64 021 00123","00199",
+        "PO Box 001","6 Sample Avenue","Other person: Other — other@example.test\nDDI: 0009");
+    var draft = new VworkClient.NewJob("Q-1","1","Work",java.util.List.of(),"Example & Co","Ada Example",
+        "+64 02 00123","Site & Street",null).withContactDetails(details);
+    var calls = new java.util.ArrayList<String>();
+    VworkLiveClient.Transport transport = new VworkLiveClient.Transport() {
+      public VworkLiveClient.Response send(java.net.URI uri, Map<String,String> headers) {
+        return new VworkLiveClient.Response(200,Map.of(),"<customer><id>23</id><notes>Keep these dispatch notes</notes></customer>".getBytes(StandardCharsets.UTF_8));
+      }
+      public VworkLiveClient.Response send(String method, java.net.URI uri, byte[] body, Map<String,String> headers) {
+        calls.add(method);
+        var xml = new String(body,StandardCharsets.UTF_8);
+        assertThat(xml).contains("<delivery_contact>","<billing_contact>","<first_name>Ada</first_name>",
+            "<last_name>Example</last_name>","<email>ada@example.test</email>","<phone>+64 02 00123</phone>",
+            "<fax>00199</fax>","<formatted_address>6 Sample Avenue</formatted_address>","<formatted_address>PO Box 001</formatted_address>");
+        assertThat(xml).doesNotContain("<mobile>","<lat>","<lng>");
+        if (method.equals("PUT")) assertThat(xml).contains("Keep these dispatch notes", "other@example.test", "DDI: 0009").doesNotContain("third_party_id");
+        assertThat(xml).doesNotContain("Site &amp; Street");
+        return new VworkLiveClient.Response(200,Map.of(),"<customer><id>23</id><name>Example &amp; Co</name></customer>".getBytes(StandardCharsets.UTF_8));
+      }
+    };
+    var client = new VworkLiveClient(transport,Clock.systemUTC());
+    assertThat(client.createCustomer(credential,draft).id()).isEqualTo("23");
+    client.updateCustomer(credential,"23",draft);
+    assertThat(calls).containsExactly("POST","PUT");
+    assertThat(VworkLiveClient.notesText(draft)).contains("+64 021 00123","other@example.test","DDI: 0009","PO Box 001");
+  }
 
   @Test void glCustomer_listReadsEveryPageBeforeMatching() {
     var client = new VworkLiveClient((uri, headers) -> {

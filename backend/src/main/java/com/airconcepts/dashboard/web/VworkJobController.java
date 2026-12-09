@@ -38,7 +38,8 @@ public class VworkJobController {
       @NotBlank @Size(max=120) String templateId, @NotBlank @Size(max=4000) String description,
       @NotBlank @Size(max=500) String customer, @NotBlank @Size(max=500) String contactPerson,
       @NotBlank @Size(max=40) String phone, @NotBlank @Size(max=2000) String siteAddress,
-      @Size(max=2000) String notes, @NotNull @Size(max=200) List<@NotNull @Valid ScopeRequest> scope) {
+      @Size(max=2000) String notes, @NotNull @Size(max=200) List<@NotNull @Valid ScopeRequest> scope,
+      @Valid com.airconcepts.dashboard.vwork.VworkContactDetails contactDetails) {
     @JsonAnySetter public void rejectUnknown(String name, Object value) { throw new IllegalArgumentException("Unsupported job field"); }
   }
   private final CurrentUserResolver users;
@@ -75,7 +76,7 @@ public class VworkJobController {
   private VworkClient.NewJob job(Request request) {
     var scope=request.scope().stream().map(line -> new VworkClient.ScopeLine(line.description(),line.quantity())).toList();
     return new VworkClient.NewJob(request.reference(),request.templateId(),request.description(),scope,
-        request.customer(),request.contactPerson(),request.phone(),request.siteAddress(),request.notes());
+        request.customer(),request.contactPerson(),request.phone(),request.siteAddress(),request.notes()).withContactDetails(request.contactDetails());
   }
   @PostMapping("/operations/{operationId}/retry") @Operation(operationId="retryVworkOperation",summary="Retry a failed vWork job creation")
   public ResponseEntity<CreateJobService.Result> retry(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,@PathVariable UUID itemId,

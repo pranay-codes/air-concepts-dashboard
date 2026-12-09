@@ -1535,10 +1535,21 @@ export interface components {
             siteAddress: string;
             notes?: string;
             scope: components["schemas"]["CreateJobScopeLine"][];
+            contactDetails?: components["schemas"]["VworkContactDetails"];
         };
         CreateJobScopeLine: {
             description: string;
             quantity: string;
+        };
+        VworkContactDetails: {
+            firstName?: string;
+            lastName?: string;
+            email?: string;
+            mobile?: string;
+            fax?: string;
+            billingAddress?: string;
+            deliveryAddress?: string;
+            additionalDetails?: string;
         };
         CreateJobResult: {
             /** Format: uuid */
@@ -2257,6 +2268,7 @@ export interface components {
             templates: components["schemas"]["Template"][];
             defaultTemplate?: string;
             missingFields: string[];
+            contactDetails?: components["schemas"]["VworkContactDetails"];
         };
         ScopeLine: {
             description?: string;

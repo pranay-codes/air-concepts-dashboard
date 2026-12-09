@@ -42,6 +42,41 @@ class CreateJobServiceTest {
     when(reservation.reserveGroup(eq(user),eq(entity),eq(item),eq(4),eq("revision"),eq("9001"),eq("J-1"),anyString(),isNull()))
         .thenReturn(new OperationReservationService.Reservation(operation,1));
   }
+  @Test void glVjContact02_updatesExistingCustomerBeforeCreatingJob() {
+    client.createCustomer(credential,"Synthetic customer",null,null,null,null);
+    clearInvocations(client);
+    setup();
+    var details = new VworkContactDetails("Alex",null,"alex@example.test","021 00123",null,"PO Box 001",null,"DDI: 0009");
+    var draft = request.withContactDetails(details);
+    service.submit(user,entity,item,4,draft);
+    var order=inOrder(client);
+    order.verify(client).updateCustomer(eq(credential),eq("1"),argThat(value -> details.equals(value.contactDetails())));
+    order.verify(client).create(eq(credential),argThat(value -> "1".equals(value.customerThirdPartyId()) && details.equals(value.contactDetails())));
+    verify(client,never()).createCustomer(any(),any(VworkClient.NewJob.class));
+  }
+  @Test void glVjContact02_customerUpdateTimeoutHoldsOperationWithoutCreatingJob() {
+    client.createCustomer(credential,"Synthetic customer",null,null,null,null);
+    setup();
+    doThrow(new VworkFailure("VWORK_UNAVAILABLE","unavailable",0,null)).when(client).updateCustomer(any(),any(),any());
+    var details = new VworkContactDetails("Alex",null,"alex@example.test",null,null,null,null,null);
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request.withContactDetails(details))).isInstanceOf(ApiFailure.class);
+    verify(outcomes).markUnknown(entity,item,operation);
+    verify(client,never()).create(any(),any());
+  }
+  @Test void glVjContact02_createsCompleteCustomerBeforeJob() {
+    setup();
+    var details = new VworkContactDetails("Alex",null,"alex@example.test",null,null,null,null,null);
+    service.submit(user,entity,item,4,request.withContactDetails(details));
+    var order=inOrder(client);
+    order.verify(client).createCustomer(eq(credential),argThat(value -> details.equals(value.contactDetails())));
+    order.verify(client).create(eq(credential),argThat(value -> "1".equals(value.customerThirdPartyId()) && details.equals(value.contactDetails())));
+  }
+  @Test void glVjContact03_rejectsInvalidContactTextBeforeReservationOrWrite() {
+    var details = new VworkContactDetails(null,null,"bad\u0001email",null,null,null,null,null);
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request.withContactDetails(details)))
+        .isInstanceOfSatisfying(ApiFailure.class, failure -> assertThat(failure.code()).isEqualTo("CREATE_JOB_INVALID"));
+    verifyNoInteractions(reservation,client,outcomes,connections);
+  }
   @Test void gl13_reservesThenCreatesAndConfirmsOneMockJob() {
     setup();
     var result=service.submit(user,entity,item,4,request);

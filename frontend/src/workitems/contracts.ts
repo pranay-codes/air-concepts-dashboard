@@ -112,6 +112,7 @@ function isOperation(v: unknown): v is OperationView {
   );
 }
 export function isCreateJobDraft(v: unknown): v is CreateJobDraft {
+  const details = isRecord(v) ? v.contactDetails : undefined;
   return (
     isRecord(v) &&
     isUuid(v.entityId) &&
@@ -124,6 +125,18 @@ export function isCreateJobDraft(v: unknown): v is CreateJobDraft {
     nullableText(v.contactPerson) &&
     nullableText(v.phone) &&
     nullableText(v.siteAddress) &&
+    (details == null ||
+      (isRecord(details) &&
+        [
+          "firstName",
+          "lastName",
+          "email",
+          "mobile",
+          "fax",
+          "billingAddress",
+          "deliveryAddress",
+          "additionalDetails",
+        ].every((field) => nullableText(details[field])))) &&
     nullableText(v.defaultTemplate) &&
     Array.isArray(v.scope) &&
     v.scope.every(
