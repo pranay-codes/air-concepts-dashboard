@@ -41,7 +41,12 @@ public interface VworkClient {
   record ScopeLine(String description, String quantity) {}
   /** The server uses customerThirdPartyId for the Xero contact, then replaces it with the resolved vWork ID before posting. */
   record NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
-      String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId) {
+      String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId,
+      VworkContactDetails contactDetails) {
+    public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
+        String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId) {
+      this(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId, null);
+    }
     public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
         String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId) {
       this(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, null);
@@ -55,13 +60,16 @@ public interface VworkClient {
     }
     public NewJob { scope = List.copyOf(scope); }
     public NewJob withCustomerThirdPartyId(String id) {
-      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, id, groupId);
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, id, groupId, contactDetails);
     }
     public NewJob withReference(String value) {
-      return new NewJob(value, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId);
+      return new NewJob(value, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId, contactDetails);
     }
     public NewJob withGroupId(String id) {
-      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, id);
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, id, contactDetails);
+    }
+    public NewJob withContactDetails(VworkContactDetails value) {
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId, value);
     }
     @Override public String toString() { return "VworkNewJob[redacted]"; }
   }
@@ -78,6 +86,12 @@ public interface VworkClient {
   List<Template> templates(VworkCredential credential);
   List<Customer> customers(VworkCredential credential);
   Customer createCustomer(VworkCredential credential, String name, String thirdPartyId, String contact, String phone, String address);
+  default Customer createCustomer(VworkCredential credential, NewJob draft) {
+    return createCustomer(credential, draft.customer(), draft.customerThirdPartyId(), draft.contactPerson(), draft.phone(), draft.siteAddress());
+  }
+  default void updateCustomer(VworkCredential credential, String customerId, NewJob draft) {
+    throw new UnsupportedOperationException("Customer updates are unavailable");
+  }
   List<Job> findByReference(VworkCredential credential, String reference);
   Job create(VworkCredential credential, NewJob draft);
   /**

@@ -25,12 +25,53 @@ const draft = {
   customer: "Synthetic customer",
   contactPerson: "Alex",
   phone: "555123",
+  contactDetails: {
+    email: "alex@example.test",
+    mobile: "021 0012345",
+    fax: "00123",
+    billingAddress: "PO Box 001",
+    additionalDetails: "DDI: 00999",
+  },
   scope: [{ description: "Install", quantity: "1" }],
   templates: [{ templateRef: "template-a", isDefault: true }],
   defaultTemplate: "template-a",
   missingFields: ["siteAddress"],
 };
 describe("GL-12 create job", () => {
+  it("GL-VJ-CONTACT preserves email, extra details and phone text on submission", async () => {
+    let submitted: unknown;
+    const { api } = testApi((url, init) => {
+      if (url.pathname.endsWith("/vwork-templates")) return templates;
+      if (init?.method === "POST") {
+        submitted = JSON.parse(String(init.body));
+        return { operationId: "00000000-0000-4000-8000-000000000011", outcome: "CREATED" };
+      }
+      return { ...draft, phone: "+64 02 0012345", siteAddress: "6 Sample Avenue" };
+    });
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await selectTemplate();
+    expect(await screen.findByLabelText("Email address")).toHaveValue("alex@example.test");
+    expect(screen.getByLabelText("Phone")).toHaveAttribute("type", "tel");
+    expect(screen.getByLabelText("Phone")).toHaveValue("+64 02 0012345");
+    fireEvent.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() =>
+      expect(submitted).toMatchObject({
+        phone: "+64 02 0012345",
+        contactDetails: draft.contactDetails,
+      }),
+    );
+  });
   it("shows the minimum quote-derived fields without a separate scope editor", async () => {
     const { api } = testApi((url) =>
       url.pathname.endsWith("/vwork-templates") ? templates : draft,

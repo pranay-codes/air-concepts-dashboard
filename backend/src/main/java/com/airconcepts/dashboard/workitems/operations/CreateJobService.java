@@ -117,11 +117,17 @@ public class CreateJobService {
       throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_CUSTOMER_MULTIPLE_MATCHES", "Multiple vWork customers have this name. Review them before creating the job.");
     }
     try {
-      var customer = matches.isEmpty()
+      var customer = matches.isEmpty() && request.contactDetails() != null
+          ? current.provider().createCustomer(current.credential(), request)
+          : matches.isEmpty()
           ? current.provider().createCustomer(current.credential(), request.customer(), request.customerThirdPartyId(),
               request.contactPerson(), request.phone(), request.siteAddress())
           : matches.getFirst();
       sameConnection(access);
+      if (!matches.isEmpty() && request.contactDetails() != null) {
+        current.provider().updateCustomer(current.credential(), customer.id(), request);
+        sameConnection(access);
+      }
       request = request.withCustomerThirdPartyId(customer.id());
       var created = current.provider().create(current.credential(), request);
       sameConnection(access);
@@ -160,6 +166,14 @@ public class CreateJobService {
         || request.scope().size() > 200
         || request.scope().stream().anyMatch(line -> line == null || !valid(line.description(), 4000) || !valid(line.quantity(), 80)))
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Complete the required job details.");
+    if (request.contactDetails() != null) {
+      var details=request.contactDetails();
+      var values=new String[] {details.firstName(),details.lastName(),details.email(),details.mobile(),details.fax(),details.billingAddress(),details.deliveryAddress(),details.additionalDetails()};
+      var limits=new int[] {500,500,1000,40,40,2000,2000,5000};
+      for (int i=0;i<values.length;i++) if (values[i] != null && (values[i].length() > limits[i]
+          || values[i].chars().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')))
+        throw new ApiFailure(HttpStatus.BAD_REQUEST,"CREATE_JOB_INVALID","Check the contact details.");
+    }
     try { VworkLiveClient.notesText(request); }
     catch (IllegalArgumentException invalid) {
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "VWORK_JOB_DETAILS_TOO_LONG", "The combined job description and notes are too long.");
@@ -179,6 +193,11 @@ public class CreateJobService {
       part(digest, request.siteAddress()); part(digest, request.notes() == null ? "" : request.notes());
       part(digest, request.customerThirdPartyId() == null ? "" : request.customerThirdPartyId());
       part(digest, request.groupId() == null ? "" : request.groupId());
+      if (request.contactDetails() != null) {
+        var details = request.contactDetails();
+        for (var value : new String[] {details.firstName(),details.lastName(),details.email(),details.mobile(),details.fax(),
+            details.billingAddress(),details.deliveryAddress(),details.additionalDetails()}) part(digest, value == null ? "" : value);
+      }
       digest.update(ByteBuffer.allocate(4).putInt(request.scope().size()).array());
       for (var line : request.scope()) { part(digest, line.description()); part(digest, line.quantity()); }
       return HexFormat.of().formatHex(digest.digest());

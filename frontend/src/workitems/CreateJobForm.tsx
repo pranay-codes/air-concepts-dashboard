@@ -6,6 +6,7 @@ import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
 import type { CreateJobDraft, CreateJobRequest } from "./contracts";
+import "./create-job.css";
 
 type Props = Omit<
   Parameters<typeof JobForm>[0],
@@ -51,7 +52,7 @@ function TemplatePicker(props: Props) {
       </>
     );
   return (
-    <section aria-label="Choose vWork template">
+    <section className="create-job create-job-picker card" aria-label="Choose vWork template">
       <h2>Create vWork job</h2>
       <p>{entity.displayName}</p>
       {resource.status === "loading" ? <Loading label="Loading vWork templates…" /> : null}
@@ -209,6 +210,7 @@ function DraftEditor({
     phone: draft.phone ?? "",
     siteAddress: draft.siteAddress ?? "",
     notes: "",
+    contactDetails: draft.contactDetails,
     scope: draft.scope
       .filter((line) => line.description?.trim() && line.quantity?.trim())
       .map((line) => ({
@@ -272,6 +274,7 @@ function DraftEditor({
     <label>
       {label}
       <input
+        type={field === "phone" ? "tel" : "text"}
         value={form[field]}
         required
         readOnly={field === "customer"}
@@ -291,15 +294,13 @@ function DraftEditor({
     </label>
   );
   return (
-    <>
-      <h2>{retryOperationId ? "Retry vWork job" : "Create vWork job"}</h2>
-      <p>
-        {entity.displayName} · Quote {draft.quoteNumber}
-      </p>
-      <p>
-        Check the address before creating the job. A contact address may not be the job site. The
-        address and contact details will be added to the job notes.
-      </p>
+    <div className="create-job">
+      <header className="create-job-heading">
+        <h2>{retryOperationId ? "Retry vWork job" : "Create vWork job"}</h2>
+        <p className="supporting">
+          {entity.displayName} · Quote {draft.quoteNumber}
+        </p>
+      </header>
       {unknown ? (
         <div className="notice error">
           <p role="alert">
@@ -311,30 +312,119 @@ function DraftEditor({
         <Failure error={action.error} />
       ) : null}
       <form onSubmit={submit}>
-        <label>
-          vWork template
-          <select
-            value={form.templateId}
-            onChange={(event) => update({ templateId: event.target.value })}
-          >
-            {!templates.some((template) => template.id === form.templateId) ? (
-              <option value={form.templateId}>Previously selected template</option>
-            ) : null}
-            {templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" onClick={refreshTemplates}>
-          Refresh templates
-        </button>
-        {textField("Job description", "description")}
-        {textField("Customer", "customer")}
-        {textField("Contact person", "contactPerson")}
-        {textField("Phone", "phone")}
-        {textField("Site address", "siteAddress")}
+        <fieldset className="card create-job-section">
+          <legend>Job details</legend>
+          <div className="create-job-template">
+            <label>
+              vWork template
+              <select
+                value={form.templateId}
+                onChange={(event) => update({ templateId: event.target.value })}
+              >
+                {!templates.some((template) => template.id === form.templateId) ? (
+                  <option value={form.templateId}>Previously selected template</option>
+                ) : null}
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={refreshTemplates}>
+              Refresh templates
+            </button>
+          </div>
+          {textField("Job description", "description")}
+          {textField("Site address", "siteAddress")}
+          <p className="supporting">
+            Check the site address. The Xero contact address may be a billing address.
+          </p>
+        </fieldset>
+        <fieldset className="card create-job-section">
+          <legend>Customer &amp; contact</legend>
+          <p className="supporting">
+            Copied from Xero. Review the details before creating the job.
+          </p>
+          <div className="create-job-grid">
+            {textField("Customer", "customer")}
+            {textField("Contact person", "contactPerson")}
+            {textField("Phone", "phone")}
+            <label>
+              Email address
+              <input
+                type="email"
+                value={form.contactDetails?.email ?? ""}
+                maxLength={1000}
+                onChange={(event) =>
+                  update({ contactDetails: { ...form.contactDetails, email: event.target.value } })
+                }
+              />
+            </label>
+          </div>
+          <details className="create-job-extra">
+            <summary>More contact details</summary>
+            <div className="create-job-grid">
+              <label>
+                Mobile
+                <input
+                  type="tel"
+                  value={form.contactDetails?.mobile ?? ""}
+                  maxLength={40}
+                  onChange={(event) =>
+                    update({
+                      contactDetails: { ...form.contactDetails, mobile: event.target.value },
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Fax
+                <input
+                  type="tel"
+                  value={form.contactDetails?.fax ?? ""}
+                  maxLength={40}
+                  onChange={(event) =>
+                    update({ contactDetails: { ...form.contactDetails, fax: event.target.value } })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Billing address
+              <input
+                type="text"
+                value={form.contactDetails?.billingAddress ?? ""}
+                maxLength={2000}
+                onChange={(event) =>
+                  update({
+                    contactDetails: { ...form.contactDetails, billingAddress: event.target.value },
+                  })
+                }
+              />
+            </label>
+            <label>
+              Additional Xero contact details
+              <textarea
+                rows={4}
+                value={form.contactDetails?.additionalDetails ?? ""}
+                maxLength={5000}
+                onChange={(event) =>
+                  update({
+                    contactDetails: {
+                      ...form.contactDetails,
+                      additionalDetails: event.target.value,
+                    },
+                  })
+                }
+              />
+            </label>
+          </details>
+          <p className="supporting">
+            Contact details are saved to the vWork customer before the job is created. A copy is
+            included in the job notes.
+          </p>
+        </fieldset>
         <div className="action-row">
           <button type="button" onClick={onCancel}>
             Back to job
@@ -348,6 +438,6 @@ function DraftEditor({
           </button>
         </div>
       </form>
-    </>
+    </div>
   );
 }

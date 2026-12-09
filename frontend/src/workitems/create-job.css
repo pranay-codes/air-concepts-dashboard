@@ -1,0 +1,104 @@
+.create-job {
+  width: 100%;
+  max-width: 56rem;
+  margin-inline: auto;
+}
+
+.create-job-heading {
+  margin-bottom: var(--space-6);
+}
+
+.create-job-heading h2 {
+  margin-bottom: var(--space-2);
+}
+
+.create-job form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.create-job-section {
+  min-width: 0;
+  margin: 0;
+  padding-top: var(--space-3);
+}
+
+.create-job-section legend {
+  padding-inline: var(--space-2);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.create-job label {
+  font-size: var(--font-small);
+  margin-bottom: var(--space-3);
+}
+
+.create-job input,
+.create-job select,
+.create-job textarea {
+  margin-top: var(--space-1);
+  font-weight: 400;
+}
+
+.create-job input[readonly] {
+  background: var(--workspace);
+}
+
+.create-job-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-4);
+}
+
+.create-job-template {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.create-job-template label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.create-job-extra {
+  border-top: 1px solid var(--divider);
+  padding-block: var(--space-3);
+}
+
+.create-job-extra summary {
+  cursor: pointer;
+  color: var(--accent);
+  min-height: 2.75rem;
+  padding-block: var(--space-2);
+}
+
+.create-job .action-row {
+  justify-content: end;
+  margin: 0;
+}
+
+.create-job-picker > button {
+  margin: var(--space-2) var(--space-2) 0 0;
+}
+
+@media (max-width: 48rem) {
+  .create-job-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .create-job-section {
+    padding: var(--space-4);
+  }
+
+  .create-job-template {
+    display: block;
+  }
+
+  .create-job-template button {
+    margin-top: var(--space-2);
+  }
+}

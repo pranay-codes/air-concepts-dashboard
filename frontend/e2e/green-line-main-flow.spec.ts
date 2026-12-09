@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ENTITY_A, JOB_A, VJOB_A, greenLane, signIn } from "./support/green-lane";
 
-for (const width of [390, 1440]) {
+for (const width of [320, 390, 768, 1024, 1440]) {
   test(`GL main flow from quote to vWork job to draft invoice at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await greenLane(page, "DIRECTOR");
@@ -109,7 +109,13 @@ for (const width of [390, 1440]) {
             quoteNumber: "Q-A",
             customer: "Customer A",
             contactPerson: "Alex",
-            phone: "555123",
+            phone: "+64 02 0012345",
+            contactDetails: {
+              email: "alex@example.test",
+              mobile: "021 0012345",
+              billingAddress: "PO Box 001",
+              additionalDetails: "Other person: Taylor — taylor@example.test\nDDI: 00999",
+            },
             scope: [{ description: "Install", quantity: "1" }],
             templates: [{ templateRef: "mock-template", isDefault: true }],
             defaultTemplate: "mock-template",
@@ -117,6 +123,10 @@ for (const width of [390, 1440]) {
           },
         });
       if (path.endsWith("/vwork-job")) {
+        expect(route.request().postDataJSON()).toMatchObject({
+          phone: "+64 02 0012345",
+          contactDetails: { email: "alex@example.test", mobile: "021 0012345" },
+        });
         stage = "JOB_CREATED";
         return route.fulfill({
           headers,
@@ -185,6 +195,13 @@ for (const width of [390, 1440]) {
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Site address").fill("Example Street");
+    await expect(page.getByLabel("Email address")).toHaveValue("alex@example.test");
+    await page.getByText("More contact details", { exact: true }).click();
+    await expect(page.getByLabel("Mobile", { exact: true })).toHaveValue("021 0012345");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: `../output/playwright/create-job-${width}.png`, fullPage: true });
     await page.getByRole("button", { name: "Create job", exact: true }).click();
     await expect(
       page.getByText("vWork job created. It is now managed on the vWork jobs page."),

@@ -40,6 +40,10 @@ public final class MockVworkClient implements VworkClient {
     return put(new Job(nextId(), draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null,
         draft.groupId() == null ? Set.of() : Set.of(draft.groupId()), List.of()));
   }
+  @Override public synchronized void updateCustomer(VworkCredential credential, String customerId, NewJob draft) {
+    Objects.requireNonNull(credential, "credential");
+    if (!customers.containsKey(customerId)) throw failure("VWORK_CUSTOMER_NOT_FOUND", "Customer unavailable.", 404);
+  }
   /** A job created by hand in vWork: no third-party ID, so any reference is in its notes (GL-COMPLETE-04). */
   public synchronized Job manualJob(Set<String> groupIds, List<String> notes) {
     return put(new Job(nextId(), null, null, null, Status.UNASSIGNED, null, null, null, groupIds, notes));

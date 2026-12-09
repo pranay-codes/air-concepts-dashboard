@@ -261,20 +261,62 @@ public final class VworkLiveClient implements VworkClient {
   }
 
   @Override public Customer createCustomer(VworkCredential credential, String name, String thirdPartyId, String contact, String phone, String address) {
+    return createCustomer(credential, new NewJob(null,null,null,List.of(),name,contact,phone,address,null,thirdPartyId));
+  }
+
+  @Override public Customer createCustomer(VworkCredential credential, NewJob draft) {
+    return writeCustomer(credential, null, draft);
+  }
+
+  @Override public void updateCustomer(VworkCredential credential, String customerId, NewJob draft) {
+    if (customerId == null || !customerId.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid customer ID");
+    var updated = writeCustomer(credential, customerId, draft);
+    if (!customerId.equals(updated.id())) throw malformed();
+  }
+
+  private Customer writeCustomer(VworkCredential credential, String customerId, NewJob draft) {
+    var details = draft.contactDetails();
+    String name=draft.customer(), thirdPartyId=draft.customerThirdPartyId(), contact=draft.contactPerson(), phone=draft.phone();
+    String address=details == null ? draft.siteAddress() : details.deliveryAddress();
     String customerName = required(name, 500, "customer name");
     var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><customer>");
     element(xml, "name", customerName);
-    if (thirdPartyId != null && !thirdPartyId.isBlank()) element(xml, "third_party_id", required(thirdPartyId, 64, "third-party ID"));
+    if (customerId == null && thirdPartyId != null && !thirdPartyId.isBlank()) element(xml, "third_party_id", required(thirdPartyId, 64, "third-party ID"));
+    if (details != null && details.additionalDetails() != null && !details.additionalDetails().isBlank()) {
+      String notes=details.additionalDetails();
+      if (customerId != null) {
+        String existing=customerNotes(credential,customerId);
+        if (existing != null && !existing.isBlank()) notes=existing.contains(notes) ? existing : existing + "\n\n" + notes;
+      }
+      optional(xml,"notes",notes,MAX_NOTES);
+    }
     xml.append("<delivery_contact>");
-    if (contact != null && !contact.isBlank()) element(xml, "first_name", required(contact, 500, "contact"));
+    String first = contact, last = null;
+    if (details != null && Objects.equals(contact, java.util.stream.Stream.of(details.firstName(),details.lastName())
+        .filter(value -> value != null && !value.isBlank()).map(String::strip).collect(java.util.stream.Collectors.joining(" ")))) {
+      first=details.firstName(); last=details.lastName();
+    }
+    optional(xml,"first_name",first,500); optional(xml,"last_name",last,500);
     if (phone != null && !phone.isBlank()) element(xml, "phone", required(phone, 40, "phone"));
+    if (details != null) contactFields(xml,details);
     if (address != null && !address.isBlank()) {
       xml.append("<location>"); element(xml, "formatted_address", required(address, 2000, "address")); xml.append("</location>");
     }
-    xml.append("</delivery_contact></customer>");
-    URI uri = URI.create(HOST + "/customers.xml?api_key=" + encode(credential.value()));
+    xml.append("</delivery_contact>");
+    if (details != null) {
+      xml.append("<billing_contact>");
+      optional(xml,"first_name",details.firstName(),500); optional(xml,"last_name",details.lastName(),500);
+      contactFields(xml,details);
+      optional(xml,"phone",phone,40);
+      if (details.billingAddress() != null && !details.billingAddress().isBlank()) {
+        xml.append("<location>"); optional(xml,"formatted_address",details.billingAddress(),2000); xml.append("</location>");
+      }
+      xml.append("</billing_contact>");
+    }
+    xml.append("</customer>");
+    URI uri = URI.create(HOST + "/customers" + (customerId == null ? "" : "/" + customerId) + ".xml?api_key=" + encode(credential.value()));
     Response response;
-    try { response = transport.send("POST", uri, xml.toString().getBytes(StandardCharsets.UTF_8),
+    try { response = transport.send(customerId == null ? "POST" : "PUT", uri, xml.toString().getBytes(StandardCharsets.UTF_8),
         Map.of("Accept-Encoding", "gzip", "Accept", "application/xml", "Content-Type", "application/xml; charset=utf-8")); }
     catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
     catch (Exception failure) { throw unavailable(); }
@@ -285,6 +327,27 @@ public final class VworkLiveClient implements VworkClient {
     String id = child(root, "id"), returnedName = child(root, "name");
     if (id == null || !id.matches("[0-9]{1,32}") || returnedName == null || !customerName.equals(returnedName)) throw malformed();
     return new Customer(id, returnedName);
+  }
+
+  private static void contactFields(StringBuilder xml, VworkContactDetails details) {
+    optional(xml,"email",details.email(),1000); optional(xml,"fax",details.fax(),40);
+    // vWork mobile requires country-code digits. Preserve any other source format in phone and notes.
+    if (details.mobile() != null && details.mobile().matches("[1-9][0-9]{6,14}")) optional(xml,"mobile",details.mobile(),40);
+  }
+  private String customerNotes(VworkCredential credential, String customerId) {
+    URI uri=URI.create(HOST + "/customers/" + customerId + ".xml?api_key=" + encode(credential.value()));
+    Response response;
+    try { response=transport.send(uri,Map.of("Accept-Encoding","gzip","Accept","application/xml")); }
+    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
+    catch (Exception failure) { throw unavailable(); }
+    if (response == null) throw unavailable();
+    if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
+    var root=document(response);
+    if (!"customer".equals(root.getTagName()) || !customerId.equals(child(root,"id"))) throw malformed();
+    return child(root,"notes");
+  }
+  private static void optional(StringBuilder xml, String name, String value, int max) {
+    if (value != null && !value.isBlank()) element(xml,name,required(value,max,name));
   }
 
   /**
@@ -369,6 +432,12 @@ public final class VworkLiveClient implements VworkClient {
     line(text, "Contact", draft.contactPerson());
     line(text, "Phone", draft.phone());
     line(text, "Site", draft.siteAddress());
+    if (draft.contactDetails() != null) {
+      var details = draft.contactDetails();
+      line(text,"Email",details.email()); line(text,"Mobile",details.mobile()); line(text,"Fax",details.fax());
+      line(text,"Billing address",details.billingAddress()); line(text,"Delivery address",details.deliveryAddress());
+      line(text,"Xero contact details",details.additionalDetails());
+    }
     if (!draft.scope().isEmpty()) {
       text.append("Scope:\n");
       for (var item : draft.scope()) {
