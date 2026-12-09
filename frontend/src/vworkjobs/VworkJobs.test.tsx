@@ -725,3 +725,98 @@ describe("GL-SYNC-10 vWork jobs reload after a workflow sync", () => {
     expect(within(screen.getByRole("table")).getByText("Invoice Created")).toBeInTheDocument();
   });
 });
+
+describe("GL-VJ-DL job detail layout", () => {
+  it("GL-VJ-DL-01 shows the status, next action and both invoicing actions in the status header", async () => {
+    const ready = job("20");
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-jobs/20") ? detail(ready) : (ok(url) ?? page([ready])),
+    );
+    render(view(api, profile.role, { target: "20" }));
+    const header = await screen.findByRole("region", { name: "Next step" });
+    expect(
+      within(header).getByText("Ready to Invoice", { selector: ".badge" }),
+    ).toBeInTheDocument();
+    expect(within(header).getByText(/Next action/)).toHaveTextContent("Ready to Invoice");
+    const create = within(header).getByRole("button", { name: "Create draft invoice" });
+    const link = within(header).getByRole("button", { name: "Link existing invoice" });
+    expect(create).toHaveClass("primary");
+    expect(link).not.toHaveClass("primary");
+    expect(create).toBeEnabled();
+    expect(
+      within(header).getByRole("combobox", { name: "Assigned user for JOB-20" }),
+    ).toBeVisible();
+    expect(within(header).getByText("Linked quote")).toBeInTheDocument();
+    expect(within(header).getByText("Linked invoice")).toBeInTheDocument();
+  });
+
+  it("GL-VJ-DL-14 explains in visible text why invoicing actions are unavailable", async () => {
+    const open = job("21", {
+      vworkStatus: "ASSIGNED",
+      completedAt: undefined,
+      invoicingStatus: "NOT_COMPLETED",
+      nextAction: undefined,
+    });
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-jobs/21") ? detail(open) : (ok(url) ?? page([open])),
+    );
+    render(view(api, profile.role, { target: "21" }));
+    const create = await screen.findByRole("button", { name: "Create draft invoice" });
+    const link = screen.getByRole("button", { name: "Link existing invoice" });
+    expect(create).toBeDisabled();
+    expect(link).toBeDisabled();
+    expect(create).toHaveAccessibleDescription("Available when the job is completed in vWork.");
+    expect(link).toHaveAccessibleDescription("Available when the job is completed in vWork.");
+    expect(screen.getByText("Available when the job is completed in vWork.")).toBeVisible();
+  });
+
+  it("GL-VJ-DL-15 keeps Create draft invoice busy after creation until the job reloads", async () => {
+    const ready = job("22");
+    const draft = job("22", {
+      version: 2,
+      invoicingStatus: "INVOICE_CREATED",
+      nextAction: "REVIEW_AND_SEND",
+      invoice: { xeroInvoiceId: uuid(52), number: "INV-52", status: "DRAFT" },
+    });
+    let created = false;
+    let release: () => void = () => {};
+    const reloaded = new Promise<void>((resolve) => (release = resolve));
+    const { api } = testApi(async (url) => {
+      if (url.pathname.endsWith("/invoice-review"))
+        return {
+          jobId: "22",
+          source: "QUOTE",
+          billingRequired: false,
+          customer: "Example customer",
+          reference: "J-22 / Q-122",
+          quoteNumber: "Q-122",
+          lineCount: 1,
+          total: "100.00",
+          currency: "NZD",
+          fingerprint: "b".repeat(64),
+        };
+      if (url.pathname.endsWith("/invoice")) {
+        created = true;
+        return { operationId: uuid(78), outcome: "CREATED" };
+      }
+      if (url.pathname.endsWith("/vwork-jobs/22")) {
+        if (!created) return detail(ready);
+        await reloaded;
+        return detail(draft);
+      }
+      return ok(url) ?? page([ready]);
+    });
+    render(view(api, profile.role, { target: "22" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create draft invoice" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("J-22 / Q-122");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create draft invoice" }));
+    expect(await screen.findByText("Draft invoice created in Xero.")).toBeInTheDocument();
+    const create = screen.getByRole("button", { name: "Create draft invoice" });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAttribute("aria-busy", "true");
+    release();
+    expect(await screen.findByText("INV-52")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create draft invoice" })).not.toBeInTheDocument();
+  });
+});

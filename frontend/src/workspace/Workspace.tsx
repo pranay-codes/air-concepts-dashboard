@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -80,6 +80,21 @@ export function Workspace({
       : "mywork",
   );
   const [collapsed, setCollapsed] = useState(false);
+  const shell = useRef<HTMLDivElement>(null);
+  const navigation = useRef<HTMLElement>(null);
+  // Bottom action bars sit above the fixed mobile navigation, whose height grows when labels wrap.
+  useLayoutEffect(() => {
+    const nav = navigation.current;
+    const root = shell.current;
+    if (!nav || !root) return;
+    const measure = () =>
+      root.style.setProperty("--bottom-nav-height", `${nav.getBoundingClientRect().height}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<Target | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
@@ -183,7 +198,7 @@ export function Workspace({
     }
   }
   return (
-    <div className={`workspace-shell${collapsed ? " navigation-collapsed" : ""}`}>
+    <div ref={shell} className={`workspace-shell${collapsed ? " navigation-collapsed" : ""}`}>
       <a className="skip-link" href="#workspace-main">
         Skip to content
       </a>
@@ -200,7 +215,7 @@ export function Workspace({
         >
           {collapsed ? "Expand navigation" : "Collapse navigation"}
         </button>
-        <nav aria-label="Main navigation">
+        <nav ref={navigation} aria-label="Main navigation">
           {profile.role === "DIRECTOR" ? (
             <button
               type="button"

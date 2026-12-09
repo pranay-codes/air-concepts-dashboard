@@ -1,0 +1,226 @@
+/*
+ * GL-VJ-DL: vWork job detail. The next invoicing step sits in a status header under the title; the
+ * Invoicing and vWork cards sit side by side from 64rem. Below 48rem rows stack label above value and
+ * the primary action becomes a bottom action bar above the main navigation. Uses the shared tokens.
+ */
+.vj-detail .page-header {
+  margin-bottom: var(--space-3);
+}
+.vj-detail > .notice {
+  margin-bottom: var(--space-3);
+}
+
+/* Status header: status, next action and the invoicing actions, beside the linked records. */
+.vj-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--selected);
+  border: 1px solid var(--divider);
+  border-top: 2px solid var(--boundary);
+  border-radius: var(--radius-control);
+}
+.vj-next-status {
+  min-width: 0;
+}
+.vj-next-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.vj-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.vj-primary-slot {
+  display: contents;
+}
+.vj-next-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.vj-reason {
+  margin: var(--space-2) 0 0;
+}
+
+/* Compact label and value rows. */
+.vj-facts,
+.vj-grid {
+  display: grid;
+  margin: 0;
+}
+.vj-facts > div,
+.vj-grid > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.vj-facts > div:last-child,
+.vj-grid > div:last-child {
+  border-bottom: 0;
+}
+.vj-facts dt,
+.vj-grid dt {
+  color: var(--secondary);
+  font-size: var(--font-small);
+}
+.vj-facts dd,
+.vj-grid dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vj-facts select {
+  max-width: 20rem;
+  min-height: var(--compact-control);
+  padding-block: var(--space-1);
+}
+.vj-facts .text-button {
+  min-height: var(--row-control);
+  padding-block: 0;
+  overflow-wrap: anywhere;
+}
+.vj-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+.vj-sheet-action {
+  display: block;
+  min-height: var(--compact-control);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+}
+.vj-sheet p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-small);
+}
+.vj-sheet button {
+  margin-top: var(--space-1);
+}
+
+/* Cards */
+.vj-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.vj-detail .card {
+  padding: var(--space-4);
+}
+.vj-detail > .card {
+  margin-bottom: var(--space-4);
+}
+.vj-detail .card h2 {
+  font-size: 1rem;
+  margin-bottom: var(--space-2);
+}
+.vj-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.vj-grid + .vj-card-actions {
+  margin-top: var(--space-3);
+}
+.vj-description {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+@media (pointer: coarse) {
+  .vj-link {
+    min-height: 2.75rem;
+  }
+}
+
+/*
+ * The status keeps its actions on one row: the linked records sit beside it only when both fit at
+ * their natural widths, and otherwise wrap below. This holds for any font, zoom or text size.
+ */
+@media (width >= 48rem) {
+  .vj-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .vj-next-status {
+    flex: 1 1 auto;
+  }
+  .vj-facts {
+    flex: 1 1 24rem;
+    min-width: 0;
+  }
+}
+
+@media (width >= 64rem) {
+  .vj-cards:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 48rem) {
+  .vj-detail .back-button {
+    min-height: 2.75rem;
+  }
+  .vj-facts > div,
+  .vj-grid > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: var(--space-2) 0;
+  }
+  .vj-next-actions,
+  .vj-card-actions {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .vj-next-actions button,
+  .vj-card-actions button {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+  .vj-facts select {
+    width: 100%;
+    max-width: none;
+    min-height: 2.75rem;
+  }
+  .vj-link {
+    min-height: 2.75rem;
+  }
+  /* The primary action stays in thumb reach, above the main navigation and the home indicator. */
+  .vj-primary-slot.is-sticky {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--bottom-nav-height, 0px);
+    z-index: 4;
+    padding: var(--space-2) var(--space-4)
+      max(
+        var(--space-2),
+        calc(env(safe-area-inset-bottom) - var(--bottom-nav-height, 0px) + var(--space-2))
+      );
+    background: var(--surface);
+    border-top: 1px solid var(--divider);
+  }
+  .vj-detail.has-sticky-action {
+    padding-bottom: 4.5rem;
+  }
+  html:has(.vj-detail.has-sticky-action) {
+    scroll-padding-bottom: 10.5rem;
+  }
+  .vj-detail.has-sticky-action :focus {
+    scroll-margin-bottom: 10rem;
+  }
+}
