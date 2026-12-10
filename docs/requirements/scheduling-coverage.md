@@ -34,7 +34,13 @@ Baseline: [requirements](../specs/scheduling-requirements.md), including the 10 
 - Initial focused backend policy/service suite: 9 passed. Initial frontend scheduling unit/component suite: 5 passed.
 - Initial Chromium scheduling suite: 7 passed, including widths 320, 390, 768, 1024 and 1440, two-employee form save and aborted shared-entry drag. Synthetic API fixtures; not real provider/database proof.
 - Initial broad frontend run: 326 passed, 26 timed out under concurrent local test load. Reduced-worker rerun is required before completion; no timeouts/assertions weakened.
-- Final build, lint, typecheck, API, broad regression and CI results will be recorded below after completion.
+- Stable final frontend rerun: `npx vitest run --maxWorkers=1 --reporter=dot` — **354/354 passed across 47 files**, including the dirty-workflow regression and conflict-highlighting sweep. Earlier timing failures did not reproduce. No timeouts/assertions changed.
+- Full local backend: `./mvnw -q -B verify` — exit 0; 1,092 executed tests, no failures/errors. Docker unavailable: database suites (including SchedulingPersistenceTest) did not execute locally; their zero-test reports are not database proof.
+- Latest focused backend: `./mvnw -q -B -Dtest=OpenApiSnapshotTest,SchedulePolicyTest,ScheduleServiceTest,SchedulingEndpointTest,SchedulingPersistenceTest -Dopenapi.update=true test` — exit 0; policy/service/controller/OpenAPI passed; disposable-PostgreSQL test unavailable locally.
+- `npm run lint --silent`, `npm run typecheck --silent`, `npm run api:check --silent` — passed. `npm audit --audit-level=high` — zero vulnerabilities.
+- Latest `npx playwright test scheduling.spec.ts` — **7/7 passed** against a fresh production build, including all five viewport widths. The screenshot in `docs/images/scheduling-month.png` uses synthetic data. Vite reports an existing main-chunk size warning; the scheduling route is lazy loaded (~7 KB gzip).
+- Independent review completed; its dirty-form workflow data-loss finding was reproduced with a failing test and fixed. Reviewer found no remaining actionable findings on read-through. This is an independent agent review, not a separate Claude-tool review.
+- PR #146 is open against main. CI disposable-database and full-suite results are pending; hosted Test acceptance and provider verification remain separate gates.
 
 ## Decisions and deployment constraints
 
