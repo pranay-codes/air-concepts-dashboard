@@ -33,3 +33,9 @@ vWork's published API documents one current worker/start/duration and explicitly
 ## Validation commands
 
 Backend: `./mvnw -q -B verify` in CI; focused policy/service/controller tests locally. Disposable PostgreSQL coverage belongs in integration tests. Frontend: `npm run lint --silent`, `npm run typecheck --silent`, `npm test --silent`, `npm run build --silent`, `npm run api:check`, targeted `npm run e2e`. Record actual results in `docs/requirements/scheduling-coverage.md`.
+
+## Final spec audit contract
+
+The user requested a fresh final specification audit after the initial green PR. Recheck every FR/AC against actual code, with the one-worker amendment and explicit provider gate. Done means confirmed local defects have regression coverage, fixes and a green exact-head CI run; remaining provider/account and manual acceptance gaps are reported honestly. No provider/hosted database access or billing changes.
+
+Confirmed audit fixes: preserve unchanged endpoint precision in `frontend/src/scheduling/ScheduleForm.tsx` / calendar helpers; allow retained inactive assignees on management historical edits while rejecting newly assigned inactive staff in `ScheduleService` / `ScheduleRepository`; expose existing operational job metadata in the schedule detail DTO and form; reject a mutation if its context locking query discovers a concurrent archive/disconnection. Tests: form save and operational detail component tests, policy/service and disposable-PostgreSQL allocation/race tests. Regenerate the API snapshot/types for the metadata addition. Continue independent review of remaining requirements and record its results in the acceptance ledger.

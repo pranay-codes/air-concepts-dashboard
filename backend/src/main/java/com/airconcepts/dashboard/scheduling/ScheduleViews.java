@@ -16,7 +16,7 @@ public final class ScheduleViews {
   public record ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId,
       String externalJobId, String customerName, String contactDetails, String siteAddress, String description,
       String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
-      String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId) {}
+      String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId, String jobStatus) {}
   public record ScheduleConflict(UUID entryId, UUID employeeId, String employeeName, String activity,
       Instant startsAt, Instant endsAt, int version) {}
   public record ScheduleSave(boolean saved, ScheduleEntry entry, List<ScheduleConflict> conflicts, String acknowledgement) {}

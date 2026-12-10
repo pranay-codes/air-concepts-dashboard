@@ -15,7 +15,7 @@ public class ScheduleRepository {
   private final JsonMapper json = JsonMapper.builder().build();
   public ScheduleRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
   private static final String SELECT = """
-      select s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,w.quote_number,w.xero_quote_id,
+      select s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,
         array(select a.employee_id from public.schedule_assignments a where a.entry_id=s.id order by a.employee_id) employees
       from public.schedule_entries s join public.entities e on e.id=s.entity_id
       left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
@@ -28,7 +28,7 @@ public class ScheduleRepository {
       r.getString("entity_name"),r.getString("kind"),r.getObject("job_id",UUID.class),r.getString("vwork_job_id"),
       Objects.requireNonNullElse(r.getString("job_customer_name"),r.getString("customer_name")),r.getString("contact_details"),r.getString("site_address"),Objects.requireNonNullElse(r.getString("job_description"),r.getString("description")),r.getString("notes"),
       instant(r,"starts_at"),instant(r,"ends_at"),List.of((UUID[])r.getArray("employees").getArray()),r.getObject("responsible_id",UUID.class),
-      r.getString("status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class));
+      r.getString("status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class),r.getString("job_status"));
 
   /** Serialises overlapping cross-entity writes, including conflict preview+save and workflow changes. */
   public void lock() { jdbc.execute("select pg_advisory_xact_lock(150017)"); }
@@ -36,7 +36,8 @@ public class ScheduleRepository {
     return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.xero_entity_connections c join public.entities e on e.id=c.entity_id where c.entity_id=? and e.archived_at is null)",Boolean.class,entity));
   }
   public void lockContext(UUID entity) {
-    jdbc.queryForList("select e.id from public.entities e join public.xero_entity_connections c on c.entity_id=e.id where e.id=? and e.archived_at is null for share of e,c",entity);
+    if(jdbc.queryForList("select e.id from public.entities e join public.xero_entity_connections c on c.entity_id=e.id where e.id=? and e.archived_at is null for share of e,c",entity).isEmpty())
+      throw new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.CONFLICT,"SCHEDULE_INVALID","Choose a connected, active entity.");
   }
   public Optional<ScheduleEntry> find(UUID id) { return jdbc.query(SELECT+" where s.id=?",ROW,id).stream().findFirst(); }
   public boolean sameJobWorker(UUID job,UUID exclude,UUID worker) {
@@ -49,8 +50,9 @@ public class ScheduleRepository {
     return jdbc.query("select id,display_name,active from public.staff_users order by lower(display_name),id",
         (r,n)-> new ScheduleEmployee(r.getObject("id",UUID.class),r.getString("display_name"),r.getBoolean("active")));
   }
-  public boolean employeesValid(List<UUID> ids) {
-    return jdbc.queryForList("select id from public.staff_users where active and id in ("+marks(ids.size())+") order by id for share",ids.toArray()).size()==ids.size();
+  public boolean employeesValid(List<UUID> ids,List<UUID> retainedHistorical) {
+    var staff=jdbc.queryForList("select id,active from public.staff_users where id in ("+marks(ids.size())+") order by id for share",ids.toArray());
+    return staff.size()==ids.size() && staff.stream().allMatch(row->Boolean.TRUE.equals(row.get("active"))||retainedHistorical.contains(row.get("id")));
   }
   public List<ScheduleConflict> conflicts(UUID exclude, Instant from, Instant to, List<UUID> employees) {
     var args = new ArrayList<Object>(); args.add(exclude); args.add(Timestamp.from(to)); args.add(Timestamp.from(from)); args.addAll(employees);

@@ -52,3 +52,18 @@ Baseline: [requirements](../specs/scheduling-requirements.md), including the 10 
 - No production/provider/hosted-database mutations or deployments were performed. Database tests target disposable PostgreSQL in CI when local Docker is unavailable.
 - Migration is additive with no destructive statements. Application rollback leaves scheduling/task/audit tables intact. Wider PR size is necessary for the requested end-to-end feature and generated API contracts; no unrelated work is included.
 - Manual screen-reader, real-device browser compatibility, field performance and human Test acceptance are not claimed by automated synthetic checks. Provider account configuration remains unverified.
+
+## Final specification audit
+
+A fresh independent read-only audit compared all FR-01–10 and AC-01–23 to source at `5f131a6`, rather than accepting the green tests or this ledger as proof. It identified four local P2 defects, now corrected with regression coverage:
+
+1. Notes-only edits reconstructed timestamps to minute precision. Unchanged endpoints now retain their original seconds/milliseconds, and the correct second occurrence at the autumn transition remains selected. Explicit time edits still use the user's selected Auckland offset.
+2. The active-staff rule rejected unchanged inactive assignees on historical management edits. Existing inactive allocations may now be retained on historical management edits; new inactive assignments and moving those allocations into the future are rejected.
+3. Operational details omitted available job customer, description and execution status. The DTO/form now display those mirror values separately from commitment status. Site/contact remain explicitly unavailable because the existing job mirror has no such fields; no values are invented.
+4. The context-lock query ignored an empty result after a concurrent archive/disconnect. Every mutation now requires a successfully locked connected context; a deterministic disposable-PostgreSQL test archives the entity on an independent connection between access validation and lock acquisition and verifies that no entry is saved.
+
+Focused backend policy/service/controller/OpenAPI tests pass locally. The additional database tests run in CI, since local Docker is unavailable. Updated frontend scheduling tests pass **11/11**, covering timestamp precision, autumn offset preservation and operational metadata. Expanded Chromium scheduling journeys pass **13/13**, including visit completion → My Work → quote link, operational add/edit/cancel, explicit conflict acknowledgement, successful shared-entry drag, native duration resize and Standard User shared-entry restrictions/future creation. No assertions or timeouts were weakened.
+
+The only OpenAPI change in this audit is the additive `ScheduleEntry.jobStatus` response property; generated types were regenerated. No migration or billing/integration mutation was introduced by these corrections. Exact-head full CI evidence is maintained in PR #146.
+
+**Full specification compliance is not claimed:** FR-09 and the external parts of AC-06/16–20/23 remain blocked by the documented provider/account representation gate. In particular, additive/RLS tests do not prove historical import idempotency, and local no-billing tests do not prove provider child-job completion behaviour. The one-worker amendment is enforced; it does not resolve independent-period API support. Hosted Test acceptance and broader manual/device/accessibility/performance verification remain outstanding.

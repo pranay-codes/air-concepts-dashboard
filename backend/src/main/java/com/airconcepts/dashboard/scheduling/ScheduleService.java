@@ -65,7 +65,8 @@ public class ScheduleService {
       if (!Set.of("SCHEDULED","AWAITING_QUOTE").contains(prior.status())) invalid("Terminal entries cannot be reopened or edited.");
       SchedulePolicy.edit(user,prior.startsAt(),prior.employeeIds(),d.startsAt(),d.employeeIds(),clock.instant());
     } else SchedulePolicy.create(user,d.startsAt(),clock.instant());
-    if (!repo.employeesValid(d.employeeIds())) invalid("Choose active employees.");
+    var retainedHistorical=prior!=null && SchedulePolicy.manager(user) && prior.startsAt().isBefore(clock.instant()) && d.startsAt().isBefore(clock.instant())?prior.employeeIds():List.<UUID>of();
+    if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active employees. Existing inactive employees may be retained only on historical entries.");
     if (d.kind().equals("OPERATIONAL")) {
       if (d.employeeIds().size()!=1) invalid("An operational job has exactly one worker.");
       if (prior==null?repo.job(d.entityId(),d.jobId()).isEmpty():!repo.existingJob(d.entityId(),d.jobId())) invalid("Choose an existing active vWork job for this entity.");
@@ -83,6 +84,7 @@ public class ScheduleService {
   @Transactional
   public ScheduleEntry complete(CurrentUser user,UUID id,int version) {
     repo.lock(); var before=accessible(user,id); workflow(user,before);
+    repo.lockContext(before.entityId());
     if (Set.of("AWAITING_QUOTE","QUOTED").contains(before.status())) return before;
     if (!before.status().equals("SCHEDULED")) invalid("Only a scheduled appointment can be completed.");
     if (before.version()!=version) changed();
@@ -103,6 +105,7 @@ public class ScheduleService {
   @Transactional
   public ScheduleEntry cancel(CurrentUser user,UUID id,int version) {
     repo.lock(); var before=accessible(user,id);
+    repo.lockContext(before.entityId());
     SchedulePolicy.edit(user,before.startsAt(),before.employeeIds(),before.startsAt(),before.employeeIds(),clock.instant());
     if (before.status().equals("CANCELLED")) return before;
     if (before.status().equals("QUOTED")) invalid("A quoted appointment cannot be cancelled. Its linked quote is retained.");

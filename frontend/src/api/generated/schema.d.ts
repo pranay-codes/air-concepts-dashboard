@@ -1532,6 +1532,7 @@ export interface components {
             quoteNumber?: string;
             /** Format: uuid */
             xeroQuoteId?: string;
+            jobStatus?: string;
         };
         ScheduleSave: {
             saved?: boolean;

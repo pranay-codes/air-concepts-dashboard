@@ -76,7 +76,11 @@ class SchedulingPersistenceTest {
     for(int day=0;day<3;day++) {
       UUID id=UUID.randomUUID();ids.add(id);Instant start=NOW.plusSeconds(200000+day*86400);
       var d=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",start,start.plusSeconds(3600),List.of(STAFF),null,-1,null);
-      assertThat(save(id,d).entry().syncError()).isEqualTo("VWORK_SCHEDULING_UNSUPPORTED");
+      var saved=save(id,d).entry();
+      assertThat(saved.syncError()).isEqualTo("VWORK_SCHEDULING_UNSUPPORTED");
+      assertThat(saved.jobStatus()).isEqualTo("ASSIGNED");
+      assertThat(saved.customerName()).isEqualTo("Customer");
+      assertThat(saved.description()).isEqualTo("Service");
     }
     var choices=service.choices(DIRECTOR,A,"JOBS","job-"+job,1);assertThat(choices.items().getFirst().schedulingStatus()).isEqualTo("Scheduled");
     var other=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",NOW.plusSeconds(900000),NOW.plusSeconds(903600),List.of(OTHER),null,-1,null);
@@ -112,5 +116,29 @@ class SchedulingPersistenceTest {
       var d=new ScheduleDraft(entry.getKey(),"OPERATIONAL",entry.getValue(),null,null,null,null,"",NOW.plusSeconds(5000000),NOW.plusSeconds(5003600),List.of(STAFF),null,-1,null);
       assertThatThrownBy(()->save(UUID.randomUUID(),d)).hasMessageContaining("existing active");
     }
+  }
+  @Test void ac14_inactiveHistoryCanBeRetainedButNotNewlyAssignedOrMovedIntoFuture() {
+    Instant start=NOW.minusSeconds(1000000);UUID id=UUID.randomUUID();
+    save(id,draft(A,start,List.of(STAFF,OTHER),STAFF,null,-1));
+    jdbc.update("update public.staff_users set active=false where id=?",OTHER);
+    try {
+      assertThat(save(id,draft(A,start,List.of(STAFF,OTHER),STAFF,null,0)).saved()).isTrue();
+      assertThat(count("schedule_assignments",id)).isEqualTo(2);
+      assertThatThrownBy(()->save(UUID.randomUUID(),draft(A,start.minusSeconds(7200),List.of(OTHER),OTHER,null,-1))).hasMessageContaining("active employees");
+      assertThatThrownBy(()->save(id,draft(A,NOW.plusSeconds(6000000),List.of(STAFF,OTHER),STAFF,null,1))).hasMessageContaining("active employees");
+    } finally {jdbc.update("update public.staff_users set active=true where id=?",OTHER);}
+  }
+  @Test void ac08_archiveBetweenAccessCheckAndContextLockRejectsMutation() {
+    UUID id=UUID.randomUUID();
+    var repository=org.mockito.Mockito.spy(new ScheduleRepository(jdbc));
+    org.mockito.Mockito.doAnswer(call->{
+      try(var independent=DriverManager.getConnection(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());var statement=independent.prepareStatement("update public.entities set archived_at=now() where id=?")) {statement.setObject(1,A);statement.executeUpdate();}
+      return call.callRealMethod();
+    }).when(repository).lockContext(A);
+    var checked=new ScheduleService(repository,new EntityService(new EntityRepository(jdbc)),Clock.fixed(NOW,ZoneOffset.UTC));
+    try {
+      assertThatThrownBy(()->tx.execute(s->checked.save(DIRECTOR,id,draft(A,NOW.plusSeconds(7000000),List.of(STAFF),STAFF,null,-1)))).hasMessageContaining("connected");
+      assertThat(jdbc.queryForObject("select count(*) from public.schedule_entries where id=?",Integer.class,id)).isZero();
+    } finally {jdbc.update("update public.entities set archived_at=null where id=?",A);}
   }
 }

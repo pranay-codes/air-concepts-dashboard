@@ -20,11 +20,11 @@ class ScheduleServiceTest {
     return new ScheduleDraft(entity, "QUOTING", null, "Customer", "021 123", "Auckland", "Visit", "", now.plusSeconds(3600), now.plusSeconds(7200), List.of(actor), actor, -1, ack);
   }
   ScheduleEntry appointment(String status) {
-    return new ScheduleEntry(id, entity, "A", "QUOTING", null, null, "Customer", "021 123", "Auckland", "Visit", "", now.minusSeconds(7200), now.minusSeconds(3600), List.of(actor), actor, status, null, null, null, null, null, 0, null, null);
+    return new ScheduleEntry(id, entity, "A", "QUOTING", null, null, "Customer", "021 123", "Auckland", "Visit", "", now.minusSeconds(7200), now.minusSeconds(3600), List.of(actor), actor, status, null, null, null, null, null, 0, null, null, null);
   }
   @Test void ac10_newConflictRequiresExactAcknowledgement() {
     when(repo.connected(entity)).thenReturn(true);
-    when(repo.employeesValid(List.of(actor))).thenReturn(true);
+    when(repo.employeesValid(List.of(actor),List.of())).thenReturn(true);
     when(entities.list(user)).thenReturn(List.of(new Entity(entity,"A")));
     when(repo.conflicts(any(), any(), any(), any())).thenReturn(List.of(new ScheduleConflict(UUID.randomUUID(), actor, "Worker", "Busy", now, now.plusSeconds(7200), 1)));
     var result = service.save(user, id, draft(null));
@@ -47,5 +47,13 @@ class ScheduleServiceTest {
     when(repo.validQuote(entity,id)).thenReturn(false);
     assertThatThrownBy(() -> service.linkQuote(user,this.id,0,this.id)).hasMessageContaining("same entity");
     verify(repo,never()).closeTask(any(),any());
+  }
+  @Test void ac14_managementCanRetainInactiveHistoricalAssignees() {
+    var prior=appointment("SCHEDULED");var manager=new CurrentUser(actor.toString(),Role.DIRECTOR);
+    when(repo.connected(entity)).thenReturn(true);when(repo.find(id)).thenReturn(Optional.of(prior));
+    when(repo.employeesValid(List.of(actor),List.of(actor))).thenReturn(true);
+    var d=new ScheduleDraft(entity,"QUOTING",null,"Customer","021","Auckland","Visit","History note",prior.startsAt(),prior.endsAt(),List.of(actor),actor,0,null);
+    assertThat(service.save(manager,id,d).saved()).isTrue();
+    verify(repo).employeesValid(List.of(actor),List.of(actor));
   }
 }

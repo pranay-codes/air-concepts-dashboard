@@ -16,6 +16,7 @@ import {
   timeLabel,
   wallInstant,
   wallTimeCandidates,
+  offsetForInstant,
 } from "./calendarModel";
 import { ScheduleSearch } from "./ScheduleSearch";
 
@@ -76,24 +77,16 @@ export function ScheduleForm({
         ? localInput(entry.endsAt)
         : `${selection.day}T09:00`,
   );
-  const [startOffset, setStartOffset] = useState(() => {
-    const instant = selection.startsAt ?? entry?.startsAt;
-    return instant
-      ? Math.max(
-          0,
-          wallTimeCandidates(localInput(instant)).indexOf(new Date(instant).toISOString()),
-        )
-      : 0;
-  });
-  const [endOffset, setEndOffset] = useState(() => {
-    const instant = selection.endsAt ?? entry?.endsAt;
-    return instant
-      ? Math.max(
-          0,
-          wallTimeCandidates(localInput(instant)).indexOf(new Date(instant).toISOString()),
-        )
-      : 0;
-  });
+  const originalStart = selection.startsAt ?? entry?.startsAt;
+  const originalEnd = selection.endsAt ?? entry?.endsAt;
+  const [startChanged, setStartChanged] = useState(false);
+  const [endChanged, setEndChanged] = useState(false);
+  const [startOffset, setStartOffset] = useState(() =>
+    originalStart ? offsetForInstant(originalStart) : 0,
+  );
+  const [endOffset, setEndOffset] = useState(() =>
+    originalEnd ? offsetForInstant(originalEnd) : 0,
+  );
   const [employeeIds, setEmployees] = useState(
     entry?.employeeIds ?? [selection.employeeId ?? profile.subject],
   );
@@ -160,8 +153,9 @@ export function ScheduleForm({
         (wallTimeCandidates(end).length > 1 && endOffset === -1)
       )
         throw new Error("Choose which daylight-saving offset applies.");
-      const startsAt = wallInstant(start, startOffset),
-        endsAt = wallInstant(end, endOffset);
+      const startsAt =
+          !startChanged && originalStart ? originalStart : wallInstant(start, startOffset),
+        endsAt = !endChanged && originalEnd ? originalEnd : wallInstant(end, endOffset);
       if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new Error("End must be after start.");
       if (profile.role === "STANDARD_USER" && Date.parse(startsAt) < Date.now())
         throw new Error("Past or already-started schedules require a Director or Financial Admin.");
@@ -305,9 +299,41 @@ export function ScheduleForm({
                   onChoose={chooseJob}
                 />
               ) : null}
+              {entry || job ? (
+                <dl className="schedule-fields">
+                  <div>
+                    <dt>Customer</dt>
+                    <dd>{entry?.customerName ?? job?.customerName ?? "Not recorded"}</dd>
+                  </div>
+                  <div>
+                    <dt>Description</dt>
+                    <dd>{entry?.description ?? job?.description ?? "Not recorded"}</dd>
+                  </div>
+                  {entry ? (
+                    <div>
+                      <dt>
+                        Operational job status:{" "}
+                        {entry.jobStatus
+                          ? entry.jobStatus[0] +
+                            entry.jobStatus.slice(1).toLowerCase().replaceAll("_", " ")
+                          : "Not recorded"}
+                      </dt>
+                      <dd>Commitment status: {entry.status.replaceAll("_", " ")}</dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>Site address</dt>
+                    <dd>Not recorded in the local job data</dd>
+                  </div>
+                  <div>
+                    <dt>Contact details</dt>
+                    <dd>Not recorded in the local job data</dd>
+                  </div>
+                </dl>
+              ) : null}
               <p className="supporting">
-                Customer, site and description come from the stored job. No job or invoice is
-                created by scheduling.
+                Available details come from the stored job. No job or invoice is created by
+                scheduling.
               </p>
             </>
           ) : (
@@ -376,6 +402,7 @@ export function ScheduleForm({
                 value={start}
                 onChange={(e) => {
                   setStart(e.target.value);
+                  setStartChanged(true);
                   setStartOffset(-1);
                 }}
               />
@@ -388,6 +415,7 @@ export function ScheduleForm({
                 value={end}
                 onChange={(e) => {
                   setEnd(e.target.value);
+                  setEndChanged(true);
                   setEndOffset(-1);
                 }}
               />
@@ -410,7 +438,11 @@ export function ScheduleForm({
                   <select
                     required
                     value={offset}
-                    onChange={(e) => setOffset(Number(e.target.value))}
+                    onChange={(e) => {
+                      setOffset(Number(e.target.value));
+                      if (label === "Start") setStartChanged(true);
+                      else setEndChanged(true);
+                    }}
                   >
                     <option value={-1}>Choose an offset</option>
                     {options.map((instant, i) => (

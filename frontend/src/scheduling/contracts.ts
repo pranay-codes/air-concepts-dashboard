@@ -13,6 +13,7 @@ export type ScheduleEntry = Omit<
   | "externalRef"
   | "quoteNumber"
   | "xeroQuoteId"
+  | "jobStatus"
 > & {
   jobId: string | null;
   externalJobId: string | null;
@@ -24,6 +25,7 @@ export type ScheduleEntry = Omit<
   externalRef: string | null;
   quoteNumber: string | null;
   xeroQuoteId: string | null;
+  jobStatus: string | null;
 };
 export type ScheduleDraft = Omit<
   components["schemas"]["ScheduleDraft"],

@@ -48,6 +48,11 @@ export function wallInstant(value: string, offsetChoice = 0): string {
     );
   return result;
 }
+/** Match the occurrence by minute while retaining the original seconds/milliseconds separately. */
+export function offsetForInstant(instant: string): number {
+  const minute = new Date(Math.floor(Date.parse(instant) / 60000) * 60000).toISOString();
+  return Math.max(0, wallTimeCandidates(localInput(instant)).indexOf(minute));
+}
 export function overlaps(a: string, b: string, c: string, d: string): boolean {
   return Date.parse(a) < Date.parse(d) && Date.parse(c) < Date.parse(b);
 }
