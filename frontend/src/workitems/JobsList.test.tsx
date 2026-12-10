@@ -369,7 +369,13 @@ describe("GL-01 and GL-03 Jobs list", () => {
     const { api, fetcher } = testApi((url) => page(url.searchParams.get("entityId")!));
     render(<JobsList api={api} entity={entities[0]!} profile={profile} onAccessDenied={vi.fn()} />);
     expect(await screen.findAllByText("Q-100")).not.toHaveLength(0);
-    expect(screen.getAllByText("Needs a Job ID")).not.toHaveLength(0);
+    expect(screen.queryByText("Needs a Job ID")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Xero status")).toHaveValue("ACCEPTED");
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("xeroStatus=ACCEPTED"))).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByLabelText("Xero status")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("Search jobs"), { target: { value: "Acme" } });
     await waitFor(() => expect(String(fetcher.mock.calls.at(-1)?.[0])).toContain("search=Acme"));
     const url = new URL(String(fetcher.mock.calls.at(-1)?.[0]), "https://api.example.invalid");
@@ -411,7 +417,7 @@ describe("GL-01 and GL-03 Jobs list", () => {
     await waitFor(() => expect(screen.queryByText("Q-100")).not.toBeInTheDocument());
   });
 
-  it("opens service jobs from workspace navigation for the selected entity", async () => {
+  it("opens quotes from workspace navigation for the selected entity", async () => {
     const { api } = testApi((url) => {
       if (url.pathname.endsWith("/xero")) return { entityId: entities[0]!.id, status: "CONNECTED" };
       if (url.pathname.endsWith("/invoices"))
@@ -429,8 +435,8 @@ describe("GL-01 and GL-03 Jobs list", () => {
         onEntitiesChanged={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Service jobs" }));
-    expect(await screen.findByRole("heading", { name: "Service jobs" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quotes" }));
+    expect(await screen.findByRole("heading", { name: "Quotes" })).toBeInTheDocument();
     expect(await screen.findAllByText("Q-100")).not.toHaveLength(0);
   });
 
@@ -543,7 +549,7 @@ describe("GL-01 and GL-03 Jobs list", () => {
   });
 });
 
-describe("UI-ALIGN Service jobs matches the forecast screen", () => {
+describe("UI-ALIGN Quotes matches the forecast screen", () => {
   const entity = entities[0]!;
   const handler = (url: URL): unknown => {
     if (url.pathname.endsWith("/api/v1/staff")) return [financeOwner];
@@ -567,9 +573,7 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
   it("UI-ALIGN-01 shows the entity and context in one header, with no sync action of its own", async () => {
     serve();
     await screen.findByText("Q-100");
-    const header = screen
-      .getByRole("heading", { level: 1, name: "Service jobs" })
-      .closest("header")!;
+    const header = screen.getByRole("heading", { level: 1, name: "Quotes" }).closest("header")!;
     expect(header).toHaveTextContent("First entity · Quotes and jobs");
     expect(screen.queryByRole("button", { name: /refresh|sync now/i })).toBeNull();
     expect(within(header).getByText(/Dashboard updated/)).toBeInTheDocument();
@@ -601,7 +605,7 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
 
   it("UI-ALIGN-04 and UI-ALIGN-05 renders one captioned grid with readable statuses", async () => {
     serve();
-    const table = await screen.findByRole("table", { name: "Service jobs · First entity" });
+    const table = await screen.findByRole("table", { name: "Quotes · First entity" });
     expect(table).toHaveClass("data-grid");
     expect(within(table).getByRole("cell", { name: "Sent" })).toBeInTheDocument();
     expect(screen.getAllByLabelText("Follow-up date for Q-100")).toHaveLength(1);
@@ -618,7 +622,7 @@ describe("UI-ALIGN Service jobs matches the forecast screen", () => {
     })) as unknown as typeof window.matchMedia;
     try {
       serve();
-      expect(await screen.findByRole("list", { name: "Service jobs" })).toBeInTheDocument();
+      expect(await screen.findByRole("list", { name: "Quotes" })).toBeInTheDocument();
       expect(screen.queryByRole("table")).toBeNull();
       expect(screen.getAllByLabelText("Follow-up date for Q-100")).toHaveLength(1);
     } finally {

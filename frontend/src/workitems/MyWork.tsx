@@ -203,7 +203,7 @@ export function MyWork({
         <span className={`badge ${category.tone}`}>{category.label}</span>
         {item.late ? <span className="badge error">Late</span> : null}
         {item.flags
-          .filter((flag) => flag !== "LATE")
+          .filter((flag) => flag !== "LATE" && flag !== "JOB_ID_MISSING")
           .map((flag) => (
             <span className="badge warning" key={flag}>
               {flagLabel(flag)}

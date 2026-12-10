@@ -140,8 +140,8 @@ describe("GL-SYNC-10 global Sync Workflows", () => {
       expect(busy).toBeDisabled();
       fireEvent.click(busy);
       expect(view.posts()).toEqual([ENTITY_A]);
-      fireEvent.click(screen.getByRole("button", { name: "Service jobs" }));
-      expect(await screen.findByRole("heading", { name: "Service jobs" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Quotes" }));
+      expect(await screen.findByRole("heading", { name: "Quotes" })).toBeInTheDocument();
       expect(screen.getByText("Syncing workflows. You can keep working.")).toBeInTheDocument();
       done = true;
       expect(await result()).toHaveTextContent("Sync complete. The latest data is shown.");
