@@ -25,3 +25,9 @@ Xero's [API efficiency guidance](https://developer.xero.com/documentation/best-p
 ## Decision, 26 November 2026
 
 The user requested removal of the failure on short pages. The adapter now follows Xero's general guidance to request pages until an empty response, including after a short nonempty page. This is a documentation-based integration decision, not confirmation of Quotes-specific termination or stable ordering in the customer's organisation; those remain unverified. Page limits, duplicate detection and other sync checks remain in place.
+
+## Scheduling contact link, 10 December 2026
+
+Rechecked the official [Accounting OpenAPI](https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml). Contact reads expose typed STREET/POBOX addresses, phone numbers and contact persons. The scheduling extension reuses the existing contact search/detail adapter and scope checks; no provider write is needed. Search is bounded to 20 results with explicit narrowing guidance. The user requested contact details/address as editable suggestions: STREET fills the site field, POBOX stays separate, and saved visit snapshots do not refresh automatically. Account-specific availability and which physical address represents the actual visit remain unverified; the user confirms or edits it.
+
+Integration checklist: entity routing and scopes are server-side; tenant/grant are rechecked after reads and locked before cache persistence; cross-entity/remap/permission regressions use mocks and disposable-database tests. Tokens remain in the existing server adapter and redacted records. No external writes or uncertain write/retry state applies. Provider rate limits/errors use existing XeroReadErrors/Pacer behaviour and user-initiated recovery. No automatic provider calls occur on deployment or calendar reads.

@@ -7,6 +7,7 @@ import type { Role } from "../src/api/contracts";
 const OTHER = "00000000-0000-4000-8000-000000000021";
 const OP_JOB = "00000000-0000-4000-8000-000000000601";
 const QUOTE = "00000000-0000-4000-8000-000000000701";
+const CONTACT = "00000000-0000-4000-8000-000000000801";
 async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
   await page.setViewportSize({ width, height: 900 });
   await greenLane(page, role);
@@ -37,6 +38,8 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
     quoteNumber: null,
     xeroQuoteId: null,
     jobStatus: null,
+    xeroContactId: null,
+    xeroContactName: null,
   };
   const state = {
     entries: [original],
@@ -54,7 +57,18 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
       const path = url.pathname;
       let result: unknown;
       const id = path.split("/").at(-1) ?? "";
-      if (path.endsWith("preparation-tasks"))
+      if (path.endsWith("/contacts")) result = [{ id: CONTACT, name: "Linked Xero customer" }];
+      else if (path.endsWith("/contacts/resolve"))
+        result = {
+          id: CONTACT,
+          entityId: ENTITY_A,
+          name: "Linked Xero customer",
+          contactDetails: "Taylor Contact\ntaylor@example.invalid\n021 000 123",
+          streetAddress: "1 Visit Street Auckland 1010",
+          postalAddress: "PO Box 123 Auckland",
+          fetchedAt: new Date().toISOString(),
+        };
+      else if (path.endsWith("preparation-tasks"))
         result = state.entries
           .filter((e) => e.status === "AWAITING_QUOTE")
           .map((e) => ({
@@ -126,6 +140,7 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
           ...body,
           id,
           version: body.version + 1,
+          xeroContactName: body.xeroContactId ? "Linked Xero customer" : null,
         };
         if (body.kind === "OPERATIONAL")
           Object.assign(entry, {
@@ -233,6 +248,50 @@ test("AC-03 quoting form saves once and keeps both assignments", async ({ page }
   expect(state.saves).toHaveLength(1);
   expect(state.saves[0]?.employeeIds).toEqual([STAFF_A, OTHER]);
 });
+test("contact link copies physical address and details, preserves visit edits and can be removed", async ({
+  page,
+}) => {
+  const state = await open(page);
+  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await page.getByLabel("Search Xero contacts", { exact: true }).fill("Linked");
+  await page.getByRole("button", { name: "Linked Xero customer", exact: true }).click();
+  await expect(page.getByLabel("Customer name", { exact: true })).toHaveValue(
+    "Linked Xero customer",
+  );
+  await expect(page.getByRole("textbox", { name: "Contact details", exact: true })).toHaveValue(
+    "Taylor Contact\ntaylor@example.invalid\n021 000 123",
+  );
+  await expect(page.getByRole("textbox", { name: "Site address", exact: true })).toHaveValue(
+    "1 Visit Street Auckland 1010",
+  );
+  await expect(page.getByText(/Xero postal address: PO Box 123/)).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Site address", exact: true })
+    .fill("Actual visit: 2 Site Road");
+  await page.getByLabel("Appointment description", { exact: true }).fill("Inspect the actual site");
+  await page.setViewportSize({ width: 390, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: "../output/playwright/scheduling-contact.png", fullPage: true });
+  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
+  expect(state.saves[0]?.xeroContactId).toBe(CONTACT);
+  expect(state.saves[0]?.siteAddress).toBe("Actual visit: 2 Site Road");
+  const saved = state.entries.find((e) => e.xeroContactId === CONTACT);
+  if (!saved) throw new Error("Linked schedule missing");
+  await page.locator(".schedule-event").filter({ hasText: "Linked Xero customer" }).first().click();
+  await expect(page.getByRole("textbox", { name: "Site address", exact: true })).toHaveValue(
+    "Actual visit: 2 Site Road",
+  );
+  await page.getByRole("button", { name: "Remove contact link", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Site address", exact: true })).toHaveValue(
+    "Actual visit: 2 Site Road",
+  );
+  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
+  expect(state.saves[1]?.xeroContactId).toBeNull();
+  expect(state.saves[1]?.siteAddress).toBe("Actual visit: 2 Site Road");
+});
 test("AC-11 shared-entry drag opens a confirmation form and cancel preserves state", async ({
   page,
 }) => {
@@ -290,6 +349,11 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
     .getByRole("button", { name: "104 · Operations client · Unscheduled", exact: true })
     .click();
   await expect(page.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
+  await page.getByLabel("Search Xero contacts", { exact: true }).fill("Linked");
+  await page.getByRole("button", { name: "Linked Xero customer", exact: true }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Site address (optional)", exact: true }),
+  ).toHaveValue("1 Visit Street Auckland 1010");
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
@@ -310,9 +374,12 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   for (const save of state.saves) {
     expect(save.jobId).toBe(OP_JOB);
     expect(save.employeeIds).toEqual([STAFF_A]);
+    expect(save.xeroContactId).toBe(CONTACT);
+    expect(save.siteAddress).toBe("1 Visit Street Auckland 1010");
   }
   expect(state.cancelled).toBe(1);
   expect(state.entries.filter((e) => e.jobId === OP_JOB)).toHaveLength(1);
+  expect(state.entries.find((e) => e.jobId === OP_JOB)?.customerName).toBe("Operations client");
 });
 
 test("AC-10 conflicts need explicit acknowledgement before the save succeeds", async ({ page }) => {

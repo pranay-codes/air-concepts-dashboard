@@ -125,6 +125,19 @@ function matchesPeriod(rows: f.ForecastMonth[], start: string): boolean {
 /** Typed feature interface. All tenant selection and financial calculations remain on the backend. */
 export class DashboardApi {
   constructor(private readonly client: ApiClient) {}
+  searchScheduleContacts(entityId: string, search: string, signal?: AbortSignal) {
+    return this.client.json(
+      `/api/v1/scheduling/contacts?${new URLSearchParams({ entityId, search })}`,
+      s.isContactOptions,
+      signal,
+    );
+  }
+  resolveScheduleContact(entityId: string, contactId: string, signal?: AbortSignal) {
+    return this.client.json("/api/v1/scheduling/contacts/resolve", s.isContactDetails, signal, {
+      method: "POST",
+      body: { entityId, contactId },
+    });
+  }
   scheduleCalendar(from: string, to: string, signal?: AbortSignal) {
     return this.client.json(
       `/api/v1/scheduling?${new URLSearchParams({ from, to })}`,

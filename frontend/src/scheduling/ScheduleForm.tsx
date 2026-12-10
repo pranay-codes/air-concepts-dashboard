@@ -8,6 +8,7 @@ import type {
   ScheduleDraft,
   ScheduleEmployee,
   ScheduleEntry,
+  ScheduleContactDetails,
 } from "./contracts";
 import {
   canEdit,
@@ -19,6 +20,7 @@ import {
   offsetForInstant,
 } from "./calendarModel";
 import { ScheduleSearch } from "./ScheduleSearch";
+import { ScheduleContactPicker } from "./ScheduleContactPicker";
 
 export type ScheduleSelection = {
   id: string;
@@ -59,8 +61,19 @@ export function ScheduleForm({
   const [kind, setKind] = useState(entry?.kind ?? (selection.job ? "OPERATIONAL" : "QUOTING"));
   const [job, setJob] = useState<ScheduleChoice | null>(selection.job ?? null);
   const [customer, setCustomer] = useState(entry?.customerName ?? "");
-  const [contact, setContact] = useState(entry?.contactDetails ?? "");
-  const [site, setSite] = useState(entry?.siteAddress ?? "");
+  const [contact, setContact] = useState(
+    entry?.contactDetails === "Not recorded in local job" ? "" : (entry?.contactDetails ?? ""),
+  );
+  const [site, setSite] = useState(
+    entry?.siteAddress === "Not recorded in local job" ? "" : (entry?.siteAddress ?? ""),
+  );
+  const [linkedContact, setLinkedContact] = useState<{ id: string; name: string } | null>(
+    entry?.xeroContactId
+      ? { id: entry.xeroContactId, name: entry.xeroContactName ?? "Linked contact" }
+      : null,
+  );
+  const [postalAddress, setPostalAddress] = useState("");
+  const [contactBusy, setContactBusy] = useState(false);
   const [description, setDescription] = useState(entry?.description ?? "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [start, setStart] = useState(
@@ -117,8 +130,17 @@ export function ScheduleForm({
     setAccepted(false);
     setConflicts([]);
   }
+  function chooseContact(profile: ScheduleContactDetails) {
+    if (profile.entityId !== entityId) return;
+    setLinkedContact({ id: profile.id, name: profile.name });
+    setContact(profile.contactDetails);
+    setSite(profile.streetAddress);
+    setPostalAddress(profile.postalAddress);
+    if (kind === "QUOTING") setCustomer(profile.name);
+    changed();
+  }
   async function action(name: "complete" | "quote" | "cancel", quote?: string) {
-    if (!entry || busy) return;
+    if (!entry || busy || contactBusy) return;
     if (edited) {
       setError("Save or discard your schedule edits before changing its workflow status.");
       return;
@@ -145,7 +167,7 @@ export function ScheduleForm({
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || contactBusy) return;
     setError("");
     try {
       if (
@@ -179,6 +201,7 @@ export function ScheduleForm({
         responsibleId: kind === "QUOTING" ? responsible : null,
         version: entry?.version ?? -1,
         acknowledgement: accepted ? ack : null,
+        xeroContactId: linkedContact?.id ?? null,
       };
       setBusy(true);
       const result = await api.saveSchedule(selection.id, body);
@@ -244,7 +267,7 @@ export function ScheduleForm({
         <p>Schedule times and assignments are read-only for your role or this terminal record.</p>
       ) : null}
       <form onSubmit={(e) => void save(e)}>
-        <fieldset disabled={!editable || busy} onChange={changed}>
+        <fieldset disabled={!editable || busy || contactBusy} onChange={changed}>
           <legend>Activity and entity</legend>
           <div className="schedule-fields">
             <label>
@@ -255,6 +278,13 @@ export function ScheduleForm({
                 onChange={(e) => {
                   setEntity(e.target.value);
                   setJob(null);
+                  if (linkedContact) {
+                    setLinkedContact(null);
+                    setContact("");
+                    setSite("");
+                    setPostalAddress("");
+                    if (kind === "QUOTING") setCustomer("");
+                  }
                 }}
                 required
               >
@@ -280,6 +310,27 @@ export function ScheduleForm({
               </select>
             </label>
           </div>
+          {entityId ? (
+            <ScheduleContactPicker
+              key={entityId}
+              api={api}
+              entityId={entityId}
+              selected={linkedContact}
+              onChoose={chooseContact}
+              onUnlink={() => {
+                setLinkedContact(null);
+                setPostalAddress("");
+                changed();
+              }}
+              onAccessDenied={onAccessDenied}
+              onResolving={setContactBusy}
+            />
+          ) : null}
+          {postalAddress ? (
+            <p className="supporting">
+              Xero postal address: {postalAddress}. This has not been used as the site address.
+            </p>
+          ) : null}
           {kind === "OPERATIONAL" ? (
             <>
               <p>
@@ -321,14 +372,6 @@ export function ScheduleForm({
                       <dd>Commitment status: {entry.status.replaceAll("_", " ")}</dd>
                     </div>
                   ) : null}
-                  <div>
-                    <dt>Site address</dt>
-                    <dd>Not recorded in the local job data</dd>
-                  </div>
-                  <div>
-                    <dt>Contact details</dt>
-                    <dd>Not recorded in the local job data</dd>
-                  </div>
                 </dl>
               ) : null}
               <p className="supporting">
@@ -364,24 +407,6 @@ export function ScheduleForm({
                   />
                 </label>
                 <label>
-                  Contact details
-                  <input
-                    required
-                    maxLength={2000}
-                    value={contact}
-                    onChange={(e) => setContact(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Site address
-                  <input
-                    required
-                    maxLength={2000}
-                    value={site}
-                    onChange={(e) => setSite(e.target.value)}
-                  />
-                </label>
-                <label>
                   Appointment description
                   <textarea
                     required
@@ -393,6 +418,31 @@ export function ScheduleForm({
               </div>
             </>
           )}
+          <div className="schedule-fields">
+            <label>
+              Contact details{kind === "OPERATIONAL" ? " (optional)" : ""}
+              <textarea
+                required={kind === "QUOTING"}
+                maxLength={2000}
+                rows={3}
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+              />
+            </label>
+            <label>
+              Site address{kind === "OPERATIONAL" ? " (optional)" : ""}
+              <input
+                required={kind === "QUOTING"}
+                maxLength={2000}
+                value={site}
+                onChange={(e) => setSite(e.target.value)}
+              />
+            </label>
+          </div>
+          <p className="supporting">
+            Use the physical visit address. You can edit the copied contact details without changing
+            Xero.
+          </p>
           <div className="schedule-fields">
             <label>
               Start (Auckland)
@@ -529,7 +579,10 @@ export function ScheduleForm({
         ) : null}
         <div className="schedule-actions">
           {editable ? (
-            <button type="submit" disabled={busy || (!!conflicts.length && !accepted)}>
+            <button
+              type="submit"
+              disabled={busy || contactBusy || (!!conflicts.length && !accepted)}
+            >
               {busy ? "Saving…" : "Save schedule"}
             </button>
           ) : null}
@@ -537,7 +590,11 @@ export function ScheduleForm({
             Back to calendar
           </button>
           {entry && editable ? (
-            <button type="button" onClick={() => void action("cancel")} disabled={busy || edited}>
+            <button
+              type="button"
+              onClick={() => void action("cancel")}
+              disabled={busy || contactBusy || edited}
+            >
               Cancel commitment
             </button>
           ) : null}
@@ -547,12 +604,16 @@ export function ScheduleForm({
         <p>Save or discard schedule edits before progressing quote preparation.</p>
       ) : null}
       {workflow && entry?.status === "SCHEDULED" ? (
-        <button type="button" disabled={busy || edited} onClick={() => void action("complete")}>
+        <button
+          type="button"
+          disabled={busy || contactBusy || edited}
+          onClick={() => void action("complete")}
+        >
           Mark visit complete
         </button>
       ) : null}
       {workflow && entry?.status === "AWAITING_QUOTE" ? (
-        <fieldset disabled={busy || edited}>
+        <fieldset disabled={busy || contactBusy || edited}>
           <h3>Prepare quote</h3>
           <p>Choose an existing quote from this entity to complete the My Work task.</p>
           <ScheduleSearch

@@ -20,7 +20,7 @@ class ScheduleServiceTest {
     return new ScheduleDraft(entity, "QUOTING", null, "Customer", "021 123", "Auckland", "Visit", "", now.plusSeconds(3600), now.plusSeconds(7200), List.of(actor), actor, -1, ack);
   }
   ScheduleEntry appointment(String status) {
-    return new ScheduleEntry(id, entity, "A", "QUOTING", null, null, "Customer", "021 123", "Auckland", "Visit", "", now.minusSeconds(7200), now.minusSeconds(3600), List.of(actor), actor, status, null, null, null, null, null, 0, null, null, null);
+    return new ScheduleEntry(id, entity, "A", "QUOTING", null, null, "Customer", "021 123", "Auckland", "Visit", "", now.minusSeconds(7200), now.minusSeconds(3600), List.of(actor), actor, status, null, null, null, null, null, 0, null, null, null,null,null);
   }
   @Test void ac10_newConflictRequiresExactAcknowledgement() {
     when(repo.connected(entity)).thenReturn(true);

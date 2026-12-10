@@ -14,6 +14,8 @@ export type ScheduleEntry = Omit<
   | "quoteNumber"
   | "xeroQuoteId"
   | "jobStatus"
+  | "xeroContactId"
+  | "xeroContactName"
 > & {
   jobId: string | null;
   externalJobId: string | null;
@@ -26,11 +28,28 @@ export type ScheduleEntry = Omit<
   quoteNumber: string | null;
   xeroQuoteId: string | null;
   jobStatus: string | null;
+  xeroContactId: string | null;
+  xeroContactName: string | null;
 };
 export type ScheduleDraft = Omit<
   components["schemas"]["ScheduleDraft"],
-  "jobId" | "responsibleId" | "acknowledgement"
-> & { jobId: string | null; responsibleId: string | null; acknowledgement: string | null };
+  "jobId" | "responsibleId" | "acknowledgement" | "xeroContactId"
+> & {
+  jobId: string | null;
+  responsibleId: string | null;
+  acknowledgement: string | null;
+  xeroContactId?: string | null;
+};
+export type ScheduleContactOption = Required<components["schemas"]["ScheduleContactOption"]>;
+export type ScheduleContactDetails = Required<components["schemas"]["ScheduleContactDetails"]>;
+export const isContactOptions = (v: unknown): v is ScheduleContactOption[] =>
+  Array.isArray(v) &&
+  v.every((c) => isRecord(c) && typeof c.id === "string" && typeof c.name === "string");
+export const isContactDetails = (v: unknown): v is ScheduleContactDetails =>
+  isRecord(v) &&
+  [v.id, v.entityId, v.name, v.contactDetails, v.streetAddress, v.postalAddress, v.fetchedAt].every(
+    (x) => typeof x === "string",
+  );
 export type ScheduleEmployee = Required<components["schemas"]["ScheduleEmployee"]>;
 export type ScheduleConflict = Required<components["schemas"]["ScheduleConflict"]>;
 export type ScheduleCalendar = {

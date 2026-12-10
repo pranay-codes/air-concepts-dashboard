@@ -963,6 +963,38 @@
         } ]
       }
     },
+    "/api/v1/scheduling/contacts/resolve" : {
+      "post" : {
+        "tags" : [ "schedule-contacts-controller" ],
+        "summary" : "Read and cache a selected same-entity contact's typed addresses and details; no provider mutation",
+        "operationId" : "resolveScheduleContact",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Resolve"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleContactDetails"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities" : {
       "get" : {
         "tags" : [ "entity-controller" ],
@@ -3223,6 +3255,47 @@
         } ]
       }
     },
+    "/api/v1/scheduling/contacts" : {
+      "get" : {
+        "tags" : [ "schedule-contacts-controller" ],
+        "summary" : "Search up to 20 same-entity Xero contacts; explicit read-only lookup",
+        "operationId" : "searchScheduleContacts",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "search",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleContactOption"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/scheduling/choices" : {
       "get" : {
         "tags" : [ "scheduling-controller" ],
@@ -4381,6 +4454,10 @@
             "type" : "string",
             "maxLength" : 64,
             "minLength" : 0
+          },
+          "xeroContactId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         },
         "required" : [ "employeeIds", "endsAt", "entityId", "kind", "startsAt" ]
@@ -4506,6 +4583,13 @@
             "format" : "uuid"
           },
           "jobStatus" : {
+            "type" : "string"
+          },
+          "xeroContactId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "xeroContactName" : {
             "type" : "string"
           }
         }
@@ -4988,6 +5072,50 @@
             "format" : "uuid"
           }
         }
+      },
+      "Resolve" : {
+        "type" : "object",
+        "properties" : {
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "contactId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "contactId", "entityId" ]
+      },
+      "ScheduleContactDetails" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "contactDetails" : {
+            "type" : "string"
+          },
+          "streetAddress" : {
+            "type" : "string"
+          },
+          "postalAddress" : {
+            "type" : "string"
+          },
+          "fetchedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "contactDetails", "entityId", "fetchedAt", "id", "name", "postalAddress", "streetAddress" ]
       },
       "CreateEntity" : {
         "type" : "object",
@@ -6935,6 +7063,19 @@
             "format" : "date-time"
           }
         }
+      },
+      "ScheduleContactOption" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
       },
       "ScheduleChoice" : {
         "type" : "object",

@@ -29,6 +29,8 @@ const fixture = (): ScheduleEntry => ({
   quoteNumber: null,
   xeroQuoteId: null,
   jobStatus: null,
+  xeroContactId: null,
+  xeroContactName: null,
   version: 0,
 });
 function form(api: unknown, entry: ScheduleEntry) {
@@ -139,6 +141,8 @@ it("AC-03 workflow actions preserve unsaved scheduling edits", () => {
     quoteNumber: null,
     xeroQuoteId: null,
     jobStatus: null,
+    xeroContactId: null,
+    xeroContactName: null,
     version: 0,
   } satisfies ScheduleEntry;
   render(

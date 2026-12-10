@@ -1,6 +1,8 @@
 import type { AuthService } from "../auth/authService";
 
 const messages = {
+  SCHEDULE_CONTACT_CHANGED:
+    "The linked contact is unavailable for this entity's current Xero connection. Select it again or remove the link while keeping the copied details.",
   SCHEDULE_INVALID:
     "Check the schedule details, active employees and connected entity. Operational jobs use the same single worker for every work period.",
   SCHEDULE_CHANGED: "This schedule changed. Close and reopen it before trying again.",

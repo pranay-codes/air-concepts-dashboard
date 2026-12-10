@@ -289,6 +289,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scheduling/contacts/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read and cache a selected same-entity contact's typed addresses and details; no provider mutation */
+        post: operations["resolveScheduleContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities": {
         parameters: {
             query?: never;
@@ -1090,6 +1107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scheduling/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search up to 20 same-entity Xero contacts; explicit read-only lookup */
+        get: operations["searchScheduleContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scheduling/choices": {
         parameters: {
             query?: never;
@@ -1482,6 +1516,8 @@ export interface components {
             /** Format: int32 */
             version?: number;
             acknowledgement?: string;
+            /** Format: uuid */
+            xeroContactId?: string;
         };
         ScheduleConflict: {
             /** Format: uuid */
@@ -1533,6 +1569,9 @@ export interface components {
             /** Format: uuid */
             xeroQuoteId?: string;
             jobStatus?: string;
+            /** Format: uuid */
+            xeroContactId?: string;
+            xeroContactName?: string;
         };
         ScheduleSave: {
             saved?: boolean;
@@ -1712,6 +1751,24 @@ export interface components {
             version?: number;
             /** Format: uuid */
             quoteItemId?: string;
+        };
+        Resolve: {
+            /** Format: uuid */
+            entityId: string;
+            /** Format: uuid */
+            contactId: string;
+        };
+        ScheduleContactDetails: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            entityId: string;
+            name: string;
+            contactDetails: string;
+            streetAddress: string;
+            postalAddress: string;
+            /** Format: date-time */
+            fetchedAt: string;
         };
         CreateEntity: {
             displayName: string;
@@ -2422,6 +2479,11 @@ export interface components {
             description?: string;
             /** Format: date-time */
             startsAt?: string;
+        };
+        ScheduleContactOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         ScheduleChoice: {
             /** Format: uuid */
@@ -3419,6 +3481,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleEntry"];
+                };
+            };
+        };
+    };
+    resolveScheduleContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolve"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleContactDetails"];
                 };
             };
         };
@@ -4782,6 +4868,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreparationTask"][];
+                };
+            };
+        };
+    };
+    searchScheduleContacts: {
+        parameters: {
+            query: {
+                entityId: string;
+                search: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleContactOption"][];
                 };
             };
         };

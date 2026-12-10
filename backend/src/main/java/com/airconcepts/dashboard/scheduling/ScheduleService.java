@@ -53,7 +53,7 @@ public class ScheduleService {
     access(user,d.entityId());
     repo.lockContext(d.entityId());
     var prior=repo.find(id).orElse(null);
-    String fingerprint=hash(json.writeValueAsString(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),-1,null)));
+    String fingerprint=hash(json.writeValueAsString(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),-1,null,d.xeroContactId())));
     if (d.version()==-1 && prior!=null) {
       if (prior.entityId().equals(d.entityId()) && repo.sameCreate(id,actor(user),fingerprint)) return new ScheduleSave(true,prior,List.of(),null);
       changed();
@@ -67,6 +67,7 @@ public class ScheduleService {
     } else SchedulePolicy.create(user,d.startsAt(),clock.instant());
     var retainedHistorical=prior!=null && SchedulePolicy.manager(user) && prior.startsAt().isBefore(clock.instant()) && d.startsAt().isBefore(clock.instant())?prior.employeeIds():List.<UUID>of();
     if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active employees. Existing inactive employees may be retained only on historical entries.");
+    if(d.xeroContactId()!=null)repo.contactTenant(d.entityId(),d.xeroContactId());
     if (d.kind().equals("OPERATIONAL")) {
       if (d.employeeIds().size()!=1) invalid("An operational job has exactly one worker.");
       if (prior==null?repo.job(d.entityId(),d.jobId()).isEmpty():!repo.existingJob(d.entityId(),d.jobId())) invalid("Choose an existing active vWork job for this entity.");
@@ -128,10 +129,12 @@ public class ScheduleService {
     boolean quoting=d.kind().equals("QUOTING");
     if ((quoting && (d.jobId()!=null || d.responsibleId()==null || !d.employeeIds().contains(d.responsibleId()))) || (!quoting && (d.jobId()==null || d.responsibleId()!=null))) invalid("Check the job or responsible employee.");
     String customer=quoting?text(d.customerName(),500,true):"From vWork job";
-    String contact=quoting?text(d.contactDetails(),2000,true):"Not recorded in local job";
-    String site=quoting?text(d.siteAddress(),2000,true):"Not recorded in local job";
+    String contact=text(d.contactDetails(),2000,quoting);
+    String site=text(d.siteAddress(),2000,quoting);
+    if(!quoting&&contact.isEmpty())contact="Not recorded in local job";
+    if(!quoting&&site.isEmpty())site="Not recorded in local job";
     String description=quoting?text(d.description(),4000,true):"From vWork job";
-    return new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,text(d.notes(),4000,false),d.startsAt(),d.endsAt(),d.employeeIds().stream().sorted().toList(),d.responsibleId(),d.version(),d.acknowledgement());
+    return new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,text(d.notes(),4000,false),d.startsAt(),d.endsAt(),d.employeeIds().stream().sorted().toList(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId());
   }
   private static String text(String value,int max,boolean required) {
     value=value==null?"":value.strip(); if ((required && value.isEmpty()) || value.length()>max || value.chars().anyMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t')) invalid("Check required text fields and their lengths."); return value;

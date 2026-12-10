@@ -141,4 +141,27 @@ class SchedulingPersistenceTest {
       assertThat(jdbc.queryForObject("select count(*) from public.schedule_entries where id=?",Integer.class,id)).isZero();
     } finally {jdbc.update("update public.entities set archived_at=null where id=?",A);}
   }
+  @Test void scheduleContact_linksAreEntityTenantScopedAndDoNotOverwriteScheduleSnapshots() {
+    UUID contact=UUID.randomUUID(),id=UUID.randomUUID();
+    UUID tenant=jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?",UUID.class,A);
+    UUID grant=jdbc.queryForObject("select grant_id from public.xero_entity_connections where entity_id=?",UUID.class,A);
+    var access=new com.airconcepts.dashboard.xero.TenantAccess(A,tenant,grant,"synthetic");
+    var cache=new ScheduleContactRepository(jdbc);
+    var profile=new ScheduleContactService.Details(contact,A,"Xero customer","021 000","1 Contact Street","PO Box 1",NOW);
+    tx.executeWithoutResult(s->cache.remember(DIRECTOR,access,profile));
+    var d=new ScheduleDraft(A,"QUOTING",null,"Customer","Copied phone","Actual visit address","Visit","",NOW.plusSeconds(11000000),NOW.plusSeconds(11003600),List.of(STAFF),STAFF,-1,null,contact);
+    var created=save(id,d).entry();assertThat(created.xeroContactId()).isEqualTo(contact);assertThat(created.xeroContactName()).isEqualTo("Xero customer");
+    tx.executeWithoutResult(s->cache.remember(DIRECTOR,access,new ScheduleContactService.Details(contact,A,"Xero customer","New phone","New contact address","",NOW.plusSeconds(1))));
+    assertThat(service.get(DIRECTOR,id).siteAddress()).isEqualTo("Actual visit address");assertThat(service.get(DIRECTOR,id).contactDetails()).isEqualTo("Copied phone");
+    var other=new ScheduleDraft(B,"QUOTING",null,"Customer","Phone","Address","Visit","",d.startsAt(),d.endsAt(),List.of(OTHER),OTHER,-1,null,contact);
+    assertThatThrownBy(()->save(UUID.randomUUID(),other)).hasMessageContaining("contact");
+    jdbc.update("update public.xero_entity_connections set tenant_id=? where entity_id=?",UUID.randomUUID(),A);
+    try {
+      var edit=new ScheduleDraft(A,"QUOTING",null,d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),"Note",d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),0,null,contact);
+      assertThatThrownBy(()->save(id,edit)).hasMessageContaining("contact");
+      var unlinked=new ScheduleDraft(A,"QUOTING",null,d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),"Note",d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),0,null,null);
+      assertThat(save(id,unlinked).entry().xeroContactId()).isNull();assertThat(service.get(DIRECTOR,id).siteAddress()).isEqualTo("Actual visit address");
+    } finally {jdbc.update("update public.xero_entity_connections set tenant_id=? where entity_id=?",tenant,A);}
+    assertThat(jdbc.queryForObject("select has_table_privilege('authenticated','public.schedule_xero_contacts','SELECT')",Boolean.class)).isFalse();
+  }
 }
