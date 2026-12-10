@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { greenLane, signIn, ENTITY_A, STAFF_A } from "./support/green-lane";
-import { addDays, businessDate, localInput, wallInstant } from "../src/scheduling/calendarModel";
+import {
+  addDays,
+  businessDate,
+  dateLabel,
+  localInput,
+  wallInstant,
+} from "../src/scheduling/calendarModel";
 import type { ScheduleEntry } from "../src/scheduling/contracts";
 import type { Role } from "../src/api/contracts";
 
@@ -197,6 +203,110 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
   return state;
 }
 
+test("FR-01 FR-06 FR-07 contextual editor preserves calendar, focus and unsaved edits", async ({
+  page,
+}) => {
+  await open(page);
+  const calendar = page.getByRole("table", { name: "Weekly employee commitments" });
+  const jobs = page.getByRole("complementary", { name: "Unscheduled jobs" });
+  expect((await jobs.boundingBox())!.x).toBeGreaterThan((await calendar.boundingBox())!.x);
+  await page.screenshot({ path: "../output/playwright/scheduling-week-ux.png", fullPage: true });
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("combobox", { name: "Employee filter", exact: true }).selectOption(OTHER);
+  const slot = page.getByRole("button", { name: /Add schedule Jay Example/ }).last();
+  const label = await slot.getAttribute("aria-label");
+  await slot.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator(".schedule-week")).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "Jay Example", exact: true })).toBeChecked();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Alex Example", exact: true }),
+  ).not.toBeChecked();
+  const start = await dialog.getByLabel("Start (Auckland)", { exact: true }).inputValue();
+  expect(label).toContain(
+    new Intl.DateTimeFormat("en-NZ", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${start.slice(0, 10)}T12:00Z`)),
+  );
+  await page.keyboard.press("Escape");
+  await expect(slot).toBeFocused();
+  await slot.click();
+  await dialog.getByLabel("Customer name", { exact: true }).fill("Keep my draft");
+  page.once("dialog", (d) => d.dismiss());
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByLabel("Customer name", { exact: true })).toHaveValue("Keep my draft");
+  page.once("dialog", (d) => d.accept());
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(slot).toBeFocused();
+  await page.getByRole("button", { name: /Jobs panel/ }).click();
+  await expect(jobs).toHaveCount(0);
+  await expect(calendar).toBeVisible();
+});
+
+test("FR-07 failed saves preserve the draft; modal cannot close during an in-flight save", async ({
+  page,
+}) => {
+  await open(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/scheduling/*", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await held;
+    await route.fulfill({
+      status: 503,
+      json: { code: "SERVICE_UNAVAILABLE", message: "Schedule could not be saved. Try again." },
+    });
+  });
+  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await dialog.getByLabel("Customer name", { exact: true }).fill("Draft client");
+  await dialog.getByLabel("Contact details", { exact: true }).fill("021 123");
+  await dialog.getByLabel("Site address", { exact: true }).fill("Synthetic street");
+  await dialog.getByLabel("Appointment description", { exact: true }).fill("Inspection");
+  await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Close schedule", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("alert")).toBeInViewport();
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await expect(dialog.getByLabel("Customer name", { exact: true })).toHaveValue("Draft client");
+  await expect(dialog.getByRole("button", { name: "Save schedule", exact: true })).toBeEnabled();
+});
+
+test("FR-06 queue job drag pre-fills a worker and updates the panel after confirmed local save", async ({
+  page,
+}) => {
+  const state = await open(page);
+  await nativeDrag(
+    page,
+    page.getByRole("button", { name: /Operations client.*#104/ }),
+    page.getByRole("button", { name: /Add schedule Alex Example/ }).last(),
+  );
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await expect(dialog.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
+  await expect(dialog.getByText("Operational service", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toHaveCount(0);
+  await expect(
+    page.locator(".schedule-event").filter({ hasText: "vWork failed" }).first(),
+  ).toBeVisible();
+  expect(state.saves).toHaveLength(1);
+  await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
+  await expect(page.getByText(/Saved locally.*this entry has not been sent/)).toBeVisible();
+});
+
 async function nativeDrag(
   page: Page,
   source: ReturnType<Page["locator"]>,
@@ -234,7 +344,198 @@ for (const width of [320, 390, 768, 1024, 1440])
       await page.screenshot({ path: "../output/playwright/scheduling-month.png", fullPage: true });
     await page.getByRole("button", { name: "Day", exact: true }).click();
     await expect(page.getByRole("region", { name: "Hourly employee timeline" })).toBeVisible();
+    await page.getByRole("button", { name: "New schedule", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    await dialog.getByRole("button", { name: "Back to calendar", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Close schedule", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
+
+test("FR-01 Day timeline draws duration once and separates overlapping commitments", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const original = state.entries[0]!;
+  const today = businessDate();
+  state.entries = [
+    {
+      ...original,
+      employeeIds: [STAFF_A],
+      customerName: "Morning work",
+      startsAt: wallInstant(`${today}T08:00`),
+      endsAt: wallInstant(`${today}T12:00`),
+    },
+    {
+      ...original,
+      id: "00000000-0000-4000-8000-000000000502",
+      employeeIds: [STAFF_A],
+      customerName: "Overlapping visit",
+      startsAt: wallInstant(`${today}T09:00`),
+      endsAt: wallInstant(`${today}T10:00`),
+    },
+  ];
+  await page.getByRole("button", { name: "Day", exact: true }).click();
+  const morning = page.locator(".schedule-event").filter({ hasText: "Morning work" });
+  const overlap = page.locator(".schedule-event").filter({ hasText: "Overlapping visit" });
+  await expect(morning).toHaveCount(1);
+  await expect(overlap).toHaveCount(1);
+  await expect(morning).toBeVisible();
+  const first = (await morning.boundingBox())!,
+    second = (await overlap.boundingBox())!;
+  expect(first.x + first.width).toBeLessThanOrEqual(second.x);
+  expect(first.height).toBeGreaterThan(second.height * 3);
+  await page.screenshot({ path: "../output/playwright/scheduling-day-ux.png", fullPage: true });
+});
+
+test("FR-07 Day hour keyboard navigation opens the exact selected time", async ({ page }) => {
+  const state = await open(page);
+  await page.getByRole("button", { name: "Day", exact: true }).click();
+  await expect(page.locator(".schedule-event").filter({ hasText: "Synthetic client" })).toHaveCount(
+    2,
+  );
+  const hour = page.getByRole("button", {
+    name: `Add schedule Jay Example ${dateLabel(businessDate())} 10:00 am`,
+    exact: true,
+  });
+  await hour.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await expect(dialog.getByLabel("Start (Auckland)", { exact: true })).toHaveValue(
+    `${businessDate()}T11:00`,
+  );
+  await expect(dialog.getByRole("checkbox", { name: "Jay Example", exact: true })).toBeChecked();
+  expect(state.saves).toHaveLength(0);
+});
+
+test("AC-22 Day view distinguishes both occurrences of the autumn repeated hour", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel("Calendar date", { exact: true }).fill("2026-04-05");
+  await page.getByRole("button", { name: "Day", exact: true }).click();
+  const repeated = page.getByRole("button", {
+    name: /Add schedule Jay Example 5 Apr 2026 02:00 am/,
+  });
+  await expect(repeated).toHaveCount(2);
+  expect(await repeated.nth(0).getAttribute("aria-label")).not.toBe(
+    await repeated.nth(1).getAttribute("aria-label"),
+  );
+  await repeated.nth(1).focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await expect(dialog.getByLabel("Start (Auckland)", { exact: true })).toHaveValue(
+    "2026-04-05T02:00",
+  );
+  await expect(
+    dialog.getByRole("combobox", { name: "Start daylight-saving offset", exact: true }),
+  ).toHaveValue("1");
+});
+
+test("AC-22 dragging into a missing spring hour preserves the original schedule", async ({
+  page,
+}) => {
+  const state = await open(page);
+  state.entries[0]!.startsAt = wallInstant("2026-09-26T02:30");
+  state.entries[0]!.endsAt = wallInstant("2026-09-26T03:30");
+  await page.getByLabel("Calendar date", { exact: true }).fill("2026-09-26");
+  await nativeDrag(
+    page,
+    page.locator(".schedule-event").first(),
+    page.getByRole("button", { name: "Add schedule Jay Example 27 Sept 2026", exact: true }),
+  );
+  await expect(page.getByText(/That Auckland time does not exist/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(state.saves).toHaveLength(0);
+  expect(state.entries[0]!.startsAt).toBe("2026-09-25T14:30:00.000Z");
+});
+
+test("FR-06 refresh updates the jobs queue and search alone does not dirty a new schedule", async ({
+  page,
+}) => {
+  const state = await open(page);
+  state.entries.push({
+    ...state.entries[0]!,
+    id: "00000000-0000-4000-8000-000000000503",
+    jobId: OP_JOB,
+  });
+  await page.getByRole("button", { name: "Refresh calendar", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await page.getByLabel("Search Xero contacts", { exact: true }).fill("Lookup only");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "New schedule", exact: true })).toHaveCount(0);
+});
+
+test("FR-07 Enter in contact, quote or job search never submits a schedule", async ({ page }) => {
+  const state = await open(page);
+  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await dialog.getByLabel("Customer name", { exact: true }).fill("Search client");
+  await dialog.getByLabel("Contact details", { exact: true }).fill("021 123");
+  await dialog.getByLabel("Site address", { exact: true }).fill("Synthetic street");
+  await dialog.getByLabel("Appointment description", { exact: true }).fill("Visit");
+  const contacts = dialog.getByLabel("Search Xero contacts", { exact: true });
+  await contacts.fill("Contact lookup");
+  await contacts.press("Enter");
+  await expect(dialog).toBeVisible();
+  expect(state.saves).toHaveLength(0);
+  await dialog.getByText("Reuse customer name from an existing quote", { exact: true }).click();
+  const quotes = dialog.getByRole("searchbox", {
+    name: "Search quote number or customer",
+    exact: true,
+  });
+  await quotes.fill("Quote lookup");
+  await quotes.press("Enter");
+  await expect(dialog).toBeVisible();
+  expect(state.saves).toHaveLength(0);
+  await dialog
+    .getByRole("combobox", { name: "Activity type", exact: true })
+    .selectOption("OPERATIONAL");
+  await dialog
+    .getByRole("button", { name: "104 · Operations client · Unscheduled", exact: true })
+    .click();
+  await expect(dialog.getByLabel("Start (Auckland)", { exact: true })).toBeFocused();
+  await dialog.getByText("Change selected job", { exact: true }).click();
+  const jobs = dialog.getByRole("searchbox", {
+    name: "Search job number or customer",
+    exact: true,
+  });
+  await jobs.fill("Job lookup");
+  await jobs.press("Enter");
+  await expect(dialog).toBeVisible();
+  expect(state.saves).toHaveLength(0);
+});
+
+test("FR-07 dropping a queue job on an occupied card still opens conflict review", async ({
+  page,
+}) => {
+  const state = await open(page);
+  state.requireConflictAck = true;
+  await nativeDrag(
+    page,
+    page.getByRole("button", { name: /Operations client.*#104/ }),
+    page.locator(".schedule-event").first(),
+  );
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(
+    dialog.getByRole("region", { name: "Scheduling conflicts", exact: true }),
+  ).toBeFocused();
+  await expect(
+    dialog.getByRole("region", { name: "Scheduling conflicts", exact: true }),
+  ).toBeInViewport();
+  await dialog.getByRole("checkbox", { name: /I acknowledge these conflicts/ }).check();
+  await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
 test("AC-03 quoting form saves once and keeps both assignments", async ({ page }) => {
   const state = await open(page);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
@@ -345,9 +646,7 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
 
 test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", async ({ page }) => {
   const state = await open(page);
-  await page
-    .getByRole("button", { name: "104 · Operations client · Unscheduled", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Operations client.*#104/ }).click();
   await expect(page.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
   await page.getByLabel("Search Xero contacts", { exact: true }).fill("Linked");
   await page.getByRole("button", { name: "Linked Xero customer", exact: true }).click();
@@ -367,9 +666,7 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Cancel commitment", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "104 · Operations client · Unscheduled", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toBeVisible();
   expect(state.saves).toHaveLength(2);
   for (const save of state.saves) {
     expect(save.jobId).toBe(OP_JOB);
@@ -380,6 +677,33 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   expect(state.cancelled).toBe(1);
   expect(state.entries.filter((e) => e.jobId === OP_JOB)).toHaveLength(1);
   expect(state.entries.find((e) => e.jobId === OP_JOB)?.customerName).toBe("Operations client");
+});
+
+test("FR-04 multiple work periods keep the existing job and its single worker", async ({
+  page,
+}) => {
+  const state = await open(page);
+  await page.getByRole("button", { name: /Operations client.*#104/ }).click();
+  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await dialog
+    .getByRole("combobox", { name: "Activity type", exact: true })
+    .selectOption("OPERATIONAL");
+  await dialog
+    .getByRole("button", { name: "104 · Operations client · Scheduled", exact: true })
+    .click();
+  const tomorrow = addDays(businessDate(), 1);
+  await dialog.getByLabel("Start (Auckland)", { exact: true }).fill(`${tomorrow}T08:00`);
+  await dialog.getByLabel("End (Auckland)", { exact: true }).fill(`${tomorrow}T09:00`);
+  await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const periods = state.entries.filter((entry) => entry.jobId === OP_JOB);
+  expect(periods).toHaveLength(2);
+  expect(periods[0]!.id).not.toBe(periods[1]!.id);
+  for (const period of periods) expect(period.employeeIds).toEqual([STAFF_A]);
+  expect(state.saves).toHaveLength(2);
 });
 
 test("AC-10 conflicts need explicit acknowledgement before the save succeeds", async ({ page }) => {
@@ -428,7 +752,10 @@ test("FR-07 native duration resize changes the shared end without moving its sta
   await nativeDrag(
     page,
     page.getByRole("button", { name: "Change duration Synthetic client", exact: true }).first(),
-    page.getByRole("button", { name: `Add schedule Jay Example ${today}T10:00`, exact: true }),
+    page.getByRole("button", {
+      name: `Add schedule Jay Example ${dateLabel(today)} 10:00 am`,
+      exact: true,
+    }),
   );
   await expect(page.getByRole("heading", { name: "Schedule details" })).toBeVisible();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
