@@ -365,6 +365,8 @@ export function MyWork({
           subject={profile.subject}
           entityId={entityId}
           onOpen={onOpenSchedule}
+          allowedEntities={authorised}
+          onAccessDenied={onAccessDenied}
         />
       ) : null}
       {resource.error ? (

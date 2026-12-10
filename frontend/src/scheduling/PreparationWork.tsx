@@ -3,6 +3,7 @@ import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
 import { dateLabel, localInput } from "./calendarModel";
+import { isAccessFailure } from "../api/client";
 
 /** Quote preparation shares My Work, while remaining separate from acceptance/follow-up/invoicing. */
 export function PreparationWork({
@@ -10,15 +11,33 @@ export function PreparationWork({
   subject,
   entityId,
   onOpen,
+  allowedEntities,
+  onAccessDenied,
 }: {
   api: DashboardApi;
   subject: string;
   entityId: string | null;
   onOpen(entity: string, id: string): void;
+  allowedEntities: string[];
+  onAccessDenied(): void;
 }) {
-  const load = useCallback((signal: AbortSignal) => api.preparationTasks(signal), [api]);
-  const resource = useResource(`preparation:${subject}:${entityId ?? "all"}`, load);
-  const tasks = resource.data?.filter((t) => !entityId || t.entityId === entityId) ?? [];
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        return await api.preparationTasks(signal);
+      } catch (error) {
+        if (!signal.aborted && isAccessFailure(error)) onAccessDenied();
+        throw error;
+      }
+    },
+    [api, onAccessDenied],
+  );
+  const scope = JSON.stringify([...allowedEntities].sort());
+  const resource = useResource(`preparation:${subject}:${entityId ?? "all"}:${scope}`, load);
+  const tasks =
+    resource.data?.filter(
+      (t) => allowedEntities.includes(t.entityId) && (!entityId || t.entityId === entityId),
+    ) ?? [];
   return (
     <section className="card">
       <h2>Quotes to prepare</h2>

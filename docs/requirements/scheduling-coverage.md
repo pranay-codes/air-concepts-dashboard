@@ -40,7 +40,8 @@ Baseline: [requirements](../specs/scheduling-requirements.md), including the 10 
 - `npm run lint --silent`, `npm run typecheck --silent`, `npm run api:check --silent` — passed. `npm audit --audit-level=high` — zero vulnerabilities.
 - Latest `npx playwright test scheduling.spec.ts` — **7/7 passed** against a fresh production build, including all five viewport widths. The screenshot in `docs/images/scheduling-month.png` uses synthetic data. Vite reports an existing main-chunk size warning; the scheduling route is lazy loaded (~7 KB gzip).
 - Independent review completed; its dirty-form workflow data-loss finding was reproduced with a failing test and fixed. Reviewer found no remaining actionable findings on read-through. This is an independent agent review, not a separate Claude-tool review.
-- PR #146 is open against main. CI disposable-database and full-suite results are pending; hosted Test acceptance and provider verification remain separate gates.
+- Final cache-isolation check: a new failing test reproduced a quote-preparation task remaining visible after its entity was removed from authorised scope. PreparationWork now keys reads by the authorised entity set, masks removed entities immediately and propagates access failures. `npx vitest run src/scheduling --maxWorkers=1 --reporter=dot` — **8/8 passed across 4 files**; typecheck passed after the fix.
+- PR #146 tracks final CI results for the exact pushed commit. Its frontend job and clean-database migration/seed/schema validation have already passed; full backend disposable-PostgreSQL and browser results are mandatory before handoff. Hosted Test acceptance and provider verification remain separate gates.
 
 ## Decisions and deployment constraints
 
