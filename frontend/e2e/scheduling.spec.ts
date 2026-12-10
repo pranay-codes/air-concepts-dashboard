@@ -115,9 +115,21 @@ test("AC-11 shared-entry drag opens a confirmation form and cancel preserves sta
   page,
 }) => {
   const state = await open(page);
+  // Keep both employee rows visible so scrolling cannot move the source during the gesture.
+  await page.setViewportSize({ width: 1440, height: 1200 });
   const entry = page.locator(".schedule-event").first();
   const slot = page.getByRole("button", { name: /Add schedule Jay Example/ }).last();
-  await entry.dragTo(slot);
+  await slot.scrollIntoViewIfNeeded();
+  await expect(entry).toBeInViewport();
+  await expect(slot).toBeInViewport();
+  const target = await slot.boundingBox();
+  if (!target) throw new Error("The calendar drop target has no visible bounds");
+  // Native pointer gesture with two moves at the target, as required for dragover across engines.
+  await entry.hover();
+  await page.mouse.down();
+  await page.mouse.move(target.x + 8, target.y + 8, { steps: 12 });
+  await page.mouse.move(target.x + 12, target.y + 12, { steps: 2 });
+  await page.mouse.up();
   await expect(page.getByRole("heading", { name: "Schedule details" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Jay Example", exact: true })).toBeChecked();
