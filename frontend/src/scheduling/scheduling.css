@@ -32,9 +32,7 @@
   border-radius: 8px;
   align-items: end;
 }
-.schedule-filters label,
-.schedule-fields label,
-.schedule-editor > form > fieldset > label {
+.schedule-filters label {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -46,41 +44,6 @@
 }
 .schedule-check input {
   width: auto;
-}
-.schedule-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-block: 16px;
-}
-.schedule-editor fieldset {
-  border: 1px solid var(--divider);
-  padding: 16px;
-  min-width: 0;
-  margin-block: 16px;
-}
-.schedule-editor input:not([type="checkbox"]):not([type="radio"]),
-.schedule-editor select,
-.schedule-editor textarea {
-  width: 100%;
-}
-.schedule-people {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.schedule-people label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 4px 8px;
-  border: 1px solid var(--boundary);
-  border-radius: 8px;
-}
-.schedule-people label:has(input:checked) {
-  background: var(--selected);
-  border-color: var(--accent);
 }
 .schedule-range {
   display: flex;
@@ -493,34 +456,6 @@
   background: #fdece9;
   padding: 12px;
 }
-.schedule-modal {
-  width: min(820px, 100%);
-  position: relative;
-}
-.schedule-modal > h2 {
-  padding-right: 44px;
-}
-.schedule-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 0;
-  width: 44px;
-  font-size: 24px;
-  border: 0;
-}
-.schedule-modal .schedule-editor {
-  min-width: 0;
-}
-.schedule-editor > form > .schedule-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding: 12px 0;
-  margin-bottom: 0;
-  background: var(--surface);
-  border-top: 1px solid var(--divider);
-}
 @media (width < 75rem) {
   .schedule-layout.with-jobs {
     grid-template-columns: minmax(0, 1fr) 240px;
@@ -539,15 +474,5 @@
   }
   .schedule-toolbar button {
     padding-inline: 8px;
-  }
-  .schedule-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .schedule-modal {
-    padding: 16px;
-  }
-  .schedule-editor > form > .schedule-actions {
-    bottom: 0;
-    margin-bottom: 0;
   }
 }

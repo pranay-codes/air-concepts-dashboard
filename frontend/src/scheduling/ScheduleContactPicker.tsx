@@ -4,6 +4,7 @@ import { isAccessFailure, ApiError } from "../api/client";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
 import type { ScheduleContactDetails } from "./contracts";
+import { ScheduleCombobox } from "./ScheduleCombobox";
 
 /** Explicit read-only Xero lookup; resolve responses cannot cross an entity change. */
 export function ScheduleContactPicker({
@@ -81,62 +82,45 @@ export function ScheduleContactPicker({
       }
     }
   }
+  const matches = term.length >= 2 ? (resource.data ?? []) : [];
   return (
-    <section className="schedule-search" aria-label="Linked Xero contact">
-      <h3>Xero contact (optional)</h3>
+    <section className="schedule-contact" aria-label="Linked Xero contact">
       {selected ? (
-        <p>
-          Linked contact: <strong>{selected.name}</strong>{" "}
-          <button type="button" disabled={resolving} onClick={onUnlink}>
+        <p className="schedule-chip">
+          <span>
+            Linked contact: <strong>{selected.name}</strong>
+          </span>
+          <button type="button" className="text-button" disabled={resolving} onClick={onUnlink}>
             Remove contact link
           </button>
         </p>
       ) : null}
-      <label>
-        Search Xero contacts
-        <input
-          value={query}
-          maxLength={100}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.preventDefault();
-          }}
-          disabled={resolving}
-          onChange={(e) => {
-            e.stopPropagation();
-            setQuery(e.target.value);
-          }}
-        />
-      </label>
-      <p className="supporting">
-        Search at least 2 characters. Selecting a contact fills its available details and physical
-        address. Check the site address before saving. Up to 20 matches are shown; narrow your
-        search for more specific results.
-      </p>
+      <ScheduleCombobox
+        label="Search Xero contacts (optional)"
+        placeholder="Type to fill contact details and address"
+        disabled={resolving}
+        value={query}
+        onValueChange={setQuery}
+        options={matches.map((contact) => ({ id: contact.id, title: contact.name }))}
+        onSelect={(id) => void choose(id)}
+        status={
+          query.trim().length === 1
+            ? "Type at least 2 characters."
+            : term.length >= 2 && resource.status === "loading"
+              ? "Searching Xero contacts…"
+              : term.length >= 2 && resource.status === "success" && !matches.length
+                ? "No matching Xero contacts. You can enter the details manually."
+                : matches.length >= 20
+                  ? "Showing 20 matches. Type more to narrow them."
+                  : undefined
+        }
+      />
       {resolving ? <p role="status">Reading contact details from Xero…</p> : null}
       {error ? (
         <Failure error={error} onRetry={() => setError(null)} label="Dismiss contact error" />
       ) : null}
       {term.length >= 2 && resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry contact search" />
-      ) : null}
-      {term.length >= 2 && resource.status === "loading" ? (
-        <p role="status">Searching Xero contacts…</p>
-      ) : null}
-      {term.length >= 2 && resource.data ? (
-        <>
-          <ul>
-            {resource.data.map((contact) => (
-              <li key={contact.id}>
-                <button type="button" disabled={resolving} onClick={() => void choose(contact.id)}>
-                  {contact.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!resource.data.length ? (
-            <p>No matching Xero contacts. You can enter the details manually.</p>
-          ) : null}
-        </>
       ) : null}
     </section>
   );
