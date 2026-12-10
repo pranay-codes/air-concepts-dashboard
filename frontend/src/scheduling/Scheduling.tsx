@@ -13,7 +13,6 @@ import {
   canEdit,
   dateLabel,
   localInput,
-  overlaps,
   timeLabel,
   wallInstant,
   navigateDate,
@@ -23,6 +22,7 @@ import {
 import type { ScheduleChoice, ScheduleEntry } from "./contracts";
 import { ScheduleForm, type ScheduleSelection } from "./ScheduleForm";
 import { ScheduleSearch } from "./ScheduleSearch";
+import { ScheduleCalendar } from "./ScheduleCalendar";
 import "./scheduling.css";
 
 export default function Scheduling({
@@ -54,6 +54,9 @@ export default function Scheduling({
   const [dirty, setDirty] = useState(false);
   const [targetError, setTargetError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(true);
+  const [queueRevision, setQueueRevision] = useState(0);
   const newButton = useRef<HTMLButtonElement>(null);
   const range = calendarRange(day, view);
   const accessKey = entities
@@ -75,7 +78,12 @@ export default function Scheduling({
     JSON.stringify([profile.subject, profile.role, accessKey, range]),
     load,
   );
-  useRefreshOnSync(resource.revalidate, null);
+  const { revalidate } = resource;
+  const refreshAll = useCallback(() => {
+    revalidate();
+    setQueueRevision((value) => value + 1);
+  }, [revalidate]);
+  useRefreshOnSync(refreshAll, null);
   useEffect(() => {
     if (!target) return;
     const controller = new AbortController();
@@ -107,7 +115,6 @@ export default function Scheduling({
     if (dirty && !window.confirm("Discard unsaved scheduling changes?")) return;
     setSelection(null);
     setPageDirty(false);
-    setTimeout(() => newButton.current?.focus(), 0);
   }
   function open(entry: ScheduleEntry) {
     setSelection({ id: entry.id, entry, day: localInput(entry.startsAt).slice(0, 10) });
@@ -125,6 +132,7 @@ export default function Scheduling({
       id: crypto.randomUUID(),
       day: date,
       employeeId,
+      entityId: entityFilter || undefined,
       job,
       startsAt,
       endsAt: new Date(Date.parse(startsAt) + 3600000).toISOString(),
@@ -144,7 +152,19 @@ export default function Scheduling({
     if (id) {
       const entry = entries.find((e) => e.id === id);
       if (!entry || !canEdit(profile, entry)) return;
-      const slotStart = exactStart ?? wallInstant(`${date}T${String(hour).padStart(2, "0")}:00`);
+      let slotStart: string;
+      try {
+        slotStart =
+          exactStart ??
+          wallInstant(
+            `${date}T${resizeId ? `${String(hour).padStart(2, "0")}:00` : localInput(entry.startsAt).slice(11)}`,
+          );
+      } catch {
+        setNotice(
+          "That Auckland time does not exist because of daylight saving. Choose another slot or edit the time in the schedule form.",
+        );
+        return;
+      }
       const startsAt = resizeId ? entry.startsAt : slotStart;
       const endsAt = new Date(
         resizeId
@@ -187,7 +207,7 @@ export default function Scheduling({
         </span>
       );
     return (
-      <div key={entry.id}>
+      <div key={entry.id} className="schedule-activity">
         <button
           type="button"
           className={`schedule-event ${entry.kind === "QUOTING" ? "quoting" : "operational"}${clashes ? " has-conflict" : ""}`}
@@ -199,23 +219,34 @@ export default function Scheduling({
         >
           <strong>
             {entry.kind === "QUOTING" ? "Quoting" : "Job"} ·{" "}
-            {entry.externalJobId ?? entry.customerName}
+            {entry.externalJobId
+              ? `${entry.externalJobId} · ${entry.customerName}`
+              : entry.customerName}
           </strong>
-          <span>
-            {entry.entityName} · {timeLabel(entry.startsAt)}–{timeLabel(entry.endsAt)}
+          <span className="schedule-event-time">
+            {localInput(entry.startsAt).slice(0, 10) !== localInput(entry.endsAt).slice(0, 10)
+              ? `${dateLabel(localInput(entry.startsAt).slice(0, 10))} ${timeLabel(entry.startsAt)} – ${dateLabel(localInput(entry.endsAt).slice(0, 10))} ${timeLabel(entry.endsAt)}`
+              : `${timeLabel(entry.startsAt)}–${timeLabel(entry.endsAt)}`}
           </span>
-          {!employee ? (
+          <span>{entry.entityName}</span>
+          {!employee && view !== "Month" ? (
             <span>
               {entry.employeeIds
                 .map((id) => employees.find((e) => e.id === id)?.name ?? "Inactive employee")
                 .join(", ")}
             </span>
           ) : null}
-          <span>
-            {entry.status.replaceAll("_", " ")}
-            {clashes ? " · Conflict" : ""}
-            {entry.syncStatus ? ` · vWork ${entry.syncStatus.toLowerCase()}` : ""}
-          </span>
+          {entry.status !== "SCHEDULED" || clashes || entry.syncStatus ? (
+            <span
+              className={entry.syncStatus === "FAILED" || clashes ? "schedule-event-warning" : ""}
+            >
+              {entry.status !== "SCHEDULED"
+                ? entry.status[0] + entry.status.slice(1).toLowerCase().replaceAll("_", " ")
+                : ""}
+              {clashes ? " · Conflict" : ""}
+              {entry.syncStatus ? ` · vWork ${entry.syncStatus.toLowerCase()}` : ""}
+            </span>
+          ) : null}
         </button>
         {view === "Day" && canEdit(profile, entry) ? (
           <button
@@ -227,7 +258,7 @@ export default function Scheduling({
             }}
             onClick={() => open(entry)}
             aria-label={`Change duration ${entry.customerName}`}
-            className="schedule-slot"
+            className="schedule-resize"
           >
             Change duration ↔
           </button>
@@ -235,68 +266,67 @@ export default function Scheduling({
       </div>
     );
   }
-  function onDay(entry: ScheduleEntry, date: string) {
-    return overlaps(
-      entry.startsAt,
-      entry.endsAt,
-      wallInstant(`${date}T00:00`),
-      wallInstant(`${addDays(date, 1)}T00:00`),
-    );
-  }
   const shownEmployees = employees.filter(
     (e) =>
       (e.active || entries.some((s) => s.employeeIds.includes(e.id))) &&
       (!employeeFilter || e.id === employeeFilter),
   );
-  const days = Array.from({ length: view === "Month" ? 42 : view === "Week" ? 7 : 1 }, (_, i) =>
-    addDays(range.from, i),
-  );
-  const dayStart = Date.parse(wallInstant(`${day}T00:00`));
-  const dayEnd = Date.parse(wallInstant(`${addDays(day, 1)}T00:00`));
-  const hours = Array.from({ length: (dayEnd - dayStart) / 3600000 }, (_, i) =>
-    new Date(dayStart + i * 3600000).toISOString(),
-  );
-  if (selection)
-    return (
-      <ScheduleForm
-        key={selection.id}
-        api={api}
-        profile={profile}
-        entities={entities}
-        employees={employees}
-        selection={selection}
-        onClose={close}
-        onSaved={() => {
-          setSelection(null);
-          setPageDirty(false);
-          resource.refresh();
-          setNotice("Schedule saved. Operational entries show their separate vWork sync status.");
-        }}
-        onAccessDenied={onAccessDenied}
-        onDirty={setPageDirty}
-        onOpenJob={onOpenJob}
-      />
-    );
+  const filterCount = [entityFilter, employeeFilter, type, showCancelled].filter(Boolean).length;
+  function saved() {
+    setSelection(null);
+    setPageDirty(false);
+    resource.revalidate();
+    setQueueRevision((value) => value + 1);
+    setNotice("Schedule updated. Check each operational entry for its separate vWork sync status.");
+    return newButton.current;
+  }
   return (
-    <section aria-labelledby="scheduling-heading">
+    <section className="scheduling-workspace" aria-labelledby="scheduling-heading">
       <PageHeader
         title="Scheduling"
         headingId="scheduling-heading"
-        context="All authorised connected entities · Pacific/Auckland"
+        context="Shared commitments across authorised entities · Pacific/Auckland"
+        actions={
+          <button
+            ref={newButton}
+            type="button"
+            className="primary"
+            onClick={() => create(day, employeeFilter || undefined)}
+          >
+            <span aria-hidden="true">+</span> New schedule
+          </button>
+        }
       />
-      <p className="schedule-sync-warning">
-        Operational allocation is saved locally. vWork multi-period synchronisation requires
-        provider confirmation; entries are marked Failed until a supported mapping is available.
-      </p>
-      {notice ? <p role="status">{notice}</p> : null}
-      {targetError ? (
-        <Failure
-          error={targetError}
-          onRetry={() => setTargetError(null)}
-          label="Dismiss entry error"
-        />
-      ) : null}
       <div className="schedule-toolbar">
+        <div role="group" aria-label="Calendar navigation">
+          <button type="button" onClick={() => setDay(businessDate())}>
+            Today
+          </button>
+          <button
+            type="button"
+            aria-label="Previous"
+            title="Previous period"
+            onClick={() => setDay(navigateDate(day, view, -1))}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            aria-label="Next"
+            title="Next period"
+            onClick={() => setDay(navigateDate(day, view, 1))}
+          >
+            ›
+          </button>
+        </div>
+        <label className="schedule-date-picker">
+          <span className="visually-hidden">Calendar date</span>
+          <input
+            type="date"
+            value={day}
+            onChange={(e) => e.target.value && setDay(e.target.value)}
+          />
+        </label>
         <div role="group" aria-label="Calendar view">
           {(["Day", "Week", "Month"] as const).map((mode) => (
             <button
@@ -309,266 +339,217 @@ export default function Scheduling({
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => setDay(navigateDate(day, view, -1))}>
-          Previous
-        </button>
-        <button type="button" onClick={() => setDay(businessDate())}>
-          Today
-        </button>
-        <label>
-          Calendar date
-          <input
-            type="date"
-            value={day}
-            onChange={(e) => e.target.value && setDay(e.target.value)}
-          />
-        </label>
-        <button type="button" onClick={() => setDay(navigateDate(day, view, 1))}>
-          Next
-        </button>
-        <button ref={newButton} type="button" onClick={() => create()}>
-          New schedule
-        </button>
-        <button type="button" onClick={resource.refresh}>
-          Refresh calendar
-        </button>
-      </div>
-      <div className="schedule-filters">
-        <label>
-          Entity filter
-          <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
-            <option value="">All entities</option>
-            {entities.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.displayName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Employee filter
-          <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
-            <option value="">All employees</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Activity filter
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">All activities</option>
-            <option value="QUOTING">Quoting appointments</option>
-            <option value="OPERATIONAL">Operational jobs</option>
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={showCancelled}
-            onChange={(e) => setCancelled(e.target.checked)}
-          />
-          Show cancelled history
-        </label>
         <button
           type="button"
-          onClick={() => {
-            setEntityFilter("");
-            setEmployeeFilter("");
-            setType("");
-            setCancelled(false);
-          }}
+          aria-expanded={filtersOpen}
+          aria-controls="schedule-filters"
+          onClick={() => setFiltersOpen(!filtersOpen)}
         >
-          Clear filters
+          Filters{filterCount ? ` (${filterCount})` : ""}
+        </button>
+        <button
+          type="button"
+          aria-expanded={jobsOpen}
+          aria-controls="schedule-jobs"
+          onClick={() => setJobsOpen(!jobsOpen)}
+        >
+          Jobs panel {jobsOpen ? "›" : "‹"}
+        </button>
+        <button type="button" disabled={resource.status === "refreshing"} onClick={refreshAll}>
+          {resource.status === "refreshing" ? "Refreshing…" : "Refresh calendar"}
         </button>
       </div>
-      <p>
-        {dateLabel(range.from)}–{dateLabel(addDays(range.to, -1))}. A free slot means no recorded
-        commitment; leave and working hours are not modelled.
-      </p>
-      {resource.status === "loading" ? <Loading label="Loading local schedules…" /> : null}
-      {resource.error ? (
-        <Failure error={resource.error} onRetry={resource.refresh} label="Retry calendar" />
-      ) : null}
-      {resource.data?.truncated ? (
-        <p role="alert">
-          This range exceeds 2,000 entries. Choose a smaller date range. Conflict checks still
-          include all commitments.
-        </p>
-      ) : null}
-      {resource.data ? (
-        <div aria-busy={resource.status === "refreshing"}>
-          {!shownEmployees.length ? (
-            <p>No employees are available for this view.</p>
-          ) : view === "Month" ? (
-            <div className="schedule-month" role="region" aria-label="Month calendar">
-              {days.map((date) => (
-                <section
-                  key={date}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => drop(e, date)}
-                >
-                  <button type="button" className="schedule-slot" onClick={() => create(date)}>
-                    {dateLabel(date)} · Add
-                  </button>
-                  {active
-                    .filter(
-                      (entry) =>
-                        onDay(entry, date) &&
-                        (!employeeFilter || entry.employeeIds.includes(employeeFilter)),
-                    )
-                    .map((entry) => eventButton(entry))}
-                </section>
+      {filtersOpen ? (
+        <div id="schedule-filters" className="schedule-filters">
+          <label>
+            Entity filter
+            <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
+              <option value="">All entities</option>
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.displayName}
+                </option>
               ))}
-            </div>
-          ) : view === "Week" ? (
-            <div
-              className="schedule-scroll"
-              role="region"
-              aria-label="Weekly employee calendar"
-              tabIndex={0}
-            >
-              <table className="schedule-week">
-                <caption>Weekly employee commitments</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Employee</th>
-                    {days.map((date) => (
-                      <th key={date} scope="col">
-                        {dateLabel(date)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownEmployees.map((person) => (
-                    <tr key={person.id}>
-                      <th scope="row">{person.name}</th>
-                      {days.map((date) => (
-                        <td
-                          key={date}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => drop(e, date, person.id)}
-                        >
-                          <button
-                            type="button"
-                            className="schedule-slot"
-                            onClick={() => create(date, person.id)}
-                            aria-label={`Add schedule ${person.name} ${dateLabel(date)}`}
-                          >
-                            + Add
-                          </button>
-                          {active
-                            .filter(
-                              (entry) =>
-                                entry.employeeIds.includes(person.id) && onDay(entry, date),
-                            )
-                            .map((entry) => eventButton(entry, person.id))}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div
-              className="schedule-scroll"
-              role="region"
-              aria-label="Hourly employee timeline"
-              tabIndex={0}
-            >
-              <table className="schedule-day">
-                <caption>{dateLabel(day)} · Auckland hourly timeline</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Employee</th>
-                    {hours.map((hour) => (
-                      <th key={hour} scope="col">
-                        {timeLabel(hour)}{" "}
-                        {hours.length !== 24
-                          ? new Intl.DateTimeFormat("en-NZ", {
-                              timeZone: "Pacific/Auckland",
-                              timeZoneName: "shortOffset",
-                            })
-                              .formatToParts(new Date(hour))
-                              .find((p) => p.type === "timeZoneName")?.value
-                          : ""}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownEmployees.map((person) => (
-                    <tr key={person.id}>
-                      <th scope="row">{person.name}</th>
-                      {hours.map((hour) => {
-                        const wall = localInput(hour);
-                        const start = hour;
-                        const end = new Date(Date.parse(start) + 3600000).toISOString();
-                        return (
-                          <td
-                            key={hour}
-                            onDragOver={(e) => e.preventDefault()}
-                            onDrop={(e) => drop(e, day, person.id, 8, start)}
-                          >
-                            <button
-                              type="button"
-                              className="schedule-slot"
-                              onClick={() => create(day, person.id, undefined, 8, start)}
-                              aria-label={`Add schedule ${person.name} ${wall}`}
-                            >
-                              +
-                            </button>
-                            {active
-                              .filter(
-                                (entry) =>
-                                  entry.employeeIds.includes(person.id) &&
-                                  overlaps(entry.startsAt, entry.endsAt, start, end),
-                              )
-                              .map((entry) => eventButton(entry, person.id))}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+            </select>
+          </label>
+          <label>
+            Employee filter
+            <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
+              <option value="">All employees</option>
+              {employees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Activity filter
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">All activities</option>
+              <option value="QUOTING">Quoting appointments</option>
+              <option value="OPERATIONAL">Operational jobs</option>
+            </select>
+          </label>
+          <label className="schedule-check">
+            <input
+              type="checkbox"
+              checked={showCancelled}
+              onChange={(e) => setCancelled(e.target.checked)}
+            />
+            Show cancelled history
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setEntityFilter("");
+              setEmployeeFilter("");
+              setType("");
+              setCancelled(false);
+            }}
+          >
+            Clear filters
+          </button>
         </div>
       ) : null}
-      <section className="card schedule-queue">
-        <h2>Unscheduled jobs</h2>
-        <p>
-          Browse active jobs across authorised connected entities. Select or drag a job onto a
-          calendar slot. Scheduled jobs remain available through New schedule for additional work
-          periods.
+      <div className="schedule-range">
+        <strong>
+          {view === "Month"
+            ? new Intl.DateTimeFormat("en-NZ", {
+                month: "long",
+                year: "numeric",
+                timeZone: "UTC",
+              }).format(new Date(`${day}T12:00Z`))
+            : view === "Day"
+              ? dateLabel(day)
+              : `${dateLabel(range.from)} – ${dateLabel(addDays(range.to, -1))}`}
+        </strong>
+        <span>
+          {
+            active
+              .filter(visibleType)
+              .filter((e) => !employeeFilter || e.employeeIds.includes(employeeFilter)).length
+          }{" "}
+          commitments{filterCount ? " · Filters applied; other commitments appear as Busy" : ""}
+        </span>
+      </div>
+      {notice ? (
+        <p role="status" className="schedule-notice">
+          {notice}
         </p>
-        <label>
-          Queue entity
-          <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
-            <option value="">All entities</option>
-            {entities.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.displayName}
-              </option>
-            ))}
-          </select>
-        </label>
-        {
-          <ScheduleSearch
-            key={entityFilter}
-            api={api}
-            entityId={entityFilter}
-            type="JOBS"
-            queue
-            onChoose={(job) => create(day, undefined, job)}
-          />
-        }
-      </section>
+      ) : null}
+      {targetError ? (
+        <Failure
+          error={targetError}
+          onRetry={() => setTargetError(null)}
+          label="Dismiss entry error"
+        />
+      ) : null}
+      <div className={`schedule-layout${jobsOpen ? " with-jobs" : ""}`}>
+        <div className="schedule-calendar-pane" aria-busy={resource.status === "refreshing"}>
+          {resource.status === "loading" ? <Loading label="Loading local schedules…" /> : null}
+          {resource.error ? (
+            <Failure error={resource.error} onRetry={resource.refresh} label="Retry calendar" />
+          ) : null}
+          {resource.data?.truncated ? (
+            <p role="alert">
+              This range exceeds 2,000 entries. Choose a smaller date range. Conflict checks still
+              include all commitments.
+            </p>
+          ) : null}
+          {resource.data ? (
+            <ScheduleCalendar
+              day={day}
+              view={view}
+              from={range.from}
+              employees={shownEmployees}
+              entries={active.filter(
+                (e) => !employeeFilter || e.employeeIds.includes(employeeFilter),
+              )}
+              renderEntry={eventButton}
+              onCreate={(date, employee, start) => create(date, employee, undefined, 8, start)}
+              onDrop={(event, date, employee, start) => drop(event, date, employee, 8, start)}
+              onDay={(date) => {
+                setDay(date);
+                setView("Day");
+              }}
+            />
+          ) : null}
+          <div className="schedule-legend">
+            <span className="quoting">Quoting appointment</span>
+            <span className="operational">Operational job</span>
+            <span className="busy">Other commitment</span>
+          </div>
+          <p className="supporting schedule-help">
+            Select an empty slot to schedule. Empty slots mean no recorded commitment, not confirmed
+            availability. Select a card to view or change it; dragging opens the same form for
+            confirmation.
+          </p>
+          {view === "Day" ? (
+            <p className="supporting schedule-help">
+              Keyboard: use Up/Down arrows to choose an hour, Home/End for the start/end of day, and
+              Enter to schedule.
+            </p>
+          ) : null}
+          <details className="schedule-sync-help">
+            <summary>vWork synchronisation information</summary>
+            <p>
+              Operational allocation is saved locally. Independent work periods require a verified
+              vWork mapping; failed entries have not been sent. Open an entry for its sync status
+              and next steps.
+            </p>
+          </details>
+        </div>
+        {jobsOpen ? (
+          <aside
+            id="schedule-jobs"
+            className="schedule-queue"
+            aria-labelledby="schedule-queue-heading"
+          >
+            <h2 id="schedule-queue-heading">Unscheduled jobs</h2>
+            <p className="supporting">Select a job or drag it onto the calendar.</p>
+            <label>
+              Calendar and jobs entity
+              <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
+                <option value="">All entities</option>
+                {entities.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ScheduleSearch
+              key={entityFilter}
+              api={api}
+              entityId={entityFilter}
+              type="JOBS"
+              queue
+              entities={entities}
+              revision={queueRevision}
+              onChoose={(job) => create(day, employeeFilter || undefined, job)}
+            />
+            <p className="supporting">
+              For another work period on a scheduled job, choose New schedule → Operational job.
+            </p>
+          </aside>
+        ) : null}
+      </div>
+      {selection ? (
+        <ScheduleForm
+          key={selection.id}
+          api={api}
+          profile={profile}
+          entities={entities}
+          employees={employees}
+          selection={selection}
+          onClose={close}
+          onSaved={saved}
+          onAccessDenied={onAccessDenied}
+          onDirty={setPageDirty}
+          onOpenJob={onOpenJob}
+        />
+      ) : null}
     </section>
   );
 }

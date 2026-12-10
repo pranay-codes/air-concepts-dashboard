@@ -97,8 +97,14 @@ export function ScheduleContactPicker({
         <input
           value={query}
           maxLength={100}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
           disabled={resolving}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            e.stopPropagation();
+            setQuery(e.target.value);
+          }}
         />
       </label>
       <p className="supporting">

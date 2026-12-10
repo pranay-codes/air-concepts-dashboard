@@ -20,11 +20,15 @@ export function Modal({
   children,
   onClose,
   describedBy,
+  className = "",
+  returnFocusTo,
 }: {
   title: string;
   children: ReactNode;
   onClose(): void;
   describedBy?: string;
+  className?: string;
+  returnFocusTo?(): HTMLElement | null;
 }) {
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
@@ -45,9 +49,10 @@ export function Modal({
     first?.focus();
     return () => {
       page?.removeAttribute("inert");
-      if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus();
+      const successor = returnFocusTo?.() ?? returnFocus;
+      if (successor instanceof HTMLElement && successor.isConnected) successor.focus();
     };
-  }, []);
+  }, [returnFocusTo]);
 
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
@@ -60,6 +65,11 @@ export function Modal({
     if (items.length === 0) return;
     const firstItem = items[0]!;
     const lastItem = items[items.length - 1]!;
+    if (!items.includes(document.activeElement as HTMLElement)) {
+      event.preventDefault();
+      (event.shiftKey ? lastItem : firstItem).focus();
+      return;
+    }
     if (event.shiftKey && document.activeElement === firstItem) {
       event.preventDefault();
       lastItem.focus();
@@ -73,7 +83,7 @@ export function Modal({
     <div className="modal-backdrop">
       <div
         ref={dialog}
-        className="modal"
+        className={`modal ${className}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

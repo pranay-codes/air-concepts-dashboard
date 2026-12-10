@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
+import type { Entity } from "../api/contracts";
 import type { ScheduleChoice } from "./contracts";
 
 /** Bounded server search with all matching pages reachable and stale request cancellation. */
@@ -11,12 +12,16 @@ export function ScheduleSearch({
   type,
   onChoose,
   queue = false,
+  entities = [],
+  revision = 0,
 }: {
   api: DashboardApi;
   entityId: string;
   type: "JOBS" | "QUOTES";
   onChoose(choice: ScheduleChoice): void;
   queue?: boolean;
+  entities?: Entity[];
+  revision?: number;
 }) {
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
@@ -33,7 +38,10 @@ export function ScheduleSearch({
       api.scheduleChoices(entityId, queue ? "UNSCHEDULED" : type, search, page, signal),
     [api, entityId, type, search, page, queue],
   );
-  const resource = useResource(JSON.stringify([entityId, type, search, page]), load);
+  const resource = useResource(
+    JSON.stringify([entityId, type, queue, search, page, revision]),
+    load,
+  );
   const rows = resource.data?.items ?? [];
   return (
     <section
@@ -42,13 +50,26 @@ export function ScheduleSearch({
     >
       <label>
         Search {type === "JOBS" ? "job number or customer" : "quote number or customer"}
-        <input value={text} maxLength={100} onChange={(e) => setText(e.target.value)} />
+        <input
+          type="search"
+          value={text}
+          maxLength={100}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
+          onChange={(e) => setText(e.target.value)}
+        />
       </label>
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry search" />
       ) : null}
       {resource.status === "loading" || resource.status === "refreshing" ? (
         <p role="status">Searching local records…</p>
+      ) : null}
+      {queue && resource.status === "success" && rows.length ? (
+        <p role="status" className="supporting">
+          {rows.length} jobs on this page{resource.data?.more ? " · More results available" : ""}
+        </p>
       ) : null}
       <ul>
         {rows
@@ -62,8 +83,22 @@ export function ScheduleSearch({
               }
             >
               <button type="button" onClick={() => onChoose(row)}>
-                {row.label} · {row.customerName || "Customer not recorded"}
-                {row.schedulingStatus ? ` · ${row.schedulingStatus}` : ""}
+                {queue ? (
+                  <>
+                    <strong>{row.customerName || "Customer not recorded"}</strong>
+                    <span>
+                      #{row.label} ·{" "}
+                      {entities.find((e) => e.id === row.entityId)?.displayName ?? "Entity"}
+                    </span>
+                    <span>{row.description}</span>
+                    <small>Drag to schedule · or select to assign</small>
+                  </>
+                ) : (
+                  <>
+                    {row.label} · {row.customerName || "Customer not recorded"}
+                    {row.schedulingStatus ? ` · ${row.schedulingStatus}` : ""}
+                  </>
+                )}
               </button>
             </li>
           ))}
@@ -72,15 +107,21 @@ export function ScheduleSearch({
       !rows.some((row) => !queue || row.schedulingStatus === "Unscheduled") ? (
         <p>No {queue ? "unscheduled jobs" : "matching records"} on this page.</p>
       ) : null}
-      <div className="schedule-actions">
-        <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
-          Previous results
-        </button>
-        <span>Page {page}</span>
-        <button type="button" disabled={!resource.data?.more} onClick={() => setPage((p) => p + 1)}>
-          Next results
-        </button>
-      </div>
+      {page > 1 || resource.data?.more ? (
+        <div className="schedule-actions">
+          <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+            Previous results
+          </button>
+          <span>Page {page}</span>
+          <button
+            type="button"
+            disabled={!resource.data?.more}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Next results
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

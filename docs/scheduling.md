@@ -2,6 +2,14 @@
 
 The Scheduling destination is one employee calendar across connected entities. It reads the dashboard database, defaults to Week, and also offers Day (an hourly workforce timeline) and Month. Filters do not narrow backend conflict checks. Hidden commitments appear as neutral busy blocks. All times and day boundaries use Pacific/Auckland; storage and transport use instants. Autumn's repeated hour requires an explicit offset and spring's missing times are rejected.
 
+## Calendar workspace
+
+Week uses employee rows with today/weekend highlights; Day uses employee columns on a vertical hourly timeline, with each shared entry shown once per assignee and overlapping cards in separate lanes. Month provides an overview with up to three cards per date and a View all route into that day. Date headings in Week also open Day. Day's empty slots support Up/Down, Home/End and Enter; repeated DST hours have distinct offset labels. An empty slot means no recorded commitment, never confirmed employee availability.
+
+The collapsible Unscheduled jobs panel sits beside the desktop calendar and stacks below it on small screens. Search and pagination use the existing bounded local API. Entity labels identify aggregate job results; the panel's entity control explicitly filters both the calendar and jobs. Open additional filters from the toolbar. Calendar and queue refresh together after local mutations, manual refresh and workflow sync events.
+
+Select an empty slot, a job or an activity card to open the contextual editor over the calendar. Slot context fills date/time, employee and selected entity. Dragging an existing entry preserves its assignees and duration; Week/Month moves preserve its time of day. Dropping onto occupied cards still opens the form and existing conflict acknowledgement. Day supports duration dragging, with the time fields as its keyboard/touch alternative. Dragging opens a review form and never writes immediately. Escape/Close protects unsaved changes; saving blocks closure, failures focus the error/conflicts, and a successful mutation returns focus to New schedule. Enter in a search field never submits the schedule. Quote preparation actions and operational sync status remain separate from time editing.
+
 ## Workflow and permissions
 
 Quoting appointments have one or more employees and one responsible employee. Complete visit moves Scheduled → Awaiting Quote and atomically creates one quote-preparation task in My Work. Linking a local quote belonging to the same entity/current Xero tenant moves Awaiting Quote → Quoted and completes the task. Existing acceptance/follow-up and invoicing queues remain separate. Repeated completion/link requests are idempotent. Management can cancel an appointment awaiting a quote, closing its task and retaining the audit history. Quoted/cancelled records cannot be reopened or relinked through this release; quote correction needs review.

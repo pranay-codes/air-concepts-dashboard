@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Modal } from "../ui/Modal";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import type { Entity, Profile } from "../api/contracts";
@@ -27,6 +28,7 @@ export type ScheduleSelection = {
   entry?: ScheduleEntry;
   day: string;
   employeeId?: string;
+  entityId?: string;
   job?: ScheduleChoice;
   startsAt?: string;
   endsAt?: string;
@@ -49,14 +51,14 @@ export function ScheduleForm({
   employees: ScheduleEmployee[];
   selection: ScheduleSelection;
   onClose(): void;
-  onSaved(): void;
+  onSaved(): HTMLElement | null | void;
   onAccessDenied(): void;
   onDirty(value: boolean): void;
   onOpenJob(entity: string, external: string): void;
 }) {
   const entry = selection.entry;
   const [entityId, setEntity] = useState(
-    entry?.entityId ?? selection.job?.entityId ?? entities[0]?.id ?? "",
+    entry?.entityId ?? selection.job?.entityId ?? selection.entityId ?? entities[0]?.id ?? "",
   );
   const [kind, setKind] = useState(entry?.kind ?? (selection.job ? "OPERATIONAL" : "QUOTING"));
   const [job, setJob] = useState<ScheduleChoice | null>(selection.job ?? null);
@@ -101,7 +103,13 @@ export function ScheduleForm({
     originalEnd ? offsetForInstant(originalEnd) : 0,
   );
   const [employeeIds, setEmployees] = useState(
-    entry?.employeeIds ?? [selection.employeeId ?? profile.subject],
+    entry?.employeeIds ??
+      [
+        selection.employeeId ??
+          (employees.some((person) => person.id === profile.subject && person.active)
+            ? profile.subject
+            : employees.find((person) => person.active)?.id),
+      ].filter((id): id is string => !!id),
   );
   const [responsible, setResponsible] = useState(entry?.responsibleId ?? employeeIds[0] ?? "");
   const [error, setError] = useState("");
@@ -114,10 +122,18 @@ export function ScheduleForm({
   const [ack, setAck] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [conflicts, setConflicts] = useState<ScheduleConflict[]>([]);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const errorSummary = useRef<HTMLParagraphElement>(null);
+  const editor = useRef<HTMLElement>(null);
+  const startField = useRef<HTMLInputElement>(null);
+  const savedFocus = useRef<HTMLElement | null>(null);
+  const getSavedFocus = useCallback(() => savedFocus.current, []);
+  const conflictSummary = useRef<HTMLElement>(null);
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (error) (conflicts.length ? conflictSummary.current : errorSummary.current)?.focus();
+  }, [error, conflicts.length]);
+  useEffect(() => {
+    if (busy) editor.current?.focus();
+  }, [busy]);
   useEffect(() => () => onDirty(false), [onDirty]);
   const editable = !entry || canEdit(profile, entry);
   const workflow =
@@ -157,7 +173,7 @@ export function ScheduleForm({
     try {
       await api.scheduleAction(entry.id, name, entry.version, quote);
       onDirty(false);
-      onSaved();
+      savedFocus.current = onSaved() ?? null;
     } catch (e) {
       if (isAccessFailure(e)) onAccessDenied();
       setError(apiMessage(e));
@@ -213,7 +229,7 @@ export function ScheduleForm({
         return;
       }
       onDirty(false);
-      onSaved();
+      savedFocus.current = onSaved() ?? null;
     } catch (e) {
       if (isAccessFailure(e)) onAccessDenied();
       setError(e instanceof Error && !("code" in e) ? e.message : apiMessage(e));
@@ -224,12 +240,25 @@ export function ScheduleForm({
   function chooseJob(value: ScheduleChoice) {
     changed();
     setJob(value);
+    setTimeout(() => startField.current?.focus(), 0);
   }
-  return (
-    <section className="card schedule-editor" aria-labelledby="schedule-form-heading">
-      <h2 id="schedule-form-heading" ref={heading} tabIndex={-1}>
-        {entry ? "Schedule details" : "New schedule"}
-      </h2>
+  const content = (
+    <section
+      className="schedule-editor"
+      ref={editor}
+      tabIndex={-1}
+      data-autofocus
+      aria-label="Schedule fields"
+    >
+      <button
+        type="button"
+        className="schedule-close"
+        aria-label="Close schedule"
+        onClick={onClose}
+        disabled={busy || contactBusy}
+      >
+        ×
+      </button>
       <p>
         Times are Pacific/Auckland.{" "}
         {entry ? `Status: ${entry.status.replaceAll("_", " ")}` : "Choose an entity before saving."}
@@ -259,7 +288,7 @@ export function ScheduleForm({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="schedule-error">
+        <p role="alert" className="schedule-error" ref={errorSummary} tabIndex={-1}>
           {error}
         </p>
       ) : null}
@@ -267,7 +296,13 @@ export function ScheduleForm({
         <p>Schedule times and assignments are read-only for your role or this terminal record.</p>
       ) : null}
       <form onSubmit={(e) => void save(e)}>
-        <fieldset disabled={!editable || busy || contactBusy} onChange={changed}>
+        <fieldset
+          disabled={!editable || busy || contactBusy}
+          onChange={(event) => {
+            if (!(event.target instanceof HTMLInputElement && event.target.type === "search"))
+              changed();
+          }}
+        >
           <legend>Activity and entity</legend>
           <div className="schedule-fields">
             <label>
@@ -342,13 +377,16 @@ export function ScheduleForm({
                 One worker is used for every work period.
               </p>
               {!entry && entityId ? (
-                <ScheduleSearch
-                  key={entityId}
-                  api={api}
-                  entityId={entityId}
-                  type="JOBS"
-                  onChoose={chooseJob}
-                />
+                <details open={!job}>
+                  <summary>{job ? "Change selected job" : "Choose a job"}</summary>
+                  <ScheduleSearch
+                    key={entityId}
+                    api={api}
+                    entityId={entityId}
+                    type="JOBS"
+                    onChoose={chooseJob}
+                  />
+                </details>
               ) : null}
               {entry || job ? (
                 <dl className="schedule-fields">
@@ -448,6 +486,7 @@ export function ScheduleForm({
               Start (Auckland)
               <input
                 required
+                ref={startField}
                 type="datetime-local"
                 value={start}
                 onChange={(e) => {
@@ -557,7 +596,12 @@ export function ScheduleForm({
           </label>
         </fieldset>
         {conflicts.length ? (
-          <section aria-label="Scheduling conflicts" className="schedule-sync-warning">
+          <section
+            aria-label="Scheduling conflicts"
+            className="schedule-sync-warning"
+            ref={conflictSummary}
+            tabIndex={-1}
+          >
             <h3>Overlapping commitments</h3>
             <ul>
               {conflicts.map((c) => (
@@ -581,12 +625,14 @@ export function ScheduleForm({
           {editable ? (
             <button
               type="submit"
-              disabled={busy || contactBusy || (!!conflicts.length && !accepted)}
+              className="primary"
+              aria-disabled={busy}
+              disabled={contactBusy || (!!conflicts.length && !accepted)}
             >
               {busy ? "Saving…" : "Save schedule"}
             </button>
           ) : null}
-          <button type="button" onClick={onClose} disabled={busy}>
+          <button type="button" onClick={onClose} disabled={busy || contactBusy}>
             Back to calendar
           </button>
           {entry && editable ? (
@@ -625,5 +671,17 @@ export function ScheduleForm({
         </fieldset>
       ) : null}
     </section>
+  );
+  return (
+    <Modal
+      title={entry ? "Schedule details" : "New schedule"}
+      className="schedule-modal"
+      returnFocusTo={getSavedFocus}
+      onClose={() => {
+        if (!busy && !contactBusy) onClose();
+      }}
+    >
+      {content}
+    </Modal>
   );
 }
