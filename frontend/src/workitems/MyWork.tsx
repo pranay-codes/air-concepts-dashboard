@@ -4,6 +4,7 @@ import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { VworkJobWork } from "../vworkjobs/VworkJobWork";
+import { PreparationWork } from "../scheduling/PreparationWork";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatFetchTime } from "../ui/format";
 import { PageHeader, type PageHeaderProps } from "../ui/PageHeader";
@@ -90,6 +91,7 @@ export function MyWork({
   onAccessDenied,
   onSelectEntity,
   onOpenVworkJob,
+  onOpenSchedule,
 }: {
   api: DashboardApi;
   entity: Entity | null;
@@ -99,6 +101,7 @@ export function MyWork({
   onAccessDenied(): void;
   onSelectEntity(id: string): void;
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
+  onOpenSchedule?(entityId: string, entryId: string): void;
 }) {
   const [selection, setSelection] = useState<{ item: WorkItem; wasAll: boolean } | null>(null);
   const [filters, setFilters] = useState<WorkFilters>(defaultFilters);
@@ -356,6 +359,16 @@ export function MyWork({
         />
       )}
       {resource.status === "loading" ? <Loading label="Loading your work…" /> : null}
+      {onOpenSchedule ? (
+        <PreparationWork
+          api={api}
+          subject={profile.subject}
+          entityId={entityId}
+          onOpen={onOpenSchedule}
+          allowedEntities={authorised}
+          onAccessDenied={onAccessDenied}
+        />
+      ) : null}
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry My Work" />
       ) : null}

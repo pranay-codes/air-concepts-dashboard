@@ -12,6 +12,7 @@ import { formatFetchTime } from "../ui/format";
 import { EntitySelector } from "./EntitySelector";
 
 const Settings = lazy(() => import("../settings/Settings"));
+const Scheduling = lazy(() => import("../scheduling/Scheduling"));
 const Forecast = lazy(() => import("../forecast/Forecast"));
 const JobsList = lazy(() =>
   import("../workitems/JobsList").then((module) => ({ default: module.JobsList })),
@@ -27,7 +28,15 @@ const VworkJobs = lazy(() =>
 const MyWork = lazy(() =>
   import("../workitems/MyWork").then((module) => ({ default: module.MyWork })),
 );
-type Route = "overview" | "mywork" | "invoices" | "jobs" | "vworkjobs" | "forecast" | "settings";
+type Route =
+  | "overview"
+  | "mywork"
+  | "invoices"
+  | "jobs"
+  | "vworkjobs"
+  | "scheduling"
+  | "forecast"
+  | "settings";
 /** A record on another page that a link asked to open; consumed by that page once it has shown it. */
 type Target = { route: Route; entityId: string; id: string };
 interface Props {
@@ -99,10 +108,11 @@ export function Workspace({
   const [pending, setPending] = useState<Target | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
   const aggregate =
-    choice.id === "__all__" &&
-    (route === "mywork" ||
-      (route === "forecast" && profile.role !== "STANDARD_USER") ||
-      (route === "overview" && profile.role === "DIRECTOR"));
+    route === "scheduling" ||
+    (choice.id === "__all__" &&
+      (route === "mywork" ||
+        (route === "forecast" && profile.role !== "STANDARD_USER") ||
+        (route === "overview" && profile.role === "DIRECTOR")));
   const selected = aggregate
     ? undefined
     : (entities.find((entity) => entity.id === choice.id) ?? entities[0]);
@@ -262,6 +272,13 @@ export function Workspace({
               Forecast
             </button>
           ) : null}
+          <button
+            type="button"
+            aria-current={currentRoute === "scheduling" ? "page" : undefined}
+            onClick={() => navigate("scheduling")}
+          >
+            Scheduling
+          </button>
           {profile.role === "DIRECTOR" ? (
             <button
               type="button"
@@ -284,21 +301,27 @@ export function Workspace({
       </aside>
       <div className="workspace-content">
         <header className="context-bar">
-          <EntitySelector
-            entities={entities}
-            selectedId={aggregate ? "__all__" : (selected?.id ?? null)}
-            allowAll={
-              currentRoute === "mywork" ||
-              currentRoute === "overview" ||
-              (currentRoute === "forecast" && profile.role !== "STANDARD_USER")
-            }
-            onSelect={(id) => {
-              if (dirty && !window.confirm("Discard unsaved changes before switching entity?"))
-                return;
-              setDirty(false);
-              changeChoice(id);
-            }}
-          />
+          {currentRoute === "scheduling" ? (
+            <p>
+              <strong>All authorised entities</strong> · Scheduling
+            </p>
+          ) : (
+            <EntitySelector
+              entities={entities}
+              selectedId={aggregate ? "__all__" : (selected?.id ?? null)}
+              allowAll={
+                currentRoute === "mywork" ||
+                currentRoute === "overview" ||
+                (currentRoute === "forecast" && profile.role !== "STANDARD_USER")
+              }
+              onSelect={(id) => {
+                if (dirty && !window.confirm("Discard unsaved changes before switching entity?"))
+                  return;
+                setDirty(false);
+                changeChoice(id);
+              }}
+            />
+          )}
           <div
             className="connection-info"
             hidden={aggregate}
@@ -350,7 +373,21 @@ export function Workspace({
             {accessError ? (
               <Failure error={accessError} onRetry={onAccessDenied} label="Check access again" />
             ) : null}
-            {currentRoute === "settings" && profile.role === "DIRECTOR" ? (
+            {currentRoute === "scheduling" ? (
+              <Suspense fallback={<Loading label="Opening scheduling…" />}>
+                <Scheduling
+                  key={`${profile.subject}:${profile.role}:${entities.map((e) => e.id).join(",")}`}
+                  api={api}
+                  profile={profile}
+                  entities={entities}
+                  onDirty={setDirty}
+                  onAccessDenied={onAccessDenied}
+                  onOpenJob={openVworkJob}
+                  target={pending?.route === "scheduling" ? pending.id : null}
+                  onTargetShown={() => setPending(null)}
+                />
+              </Suspense>
+            ) : currentRoute === "settings" && profile.role === "DIRECTOR" ? (
               <Suspense fallback={<Loading label="Opening Settings…" />}>
                 <Settings
                   api={api}
@@ -392,6 +429,9 @@ export function Workspace({
                   onDirty={setDirty}
                   onAccessDenied={onAccessDenied}
                   onOpenVworkJob={openVworkJob}
+                  onOpenSchedule={(entityId, id) =>
+                    openTarget({ route: "scheduling", entityId, id })
+                  }
                   onSelectEntity={(id) => {
                     setDirty(false);
                     changeChoice(id);

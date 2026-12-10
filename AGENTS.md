@@ -1,6 +1,9 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Scheduled items can optionally link a same-entity Xero contact to populate the address and contact details; keep the appointment site address editable (human instruction and clarification, 10 December 2026).
+- For scheduling, assign one worker per operational job and keep the same worker for every work period (human scope change and clarification, 10 December 2026).
+- For the scheduling implementation, use best judgement for remaining decisions and continue through completed implementation and PR creation without further routine approval pauses (human instruction, 10 December 2026).
 - Do not show a Fax field in the vWork job creation form (human correction, 10 December 2026).
 - When creating a vWork job, copy all Xero contact names, emails, text phone numbers and addresses; resolve or create the customer before the job, and keep the form compact and grouped (human instruction, 10 December 2026).
 - When a quote-linked vWork job becomes Ready to Invoice, create its Xero draft invoice automatically through the Create draft invoice flow, governed by a per-organisation setting that defaults to on; make one attempt and leave jobs without a quote, or a failed attempt, for the manual button (human instruction, 8 December 2026).
