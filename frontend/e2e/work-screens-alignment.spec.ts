@@ -49,7 +49,7 @@ async function longList(page: Page) {
 
 const screens = [
   { name: "My Work", region: "My work items", cards: "My work items" },
-  { name: "Service jobs", region: "Service jobs table", cards: "Service jobs" },
+  { name: "Quotes", region: "Quotes table", cards: "Quotes" },
 ] as const;
 
 async function open(page: Page, width: number, name: string) {
@@ -129,7 +129,7 @@ test("UI-ALIGN-05 touch screens get 44px row controls", async ({ browser }) => {
   await signIn(page, "mywork");
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Service jobs", exact: true })
+    .getByRole("button", { name: "Quotes", exact: true })
     .click();
   const quote = page.getByRole("button", { name: "QU-1000", exact: true });
   await expect(quote).toBeVisible();
@@ -140,7 +140,7 @@ test("UI-ALIGN-05 touch screens get 44px row controls", async ({ browser }) => {
 });
 
 test("UI-ALIGN-08 the screens reflow with doubled text size", async ({ page }) => {
-  await open(page, 390, "Service jobs");
+  await open(page, 390, "Quotes");
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   expect(await noPageOverflow(page)).toBe(true);
   await page.getByRole("button", { name: "QU-1000", exact: true }).click();

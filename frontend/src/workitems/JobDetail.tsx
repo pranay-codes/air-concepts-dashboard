@@ -385,13 +385,15 @@ function DetailContent({
         </div>
       </dl>
 
-      {current.summary.flags.length ? (
+      {current.summary.flags.some((flag) => flag !== "JOB_ID_MISSING") ? (
         <div className="badge-row" aria-label="Data checks">
-          {current.summary.flags.map((flag) => (
-            <span key={flag} className="badge warning">
-              {flagLabel(flag)}
-            </span>
-          ))}
+          {current.summary.flags
+            .filter((flag) => flag !== "JOB_ID_MISSING")
+            .map((flag) => (
+              <span key={flag} className="badge warning">
+                {flagLabel(flag)}
+              </span>
+            ))}
         </div>
       ) : null}
 

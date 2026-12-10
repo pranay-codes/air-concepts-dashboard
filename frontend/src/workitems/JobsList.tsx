@@ -13,7 +13,8 @@ import { SyncFreshness } from "./SyncFreshness";
 import { flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 import { useRefreshOnSync } from "../sync/syncRevision";
 
-const initial = (): WorkItemQuery => ({
+const initial = (accepted = true): WorkItemQuery => ({
+  xeroStatus: accepted ? "ACCEPTED" : undefined,
   page: 1,
   pageSize: 25,
   sort: "stageEnteredAt",
@@ -345,11 +346,13 @@ export function JobsList({
     </th>
   );
   const flags = (item: WorkItem) =>
-    item.flags.map((flag) => (
-      <span className="badge warning" key={flag}>
-        {flagLabel(flag)}
-      </span>
-    ));
+    item.flags
+      .filter((flag) => flag !== "JOB_ID_MISSING")
+      .map((flag) => (
+        <span className="badge warning" key={flag}>
+          {flagLabel(flag)}
+        </span>
+      ));
   const selected = selection?.scope === scope ? selection.id : null;
   if (selected)
     return (
@@ -390,9 +393,9 @@ export function JobsList({
 
   function table(items: WorkItem[]) {
     return (
-      <div className="data-grid-scroll" role="region" aria-label="Service jobs table" tabIndex={0}>
+      <div className="data-grid-scroll" role="region" aria-label="Quotes table" tabIndex={0}>
         <table className="data-grid">
-          <caption>Service jobs · {entity.displayName}</caption>
+          <caption>Quotes · {entity.displayName}</caption>
           <thead>
             <tr>
               {heading("Quote", "quoteNumber")}
@@ -430,7 +433,7 @@ export function JobsList({
 
   function cards(items: WorkItem[]) {
     return (
-      <ul className="work-cards" aria-label="Service jobs">
+      <ul className="work-cards" aria-label="Quotes">
         {items.map((item) => (
           <li key={item.id}>
             <article className="card work-card">
@@ -473,7 +476,7 @@ export function JobsList({
         profile={profile}
         onAccessDenied={onAccessDenied}
         header={{
-          title: "Service jobs",
+          title: "Quotes",
           headingId: "jobs-heading",
           context: (
             <>
@@ -550,7 +553,10 @@ export function JobsList({
           Late only
         </label>
         {filtered || state.search ? (
-          <button type="button" onClick={() => setState({ scope, query: initial(), search: "" })}>
+          <button
+            type="button"
+            onClick={() => setState({ scope, query: initial(false), search: "" })}
+          >
             Clear filters
           </button>
         ) : null}

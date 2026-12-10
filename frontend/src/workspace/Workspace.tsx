@@ -254,7 +254,7 @@ export function Workspace({
             aria-current={currentRoute === "jobs" ? "page" : undefined}
             onClick={() => navigate("jobs")}
           >
-            Service jobs
+            Quotes
           </button>
           <button
             type="button"
@@ -452,7 +452,7 @@ export function Workspace({
                 />
               </Suspense>
             ) : currentRoute === "jobs" && selected ? (
-              <Suspense fallback={<Loading label="Opening service jobs…" />}>
+              <Suspense fallback={<Loading label="Opening quotes…" />}>
                 <JobsList
                   key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                   api={api}
@@ -498,7 +498,7 @@ export function Workspace({
               <>
                 <h1>
                   {currentRoute === "jobs"
-                    ? "Service jobs"
+                    ? "Quotes"
                     : currentRoute === "vworkjobs"
                       ? "vWork jobs"
                       : currentRoute === "mywork"
