@@ -29,10 +29,10 @@ it("selects a same-entity Xero contact and returns its typed addresses", async (
       onResolving={vi.fn()}
     />,
   );
-  fireEvent.change(screen.getByLabelText("Search Xero contacts"), {
+  fireEvent.change(screen.getByRole("combobox", { name: "Search Xero contacts (optional)" }), {
     target: { value: "Customer" },
   });
-  fireEvent.click(await screen.findByRole("button", { name: "Customer" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Customer" }));
   await waitFor(() => expect(onChoose).toHaveBeenCalledWith(profile));
   expect(api.resolveScheduleContact).toHaveBeenCalledWith("a", "contact", expect.any(AbortSignal));
 });
@@ -62,10 +62,10 @@ it("ignores a late contact response after the entity changes", async () => {
     />
   );
   const { rerender } = render(view("a"));
-  fireEvent.change(screen.getByLabelText("Search Xero contacts"), {
+  fireEvent.change(screen.getByRole("combobox", { name: "Search Xero contacts (optional)" }), {
     target: { value: "Customer" },
   });
-  fireEvent.click(await screen.findByRole("button", { name: "Customer" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Customer" }));
   rerender(view("b"));
   await act(async () => resolve(profile));
   expect(onChoose).not.toHaveBeenCalled();

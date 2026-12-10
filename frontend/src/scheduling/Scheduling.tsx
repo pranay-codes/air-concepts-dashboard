@@ -113,8 +113,42 @@ export default function Scheduling({
   const employees = resource.data?.employees ?? [];
   function close() {
     if (dirty && !window.confirm("Discard unsaved scheduling changes?")) return;
+    // A further work period replaced the editor that opened it, so its opener no longer exists.
+    if (selection?.from) requestAnimationFrame(() => newButton.current?.focus());
     setSelection(null);
     setPageDirty(false);
+  }
+  function addPeriod(entry: ScheduleEntry) {
+    if (!entry.jobId || !entry.externalJobId) return;
+    const date = addDays(localInput(entry.startsAt).slice(0, 10), 1);
+    const sameTime = (instant: string, onDate: string) => {
+      try {
+        return wallInstant(`${onDate}T${localInput(instant).slice(11)}`);
+      } catch {
+        return new Date(Date.parse(instant) + 86400000).toISOString();
+      }
+    };
+    const startsAt = sameTime(entry.startsAt, date);
+    setSelection({
+      id: crypto.randomUUID(),
+      day: date,
+      employeeId: entry.employeeIds[0],
+      entityId: entry.entityId,
+      job: {
+        id: entry.jobId,
+        entityId: entry.entityId,
+        label: entry.externalJobId,
+        customerName: entry.customerName,
+        description: entry.description,
+        schedulingStatus: "Scheduled",
+      },
+      startsAt,
+      endsAt: new Date(
+        Date.parse(startsAt) + Date.parse(entry.endsAt) - Date.parse(entry.startsAt),
+      ).toISOString(),
+      from: entry,
+    });
+    setNotice("");
   }
   function open(entry: ScheduleEntry) {
     setSelection({ id: entry.id, entry, day: localInput(entry.startsAt).slice(0, 10) });
@@ -542,9 +576,12 @@ export default function Scheduling({
           profile={profile}
           entities={entities}
           employees={employees}
+          knownEntries={entries}
           selection={selection}
           onClose={close}
           onSaved={saved}
+          onPartialSave={refreshAll}
+          onAddPeriod={addPeriod}
           onAccessDenied={onAccessDenied}
           onDirty={setPageDirty}
           onOpenJob={onOpenJob}

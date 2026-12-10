@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../ui/Modal";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import type { Entity, Profile } from "../api/contracts";
+import { useResource } from "../api/useResource";
 import type {
   ScheduleChoice,
   ScheduleConflict,
@@ -11,17 +12,23 @@ import type {
   ScheduleEntry,
   ScheduleContactDetails,
 } from "./contracts";
+import { canEdit, dateLabel, localInput, timeLabel, wallInstant } from "./calendarModel";
 import {
-  canEdit,
-  dateLabel,
-  localInput,
-  timeLabel,
-  wallInstant,
-  wallTimeCandidates,
-  offsetForInstant,
-} from "./calendarModel";
+  commitmentRanges,
+  durationLabel,
+  nextPeriod,
+  overlapsByEmployee,
+  periodFromInstants,
+  resolvePeriod,
+  startsInPast,
+  tryResolvePeriod,
+} from "./scheduleFormModel";
 import { ScheduleSearch } from "./ScheduleSearch";
 import { ScheduleContactPicker } from "./ScheduleContactPicker";
+import { ScheduleLookup } from "./ScheduleLookup";
+import { SchedulePeriods } from "./SchedulePeriods";
+import { ScheduleWorkers } from "./ScheduleWorkers";
+import "./scheduleForm.css";
 
 export type ScheduleSelection = {
   id: string;
@@ -32,15 +39,57 @@ export type ScheduleSelection = {
   job?: ScheduleChoice;
   startsAt?: string;
   endsAt?: string;
+  /** An existing work period whose visit details a further period for the same job reuses. */
+  from?: ScheduleEntry;
 };
+
+const recorded = (value: string | undefined) =>
+  !value || value === "Not recorded in local job" ? "" : value;
+const statusName = (value: string) =>
+  value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
+
+function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children(props: {
+    id: string;
+    "aria-invalid": true | undefined;
+    "aria-describedby": string | undefined;
+  }): ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="schedule-field">
+      <label htmlFor={id}>{label}</label>
+      {children({
+        id,
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": error ? `${id}-error` : undefined,
+      })}
+      {error ? (
+        <p id={`${id}-error`} className="schedule-field-error">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ScheduleForm({
   api,
   profile,
   entities,
   employees,
+  knownEntries = [],
   selection,
   onClose,
   onSaved,
+  onPartialSave,
+  onAddPeriod,
   onAccessDenied,
   onDirty,
   onOpenJob,
@@ -49,69 +98,63 @@ export function ScheduleForm({
   profile: Profile;
   entities: Entity[];
   employees: ScheduleEmployee[];
+  /** Entries already on screen, used to default a job to the worker it already has. */
+  knownEntries?: ScheduleEntry[];
   selection: ScheduleSelection;
   onClose(): void;
   onSaved(): HTMLElement | null | void;
+  /** Some, but not all, work periods were saved and the form stays open. */
+  onPartialSave?(): void;
+  onAddPeriod?(entry: ScheduleEntry): void;
   onAccessDenied(): void;
   onDirty(value: boolean): void;
   onOpenJob(entity: string, external: string): void;
 }) {
   const entry = selection.entry;
+  const source = entry ?? selection.from;
+  const workerOfJob = (jobId: string) =>
+    knownEntries.find(
+      (other) => other.jobId === jobId && other.status !== "CANCELLED" && other.id !== selection.id,
+    )?.employeeIds[0];
+
   const [entityId, setEntity] = useState(
     entry?.entityId ?? selection.job?.entityId ?? selection.entityId ?? entities[0]?.id ?? "",
   );
   const [kind, setKind] = useState(entry?.kind ?? (selection.job ? "OPERATIONAL" : "QUOTING"));
   const [job, setJob] = useState<ScheduleChoice | null>(selection.job ?? null);
   const [customer, setCustomer] = useState(entry?.customerName ?? "");
-  const [contact, setContact] = useState(
-    entry?.contactDetails === "Not recorded in local job" ? "" : (entry?.contactDetails ?? ""),
-  );
-  const [site, setSite] = useState(
-    entry?.siteAddress === "Not recorded in local job" ? "" : (entry?.siteAddress ?? ""),
-  );
+  const [contact, setContact] = useState(recorded(source?.contactDetails));
+  const [site, setSite] = useState(recorded(source?.siteAddress));
   const [linkedContact, setLinkedContact] = useState<{ id: string; name: string } | null>(
-    entry?.xeroContactId
-      ? { id: entry.xeroContactId, name: entry.xeroContactName ?? "Linked contact" }
+    source?.xeroContactId
+      ? { id: source.xeroContactId, name: source.xeroContactName ?? "Linked contact" }
       : null,
   );
   const [postalAddress, setPostalAddress] = useState("");
   const [contactBusy, setContactBusy] = useState(false);
   const [description, setDescription] = useState(entry?.description ?? "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
-  const [start, setStart] = useState(
-    selection.startsAt
-      ? localInput(selection.startsAt)
-      : entry
-        ? localInput(entry.startsAt)
-        : `${selection.day}T08:00`,
-  );
-  const [end, setEnd] = useState(
-    selection.endsAt
-      ? localInput(selection.endsAt)
-      : entry
-        ? localInput(entry.endsAt)
-        : `${selection.day}T09:00`,
-  );
-  const originalStart = selection.startsAt ?? entry?.startsAt;
-  const originalEnd = selection.endsAt ?? entry?.endsAt;
-  const [startChanged, setStartChanged] = useState(false);
-  const [endChanged, setEndChanged] = useState(false);
-  const [startOffset, setStartOffset] = useState(() =>
-    originalStart ? offsetForInstant(originalStart) : 0,
-  );
-  const [endOffset, setEndOffset] = useState(() =>
-    originalEnd ? offsetForInstant(originalEnd) : 0,
-  );
+  const [periods, setPeriods] = useState(() => {
+    const startsAt = selection.startsAt ?? entry?.startsAt ?? wallInstant(`${selection.day}T08:00`);
+    const endsAt = selection.endsAt ?? entry?.endsAt ?? wallInstant(`${selection.day}T09:00`);
+    return [periodFromInstants(selection.id, startsAt, endsAt)];
+  });
+  const [savedIds, setSavedIds] = useState<string[]>([]);
   const [employeeIds, setEmployees] = useState(
-    entry?.employeeIds ??
+    () =>
+      entry?.employeeIds ??
       [
-        selection.employeeId ??
+        (selection.job ? workerOfJob(selection.job.id) : undefined) ??
+          selection.employeeId ??
           (employees.some((person) => person.id === profile.subject && person.active)
             ? profile.subject
             : employees.find((person) => person.active)?.id),
       ].filter((id): id is string => !!id),
   );
   const [responsible, setResponsible] = useState(entry?.responsibleId ?? employeeIds[0] ?? "");
+  const [contactOpen] = useState(() => !!(contact || site || linkedContact));
+  const [submitted, setSubmitted] = useState(false);
+  const [invalidAttempt, setInvalidAttempt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [edited, setEdited] = useState(
@@ -119,41 +162,136 @@ export function ScheduleForm({
       ((selection.startsAt !== undefined && selection.startsAt !== entry.startsAt) ||
         (selection.endsAt !== undefined && selection.endsAt !== entry.endsAt)),
   );
-  const [ack, setAck] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{
+    periodId: string;
+    acknowledgement: string | null;
+    items: ScheduleConflict[];
+  } | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const [conflicts, setConflicts] = useState<ScheduleConflict[]>([]);
+  const saving = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
   const errorSummary = useRef<HTMLParagraphElement>(null);
   const editor = useRef<HTMLElement>(null);
   const startField = useRef<HTMLInputElement>(null);
+  const jobField = useRef<HTMLInputElement>(null);
   const savedFocus = useRef<HTMLElement | null>(null);
   const getSavedFocus = useCallback(() => savedFocus.current, []);
   const conflictSummary = useRef<HTMLElement>(null);
+
   useEffect(() => {
-    if (error) (conflicts.length ? conflictSummary.current : errorSummary.current)?.focus();
-  }, [error, conflicts.length]);
+    if (error) (conflict ? conflictSummary.current : errorSummary.current)?.focus();
+  }, [error, conflict]);
+  useEffect(() => {
+    if (invalidAttempt)
+      form.current
+        ?.querySelector<HTMLElement>('input[aria-invalid="true"], textarea[aria-invalid="true"]')
+        ?.focus();
+  }, [invalidAttempt]);
   useEffect(() => {
     if (busy) editor.current?.focus();
   }, [busy]);
   useEffect(() => () => onDirty(false), [onDirty]);
+
   const editable = !entry || canEdit(profile, entry);
   const workflow =
     entry?.kind === "QUOTING" &&
     (profile.role !== "STANDARD_USER" || entry.responsibleId === profile.subject);
+  const operational = kind === "OPERATIONAL";
+  const multiplePeriods = operational && !entry;
+  const shownPeriods = multiplePeriods ? periods : periods.slice(0, 1);
+  const pendingPeriods = shownPeriods.filter((period) => !savedIds.includes(period.id));
+  // Once a period exists the remaining ones must share its entity, job and worker.
+  const locked = savedIds.length > 0;
+  // Operational jobs use one worker; the wider quoting selection is kept in case the type changes back.
+  const assigned = operational ? employeeIds.slice(0, 1) : employeeIds;
+  const responsibleId = assigned.includes(responsible) ? responsible : (assigned[0] ?? "");
+  const jobId = entry?.jobId ?? job?.id;
+  const existingWorker = operational && !entry && jobId ? workerOfJob(jobId) : undefined;
+
+  const resolved = pendingPeriods
+    .map(tryResolvePeriod)
+    .filter((value): value is { startsAt: string; endsAt: string } => !!value);
+  // A template string, so the React compiler can treat the dependency as an immutable primitive.
+  const ranges = `${commitmentRanges(resolved)}`;
+  const loadCommitments = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        const results = await Promise.all(
+          ranges.split(",").map((range) => {
+            const [from = "", to = ""] = range.split("/");
+            return api.scheduleCalendar(from, to, signal);
+          }),
+        );
+        return [
+          ...new Map(results.flatMap((result) => result.entries).map((e) => [e.id, e])).values(),
+        ];
+      } catch (failure) {
+        if (!signal.aborted && isAccessFailure(failure)) onAccessDenied();
+        throw failure;
+      }
+    },
+    [api, ranges, onAccessDenied],
+  );
+  const commitments = useResource(
+    JSON.stringify(["schedule-availability", profile.subject, ranges]),
+    loadCommitments,
+    editable && resolved.length > 0,
+  );
+  const overlaps = commitments.data
+    ? overlapsByEmployee(
+        commitments.data,
+        resolved,
+        new Set([selection.id, ...shownPeriods.map((period) => period.id)]),
+      )
+    : null;
+
+  function problems(): Record<string, string> {
+    const found: Record<string, string> = {};
+    if (!operational) {
+      if (!customer.trim()) found.customer = "Enter the customer name.";
+      if (!description.trim()) found.description = "Enter the appointment description.";
+      if (!contact.trim()) found.contact = "Enter the contact details.";
+      if (!site.trim()) found.site = "Enter the site address.";
+    } else if (!jobId) found.job = "Choose an existing operational job.";
+    if (!assigned.length)
+      found.employees = operational ? "Choose a worker." : "Choose at least one employee.";
+    for (const period of pendingPeriods) {
+      try {
+        const { startsAt } = resolvePeriod(period);
+        if (profile.role === "STANDARD_USER" && startsInPast(startsAt))
+          found[period.id] =
+            "Past or already-started schedules require a Director or Financial Admin.";
+      } catch (e) {
+        found[period.id] = e instanceof Error ? e.message : "Check the date and times.";
+      }
+    }
+    return found;
+  }
+  const errors = submitted && editable ? problems() : {};
+  const errorCount = Object.keys(errors).length;
+
   function changed() {
     setEdited(true);
     onDirty(true);
-    setAck(null);
+    setError("");
+    setConflict(null);
     setAccepted(false);
-    setConflicts([]);
   }
-  function chooseContact(profile: ScheduleContactDetails) {
-    if (profile.entityId !== entityId) return;
-    setLinkedContact({ id: profile.id, name: profile.name });
-    setContact(profile.contactDetails);
-    setSite(profile.streetAddress);
-    setPostalAddress(profile.postalAddress);
-    if (kind === "QUOTING") setCustomer(profile.name);
+  function chooseContact(details: ScheduleContactDetails) {
+    if (details.entityId !== entityId) return;
+    setLinkedContact({ id: details.id, name: details.name });
+    setContact(details.contactDetails);
+    setSite(details.streetAddress);
+    setPostalAddress(details.postalAddress);
+    if (!operational) setCustomer(details.name);
     changed();
+  }
+  function chooseJob(value: ScheduleChoice) {
+    changed();
+    setJob(value);
+    const worker = workerOfJob(value.id);
+    if (worker) setEmployees([worker]);
+    setTimeout(() => startField.current?.focus(), 0);
   }
   async function action(name: "complete" | "quote" | "cancel", quote?: string) {
     if (!entry || busy || contactBusy) return;
@@ -181,507 +319,561 @@ export function ScheduleForm({
       setBusy(false);
     }
   }
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy || contactBusy) return;
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving.current || contactBusy) return;
     setError("");
+    setSubmitted(true);
+    if (Object.keys(problems()).length) {
+      setInvalidAttempt((value) => value + 1);
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    const done = [...savedIds];
+    let complete = false;
     try {
-      if (
-        (wallTimeCandidates(start).length > 1 && startOffset === -1) ||
-        (wallTimeCandidates(end).length > 1 && endOffset === -1)
-      )
-        throw new Error("Choose which daylight-saving offset applies.");
-      const startsAt =
-          !startChanged && originalStart ? originalStart : wallInstant(start, startOffset),
-        endsAt = !endChanged && originalEnd ? originalEnd : wallInstant(end, endOffset);
-      if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new Error("End must be after start.");
-      if (profile.role === "STANDARD_USER" && Date.parse(startsAt) < Date.now())
-        throw new Error("Past or already-started schedules require a Director or Financial Admin.");
-      if (!employeeIds.length) throw new Error("Choose at least one employee.");
-      if (kind === "OPERATIONAL" && !entry?.jobId && !job)
-        throw new Error("Choose an existing operational job.");
-      if (kind === "OPERATIONAL" && employeeIds.length !== 1)
-        throw new Error("Choose exactly one worker. All periods for the job use that worker.");
-      const body: ScheduleDraft = {
-        entityId,
-        kind,
-        jobId: kind === "OPERATIONAL" ? (entry?.jobId ?? job?.id ?? null) : null,
-        customerName: customer,
-        contactDetails: contact,
-        siteAddress: site,
-        description,
-        notes,
-        startsAt,
-        endsAt,
-        employeeIds,
-        responsibleId: kind === "QUOTING" ? responsible : null,
-        version: entry?.version ?? -1,
-        acknowledgement: accepted ? ack : null,
-        xeroContactId: linkedContact?.id ?? null,
-      };
-      setBusy(true);
-      const result = await api.saveSchedule(selection.id, body);
-      if (!result.saved) {
-        setConflicts(result.conflicts);
-        setAck(result.acknowledgement);
-        setAccepted(false);
-        setError("Review the current conflicts and explicitly acknowledge them before saving.");
-        return;
+      // One request per work period, each with its own stable ID so that a retry cannot duplicate it.
+      for (const period of pendingPeriods) {
+        const body: ScheduleDraft = {
+          entityId,
+          kind,
+          jobId: operational ? (jobId ?? null) : null,
+          customerName: customer,
+          contactDetails: contact,
+          siteAddress: site,
+          description,
+          notes,
+          ...resolvePeriod(period),
+          employeeIds: assigned,
+          responsibleId: operational ? null : responsibleId,
+          version: entry?.version ?? -1,
+          acknowledgement:
+            accepted && conflict?.periodId === period.id ? conflict.acknowledgement : null,
+          xeroContactId: linkedContact?.id ?? null,
+        };
+        const result = await api.saveSchedule(period.id, body);
+        if (!result.saved) {
+          setConflict({
+            periodId: period.id,
+            acknowledgement: result.acknowledgement,
+            items: result.conflicts,
+          });
+          setAccepted(false);
+          setError("Review the current conflicts and explicitly acknowledge them before saving.");
+          return;
+        }
+        done.push(period.id);
+        setSavedIds([...done]);
+        setConflict(null);
       }
+      complete = true;
       onDirty(false);
       savedFocus.current = onSaved() ?? null;
     } catch (e) {
       if (isAccessFailure(e)) onAccessDenied();
+      setConflict(null);
       setError(e instanceof Error && !("code" in e) ? e.message : apiMessage(e));
     } finally {
+      saving.current = false;
       setBusy(false);
+      if (!complete && done.length > savedIds.length) onPartialSave?.();
     }
   }
-  function chooseJob(value: ScheduleChoice) {
-    changed();
-    setJob(value);
-    setTimeout(() => startField.current?.focus(), 0);
-  }
-  const content = (
-    <section
-      className="schedule-editor"
-      ref={editor}
-      tabIndex={-1}
-      data-autofocus
-      aria-label="Schedule fields"
-    >
-      <button
-        type="button"
-        className="schedule-close"
-        aria-label="Close schedule"
-        onClick={onClose}
-        disabled={busy || contactBusy}
-      >
-        ×
-      </button>
-      <p>
-        Times are Pacific/Auckland.{" "}
-        {entry ? `Status: ${entry.status.replaceAll("_", " ")}` : "Choose an entity before saving."}
-      </p>
-      {entry?.syncStatus ? (
-        <p role="status" className="schedule-sync-warning">
-          vWork: {entry.syncStatus}.{" "}
-          {entry.syncError === "VWORK_SCHEDULING_UNSUPPORTED"
-            ? "Saved locally. vWork cannot yet represent independent work periods through a verified API. Ask an administrator to review dispatch; this entry has not been sent."
-            : entry.syncError}
-        </p>
-      ) : null}
-      {entry?.externalJobId ? (
-        <button type="button" onClick={() => onOpenJob(entry.entityId, entry.externalJobId!)}>
-          Open vWork job {entry.externalJobId}
-        </button>
-      ) : null}
-      {entry?.xeroQuoteId ? (
-        <p>
-          <a
-            href={`https://go.xero.com/app/quotes/view/${encodeURIComponent(entry.xeroQuoteId)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open linked Xero quote {entry.quoteNumber}
-          </a>
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="schedule-error" ref={errorSummary} tabIndex={-1}>
-          {error}
-        </p>
-      ) : null}
-      {!editable ? (
-        <p>Schedule times and assignments are read-only for your role or this terminal record.</p>
-      ) : null}
-      <form onSubmit={(e) => void save(e)}>
-        <fieldset
-          disabled={!editable || busy || contactBusy}
-          onChange={(event) => {
-            if (!(event.target instanceof HTMLInputElement && event.target.type === "search"))
-              changed();
-          }}
-        >
-          <legend>Activity and entity</legend>
-          <div className="schedule-fields">
-            <label>
-              Entity
-              <select
-                value={entityId}
-                disabled={!!entry}
-                onChange={(e) => {
-                  setEntity(e.target.value);
-                  setJob(null);
-                  if (linkedContact) {
-                    setLinkedContact(null);
-                    setContact("");
-                    setSite("");
-                    setPostalAddress("");
-                    if (kind === "QUOTING") setCustomer("");
-                  }
-                }}
-                required
-              >
-                {entities.map((entity) => (
-                  <option key={entity.id} value={entity.id}>
-                    {entity.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Activity type
-              <select
-                value={kind}
-                disabled={!!entry}
-                onChange={(e) => {
-                  setKind(e.target.value);
-                  if (e.target.value === "OPERATIONAL") setEmployees(employeeIds.slice(0, 1));
-                }}
-              >
-                <option value="QUOTING">Quoting appointment</option>
-                <option value="OPERATIONAL">Operational job</option>
-              </select>
-            </label>
-          </div>
-          {entityId ? (
-            <ScheduleContactPicker
-              key={entityId}
-              api={api}
-              entityId={entityId}
-              selected={linkedContact}
-              onChoose={chooseContact}
-              onUnlink={() => {
-                setLinkedContact(null);
-                setPostalAddress("");
-                changed();
-              }}
-              onAccessDenied={onAccessDenied}
-              onResolving={setContactBusy}
-            />
-          ) : null}
-          {postalAddress ? (
-            <p className="supporting">
-              Xero postal address: {postalAddress}. This has not been used as the site address.
-            </p>
-          ) : null}
-          {kind === "OPERATIONAL" ? (
-            <>
-              <p>
-                {entry?.externalJobId
-                  ? `Job ${entry.externalJobId}`
-                  : job
-                    ? `Job ${job.label} · ${job.customerName}`
-                    : "Select an active existing vWork job."}{" "}
-                One worker is used for every work period.
-              </p>
-              {!entry && entityId ? (
-                <details open={!job}>
-                  <summary>{job ? "Change selected job" : "Choose a job"}</summary>
-                  <ScheduleSearch
-                    key={entityId}
-                    api={api}
-                    entityId={entityId}
-                    type="JOBS"
-                    onChoose={chooseJob}
-                  />
-                </details>
-              ) : null}
-              {entry || job ? (
-                <dl className="schedule-fields">
-                  <div>
-                    <dt>Customer</dt>
-                    <dd>{entry?.customerName ?? job?.customerName ?? "Not recorded"}</dd>
-                  </div>
-                  <div>
-                    <dt>Description</dt>
-                    <dd>{entry?.description ?? job?.description ?? "Not recorded"}</dd>
-                  </div>
-                  {entry ? (
-                    <div>
-                      <dt>
-                        Operational job status:{" "}
-                        {entry.jobStatus
-                          ? entry.jobStatus[0] +
-                            entry.jobStatus.slice(1).toLowerCase().replaceAll("_", " ")
-                          : "Not recorded"}
-                      </dt>
-                      <dd>Commitment status: {entry.status.replaceAll("_", " ")}</dd>
-                    </div>
-                  ) : null}
-                </dl>
-              ) : null}
-              <p className="supporting">
-                Available details come from the stored job. No job or invoice is created by
-                scheduling.
-              </p>
-            </>
-          ) : (
-            <>
-              {!entry && entityId ? (
-                <details>
-                  <summary>Reuse customer name from an existing quote</summary>
-                  <ScheduleSearch
-                    key={entityId}
-                    api={api}
-                    entityId={entityId}
-                    type="QUOTES"
-                    onChoose={(value) => {
-                      setCustomer(value.customerName ?? "");
-                      changed();
-                    }}
-                  />
-                </details>
-              ) : null}
-              <div className="schedule-fields">
-                <label>
-                  Customer name
-                  <input
-                    required
-                    maxLength={500}
-                    value={customer}
-                    onChange={(e) => setCustomer(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Appointment description
-                  <textarea
-                    required
-                    maxLength={4000}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
-                </label>
-              </div>
-            </>
-          )}
-          <div className="schedule-fields">
-            <label>
-              Contact details{kind === "OPERATIONAL" ? " (optional)" : ""}
-              <textarea
-                required={kind === "QUOTING"}
-                maxLength={2000}
-                rows={3}
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-              />
-            </label>
-            <label>
-              Site address{kind === "OPERATIONAL" ? " (optional)" : ""}
-              <input
-                required={kind === "QUOTING"}
-                maxLength={2000}
-                value={site}
-                onChange={(e) => setSite(e.target.value)}
-              />
-            </label>
-          </div>
-          <p className="supporting">
-            Use the physical visit address. You can edit the copied contact details without changing
-            Xero.
-          </p>
-          <div className="schedule-fields">
-            <label>
-              Start (Auckland)
-              <input
-                required
-                ref={startField}
-                type="datetime-local"
-                value={start}
-                onChange={(e) => {
-                  setStart(e.target.value);
-                  setStartChanged(true);
-                  setStartOffset(-1);
-                }}
-              />
-            </label>
-            <label>
-              End (Auckland)
-              <input
-                required
-                type="datetime-local"
-                value={end}
-                onChange={(e) => {
-                  setEnd(e.target.value);
-                  setEndChanged(true);
-                  setEndOffset(-1);
-                }}
-              />
-            </label>
-            {[
-              [start, startOffset, setStartOffset, "Start"],
-              [end, endOffset, setEndOffset, "End"],
-            ].map(([value, offset, setOffset, label]) => {
-              // Two instants can share a wall time at the autumn transition.
-              if (
-                typeof value !== "string" ||
-                typeof offset !== "number" ||
-                typeof setOffset !== "function"
-              )
-                return null;
-              const options = wallTimeCandidates(value);
-              return options.length > 1 ? (
-                <label key={String(label)}>
-                  {String(label)} daylight-saving offset
-                  <select
-                    required
-                    value={offset}
-                    onChange={(e) => {
-                      setOffset(Number(e.target.value));
-                      if (label === "Start") setStartChanged(true);
-                      else setEndChanged(true);
-                    }}
-                  >
-                    <option value={-1}>Choose an offset</option>
-                    {options.map((instant, i) => (
-                      <option key={instant} value={i}>
-                        {i === 0 ? "NZDT (UTC+13)" : "NZST (UTC+12)"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null;
-            })}
-          </div>
-          <fieldset>
-            <legend>{kind === "OPERATIONAL" ? "Worker" : "Assigned employees"}</legend>
-            <div className="schedule-people">
-              {employees
-                .filter((p) => p.active || employeeIds.includes(p.id))
-                .map((p) => (
-                  <label key={p.id}>
-                    <input
-                      type={kind === "OPERATIONAL" ? "radio" : "checkbox"}
-                      name="schedule-employees"
-                      checked={employeeIds.includes(p.id)}
-                      disabled={
-                        (!p.active && !employeeIds.includes(p.id)) ||
-                        (!!entry && profile.role === "STANDARD_USER")
-                      }
-                      onChange={(e) => {
-                        const next =
-                          kind === "OPERATIONAL"
-                            ? [p.id]
-                            : e.target.checked
-                              ? [...employeeIds, p.id]
-                              : employeeIds.filter((id) => id !== p.id);
-                        setEmployees(next);
-                        if (!next.includes(responsible)) setResponsible(next[0] ?? "");
-                      }}
-                    />
-                    {p.name}
-                    {p.active ? "" : " (Inactive)"}
-                  </label>
-                ))}
-            </div>
-          </fieldset>
-          {kind === "QUOTING" ? (
-            <label>
-              Responsible employee
-              <select required value={responsible} onChange={(e) => setResponsible(e.target.value)}>
-                {employees
-                  .filter((p) => employeeIds.includes(p.id))
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : null}
-          <label>
-            Notes (optional)
-            <textarea maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-        </fieldset>
-        {conflicts.length ? (
-          <section
-            aria-label="Scheduling conflicts"
-            className="schedule-sync-warning"
-            ref={conflictSummary}
-            tabIndex={-1}
-          >
-            <h3>Overlapping commitments</h3>
-            <ul>
-              {conflicts.map((c) => (
-                <li key={`${c.entryId}:${c.employeeId}`}>
-                  {c.employeeName}: {c.activity} · {dateLabel(localInput(c.startsAt).slice(0, 10))}{" "}
-                  {timeLabel(c.startsAt)}–{timeLabel(c.endsAt)}
-                </li>
-              ))}
-            </ul>
-            <label>
-              <input
-                type="checkbox"
-                checked={accepted}
-                onChange={(e) => setAccepted(e.target.checked)}
-              />
-              I acknowledge these conflicts and want to save this schedule.
-            </label>
-          </section>
-        ) : null}
-        <div className="schedule-actions">
-          {editable ? (
-            <button
-              type="submit"
-              className="primary"
-              aria-disabled={busy}
-              disabled={contactBusy || (!!conflicts.length && !accepted)}
-            >
-              {busy ? "Saving…" : "Save schedule"}
-            </button>
-          ) : null}
-          <button type="button" onClick={onClose} disabled={busy || contactBusy}>
-            Back to calendar
-          </button>
-          {entry && editable ? (
-            <button
-              type="button"
-              onClick={() => void action("cancel")}
-              disabled={busy || contactBusy || edited}
-            >
-              Cancel commitment
-            </button>
-          ) : null}
-        </div>
-      </form>
-      {workflow && edited ? (
-        <p>Save or discard schedule edits before progressing quote preparation.</p>
-      ) : null}
-      {workflow && entry?.status === "SCHEDULED" ? (
-        <button
-          type="button"
-          disabled={busy || contactBusy || edited}
-          onClick={() => void action("complete")}
-        >
-          Mark visit complete
-        </button>
-      ) : null}
-      {workflow && entry?.status === "AWAITING_QUOTE" ? (
-        <fieldset disabled={busy || contactBusy || edited}>
-          <h3>Prepare quote</h3>
-          <p>Choose an existing quote from this entity to complete the My Work task.</p>
-          <ScheduleSearch
-            api={api}
-            entityId={entry.entityId}
-            type="QUOTES"
-            onChoose={(quote) => void action("quote", quote.id)}
-          />
-        </fieldset>
-      ) : null}
-    </section>
+
+  const frozen = busy || contactBusy;
+  const only = resolved.length === 1 && shownPeriods.length === 1 ? resolved[0] : undefined;
+  const total = resolved.reduce(
+    (sum, period) => sum + Date.parse(period.endsAt) - Date.parse(period.startsAt),
+    0,
   );
+  const summary = only
+    ? `${dateLabel(localInput(only.startsAt).slice(0, 10))}, ${timeLabel(only.startsAt)}–${timeLabel(only.endsAt)} · ${durationLabel(total)}`
+    : shownPeriods.length > 1
+      ? `${shownPeriods.length} work periods${savedIds.length ? ` · ${savedIds.length} saved` : ` · ${durationLabel(total)} total`}`
+      : "";
+  const saveLabel = locked
+    ? pendingPeriods.length
+      ? `Save remaining (${pendingPeriods.length})`
+      : "Finish"
+    : shownPeriods.length > 1
+      ? `Save ${shownPeriods.length} work periods`
+      : "Save schedule";
+  const contactPicker = entityId ? (
+    <ScheduleContactPicker
+      key={entityId}
+      api={api}
+      entityId={entityId}
+      selected={linkedContact}
+      onChoose={chooseContact}
+      onUnlink={() => {
+        setLinkedContact(null);
+        setPostalAddress("");
+        changed();
+      }}
+      onAccessDenied={onAccessDenied}
+      onResolving={setContactBusy}
+    />
+  ) : null;
+  const visitFields = (
+    <div className="schedule-fields">
+      <Field label={`Contact details${operational ? " (optional)" : ""}`} error={errors.contact}>
+        {(props) => (
+          <textarea
+            {...props}
+            maxLength={2000}
+            rows={3}
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+          />
+        )}
+      </Field>
+      <div>
+        <Field label={`Site address${operational ? " (optional)" : ""}`} error={errors.site}>
+          {(props) => (
+            <textarea
+              {...props}
+              maxLength={2000}
+              rows={3}
+              value={site}
+              onChange={(e) => setSite(e.target.value)}
+            />
+          )}
+        </Field>
+        {postalAddress ? (
+          <p className="supporting">
+            Xero postal address: {postalAddress}. This has not been used as the site address.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+
   return (
     <Modal
       title={entry ? "Schedule details" : "New schedule"}
       className="schedule-modal"
       returnFocusTo={getSavedFocus}
       onClose={() => {
-        if (!busy && !contactBusy) onClose();
+        if (!frozen) onClose();
       }}
     >
-      {content}
+      <section
+        className="schedule-editor"
+        ref={editor}
+        tabIndex={-1}
+        data-autofocus
+        aria-label="Schedule fields"
+      >
+        <button
+          type="button"
+          className="schedule-close"
+          aria-label="Close schedule"
+          onClick={onClose}
+          disabled={frozen}
+        >
+          ×
+        </button>
+        <form ref={form} noValidate onSubmit={(e) => void save(e)}>
+          <div className="schedule-body">
+            <p className="supporting">
+              {entry
+                ? `${entry.entityName} · ${operational ? "Operational job" : "Quoting appointment"} · ${statusName(entry.status)}. `
+                : ""}
+              Pacific/Auckland time.{editable ? " Fields are required unless marked optional." : ""}
+            </p>
+            {entry?.syncStatus ? (
+              <p role="status" className="schedule-sync-warning">
+                vWork: {entry.syncStatus}.{" "}
+                {entry.syncError === "VWORK_SCHEDULING_UNSUPPORTED"
+                  ? "Saved locally. vWork cannot yet represent independent work periods through a verified API. Ask an administrator to review dispatch; this entry has not been sent."
+                  : entry.syncError}
+              </p>
+            ) : null}
+            {error ? (
+              <p role="alert" className="schedule-error" ref={errorSummary} tabIndex={-1}>
+                {locked ? `${savedIds.length} of ${shownPeriods.length} work periods saved. ` : ""}
+                {error}
+              </p>
+            ) : null}
+            {errorCount ? (
+              <p role="status" className="schedule-error">
+                Check the highlighted {errorCount === 1 ? "field" : "fields"} before saving.
+              </p>
+            ) : null}
+            {!editable ? (
+              <p>
+                Schedule times and assignments are read-only for your role or this terminal record.
+              </p>
+            ) : null}
+            {entry?.xeroQuoteId ? (
+              <p>
+                <a
+                  href={`https://go.xero.com/app/quotes/view/${encodeURIComponent(entry.xeroQuoteId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open linked Xero quote {entry.quoteNumber}
+                </a>
+              </p>
+            ) : null}
+            {workflow && (entry.status === "SCHEDULED" || entry.status === "AWAITING_QUOTE") ? (
+              <div className="schedule-workflow">
+                {edited ? (
+                  <p>Save or discard schedule edits before progressing quote preparation.</p>
+                ) : null}
+                {entry.status === "SCHEDULED" ? (
+                  <button
+                    type="button"
+                    disabled={frozen || edited}
+                    onClick={() => void action("complete")}
+                  >
+                    Mark visit complete
+                  </button>
+                ) : (
+                  <fieldset disabled={frozen || edited}>
+                    <h3>Prepare quote</h3>
+                    <p>Choose an existing quote from this entity to complete the My Work task.</p>
+                    <ScheduleSearch
+                      api={api}
+                      entityId={entry.entityId}
+                      type="QUOTES"
+                      onChoose={(quote) => void action("quote", quote.id)}
+                    />
+                  </fieldset>
+                )}
+              </div>
+            ) : null}
+
+            <fieldset
+              className="schedule-form-fields"
+              disabled={!editable || frozen}
+              onChange={(event) => {
+                if (!(event.target instanceof HTMLInputElement && event.target.type === "search"))
+                  changed();
+              }}
+            >
+              <section aria-labelledby="schedule-activity-heading">
+                <h3 id="schedule-activity-heading">Activity</h3>
+                {!entry ? (
+                  <div className="schedule-fields">
+                    <label>
+                      Entity
+                      <select
+                        value={entityId}
+                        disabled={locked}
+                        onChange={(e) => {
+                          setEntity(e.target.value);
+                          setJob(null);
+                          if (linkedContact) {
+                            setLinkedContact(null);
+                            setContact("");
+                            setSite("");
+                            setPostalAddress("");
+                            if (!operational) setCustomer("");
+                          }
+                        }}
+                      >
+                        {entities.map((entity) => (
+                          <option key={entity.id} value={entity.id}>
+                            {entity.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <fieldset className="schedule-kind" disabled={locked}>
+                      <legend>Activity type</legend>
+                      {[
+                        ["QUOTING", "Quoting appointment"],
+                        ["OPERATIONAL", "Operational job"],
+                      ].map(([value = "", label]) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            name="schedule-kind"
+                            checked={kind === value}
+                            onChange={() => setKind(value)}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  </div>
+                ) : null}
+                {operational ? (
+                  entry || job ? (
+                    <div className="schedule-job">
+                      <dl>
+                        <div>
+                          <dt>vWork job</dt>
+                          <dd>{entry?.externalJobId ?? job?.label ?? "Not recorded"}</dd>
+                        </div>
+                        <div>
+                          <dt>Customer</dt>
+                          <dd>{entry?.customerName ?? job?.customerName ?? "Not recorded"}</dd>
+                        </div>
+                        <div className="wide">
+                          <dt>Description</dt>
+                          <dd>{entry?.description ?? job?.description ?? "Not recorded"}</dd>
+                        </div>
+                      </dl>
+                      {entry ? (
+                        <p className="supporting">
+                          Operational job status:{" "}
+                          {entry.jobStatus ? statusName(entry.jobStatus) : "Not recorded"}
+                        </p>
+                      ) : !locked ? (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            setJob(null);
+                            changed();
+                            setTimeout(() => jobField.current?.focus(), 0);
+                          }}
+                        >
+                          Change job
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : entityId ? (
+                    <ScheduleLookup
+                      key={entityId}
+                      api={api}
+                      entityId={entityId}
+                      type="JOBS"
+                      label="vWork job"
+                      inputRef={jobField}
+                      error={errors.job}
+                      onChoose={chooseJob}
+                      onAccessDenied={onAccessDenied}
+                    />
+                  ) : null
+                ) : (
+                  <>
+                    <div className="schedule-fields">
+                      {contactPicker}
+                      <Field label="Customer name" error={errors.customer}>
+                        {(props) => (
+                          <input
+                            {...props}
+                            maxLength={500}
+                            value={customer}
+                            onChange={(e) => setCustomer(e.target.value)}
+                          />
+                        )}
+                      </Field>
+                    </div>
+                    {!entry && entityId ? (
+                      <details className="schedule-more-fields">
+                        <summary>Reuse customer name from an existing quote</summary>
+                        <ScheduleLookup
+                          key={entityId}
+                          api={api}
+                          entityId={entityId}
+                          type="QUOTES"
+                          label="Search quote number or customer"
+                          onChoose={(value) => {
+                            setCustomer(value.customerName ?? "");
+                            changed();
+                          }}
+                          onAccessDenied={onAccessDenied}
+                        />
+                      </details>
+                    ) : null}
+                  </>
+                )}
+              </section>
+
+              <section aria-labelledby="schedule-time-heading">
+                <h3 id="schedule-time-heading">Schedule</h3>
+                <SchedulePeriods
+                  periods={shownPeriods}
+                  savedIds={savedIds}
+                  errors={errors}
+                  canAdd={multiplePeriods && editable}
+                  startRef={startField}
+                  onChange={(next) => {
+                    setPeriods((all) => all.map((p) => (p.id === next.id ? next : p)));
+                    changed();
+                  }}
+                  onRemove={(id) => {
+                    setPeriods((all) => all.filter((p) => p.id !== id));
+                    changed();
+                  }}
+                  onAdd={() => {
+                    setPeriods((all) => [
+                      ...all,
+                      nextPeriod(all[all.length - 1]!, crypto.randomUUID()),
+                    ]);
+                    changed();
+                  }}
+                />
+                <ScheduleWorkers
+                  employees={employees}
+                  selected={assigned}
+                  single={operational}
+                  disabled={locked || (!!entry && profile.role === "STANDARD_USER")}
+                  overlaps={overlaps}
+                  error={errors.employees}
+                  onChange={setEmployees}
+                />
+                {existingWorker ? (
+                  <p className="supporting">
+                    Other work periods for this job use{" "}
+                    {employees.find((p) => p.id === existingWorker)?.name ?? "another worker"}.
+                    Every period must use the same worker.
+                  </p>
+                ) : operational ? (
+                  <p className="supporting">One worker is used for every work period of a job.</p>
+                ) : null}
+                {commitments.error ? (
+                  <p className="supporting">
+                    Overlaps could not be checked yet. They are still checked when you save.
+                  </p>
+                ) : null}
+                {!operational && assigned.length > 1 ? (
+                  <label className="schedule-responsible">
+                    Responsible employee
+                    <select value={responsibleId} onChange={(e) => setResponsible(e.target.value)}>
+                      {employees
+                        .filter((p) => assigned.includes(p.id))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ) : null}
+              </section>
+
+              <section aria-labelledby="schedule-details-heading">
+                <h3 id="schedule-details-heading">Details</h3>
+                {!operational ? (
+                  <>
+                    <Field label="Appointment description" error={errors.description}>
+                      {(props) => (
+                        <textarea
+                          {...props}
+                          maxLength={4000}
+                          rows={2}
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                        />
+                      )}
+                    </Field>
+                    {visitFields}
+                  </>
+                ) : (
+                  <details className="schedule-more-fields" open={contactOpen}>
+                    <summary>Contact and site details (optional)</summary>
+                    {contactPicker}
+                    {visitFields}
+                  </details>
+                )}
+                <details className="schedule-more-fields" open={!!entry?.notes}>
+                  <summary>Add notes</summary>
+                  <label>
+                    Notes (optional)
+                    <textarea
+                      maxLength={4000}
+                      rows={3}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                    />
+                  </label>
+                </details>
+              </section>
+            </fieldset>
+
+            {entry?.externalJobId ? (
+              <div className="action-row">
+                <button
+                  type="button"
+                  onClick={() => onOpenJob(entry.entityId, entry.externalJobId!)}
+                >
+                  Open vWork job {entry.externalJobId}
+                </button>
+                {onAddPeriod &&
+                entry.jobId &&
+                entry.status !== "CANCELLED" &&
+                !["COMPLETED", "CANCELED"].includes(entry.jobStatus ?? "") ? (
+                  <button
+                    type="button"
+                    disabled={frozen || edited}
+                    onClick={() => onAddPeriod(entry)}
+                  >
+                    Add another work period
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {conflict ? (
+              <section
+                aria-label="Scheduling conflicts"
+                className="schedule-sync-warning"
+                ref={conflictSummary}
+                tabIndex={-1}
+              >
+                <h3>
+                  Overlapping commitments
+                  {shownPeriods.length > 1
+                    ? ` · Work period ${shownPeriods.findIndex((p) => p.id === conflict.periodId) + 1}`
+                    : ""}
+                </h3>
+                <ul>
+                  {conflict.items.map((c) => (
+                    <li key={`${c.entryId}:${c.employeeId}`}>
+                      {c.employeeName}: {c.activity} ·{" "}
+                      {dateLabel(localInput(c.startsAt).slice(0, 10))} {timeLabel(c.startsAt)}–
+                      {timeLabel(c.endsAt)}
+                    </li>
+                  ))}
+                </ul>
+                <label className="schedule-check">
+                  <input
+                    type="checkbox"
+                    checked={accepted}
+                    onChange={(e) => setAccepted(e.target.checked)}
+                  />
+                  I acknowledge these conflicts and want to save this schedule.
+                </label>
+              </section>
+            ) : null}
+          </div>
+
+          <div className="schedule-footer">
+            {summary && editable ? <p className="supporting">{summary}</p> : null}
+            <div className="schedule-footer-actions">
+              {editable ? (
+                <button
+                  type="submit"
+                  className="primary"
+                  aria-disabled={busy}
+                  disabled={contactBusy || (!!conflict && !accepted)}
+                >
+                  {busy ? "Saving…" : saveLabel}
+                </button>
+              ) : null}
+              <button type="button" onClick={onClose} disabled={frozen}>
+                Back to calendar
+              </button>
+              {entry && editable ? (
+                <button
+                  type="button"
+                  className="danger schedule-cancel"
+                  onClick={() => void action("cancel")}
+                  disabled={frozen || edited}
+                >
+                  Cancel commitment
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </form>
+      </section>
     </Modal>
   );
 }

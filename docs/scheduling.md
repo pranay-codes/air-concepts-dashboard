@@ -10,6 +10,14 @@ The collapsible Unscheduled jobs panel sits beside the desktop calendar and stac
 
 Select an empty slot, a job or an activity card to open the contextual editor over the calendar. Slot context fills date/time, employee and selected entity. Dragging an existing entry preserves its assignees and duration; Week/Month moves preserve its time of day. Dropping onto occupied cards still opens the form and existing conflict acknowledgement. Day supports duration dragging, with the time fields as its keyboard/touch alternative. Dragging opens a review form and never writes immediately. Escape/Close protects unsaved changes; saving blocks closure, failures focus the error/conflicts, and a successful mutation returns focus to New schedule. Enter in a search field never submits the schedule. Quote preparation actions and operational sync status remain separate from time editing.
 
+## Schedule editor
+
+The editor is a right-hand drawer (full screen on small screens) with one scrolling body and the actions fixed below it, in three sections: Activity, Schedule and Details. Fields are required unless marked optional, and validation messages appear beside the field. Jobs, Xero contacts and quotes are autocompletes. Operational entries keep contact, site and notes collapsed until needed.
+
+Each work period has a date, start and end; moving the start keeps the duration, with shortcuts from 30 minutes to 8 hours and an end date for periods spanning days. A new operational schedule can hold several periods. They are saved one at a time, each as an independent entry with its own client UUID. If one has a conflict or fails, earlier periods stay saved and locked, and only the remainder is resubmitted. "Add another work period" on an existing operational entry starts a new one on the next day with the same job, worker, times and visit details.
+
+The worker list shows recorded overlaps for the proposed times, read from the calendar endpoint. This is a preview and never confirms availability: the server check and explicit acknowledgement at save remain authoritative.
+
 ## Workflow and permissions
 
 Quoting appointments have one or more employees and one responsible employee. Complete visit moves Scheduled → Awaiting Quote and atomically creates one quote-preparation task in My Work. Linking a local quote belonging to the same entity/current Xero tenant moves Awaiting Quote → Quoted and completes the task. Existing acceptance/follow-up and invoicing queues remain separate. Repeated completion/link requests are idempotent. Management can cancel an appointment awaiting a quote, closing its task and retaining the audit history. Quoted/cancelled records cannot be reopened or relinked through this release; quote correction needs review.

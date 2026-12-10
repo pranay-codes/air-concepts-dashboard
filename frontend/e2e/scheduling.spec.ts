@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { greenLane, signIn, ENTITY_A, STAFF_A } from "./support/green-lane";
 import {
   addDays,
@@ -14,6 +14,13 @@ const OTHER = "00000000-0000-4000-8000-000000000021";
 const OP_JOB = "00000000-0000-4000-8000-000000000601";
 const QUOTE = "00000000-0000-4000-8000-000000000701";
 const CONTACT = "00000000-0000-4000-8000-000000000801";
+async function setPeriod(scope: Locator, date: string, start: string, end: string) {
+  await scope.getByLabel("Date", { exact: true }).fill(date);
+  await scope.getByLabel("Start time", { exact: true }).fill(start);
+  await scope.getByLabel("End time", { exact: true }).fill(end);
+}
+const contactSearch = (scope: Page | Locator) =>
+  scope.getByRole("combobox", { name: "Search Xero contacts (optional)", exact: true });
 async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
   await page.setViewportSize({ width, height: 900 });
   await greenLane(page, role);
@@ -224,7 +231,7 @@ test("FR-01 FR-06 FR-07 contextual editor preserves calendar, focus and unsaved 
   await expect(
     dialog.getByRole("checkbox", { name: "Alex Example", exact: true }),
   ).not.toBeChecked();
-  const start = await dialog.getByLabel("Start (Auckland)", { exact: true }).inputValue();
+  const start = await dialog.getByLabel("Date", { exact: true }).inputValue();
   expect(label).toContain(
     new Intl.DateTimeFormat("en-NZ", {
       day: "numeric",
@@ -350,9 +357,24 @@ for (const width of [320, 390, 768, 1024, 1440])
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
+    expect(
+      await dialog
+        .locator(".schedule-body")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+    await expect(dialog.getByRole("button", { name: "Save schedule" })).toBeInViewport();
+    await page.screenshot({ path: `../output/playwright/scheduling-editor-${width}.png` });
+    await dialog.getByRole("radio", { name: "Operational job", exact: true }).check();
+    await dialog.getByRole("button", { name: "Add work period", exact: true }).click();
+    expect(
+      await dialog
+        .locator(".schedule-body")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
     await dialog.getByRole("button", { name: "Back to calendar", exact: true }).focus();
     await page.keyboard.press("Tab");
     await expect(dialog.getByRole("button", { name: "Close schedule", exact: true })).toBeFocused();
+    page.once("dialog", (d) => d.accept());
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   });
@@ -407,9 +429,8 @@ test("FR-07 Day hour keyboard navigation opens the exact selected time", async (
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
-  await expect(dialog.getByLabel("Start (Auckland)", { exact: true })).toHaveValue(
-    `${businessDate()}T11:00`,
-  );
+  await expect(dialog.getByLabel("Date", { exact: true })).toHaveValue(businessDate());
+  await expect(dialog.getByLabel("Start time", { exact: true })).toHaveValue("11:00");
   await expect(dialog.getByRole("checkbox", { name: "Jay Example", exact: true })).toBeChecked();
   expect(state.saves).toHaveLength(0);
 });
@@ -430,9 +451,8 @@ test("AC-22 Day view distinguishes both occurrences of the autumn repeated hour"
   await repeated.nth(1).focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
-  await expect(dialog.getByLabel("Start (Auckland)", { exact: true })).toHaveValue(
-    "2026-04-05T02:00",
-  );
+  await expect(dialog.getByLabel("Date", { exact: true })).toHaveValue("2026-04-05");
+  await expect(dialog.getByLabel("Start time", { exact: true })).toHaveValue("02:00");
   await expect(
     dialog.getByRole("combobox", { name: "Start daylight-saving offset", exact: true }),
   ).toHaveValue("1");
@@ -468,7 +488,11 @@ test("FR-06 refresh updates the jobs queue and search alone does not dirty a new
   await page.getByRole("button", { name: "Refresh calendar", exact: true }).click();
   await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toHaveCount(0);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
-  await page.getByLabel("Search Xero contacts", { exact: true }).fill("Lookup only");
+  await contactSearch(page).fill("Lookup only");
+  await expect(page.getByRole("option", { name: "Linked Xero customer" })).toBeVisible();
+  // The first Escape closes the suggestions, the second the editor.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "New schedule", exact: true })).toHaveCount(0);
 });
@@ -481,13 +505,13 @@ test("FR-07 Enter in contact, quote or job search never submits a schedule", asy
   await dialog.getByLabel("Contact details", { exact: true }).fill("021 123");
   await dialog.getByLabel("Site address", { exact: true }).fill("Synthetic street");
   await dialog.getByLabel("Appointment description", { exact: true }).fill("Visit");
-  const contacts = dialog.getByLabel("Search Xero contacts", { exact: true });
+  const contacts = contactSearch(dialog);
   await contacts.fill("Contact lookup");
   await contacts.press("Enter");
   await expect(dialog).toBeVisible();
   expect(state.saves).toHaveLength(0);
   await dialog.getByText("Reuse customer name from an existing quote", { exact: true }).click();
-  const quotes = dialog.getByRole("searchbox", {
+  const quotes = dialog.getByRole("combobox", {
     name: "Search quote number or customer",
     exact: true,
   });
@@ -495,18 +519,12 @@ test("FR-07 Enter in contact, quote or job search never submits a schedule", asy
   await quotes.press("Enter");
   await expect(dialog).toBeVisible();
   expect(state.saves).toHaveLength(0);
-  await dialog
-    .getByRole("combobox", { name: "Activity type", exact: true })
-    .selectOption("OPERATIONAL");
-  await dialog
-    .getByRole("button", { name: "104 · Operations client · Unscheduled", exact: true })
-    .click();
-  await expect(dialog.getByLabel("Start (Auckland)", { exact: true })).toBeFocused();
-  await dialog.getByText("Change selected job", { exact: true }).click();
-  const jobs = dialog.getByRole("searchbox", {
-    name: "Search job number or customer",
-    exact: true,
-  });
+  await dialog.getByRole("radio", { name: "Operational job", exact: true }).check();
+  await dialog.getByRole("combobox", { name: "vWork job", exact: true }).click();
+  await dialog.getByRole("option", { name: /104 · Operations client.*Unscheduled/ }).click();
+  await expect(dialog.getByLabel("Start time", { exact: true })).toBeFocused();
+  await dialog.getByRole("button", { name: "Change job", exact: true }).click();
+  const jobs = dialog.getByRole("combobox", { name: "vWork job", exact: true });
   await jobs.fill("Job lookup");
   await jobs.press("Enter");
   await expect(dialog).toBeVisible();
@@ -554,8 +572,8 @@ test("contact link copies physical address and details, preserves visit edits an
 }) => {
   const state = await open(page);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
-  await page.getByLabel("Search Xero contacts", { exact: true }).fill("Linked");
-  await page.getByRole("button", { name: "Linked Xero customer", exact: true }).click();
+  await contactSearch(page).fill("Linked");
+  await page.getByRole("option", { name: "Linked Xero customer", exact: true }).click();
   await expect(page.getByLabel("Customer name", { exact: true })).toHaveValue(
     "Linked Xero customer",
   );
@@ -648,8 +666,9 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   const state = await open(page);
   await page.getByRole("button", { name: /Operations client.*#104/ }).click();
   await expect(page.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
-  await page.getByLabel("Search Xero contacts", { exact: true }).fill("Linked");
-  await page.getByRole("button", { name: "Linked Xero customer", exact: true }).click();
+  await page.getByText("Contact and site details (optional)", { exact: true }).click();
+  await contactSearch(page).fill("Linked");
+  await page.getByRole("option", { name: "Linked Xero customer", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "Site address (optional)", exact: true }),
   ).toHaveValue("1 Visit Street Auckland 1010");
@@ -659,8 +678,7 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   await expect(page.getByText("Operational service", { exact: true })).toBeVisible();
   await expect(page.getByText(/Operational job status: Assigned/)).toBeVisible();
   const today = businessDate();
-  await page.getByLabel("Start (Auckland)", { exact: true }).fill(`${today}T10:00`);
-  await page.getByLabel("End (Auckland)", { exact: true }).fill(`${today}T11:00`);
+  await setPeriod(page.getByRole("dialog"), today, "10:00", "11:00");
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
@@ -688,15 +706,11 @@ test("FR-04 multiple work periods keep the existing job and its single worker", 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
-  await dialog
-    .getByRole("combobox", { name: "Activity type", exact: true })
-    .selectOption("OPERATIONAL");
-  await dialog
-    .getByRole("button", { name: "104 · Operations client · Scheduled", exact: true })
-    .click();
+  await dialog.getByRole("radio", { name: "Operational job", exact: true }).check();
+  await dialog.getByRole("combobox", { name: "vWork job", exact: true }).click();
+  await dialog.getByRole("option", { name: /104 · Operations client.*· Scheduled/ }).click();
   const tomorrow = addDays(businessDate(), 1);
-  await dialog.getByLabel("Start (Auckland)", { exact: true }).fill(`${tomorrow}T08:00`);
-  await dialog.getByLabel("End (Auckland)", { exact: true }).fill(`${tomorrow}T09:00`);
+  await setPeriod(dialog, tomorrow, "08:00", "09:00");
   await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const periods = state.entries.filter((entry) => entry.jobId === OP_JOB);
@@ -779,12 +793,41 @@ test("AC-12 AC-13 Standard user can create a future shared visit but cannot edit
   await page.getByLabel("Site address", { exact: true }).fill("Synthetic street");
   await page.getByLabel("Appointment description", { exact: true }).fill("Visit");
   const tomorrow = addDays(businessDate(), 1);
-  await page.getByLabel("Start (Auckland)", { exact: true }).fill(`${tomorrow}T08:00`);
-  await page.getByLabel("End (Auckland)", { exact: true }).fill(`${tomorrow}T09:00`);
+  await setPeriod(page.getByRole("dialog"), tomorrow, "08:00", "09:00");
   await page.getByRole("checkbox", { name: "Jay Example", exact: true }).check();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.saves[0]?.employeeIds).toEqual([STAFF_A, OTHER]);
   await page.locator(".schedule-event").filter({ hasText: "Future client" }).first().click();
   await expect(page.getByRole("button", { name: "Save schedule", exact: true })).toHaveCount(0);
+});
+
+test("FR-04 FR-07 several work periods are planned in one form and a further one reuses details", async ({
+  page,
+}) => {
+  const state = await open(page);
+  await page.getByRole("button", { name: /Operations client.*#104/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "4 h", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add work period", exact: true }).click();
+  await dialog.getByText("Contact and site details (optional)", { exact: true }).click();
+  await dialog
+    .getByRole("textbox", { name: "Site address (optional)", exact: true })
+    .fill("3 Plant Road");
+  await page.screenshot({ path: "../output/playwright/scheduling-editor-periods.png" });
+  await dialog.getByRole("button", { name: "Save 2 work periods", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.saves).toHaveLength(2);
+  expect(localInput(String(state.saves[1]?.startsAt))).toBe(`${addDays(businessDate(), 1)}T08:00`);
+  expect(localInput(String(state.saves[1]?.endsAt))).toBe(`${addDays(businessDate(), 1)}T12:00`);
+
+  await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
+  await dialog.getByRole("button", { name: "Add another work period", exact: true }).click();
+  const next = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await expect(next.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
+  await expect(next.getByRole("textbox", { name: "Site address (optional)" })).toHaveValue(
+    "3 Plant Road",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
 });
