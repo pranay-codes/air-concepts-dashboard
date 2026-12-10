@@ -3,6 +3,7 @@ import * as c from "./contracts";
 import * as f from "../forecast/contracts";
 import * as w from "../workitems/contracts";
 import * as v from "../vworkjobs/contracts";
+import * as s from "../scheduling/contracts";
 import { isOverview, type Overview } from "../workitems/overviewContracts";
 import type { components } from "./generated/schema";
 
@@ -124,6 +125,51 @@ function matchesPeriod(rows: f.ForecastMonth[], start: string): boolean {
 /** Typed feature interface. All tenant selection and financial calculations remain on the backend. */
 export class DashboardApi {
   constructor(private readonly client: ApiClient) {}
+  scheduleCalendar(from: string, to: string, signal?: AbortSignal) {
+    return this.client.json(
+      `/api/v1/scheduling?${new URLSearchParams({ from, to })}`,
+      s.isCalendar,
+      signal,
+    );
+  }
+  scheduleEntry(id: string, signal?: AbortSignal) {
+    return this.client.json(`/api/v1/scheduling/${encodeURIComponent(id)}`, s.isEntry, signal);
+  }
+  scheduleChoices(
+    entityId: string,
+    type: "JOBS" | "UNSCHEDULED" | "QUOTES",
+    search: string,
+    page: number,
+    signal?: AbortSignal,
+  ) {
+    return this.client.json(
+      `/api/v1/scheduling/choices?${new URLSearchParams({ ...(entityId ? { entityId } : {}), type, search, page: String(page) })}`,
+      s.isChoices,
+      signal,
+    );
+  }
+  saveSchedule(id: string, body: s.ScheduleDraft) {
+    return this.client.json(`/api/v1/scheduling/${encodeURIComponent(id)}`, s.isSave, undefined, {
+      method: "PUT",
+      body,
+    });
+  }
+  scheduleAction(
+    id: string,
+    action: "complete" | "quote" | "cancel",
+    version: number,
+    quoteItemId?: string,
+  ) {
+    return this.client.json(
+      `/api/v1/scheduling/${encodeURIComponent(id)}/${action}`,
+      s.isEntry,
+      undefined,
+      { method: "POST", body: { version, quoteItemId } },
+    );
+  }
+  preparationTasks(signal?: AbortSignal) {
+    return this.client.json("/api/v1/scheduling/preparation-tasks", s.isTasks, signal);
+  }
   async forecastGrid(
     entity: string,
     startMonth: string,

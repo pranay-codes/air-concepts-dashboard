@@ -1,0 +1,110 @@
+import type { components } from "../api/generated/schema";
+import { isRecord } from "../api/client";
+
+export type ScheduleEntry = Omit<
+  Required<components["schemas"]["ScheduleEntry"]>,
+  | "jobId"
+  | "externalJobId"
+  | "responsibleId"
+  | "quoteItemId"
+  | "syncStatus"
+  | "syncError"
+  | "lastSyncedAt"
+  | "externalRef"
+  | "quoteNumber"
+  | "xeroQuoteId"
+> & {
+  jobId: string | null;
+  externalJobId: string | null;
+  responsibleId: string | null;
+  quoteItemId: string | null;
+  syncStatus: string | null;
+  syncError: string | null;
+  lastSyncedAt: string | null;
+  externalRef: string | null;
+  quoteNumber: string | null;
+  xeroQuoteId: string | null;
+};
+export type ScheduleDraft = Omit<
+  components["schemas"]["ScheduleDraft"],
+  "jobId" | "responsibleId" | "acknowledgement"
+> & { jobId: string | null; responsibleId: string | null; acknowledgement: string | null };
+export type ScheduleEmployee = Required<components["schemas"]["ScheduleEmployee"]>;
+export type ScheduleConflict = Required<components["schemas"]["ScheduleConflict"]>;
+export type ScheduleCalendar = {
+  entries: ScheduleEntry[];
+  employees: ScheduleEmployee[];
+  truncated: boolean;
+};
+export type ScheduleChoice = Required<components["schemas"]["ScheduleChoice"]>;
+export type ScheduleChoices = { items: ScheduleChoice[]; page: number; more: boolean };
+export type ScheduleSave = {
+  saved: boolean;
+  entry: ScheduleEntry | null;
+  conflicts: ScheduleConflict[];
+  acknowledgement: string | null;
+};
+export type PreparationTask = Required<components["schemas"]["PreparationTask"]>;
+const strings = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
+export const isEntry = (v: unknown): v is ScheduleEntry =>
+  isRecord(v) &&
+  [
+    v.id,
+    v.entityId,
+    v.entityName,
+    v.kind,
+    v.customerName,
+    v.description,
+    v.startsAt,
+    v.endsAt,
+    v.status,
+  ].every((x) => typeof x === "string") &&
+  strings(v.employeeIds) &&
+  typeof v.version === "number";
+export const isCalendar = (v: unknown): v is ScheduleCalendar =>
+  isRecord(v) &&
+  Array.isArray(v.entries) &&
+  v.entries.every(isEntry) &&
+  Array.isArray(v.employees) &&
+  v.employees.every(
+    (e) =>
+      isRecord(e) &&
+      typeof e.id === "string" &&
+      typeof e.name === "string" &&
+      typeof e.active === "boolean",
+  ) &&
+  typeof v.truncated === "boolean";
+export const isChoices = (v: unknown): v is ScheduleChoices =>
+  isRecord(v) &&
+  Array.isArray(v.items) &&
+  v.items.every(
+    (c) =>
+      isRecord(c) &&
+      typeof c.id === "string" &&
+      typeof c.entityId === "string" &&
+      typeof c.label === "string",
+  ) &&
+  typeof v.more === "boolean" &&
+  typeof v.page === "number";
+export const isSave = (v: unknown): v is ScheduleSave =>
+  isRecord(v) &&
+  typeof v.saved === "boolean" &&
+  (!v.saved || isEntry(v.entry)) &&
+  Array.isArray(v.conflicts) &&
+  v.conflicts.every(
+    (c) =>
+      isRecord(c) &&
+      typeof c.employeeId === "string" &&
+      typeof c.startsAt === "string" &&
+      typeof c.endsAt === "string",
+  );
+export const isTasks = (v: unknown): v is PreparationTask[] =>
+  Array.isArray(v) &&
+  v.every(
+    (t) =>
+      isRecord(t) &&
+      [t.entryId, t.entityId, t.entityName, t.customerName, t.description, t.startsAt].every(
+        (x) => typeof x === "string",
+      ),
+  );

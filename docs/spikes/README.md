@@ -6,6 +6,7 @@
 - Status: not started | in progress | confirmed | not confirmed | partial.
 
 ## Open spikes
+Scheduling worker/period API feasibility: [scheduling-vwork.md](scheduling-vwork.md) — partial (published API inspected; independent periods/account configuration unverified).
 | Question | Status | Note |
 |---|---|---|
 | Green-line vWork API and template identity | partial (documentation only) | [gl-vwork-api.md](gl-vwork-api.md) |

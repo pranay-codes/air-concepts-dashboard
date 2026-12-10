@@ -90,7 +90,8 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
       return;
     }
     let result: unknown;
-    if (path.endsWith("/me")) result = { ...profile, role: state.role };
+    if (path.endsWith("/scheduling/preparation-tasks")) result = [];
+    else if (path.endsWith("/me")) result = { ...profile, role: state.role };
     else if (path === "/api/v1/entities") {
       if (method === "POST")
         state.entities.push({

@@ -1,0 +1,536 @@
+import { useEffect, useRef, useState } from "react";
+import { apiMessage, isAccessFailure } from "../api/client";
+import type { DashboardApi } from "../api/dashboard";
+import type { Entity, Profile } from "../api/contracts";
+import type {
+  ScheduleChoice,
+  ScheduleConflict,
+  ScheduleDraft,
+  ScheduleEmployee,
+  ScheduleEntry,
+} from "./contracts";
+import {
+  canEdit,
+  dateLabel,
+  localInput,
+  timeLabel,
+  wallInstant,
+  wallTimeCandidates,
+} from "./calendarModel";
+import { ScheduleSearch } from "./ScheduleSearch";
+
+export type ScheduleSelection = {
+  id: string;
+  entry?: ScheduleEntry;
+  day: string;
+  employeeId?: string;
+  job?: ScheduleChoice;
+  startsAt?: string;
+  endsAt?: string;
+};
+export function ScheduleForm({
+  api,
+  profile,
+  entities,
+  employees,
+  selection,
+  onClose,
+  onSaved,
+  onAccessDenied,
+  onDirty,
+  onOpenJob,
+}: {
+  api: DashboardApi;
+  profile: Profile;
+  entities: Entity[];
+  employees: ScheduleEmployee[];
+  selection: ScheduleSelection;
+  onClose(): void;
+  onSaved(): void;
+  onAccessDenied(): void;
+  onDirty(value: boolean): void;
+  onOpenJob(entity: string, external: string): void;
+}) {
+  const entry = selection.entry;
+  const [entityId, setEntity] = useState(
+    entry?.entityId ?? selection.job?.entityId ?? entities[0]?.id ?? "",
+  );
+  const [kind, setKind] = useState(entry?.kind ?? (selection.job ? "OPERATIONAL" : "QUOTING"));
+  const [job, setJob] = useState<ScheduleChoice | null>(selection.job ?? null);
+  const [customer, setCustomer] = useState(entry?.customerName ?? "");
+  const [contact, setContact] = useState(entry?.contactDetails ?? "");
+  const [site, setSite] = useState(entry?.siteAddress ?? "");
+  const [description, setDescription] = useState(entry?.description ?? "");
+  const [notes, setNotes] = useState(entry?.notes ?? "");
+  const [start, setStart] = useState(
+    selection.startsAt
+      ? localInput(selection.startsAt)
+      : entry
+        ? localInput(entry.startsAt)
+        : `${selection.day}T08:00`,
+  );
+  const [end, setEnd] = useState(
+    selection.endsAt
+      ? localInput(selection.endsAt)
+      : entry
+        ? localInput(entry.endsAt)
+        : `${selection.day}T09:00`,
+  );
+  const [startOffset, setStartOffset] = useState(() => {
+    const instant = selection.startsAt ?? entry?.startsAt;
+    return instant
+      ? Math.max(
+          0,
+          wallTimeCandidates(localInput(instant)).indexOf(new Date(instant).toISOString()),
+        )
+      : 0;
+  });
+  const [endOffset, setEndOffset] = useState(() => {
+    const instant = selection.endsAt ?? entry?.endsAt;
+    return instant
+      ? Math.max(
+          0,
+          wallTimeCandidates(localInput(instant)).indexOf(new Date(instant).toISOString()),
+        )
+      : 0;
+  });
+  const [employeeIds, setEmployees] = useState(
+    entry?.employeeIds ?? [selection.employeeId ?? profile.subject],
+  );
+  const [responsible, setResponsible] = useState(entry?.responsibleId ?? employeeIds[0] ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [edited, setEdited] = useState(
+    !!entry &&
+      ((selection.startsAt !== undefined && selection.startsAt !== entry.startsAt) ||
+        (selection.endsAt !== undefined && selection.endsAt !== entry.endsAt)),
+  );
+  const [ack, setAck] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const [conflicts, setConflicts] = useState<ScheduleConflict[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  useEffect(() => () => onDirty(false), [onDirty]);
+  const editable = !entry || canEdit(profile, entry);
+  const workflow =
+    entry?.kind === "QUOTING" &&
+    (profile.role !== "STANDARD_USER" || entry.responsibleId === profile.subject);
+  function changed() {
+    setEdited(true);
+    onDirty(true);
+    setAck(null);
+    setAccepted(false);
+    setConflicts([]);
+  }
+  async function action(name: "complete" | "quote" | "cancel", quote?: string) {
+    if (!entry || busy) return;
+    if (edited) {
+      setError("Save or discard your schedule edits before changing its workflow status.");
+      return;
+    }
+    if (
+      name === "cancel" &&
+      !window.confirm(
+        `Cancel this commitment for ${entry.entityName}? Its job and history will be retained.`,
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.scheduleAction(entry.id, name, entry.version, quote);
+      onDirty(false);
+      onSaved();
+    } catch (e) {
+      if (isAccessFailure(e)) onAccessDenied();
+      setError(apiMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setError("");
+    try {
+      if (
+        (wallTimeCandidates(start).length > 1 && startOffset === -1) ||
+        (wallTimeCandidates(end).length > 1 && endOffset === -1)
+      )
+        throw new Error("Choose which daylight-saving offset applies.");
+      const startsAt = wallInstant(start, startOffset),
+        endsAt = wallInstant(end, endOffset);
+      if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new Error("End must be after start.");
+      if (profile.role === "STANDARD_USER" && Date.parse(startsAt) < Date.now())
+        throw new Error("Past or already-started schedules require a Director or Financial Admin.");
+      if (!employeeIds.length) throw new Error("Choose at least one employee.");
+      if (kind === "OPERATIONAL" && !entry?.jobId && !job)
+        throw new Error("Choose an existing operational job.");
+      if (kind === "OPERATIONAL" && employeeIds.length !== 1)
+        throw new Error("Choose exactly one worker. All periods for the job use that worker.");
+      const body: ScheduleDraft = {
+        entityId,
+        kind,
+        jobId: kind === "OPERATIONAL" ? (entry?.jobId ?? job?.id ?? null) : null,
+        customerName: customer,
+        contactDetails: contact,
+        siteAddress: site,
+        description,
+        notes,
+        startsAt,
+        endsAt,
+        employeeIds,
+        responsibleId: kind === "QUOTING" ? responsible : null,
+        version: entry?.version ?? -1,
+        acknowledgement: accepted ? ack : null,
+      };
+      setBusy(true);
+      const result = await api.saveSchedule(selection.id, body);
+      if (!result.saved) {
+        setConflicts(result.conflicts);
+        setAck(result.acknowledgement);
+        setAccepted(false);
+        setError("Review the current conflicts and explicitly acknowledge them before saving.");
+        return;
+      }
+      onDirty(false);
+      onSaved();
+    } catch (e) {
+      if (isAccessFailure(e)) onAccessDenied();
+      setError(e instanceof Error && !("code" in e) ? e.message : apiMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function chooseJob(value: ScheduleChoice) {
+    changed();
+    setJob(value);
+  }
+  return (
+    <section className="card schedule-editor" aria-labelledby="schedule-form-heading">
+      <h2 id="schedule-form-heading" ref={heading} tabIndex={-1}>
+        {entry ? "Schedule details" : "New schedule"}
+      </h2>
+      <p>
+        Times are Pacific/Auckland.{" "}
+        {entry ? `Status: ${entry.status.replaceAll("_", " ")}` : "Choose an entity before saving."}
+      </p>
+      {entry?.syncStatus ? (
+        <p role="status" className="schedule-sync-warning">
+          vWork: {entry.syncStatus}.{" "}
+          {entry.syncError === "VWORK_SCHEDULING_UNSUPPORTED"
+            ? "Saved locally. vWork cannot yet represent independent work periods through a verified API. Ask an administrator to review dispatch; this entry has not been sent."
+            : entry.syncError}
+        </p>
+      ) : null}
+      {entry?.externalJobId ? (
+        <button type="button" onClick={() => onOpenJob(entry.entityId, entry.externalJobId!)}>
+          Open vWork job {entry.externalJobId}
+        </button>
+      ) : null}
+      {entry?.xeroQuoteId ? (
+        <p>
+          <a
+            href={`https://go.xero.com/app/quotes/view/${encodeURIComponent(entry.xeroQuoteId)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open linked Xero quote {entry.quoteNumber}
+          </a>
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="schedule-error">
+          {error}
+        </p>
+      ) : null}
+      {!editable ? (
+        <p>Schedule times and assignments are read-only for your role or this terminal record.</p>
+      ) : null}
+      <form onSubmit={(e) => void save(e)}>
+        <fieldset disabled={!editable || busy} onChange={changed}>
+          <legend>Activity and entity</legend>
+          <div className="schedule-fields">
+            <label>
+              Entity
+              <select
+                value={entityId}
+                disabled={!!entry}
+                onChange={(e) => {
+                  setEntity(e.target.value);
+                  setJob(null);
+                }}
+                required
+              >
+                {entities.map((entity) => (
+                  <option key={entity.id} value={entity.id}>
+                    {entity.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Activity type
+              <select
+                value={kind}
+                disabled={!!entry}
+                onChange={(e) => {
+                  setKind(e.target.value);
+                  if (e.target.value === "OPERATIONAL") setEmployees(employeeIds.slice(0, 1));
+                }}
+              >
+                <option value="QUOTING">Quoting appointment</option>
+                <option value="OPERATIONAL">Operational job</option>
+              </select>
+            </label>
+          </div>
+          {kind === "OPERATIONAL" ? (
+            <>
+              <p>
+                {entry?.externalJobId
+                  ? `Job ${entry.externalJobId}`
+                  : job
+                    ? `Job ${job.label} · ${job.customerName}`
+                    : "Select an active existing vWork job."}{" "}
+                One worker is used for every work period.
+              </p>
+              {!entry && entityId ? (
+                <ScheduleSearch
+                  key={entityId}
+                  api={api}
+                  entityId={entityId}
+                  type="JOBS"
+                  onChoose={chooseJob}
+                />
+              ) : null}
+              <p className="supporting">
+                Customer, site and description come from the stored job. No job or invoice is
+                created by scheduling.
+              </p>
+            </>
+          ) : (
+            <>
+              {!entry && entityId ? (
+                <details>
+                  <summary>Reuse customer name from an existing quote</summary>
+                  <ScheduleSearch
+                    key={entityId}
+                    api={api}
+                    entityId={entityId}
+                    type="QUOTES"
+                    onChoose={(value) => {
+                      setCustomer(value.customerName ?? "");
+                      changed();
+                    }}
+                  />
+                </details>
+              ) : null}
+              <div className="schedule-fields">
+                <label>
+                  Customer name
+                  <input
+                    required
+                    maxLength={500}
+                    value={customer}
+                    onChange={(e) => setCustomer(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Contact details
+                  <input
+                    required
+                    maxLength={2000}
+                    value={contact}
+                    onChange={(e) => setContact(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Site address
+                  <input
+                    required
+                    maxLength={2000}
+                    value={site}
+                    onChange={(e) => setSite(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Appointment description
+                  <textarea
+                    required
+                    maxLength={4000}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </label>
+              </div>
+            </>
+          )}
+          <div className="schedule-fields">
+            <label>
+              Start (Auckland)
+              <input
+                required
+                type="datetime-local"
+                value={start}
+                onChange={(e) => {
+                  setStart(e.target.value);
+                  setStartOffset(-1);
+                }}
+              />
+            </label>
+            <label>
+              End (Auckland)
+              <input
+                required
+                type="datetime-local"
+                value={end}
+                onChange={(e) => {
+                  setEnd(e.target.value);
+                  setEndOffset(-1);
+                }}
+              />
+            </label>
+            {[
+              [start, startOffset, setStartOffset, "Start"],
+              [end, endOffset, setEndOffset, "End"],
+            ].map(([value, offset, setOffset, label]) => {
+              // Two instants can share a wall time at the autumn transition.
+              if (
+                typeof value !== "string" ||
+                typeof offset !== "number" ||
+                typeof setOffset !== "function"
+              )
+                return null;
+              const options = wallTimeCandidates(value);
+              return options.length > 1 ? (
+                <label key={String(label)}>
+                  {String(label)} daylight-saving offset
+                  <select
+                    required
+                    value={offset}
+                    onChange={(e) => setOffset(Number(e.target.value))}
+                  >
+                    <option value={-1}>Choose an offset</option>
+                    {options.map((instant, i) => (
+                      <option key={instant} value={i}>
+                        {i === 0 ? "NZDT (UTC+13)" : "NZST (UTC+12)"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null;
+            })}
+          </div>
+          <fieldset>
+            <legend>{kind === "OPERATIONAL" ? "Worker" : "Assigned employees"}</legend>
+            <div className="schedule-people">
+              {employees
+                .filter((p) => p.active || employeeIds.includes(p.id))
+                .map((p) => (
+                  <label key={p.id}>
+                    <input
+                      type={kind === "OPERATIONAL" ? "radio" : "checkbox"}
+                      name="schedule-employees"
+                      checked={employeeIds.includes(p.id)}
+                      disabled={
+                        (!p.active && !employeeIds.includes(p.id)) ||
+                        (!!entry && profile.role === "STANDARD_USER")
+                      }
+                      onChange={(e) => {
+                        const next =
+                          kind === "OPERATIONAL"
+                            ? [p.id]
+                            : e.target.checked
+                              ? [...employeeIds, p.id]
+                              : employeeIds.filter((id) => id !== p.id);
+                        setEmployees(next);
+                        if (!next.includes(responsible)) setResponsible(next[0] ?? "");
+                      }}
+                    />
+                    {p.name}
+                    {p.active ? "" : " (Inactive)"}
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+          {kind === "QUOTING" ? (
+            <label>
+              Responsible employee
+              <select required value={responsible} onChange={(e) => setResponsible(e.target.value)}>
+                {employees
+                  .filter((p) => employeeIds.includes(p.id))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : null}
+          <label>
+            Notes (optional)
+            <textarea maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+        </fieldset>
+        {conflicts.length ? (
+          <section aria-label="Scheduling conflicts" className="schedule-sync-warning">
+            <h3>Overlapping commitments</h3>
+            <ul>
+              {conflicts.map((c) => (
+                <li key={`${c.entryId}:${c.employeeId}`}>
+                  {c.employeeName}: {c.activity} · {dateLabel(localInput(c.startsAt).slice(0, 10))}{" "}
+                  {timeLabel(c.startsAt)}–{timeLabel(c.endsAt)}
+                </li>
+              ))}
+            </ul>
+            <label>
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(e) => setAccepted(e.target.checked)}
+              />
+              I acknowledge these conflicts and want to save this schedule.
+            </label>
+          </section>
+        ) : null}
+        <div className="schedule-actions">
+          {editable ? (
+            <button type="submit" disabled={busy || (!!conflicts.length && !accepted)}>
+              {busy ? "Saving…" : "Save schedule"}
+            </button>
+          ) : null}
+          <button type="button" onClick={onClose} disabled={busy}>
+            Back to calendar
+          </button>
+          {entry && editable ? (
+            <button type="button" onClick={() => void action("cancel")} disabled={busy || edited}>
+              Cancel commitment
+            </button>
+          ) : null}
+        </div>
+      </form>
+      {workflow && edited ? (
+        <p>Save or discard schedule edits before progressing quote preparation.</p>
+      ) : null}
+      {workflow && entry?.status === "SCHEDULED" ? (
+        <button type="button" disabled={busy || edited} onClick={() => void action("complete")}>
+          Mark visit complete
+        </button>
+      ) : null}
+      {workflow && entry?.status === "AWAITING_QUOTE" ? (
+        <fieldset disabled={busy || edited}>
+          <h3>Prepare quote</h3>
+          <p>Choose an existing quote from this entity to complete the My Work task.</p>
+          <ScheduleSearch
+            api={api}
+            entityId={entry.entityId}
+            type="QUOTES"
+            onChoose={(quote) => void action("quote", quote.id)}
+          />
+        </fieldset>
+      ) : null}
+    </section>
+  );
+}

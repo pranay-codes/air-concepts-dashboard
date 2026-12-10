@@ -1,0 +1,153 @@
+package com.airconcepts.dashboard.scheduling;
+
+import static com.airconcepts.dashboard.scheduling.ScheduleViews.*;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import org.springframework.jdbc.core.*;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
+
+/** JDBC persistence, called inside the service transaction. All SQL arguments are bound. */
+@Repository
+public class ScheduleRepository {
+  private final JdbcTemplate jdbc;
+  private final JsonMapper json = JsonMapper.builder().build();
+  public ScheduleRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+  private static final String SELECT = """
+      select s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,w.quote_number,w.xero_quote_id,
+        array(select a.employee_id from public.schedule_assignments a where a.entry_id=s.id order by a.employee_id) employees
+      from public.schedule_entries s join public.entities e on e.id=s.entity_id
+      left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
+      left join public.work_items w on w.id=s.quote_item_id and w.entity_id=s.entity_id
+      """;
+  private static Instant instant(ResultSet r, String name) throws SQLException {
+    var value = r.getTimestamp(name); return value == null ? null : value.toInstant();
+  }
+  private static final RowMapper<ScheduleEntry> ROW = (r,n) -> new ScheduleEntry(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),
+      r.getString("entity_name"),r.getString("kind"),r.getObject("job_id",UUID.class),r.getString("vwork_job_id"),
+      Objects.requireNonNullElse(r.getString("job_customer_name"),r.getString("customer_name")),r.getString("contact_details"),r.getString("site_address"),Objects.requireNonNullElse(r.getString("job_description"),r.getString("description")),r.getString("notes"),
+      instant(r,"starts_at"),instant(r,"ends_at"),List.of((UUID[])r.getArray("employees").getArray()),r.getObject("responsible_id",UUID.class),
+      r.getString("status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class));
+
+  /** Serialises overlapping cross-entity writes, including conflict preview+save and workflow changes. */
+  public void lock() { jdbc.execute("select pg_advisory_xact_lock(150017)"); }
+  public boolean connected(UUID entity) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.xero_entity_connections c join public.entities e on e.id=c.entity_id where c.entity_id=? and e.archived_at is null)",Boolean.class,entity));
+  }
+  public void lockContext(UUID entity) {
+    jdbc.queryForList("select e.id from public.entities e join public.xero_entity_connections c on c.entity_id=e.id where e.id=? and e.archived_at is null for share of e,c",entity);
+  }
+  public Optional<ScheduleEntry> find(UUID id) { return jdbc.query(SELECT+" where s.id=?",ROW,id).stream().findFirst(); }
+  public boolean sameJobWorker(UUID job,UUID exclude,UUID worker) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select not exists(select 1 from public.schedule_entries s join public.schedule_assignments a on a.entry_id=s.id where s.job_id=? and s.id<>? and s.status<>'CANCELLED' and a.employee_id<>?)",Boolean.class,job,exclude,worker));
+  }
+  public List<ScheduleEntry> calendar(Instant from, Instant to) {
+    return jdbc.query(SELECT+" join public.xero_entity_connections c on c.entity_id=s.entity_id where e.archived_at is null and s.starts_at<? and s.ends_at>? order by s.starts_at,s.id limit 2001",ROW,Timestamp.from(to),Timestamp.from(from));
+  }
+  public List<ScheduleEmployee> employees() {
+    return jdbc.query("select id,display_name,active from public.staff_users order by lower(display_name),id",
+        (r,n)-> new ScheduleEmployee(r.getObject("id",UUID.class),r.getString("display_name"),r.getBoolean("active")));
+  }
+  public boolean employeesValid(List<UUID> ids) {
+    return jdbc.queryForList("select id from public.staff_users where active and id in ("+marks(ids.size())+") order by id for share",ids.toArray()).size()==ids.size();
+  }
+  public List<ScheduleConflict> conflicts(UUID exclude, Instant from, Instant to, List<UUID> employees) {
+    var args = new ArrayList<Object>(); args.add(exclude); args.add(Timestamp.from(to)); args.add(Timestamp.from(from)); args.addAll(employees);
+    // Include archived/disconnected commitments, but mask details later against currently authorised entities.
+    return jdbc.query("""
+        select case when e.id is not null and c.entity_id is not null then s.id else md5(s.id::text||':busy')::uuid end id,
+          a.employee_id,u.display_name,s.starts_at,s.ends_at,s.version,
+          case when e.id is not null and c.entity_id is not null then
+            (case when s.kind='QUOTING' then 'Quoting appointment' else 'Operational job' end)||' · '||s.customer_name
+            else 'Busy' end activity
+        from public.schedule_entries s join public.schedule_assignments a on a.entry_id=s.id
+        join public.staff_users u on u.id=a.employee_id
+        left join public.entities e on e.id=s.entity_id and e.archived_at is null
+        left join public.xero_entity_connections c on c.entity_id=e.id
+        where s.id<>? and s.status<>'CANCELLED' and s.starts_at<? and s.ends_at>? and a.employee_id in (
+        """+marks(employees.size())+") order by s.id,a.employee_id",(r,n)->new ScheduleConflict(r.getObject("id",UUID.class),r.getObject("employee_id",UUID.class),
+        r.getString("display_name"),r.getString("activity"),instant(r,"starts_at"),instant(r,"ends_at"),r.getInt("version")),args.toArray());
+  }
+  public Optional<ScheduleChoice> job(UUID entity, UUID job) {
+    return jdbc.query("""
+        select j.* from public.vwork_jobs j
+        where j.entity_id=? and j.id=? and not j.vwork_deleted and j.vwork_status not in ('COMPLETED','CANCELED')
+        limit 1 for share of j
+        """,(r,n)->new ScheduleChoice(r.getObject("id",UUID.class),entity,r.getString("vwork_job_id"),
+        Objects.requireNonNullElse(r.getString("customer_name"),"Customer not recorded"),Objects.requireNonNullElse(r.getString("description"),"Description not recorded"),null),entity,job).stream().findFirst();
+  }
+  public boolean existingJob(UUID entity,UUID job) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.vwork_jobs where entity_id=? and id=?)",Boolean.class,entity,job));
+  }
+  public boolean validQuote(UUID entity, UUID quote) {
+    return !jdbc.queryForList("""
+        select w.id from public.work_items w join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
+        where w.entity_id=? and w.id=? and w.xero_quote_status<>'DELETED' for share of w,c
+        """,entity,quote).isEmpty();
+  }
+  public ScheduleChoices choices(UUID entity,String type,String search,int page) {
+    String like="%"+search.toLowerCase(Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
+    boolean quote=type.equals("QUOTES");
+    String sql=quote ? """
+        select w.id,w.entity_id,w.quote_number label,w.customer_name,coalesce(w.notes,'') description,'' scheduling_status
+        from public.work_items w join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
+        where (cast(? as uuid) is null or w.entity_id=?) and w.xero_quote_status<>'DELETED' and (lower(w.quote_number) like ? or lower(coalesce(w.customer_name,'')) like ?)
+        order by w.quote_number,w.id limit 51 offset ?
+        """ : """
+        select j.id,j.entity_id,j.vwork_job_id label,j.customer_name,coalesce(j.description,'') description,
+          case when exists(select 1 from public.schedule_entries s where s.job_id=j.id and s.status<>'CANCELLED') then 'Scheduled' else 'Unscheduled' end scheduling_status
+        from public.vwork_jobs j join public.entities e on e.id=j.entity_id and e.archived_at is null
+        join public.xero_entity_connections c on c.entity_id=j.entity_id
+        where (cast(? as uuid) is null or j.entity_id=?) and not j.vwork_deleted and j.vwork_status not in ('COMPLETED','CANCELED')
+        and (lower(j.vwork_job_id) like ? or lower(coalesce(j.customer_name,'')) like ?)
+        order by j.vwork_job_id,j.id limit 51 offset ?
+        """;
+    if(type.equals("UNSCHEDULED"))sql=sql.replace("and (lower(j.vwork_job_id)","and not exists(select 1 from public.schedule_entries s where s.job_id=j.id and s.status<>'CANCELLED') and (lower(j.vwork_job_id)");
+    var rows=jdbc.query(sql,(r,n)->new ScheduleChoice(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("label"),r.getString("customer_name"),r.getString("description"),r.getString("scheduling_status")),entity,entity,like,like,(page-1)*50);
+    return new ScheduleChoices(rows.subList(0,Math.min(50,rows.size())),page,rows.size()>50);
+  }
+  public void insert(UUID id, ScheduleDraft d, UUID actor, String fingerprint) {
+    jdbc.update("""
+        insert into public.schedule_entries(id,entity_id,kind,job_id,customer_name,contact_details,site_address,description,notes,starts_at,ends_at,responsible_id,sync_status,sync_error,created_by,request_hash)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """,id,d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),Timestamp.from(d.startsAt()),Timestamp.from(d.endsAt()),d.responsibleId(),
+        d.kind().equals("OPERATIONAL")?"FAILED":null,d.kind().equals("OPERATIONAL")?"VWORK_SCHEDULING_UNSUPPORTED":null,actor,fingerprint);
+    assignments(id,d.employeeIds());
+  }
+  public boolean sameCreate(UUID id,UUID actor,String fingerprint) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_entries where id=? and created_by=? and request_hash=?)",Boolean.class,id,actor,fingerprint));
+  }
+  public void update(UUID id, ScheduleDraft d, int version) {
+    jdbc.update("""
+        update public.schedule_entries set customer_name=?,contact_details=?,site_address=?,description=?,notes=?,starts_at=?,ends_at=?,responsible_id=?,version=version+1,updated_at=now()
+        where id=? and version=?
+        """,d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),Timestamp.from(d.startsAt()),Timestamp.from(d.endsAt()),d.responsibleId(),id,version);
+    jdbc.update("delete from public.schedule_assignments where entry_id=?",id);
+    assignments(id,d.employeeIds());
+    jdbc.update("update public.schedule_preparation_tasks set employee_id=? where entry_id=? and status='OUTSTANDING'",d.responsibleId(),id);
+  }
+  private void assignments(UUID id,List<UUID> employees) {
+    jdbc.batchUpdate("insert into public.schedule_assignments(entry_id,employee_id) values (?,?)",employees.stream().map(e->new Object[]{id,e}).toList());
+  }
+  public ScheduleEntry workflow(UUID id,String status,UUID quote,int version) {
+    jdbc.update("update public.schedule_entries set status=?,quote_item_id=?,version=version+1,updated_at=now() where id=? and version=?",status,quote,id,version);
+    return find(id).orElseThrow();
+  }
+  public void createTask(UUID id,UUID owner) {
+    jdbc.update("insert into public.schedule_preparation_tasks(entry_id,employee_id,status) values (?,?,'OUTSTANDING') on conflict(entry_id) do nothing",id,owner);
+  }
+  public void closeTask(UUID id,String status) { jdbc.update("update public.schedule_preparation_tasks set status=?,closed_at=now() where entry_id=? and status='OUTSTANDING'",status,id); }
+  public List<PreparationTask> tasks(UUID actor) {
+    return jdbc.query("""
+        select s.*,e.display_name entity_name from public.schedule_preparation_tasks t join public.schedule_entries s on s.id=t.entry_id
+        join public.entities e on e.id=s.entity_id and e.archived_at is null
+        join public.xero_entity_connections c on c.entity_id=s.entity_id
+        where t.employee_id=? and t.status='OUTSTANDING' order by t.created_at,t.entry_id limit 501
+        """,(r,n)->new PreparationTask(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("entity_name"),r.getString("customer_name"),r.getString("description"),instant(r,"starts_at")),actor);
+  }
+  public void event(UUID id,UUID actor,String type,ScheduleEntry before,ScheduleEntry after,String ack) {
+    jdbc.update("insert into public.schedule_events(entry_id,actor_id,event_type,before_value,after_value,acknowledged_conflicts) values (?,?,?,cast(? as jsonb),cast(? as jsonb),?)",id,actor,type,json.writeValueAsString(before==null?Map.of():before),json.writeValueAsString(after),ack);
+  }
+  private static String marks(int n) { return String.join(",",Collections.nCopies(n,"?")); }
+}

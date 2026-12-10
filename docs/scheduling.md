@@ -1,0 +1,50 @@
+# Scheduling
+
+The Scheduling destination is one employee calendar across connected entities. It reads the dashboard database, defaults to Week, and also offers Day (an hourly workforce timeline) and Month. Filters do not narrow backend conflict checks. Hidden commitments appear as neutral busy blocks. All times and day boundaries use Pacific/Auckland; storage and transport use instants. Autumn's repeated hour requires an explicit offset and spring's missing times are rejected.
+
+## Workflow and permissions
+
+Quoting appointments have one or more employees and one responsible employee. Complete visit moves Scheduled → Awaiting Quote and atomically creates one quote-preparation task in My Work. Linking a local quote belonging to the same entity/current Xero tenant moves Awaiting Quote → Quoted and completes the task. Existing acceptance/follow-up and invoicing queues remain separate. Repeated completion/link requests are idempotent. Management can cancel an appointment awaiting a quote, closing its task and retaining the audit history. Quoted/cancelled records cannot be reopened or relinked through this release; quote correction needs review.
+
+Operational periods reference the existing `vwork_jobs` row. Per the 10 December scope amendment, there is exactly one worker per operational job, the same worker across every non-cancelled period, including historic periods. Several independent local periods may reference the same job. Scheduling never creates, deletes, cancels or completes an operational job, and never creates an invoice. Scheduled means at least one non-cancelled period exists; otherwise an active job is Unscheduled. Completed, cancelled and deleted jobs cannot be offered for new work. Their scheduling history remains available.
+
+All existing active roles can view schedules and create future schedules for other employees. Standard Users can edit/cancel only their own sole-assignee entry, whose start has not passed; they cannot change it to affect other employees or move it into the past. Shared entries and historical scheduling edits require Director/Financial Admin. The responsible employee can complete a visit and link a quote after it ends, independently of time-edit permissions. EntityService remains the authority: the current application permits all three roles to view all unarchived entities; this feature does not create a separate entity access model. Connected entities are determined from server-side Xero mappings.
+
+## Persistence and concurrency
+
+Migration `20261210010000_scheduling.sql` adds `schedule_entries`, `schedule_assignments`, `schedule_preparation_tasks` and append-only `schedule_events`. Composite entity/job and entity/quote foreign keys prevent cross-entity links. Global `staff_users.id` is the employee identity across entities. Deferred constraints require assignments, enforce the responsible employee's membership, and require one operational worker across all periods. Tables use RLS, explicit service-role grants and restricted browser access. Events record actor/time/source, previous and new state and acknowledged conflict fingerprints, and provide durable hooks for future email consumers. There is no scheduling email dispatcher.
+
+Mutations use one transaction advisory lock (`150017`) to serialise cross-entity overlap checks and writes. This intentionally simple consistency boundary trades peak write throughput for correctness on the existing single-host architecture. Optimistic versions reject stale edits. Client-generated UUIDs and persisted normalised request hashes make uncertain create retries safe. Completion and quote linking update entries, tasks and events within one transaction.
+
+Overlap intervals are half-open: adjacent boundaries do not conflict. A save that discovers overlaps returns `saved=false`, a warning list and a SHA-256 fingerprint of the current conflict set. A user must explicitly acknowledge that exact set. The save rechecks inside the lock; any changed conflict version/time/assignment produces a new warning. Conflicts include all recorded commitments, including disconnected/archived-entity commitments; inaccessible activity details are masked as Busy with opaque identifiers. Calendar reads span at most 42 days and return at most 2,000 entries with an explicit truncation warning. Job and quote search returns 50 records per page with all matching pages reachable. Calendar reads do not call providers.
+
+## API
+
+All endpoints are authenticated, enforce service-side permissions and return `Cache-Control: no-store`. Generated contracts are in `docs/api/openapi.json` and `frontend/src/api/generated/schema.d.ts`.
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /api/v1/scheduling?from=YYYY-MM-DD&to=YYYY-MM-DD` | Calendar, employees, truncation; exclusive end date |
+| `GET /api/v1/scheduling/{id}` | Entry details |
+| `PUT /api/v1/scheduling/{id}` | Create (`version=-1`) or edit; exact conflict acknowledgement |
+| `GET /api/v1/scheduling/choices?type=JOBS|UNSCHEDULED|QUOTES&entityId=...&search=...&page=1` | Local search; quotes require an entity, job queues can span all connected entities |
+| `POST /api/v1/scheduling/{id}/complete` | Atomic visit completion/task creation |
+| `POST /api/v1/scheduling/{id}/quote` | Same-entity quote link/task completion |
+| `POST /api/v1/scheduling/{id}/cancel` | Commitment cancellation; no job/billing mutation |
+| `GET /api/v1/scheduling/preparation-tasks` | Current employee's outstanding My Work tasks |
+
+## Integration limitation and recovery
+
+**Operational outbound synchronisation and scheduling imports are blocked by provider feasibility, not implemented.** See [the provider spike](spikes/scheduling-vwork.md). The official API exposes one current worker/planned start/duration; no supported independent visits collection was established. Multi-worker linked-job creation is expressly unsupported. Broadcast allocation is not simultaneous allocation. The single-worker amendment removes the multi-worker requirement, but not the multiple-period representation problem.
+
+Operational entries persist with `FAILED` / `VWORK_SCHEDULING_UNSUPPORTED` and a visible explanation. They never claim Synced and are not replayed automatically. There is no retry button that repeats an unsupported write. Existing per-entity vWork polling, manual refresh, webhook processing, invoice automation and note retries remain intact. No competing scheduling poller or new environment flags were added. FR-09 immediate outbound updates, 30-minute schedule reconciliation, external conflict resolution and provider deletion/import handling require a verified adapter/account contract before they can be enabled safely.
+
+The current local job mirror has worker names/start but no stable worker IDs, visit IDs, duration or site/contact fields. Never infer global worker identity from a display name. Existing customer names/descriptions are reused from job/quote mirrors. Where site/contact information is absent from the local job mirror the detail shows it as not recorded; no duplicate operational entry is required. Accurate legacy import requires verified stable worker/visit mapping and a review of child-job billing/completion semantics. Deployment performs no historical import, provider write or invoice action. The local model retains all existing job records without claiming they have been imported into the calendar.
+
+To unblock, obtain provider-supported assignment/visit CRUD/read/deletion/version semantics and synthetic-account evidence; then implement durable outbound operations, outcome reconciliation before retries, bounded backoff with jitter/Retry-After and 30-minute reconciliation through the existing sync infrastructure. Prove a single commercial job/invoice across periods before using child records. Dashboard-owned scheduling with manual dispatch or an approved project representation are alternatives requiring an explicit scope decision; neither has been silently adopted as successful vWork sync.
+
+## Deployment and rollback
+
+Apply the additive migration through the existing CI path before deploying the API/UI. No new dependencies, secrets, worker services or notification configuration are needed. No hosted database or production account was accessed during implementation. Test acceptance and provider account verification remain separate gates.
+
+Application rollback can restore the previous API/frontend while leaving the additive tables intact; never delete scheduling/task/audit history to roll back. Use a later compensating migration for schema changes. The migration has no DROP, TRUNCATE, DELETE or unscoped UPDATE. The assignment replacement delete in application code is scoped to one entry within its transaction.

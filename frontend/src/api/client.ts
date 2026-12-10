@@ -1,6 +1,9 @@
 import type { AuthService } from "../auth/authService";
 
 const messages = {
+  SCHEDULE_INVALID:
+    "Check the schedule details, active employees and connected entity. Operational jobs use the same single worker for every work period.",
+  SCHEDULE_CHANGED: "This schedule changed. Close and reopen it before trying again.",
   CREATE_JOB_INVALID: "Complete the required job fields and choose a template for this entity.",
   VWORK_JOB_DETAILS_TOO_LONG:
     "Shorten the combined description, scope and notes before creating the job.",
