@@ -35,6 +35,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a request with its linked records */
+        get: operations["getServiceRequest"];
+        /** Create with version -1 or update with the current version */
+        put: operations["saveServiceRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read request settings and assignable staff for an entity */
+        get: operations["getServiceRequestSettings"];
+        /** Set the overdue threshold and Xero short code (Director) */
+        put: operations["updateServiceRequestSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scheduling/{id}": {
         parameters: {
             query?: never;
@@ -232,6 +268,91 @@ export interface paths {
         put?: never;
         /** Provision a registered staff account (Director only) */
         post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/xero-contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the customer in Xero, on demand and only when enabled */
+        post: operations["createServiceRequestXeroContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a record from the request */
+        post: operations["unlinkServiceRequestRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen a closed request */
+        post: operations["reopenServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link a same-entity appointment, quote or job */
+        post: operations["linkServiceRequestRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close with a reason and note */
+        post: operations["closeServiceRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1073,6 +1194,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List service requests from local data, 50 per page */
+        get: operations["listServiceRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Merged history of the request and its records */
+        get: operations["getServiceRequestTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/workload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who holds which task (Director) */
+        get: operations["getServiceRequestWorkload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/record-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find the request that holds a quote, job or appointment */
+        get: operations["getServiceRequestRecordLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/my-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Requests waiting on the current user */
+        get: operations["getServiceRequestMyWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open requests with the same contact or site */
+        get: operations["findServiceRequestDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search records of one entity that are not on a request */
+        get: operations["getServiceRequestChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scheduling": {
         parameters: {
             query?: never;
@@ -1495,6 +1735,175 @@ export interface components {
             verifiedAt?: string;
             errorCode?: string;
         };
+        ServiceRequestDraft: {
+            /** Format: uuid */
+            entityId: string;
+            customerName?: string;
+            contactDetails?: string;
+            siteAddress?: string;
+            issueDescription?: string;
+            notes?: string;
+            /** @enum {string} */
+            source?: "PHONE" | "EMAIL" | "WALK_IN" | "OTHER";
+            equipmentNote?: string;
+            /** Format: date */
+            preferredDate?: string;
+            /** Format: uuid */
+            ownerId?: string;
+            /** Format: uuid */
+            xeroContactId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ServiceRequestAppointment: {
+            /** Format: uuid */
+            id?: string;
+            kind?: string;
+            status?: string;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            responsible?: components["schemas"]["ServiceRequestPerson"];
+            employeeNames?: string[];
+            outcome?: string;
+            findings?: string;
+            chargeable?: boolean;
+            /** Format: uuid */
+            quoteItemId?: string;
+            /** Format: uuid */
+            jobId?: string;
+            syncStatus?: string;
+        };
+        ServiceRequestCapabilities: {
+            edit?: boolean;
+            link?: boolean;
+            unlink?: boolean;
+            close?: boolean;
+            reopen?: boolean;
+            createContact?: boolean;
+        };
+        ServiceRequestContact: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            xeroUrl?: string;
+        };
+        ServiceRequestDetail: {
+            summary?: components["schemas"]["ServiceRequestSummary"];
+            contactDetails?: string;
+            notes?: string;
+            /** @enum {string} */
+            source?: "PHONE" | "EMAIL" | "WALK_IN" | "OTHER";
+            equipmentNote?: string;
+            /** Format: date */
+            preferredDate?: string;
+            contact?: components["schemas"]["ServiceRequestContact"];
+            /** @enum {string} */
+            closeReason?: "PAID" | "RESOLVED" | "NO_QUOTE_NEEDED" | "CUSTOMER_DECLINED" | "LOST" | "DUPLICATE" | "OTHER";
+            closingNote?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            appointments?: components["schemas"]["ServiceRequestAppointment"][];
+            quotes?: components["schemas"]["ServiceRequestQuote"][];
+            jobs?: components["schemas"]["ServiceRequestJob"][];
+            customerHistory?: components["schemas"]["ServiceRequestHistoryItem"][];
+            capabilities?: components["schemas"]["ServiceRequestCapabilities"];
+        };
+        ServiceRequestHistoryItem: {
+            /** Format: uuid */
+            id?: string;
+            reference?: string;
+            issueDescription?: string;
+            /** @enum {string} */
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ServiceRequestJob: {
+            /** Format: uuid */
+            id?: string;
+            vworkJobId?: string;
+            reference?: string;
+            vworkStatus?: string;
+            invoicingStatus?: string;
+            scheduled?: boolean;
+            workerName?: string;
+            invoiceNumber?: string;
+            invoiceStatus?: string;
+        };
+        ServiceRequestPerson: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            active?: boolean;
+        };
+        ServiceRequestQuote: {
+            /** Format: uuid */
+            id?: string;
+            quoteNumber?: string;
+            xeroStatus?: string;
+            stage?: string;
+            /** Format: date */
+            expiryDate?: string;
+            expired?: boolean;
+            /** Format: date */
+            followUpDate?: string;
+            owner?: components["schemas"]["ServiceRequestPerson"];
+            total?: string;
+            currency?: string;
+            xeroUrl?: string;
+        };
+        ServiceRequestSummary: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            entityId?: string;
+            entityName?: string;
+            reference?: string;
+            customerName?: string;
+            siteAddress?: string;
+            issueDescription?: string;
+            /** @enum {string} */
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            /** @enum {string} */
+            nextAction?: "ARRANGE_ASSESSMENT" | "BOOK_VISIT" | "COMPLETE_VISIT" | "PREPARE_QUOTE" | "FOLLOW_UP_QUOTE" | "DECIDE_QUOTE" | "CREATE_JOB" | "SCHEDULE_JOB" | "COMPLETE_JOB" | "CREATE_INVOICE" | "REVIEW_INVOICE" | "SEND_INVOICE" | "AWAIT_PAYMENT" | "CONFIRM_CLOSE" | "NONE";
+            owner?: components["schemas"]["ServiceRequestPerson"];
+            actionOwner?: components["schemas"]["ServiceRequestPerson"];
+            flags?: ("UNASSIGNED" | "QUOTE_DECISION_NEEDED" | "CHARGEABLE_VISIT" | "INVOICE_NEEDS_REVIEW" | "VWORK_JOB_CANCELLED" | "OVERDUE")[];
+            /** Format: int32 */
+            otherQuotes?: number;
+            /** Format: int32 */
+            otherJobs?: number;
+            /** Format: date-time */
+            statusEnteredAt?: string;
+            /** Format: int32 */
+            daysInStatus?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ServiceRequestSettingsUpdate: {
+            /** Format: uuid */
+            entityId: string;
+            /** Format: int32 */
+            overdueWorkingDays?: number;
+            xeroShortCode?: string;
+        };
+        ServiceRequestSettings: {
+            /** Format: uuid */
+            entityId?: string;
+            /** Format: int32 */
+            overdueWorkingDays?: number;
+            xeroShortCode?: string;
+            contactCreationEnabled?: boolean;
+            canCreate?: boolean;
+            canManage?: boolean;
+            staff?: components["schemas"]["ServiceRequestPerson"][];
+            /** Format: uuid */
+            serviceManagerId?: string;
+        };
         ScheduleDraft: {
             /** Format: uuid */
             entityId: string;
@@ -1745,6 +2154,43 @@ export interface components {
             /** @enum {string} */
             role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
             active: boolean;
+        };
+        ServiceRequestContactCreate: {
+            /** Format: int32 */
+            version?: number;
+            confirmNew?: boolean;
+        };
+        ServiceRequestContactMatch: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        ServiceRequestContactResult: {
+            /** @enum {string} */
+            outcome?: "CREATED" | "LINKED_EXISTING" | "MATCHES_FOUND";
+            matches?: components["schemas"]["ServiceRequestContactMatch"][];
+            /** Format: uuid */
+            contactId?: string;
+        };
+        ServiceRequestLinkAction: {
+            /** Format: int32 */
+            version?: number;
+            /** @enum {string} */
+            type: "APPOINTMENT" | "QUOTE" | "JOB";
+            /** Format: uuid */
+            recordId: string;
+        };
+        ServiceRequestReopen: {
+            /** Format: int32 */
+            version?: number;
+        };
+        ServiceRequestClose: {
+            /** Format: int32 */
+            version?: number;
+            /** @enum {string} */
+            reason: "PAID" | "RESOLVED" | "NO_QUOTE_NEEDED" | "CUSTOMER_DECLINED" | "LOST" | "DUPLICATE" | "OTHER";
+            note: string;
+            confirmUnfinishedWork?: boolean;
         };
         ScheduleAction: {
             /** Format: int32 */
@@ -2458,6 +2904,122 @@ export interface components {
             id: string;
             displayName: string;
         };
+        ServiceRequestCounts: {
+            /** Format: int32 */
+            open?: number;
+            /** Format: int32 */
+            needsMe?: number;
+            /** Format: int32 */
+            unassigned?: number;
+            /** Format: int32 */
+            overdue?: number;
+        };
+        ServiceRequestPage: {
+            items?: components["schemas"]["ServiceRequestSummary"][];
+            /** Format: int32 */
+            page?: number;
+            more?: boolean;
+            counts?: components["schemas"]["ServiceRequestCounts"];
+        };
+        ServiceRequestTimeline: {
+            items?: components["schemas"]["ServiceRequestTimelineEntry"][];
+            truncated?: boolean;
+        };
+        ServiceRequestTimelineEntry: {
+            /** Format: date-time */
+            at?: string;
+            recordType?: string;
+            eventType?: string;
+            actorName?: string;
+            recordLabel?: string;
+        };
+        ServiceRequestPersonWorkload: {
+            person?: components["schemas"]["ServiceRequestPerson"];
+            /** Format: int32 */
+            requests?: number;
+            /** Format: int32 */
+            quotes?: number;
+            /** Format: int32 */
+            jobs?: number;
+            /** Format: int32 */
+            invoices?: number;
+            /** Format: int32 */
+            overdue?: number;
+            tasks?: components["schemas"]["ServiceRequestTask"][];
+        };
+        ServiceRequestStatusCount: {
+            /** @enum {string} */
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            /** Format: int32 */
+            count?: number;
+        };
+        ServiceRequestTask: {
+            /** @enum {string} */
+            kind?: "REQUEST" | "QUOTE_FOLLOW_UP" | "JOB" | "INVOICE";
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            entityId?: string;
+            entityName?: string;
+            label?: string;
+            customerName?: string;
+            action?: string;
+            /** Format: int32 */
+            ageDays?: number;
+            overdue?: boolean;
+            /** Format: uuid */
+            requestId?: string;
+            requestReference?: string;
+        };
+        ServiceRequestWorkload: {
+            /** Format: date-time */
+            generatedAt?: string;
+            byStatus?: components["schemas"]["ServiceRequestStatusCount"][];
+            /** Format: int32 */
+            open?: number;
+            /** Format: int32 */
+            unassigned?: number;
+            /** Format: int32 */
+            overdue?: number;
+            people?: components["schemas"]["ServiceRequestPersonWorkload"][];
+            truncated?: boolean;
+        };
+        ServiceRequestRecordLink: {
+            /** Format: uuid */
+            requestId?: string;
+            reference?: string;
+            customerName?: string;
+            /** @enum {string} */
+            type?: "APPOINTMENT" | "QUOTE" | "JOB";
+            /** Format: uuid */
+            recordId?: string;
+            externalId?: string;
+        };
+        ServiceRequestMyWork: {
+            toArrange?: components["schemas"]["ServiceRequestSummary"][];
+            mine?: components["schemas"]["ServiceRequestSummary"][];
+            truncated?: boolean;
+        };
+        ServiceRequestDuplicate: {
+            /** Format: uuid */
+            id?: string;
+            reference?: string;
+            customerName?: string;
+            siteAddress?: string;
+            /** @enum {string} */
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+        };
+        ServiceRequestChoice: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            customerName?: string;
+            detail?: string;
+        };
+        ServiceRequestChoices: {
+            items?: components["schemas"]["ServiceRequestChoice"][];
+            more?: boolean;
+        };
         ScheduleCalendar: {
             entries?: components["schemas"]["ScheduleEntry"][];
             employees?: components["schemas"]["ScheduleEmployee"][];
@@ -2958,6 +3520,100 @@ export interface operations {
             };
         };
     };
+    getServiceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    saveServiceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    getServiceRequestSettings: {
+        parameters: {
+            query: {
+                entityId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestSettings"];
+                };
+            };
+        };
+    };
+    updateServiceRequestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestSettings"];
+                };
+            };
+        };
+    };
     getScheduleEntry: {
         parameters: {
             query?: never;
@@ -3403,6 +4059,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffMember"];
+                };
+            };
+        };
+    };
+    createServiceRequestXeroContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestContactCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestContactResult"];
+                };
+            };
+        };
+    };
+    unlinkServiceRequestRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestLinkAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    reopenServiceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestReopen"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    linkServiceRequestRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestLinkAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    closeServiceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestClose"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
                 };
             };
         };
@@ -4825,6 +5611,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffOption"][];
+                };
+            };
+        };
+    };
+    listServiceRequests: {
+        parameters: {
+            query?: {
+                entityId?: string;
+                filter?: "OPEN" | "NEEDS_ME" | "UNASSIGNED" | "OVERDUE" | "CLOSED" | "ALL";
+                status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+                search?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestPage"];
+                };
+            };
+        };
+    };
+    getServiceRequestTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestTimeline"];
+                };
+            };
+        };
+    };
+    getServiceRequestWorkload: {
+        parameters: {
+            query?: {
+                entityId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestWorkload"];
+                };
+            };
+        };
+    };
+    getServiceRequestRecordLinks: {
+        parameters: {
+            query: {
+                entityId: string;
+                type: "APPOINTMENT" | "QUOTE" | "JOB";
+                recordId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestRecordLink"][];
+                };
+            };
+        };
+    };
+    getServiceRequestMyWork: {
+        parameters: {
+            query?: {
+                entityId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestMyWork"];
+                };
+            };
+        };
+    };
+    findServiceRequestDuplicates: {
+        parameters: {
+            query: {
+                entityId: string;
+                siteAddress?: string;
+                contactId?: string;
+                excludeId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDuplicate"][];
+                };
+            };
+        };
+    };
+    getServiceRequestChoices: {
+        parameters: {
+            query: {
+                entityId: string;
+                type: "APPOINTMENT" | "QUOTE" | "JOB";
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestChoices"];
                 };
             };
         };
