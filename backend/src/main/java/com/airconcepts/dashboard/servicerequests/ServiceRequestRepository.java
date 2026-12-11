@@ -405,6 +405,18 @@ public class ServiceRequestRepository {
     return result;
   }
 
+  /** An open request has a sent invoice that neither the job nor the changed-invoices copy shows as settled. */
+  public boolean awaitingPayment(UUID entity) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("""
+        select exists(select 1 from public.vwork_jobs j
+          join public.service_requests r on r.id=j.service_request_id and r.status<>'CLOSED'
+          left join public.xero_sales_invoices i on i.entity_id=j.entity_id and i.tenant_id=j.invoice_tenant_id
+            and i.invoice_id=j.xero_invoice_id
+          where j.entity_id=? and not j.vwork_deleted and j.invoicing_status='INVOICED'
+            and coalesce(i.status,j.invoice_status,'') not in ('PAID','VOIDED','DELETED'))
+        """, Boolean.class, entity));
+  }
+
   public boolean hasUnfinishedJob(UUID request) {
     return Boolean.TRUE.equals(jdbc.queryForObject("""
         select exists(select 1 from public.vwork_jobs where service_request_id=? and not vwork_deleted and vwork_status<>'CANCELED'

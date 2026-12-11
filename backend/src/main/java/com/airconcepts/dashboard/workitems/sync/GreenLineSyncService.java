@@ -16,6 +16,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -30,6 +32,7 @@ public class GreenLineSyncService {
   private final VworkConnectionService vworkConnections;
   private final InvoiceStatusRefresh invoiceStatuses;
   private final XeroSyncCursors cursors;
+  private AfterSync afterSync = entity -> {};
   static final Duration FULL_QUOTE_READ_EVERY = Duration.ofHours(24);
   static final Duration QUOTE_OVERLAP = Duration.ofMinutes(5);
   public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
@@ -53,6 +56,9 @@ public class GreenLineSyncService {
     this.repository = repository; this.quotes = quotes; this.connections = connections; this.entities = entities; this.clock = clock;
     this.vwork = vwork; this.vworkConnections = vworkConnections; this.invoiceStatuses = invoiceStatuses;
   }
+
+  @Autowired(required = false)
+  public void setAfterSync(AfterSync afterSync) { this.afterSync = afterSync; }
 
   /** What each step of one sync reported; a null failure means the step succeeded. */
   public record Outcome(UUID xeroRun, ApiFailure quotes, ApiFailure vwork, ApiFailure invoiceStatuses) {
@@ -125,6 +131,8 @@ public class GreenLineSyncService {
       try { checkInvoiceStatuses(entity, resolve); }
       catch (ApiFailure failure) { invoiceFailure = failure; }
     }
+    try { afterSync.synced(entity); }
+    catch (RuntimeException failure) { LoggerFactory.getLogger(GreenLineSyncService.class).warn("Follow-up after a sync failed"); }
     return new Outcome(xeroRun, xeroFailure, vworkFailure, invoiceFailure);
   }
 

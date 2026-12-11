@@ -84,6 +84,8 @@ export function attentionLabel(code: string, stage?: WorkItem["stage"]): string 
       return "Multiple Xero invoices match this job. Review them in Xero before continuing.";
     case "INVOICE_VOIDED":
       return "The linked Xero invoice was voided. Review the job before continuing.";
+    case "QUOTE_EXPIRED":
+      return "This quote has passed its expiry date. Follow up, send a new quote or close the service request.";
     case "XERO_STATUS_REGRESSED":
       return "Xero now shows an earlier status for this quote. Check it in Xero.";
     case "VWORK_JOB_CANCELLED":

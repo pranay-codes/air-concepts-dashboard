@@ -206,7 +206,10 @@ public class VworkJobRepository {
           and (k.attempted_at is null
             or k.attempted_at<cast(? as timestamptz) - s.invoice_recheck_minutes * interval '1 minute')
           and exists(select 1 from public.vwork_jobs j where j.entity_id=s.entity_id and not j.vwork_deleted
-            and j.invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW'))
+            and (j.invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW')
+              -- SR-FR-30: an open service request waits for this invoice to be paid.
+              or (j.invoicing_status='INVOICED' and coalesce(j.invoice_status,'') not in ('PAID','VOIDED','DELETED')
+                and exists(select 1 from public.service_requests r where r.id=j.service_request_id and r.status<>'CLOSED'))))
         """, (rs, n) -> rs.getObject("entity_id", UUID.class), ts(now));
   }
 

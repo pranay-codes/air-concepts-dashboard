@@ -8,6 +8,8 @@ import com.airconcepts.dashboard.scheduling.*;
 import com.airconcepts.dashboard.security.*;
 import com.airconcepts.dashboard.servicerequests.*;
 import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
+import com.airconcepts.dashboard.vworkjobs.StoredInvoiceRepository;
+import com.airconcepts.dashboard.vworkjobs.VworkJobRepository;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -173,6 +175,27 @@ class ServiceRequestPersistenceTest {
     assertThat(closed.closeReason()).isEqualTo(ServiceRequestCloseReason.PAID);
     var reopened = tx.execute(s -> service.reopen(DIRECTOR, id, new ServiceRequestReopen(closed.summary().version())));
     assertThat(reopened.summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
+  }
+
+  @Test void srFr30_aSentUnpaidInvoiceKeepsTheEntityOnTheInvoiceRefresh() {
+    UUID id = UUID.randomUUID();
+    create(B, id, "11 Unpaid Street");
+    UUID job = job(B, "sr-" + UUID.randomUUID());
+    link(id, ServiceRequestRecordType.JOB, job);
+    UUID invoice = UUID.randomUUID();
+    UUID tenant = jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?", UUID.class, B);
+    jdbc.update("""
+        update public.vwork_jobs set vwork_status='COMPLETED',invoicing_status='INVOICED',xero_invoice_id=?,invoice_tenant_id=?,
+          invoice_status='AUTHORISED' where id=?
+        """, invoice, tenant, job);
+    jdbc.update("insert into public.green_line_entity_settings(entity_id,enabled) values (?,true) on conflict(entity_id) do update set enabled=true", B);
+    assertThat(repo.awaitingPayment(B)).isTrue();
+    assertThat(new VworkJobRepository(jdbc).invoiceRefreshDue(NOW)).contains(B);
+    assertThat(new StoredInvoiceRepository(jdbc).linkedToRead(B, tenant)).contains(invoice);
+    jdbc.update("insert into public.xero_sales_invoices(entity_id,tenant_id,invoice_id,status) values (?,?,?,'PAID')", B, tenant, invoice);
+    assertThat(repo.awaitingPayment(B)).isFalse();
+    assertThat(new StoredInvoiceRepository(jdbc).linkedToRead(B, tenant)).doesNotContain(invoice);
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).closeReason()).isEqualTo(ServiceRequestCloseReason.PAID);
   }
 
   @Test void srFr10_srFr18_anExpiredQuoteIsMarkedOnlyWhenItIsOnARequest() {
