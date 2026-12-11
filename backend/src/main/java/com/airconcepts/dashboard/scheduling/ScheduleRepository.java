@@ -15,12 +15,13 @@ public class ScheduleRepository {
   private final JsonMapper json = JsonMapper.builder().build();
   public ScheduleRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
   private static final String SELECT = """
-      select s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,
+      select s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,sr.reference service_request_reference,
         array(select a.employee_id from public.schedule_assignments a where a.entry_id=s.id order by a.employee_id) employees
       from public.schedule_entries s join public.entities e on e.id=s.entity_id
       left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
       left join public.work_items w on w.id=s.quote_item_id and w.entity_id=s.entity_id
       left join public.schedule_xero_contacts contact on contact.entity_id=s.entity_id and contact.tenant_id=s.contact_tenant_id and contact.contact_id=s.xero_contact_id
+      left join public.service_requests sr on sr.id=s.service_request_id and sr.entity_id=s.entity_id
       """;
   private static Instant instant(ResultSet r, String name) throws SQLException {
     var value = r.getTimestamp(name); return value == null ? null : value.toInstant();
@@ -29,7 +30,8 @@ public class ScheduleRepository {
       r.getString("entity_name"),r.getString("kind"),r.getObject("job_id",UUID.class),r.getString("vwork_job_id"),
       Objects.requireNonNullElse(r.getString("job_customer_name"),r.getString("customer_name")),r.getString("contact_details"),r.getString("site_address"),Objects.requireNonNullElse(r.getString("job_description"),r.getString("description")),r.getString("notes"),
       instant(r,"starts_at"),instant(r,"ends_at"),List.of((UUID[])r.getArray("employees").getArray()),r.getObject("responsible_id",UUID.class),
-      r.getString("status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class),r.getString("job_status"),r.getObject("xero_contact_id",UUID.class),r.getString("xero_contact_name"));
+      r.getString("status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class),r.getString("job_status"),r.getObject("xero_contact_id",UUID.class),r.getString("xero_contact_name"),
+      r.getObject("service_request_id",UUID.class),r.getString("service_request_reference"),r.getString("outcome"),r.getString("findings"),r.getBoolean("chargeable"));
 
   /** Serialises overlapping cross-entity writes, including conflict preview+save and workflow changes. */
   public void lock() { jdbc.execute("select pg_advisory_xact_lock(150017)"); }
@@ -113,10 +115,10 @@ public class ScheduleRepository {
   public void insert(UUID id, ScheduleDraft d, UUID actor, String fingerprint) {
     UUID contactTenant=d.xeroContactId()==null?null:contactTenant(d.entityId(),d.xeroContactId());
     jdbc.update("""
-        insert into public.schedule_entries(id,entity_id,kind,job_id,customer_name,contact_details,site_address,description,notes,starts_at,ends_at,responsible_id,sync_status,sync_error,created_by,request_hash,xero_contact_id,contact_tenant_id)
-        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        insert into public.schedule_entries(id,entity_id,kind,job_id,customer_name,contact_details,site_address,description,notes,starts_at,ends_at,responsible_id,sync_status,sync_error,created_by,request_hash,xero_contact_id,contact_tenant_id,service_request_id)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,coalesce(cast(? as uuid),(select j.service_request_id from public.vwork_jobs j where j.id=cast(? as uuid) and j.entity_id=?)))
         """,id,d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),Timestamp.from(d.startsAt()),Timestamp.from(d.endsAt()),d.responsibleId(),
-        d.kind().equals("OPERATIONAL")?"FAILED":null,d.kind().equals("OPERATIONAL")?"VWORK_SCHEDULING_UNSUPPORTED":null,actor,fingerprint,d.xeroContactId(),contactTenant);
+        d.kind().equals("OPERATIONAL")?"FAILED":null,d.kind().equals("OPERATIONAL")?"VWORK_SCHEDULING_UNSUPPORTED":null,actor,fingerprint,d.xeroContactId(),contactTenant,d.serviceRequestId(),d.jobId(),d.entityId());
     assignments(id,d.employeeIds());
   }
   public boolean sameCreate(UUID id,UUID actor,String fingerprint) {
@@ -140,6 +142,16 @@ public class ScheduleRepository {
         select cache.tenant_id from public.schedule_xero_contacts cache join public.xero_entity_connections c on c.entity_id=cache.entity_id and c.tenant_id=cache.tenant_id
         where cache.entity_id=? and cache.contact_id=? for share of cache,c
         """,(r,n)->r.getObject("tenant_id",UUID.class),entity,contact).stream().findFirst().orElseThrow(()->new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.CONFLICT,"SCHEDULE_CONTACT_CHANGED","Search for the contact in this entity again; its Xero connection or reference changed."));
+  }
+  /** The visit result, written just before the status change that bumps the version. */
+  public void assessment(UUID id,String outcome,String findings,boolean chargeable) {
+    jdbc.update("update public.schedule_entries set outcome=?,findings=?,chargeable=? where id=?",outcome,findings,chargeable,id);
+  }
+  public boolean isServiceManager(UUID entity,UUID actor) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.green_line_entity_settings g join public.staff_users u on u.id=g.service_manager_id and u.active where g.entity_id=? and g.service_manager_id=?)",Boolean.class,entity,actor));
+  }
+  public List<UUID> serviceManagerEntities(UUID actor) {
+    return jdbc.queryForList("select g.entity_id from public.green_line_entity_settings g join public.staff_users u on u.id=g.service_manager_id and u.active where g.service_manager_id=?",UUID.class,actor);
   }
   public ScheduleEntry workflow(UUID id,String status,UUID quote,int version) {
     jdbc.update("update public.schedule_entries set status=?,quote_item_id=?,version=version+1,updated_at=now() where id=? and version=?",status,quote,id,version);

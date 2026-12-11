@@ -4,6 +4,7 @@ import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.airconcepts.dashboard.entities.*;
+import com.airconcepts.dashboard.scheduling.*;
 import com.airconcepts.dashboard.security.*;
 import com.airconcepts.dashboard.servicerequests.*;
 import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
@@ -113,7 +114,7 @@ class ServiceRequestPersistenceTest {
 
   static int number(ServiceRequestDetail detail) { return Integer.parseInt(detail.summary().reference().substring(3)); }
 
-  @Test void srInt04_concurrentCreatesOfOneRequestMakeOneRow() throws Exception {
+  @Test void srInt07_concurrentCreatesOfOneRequestMakeOneRow() throws Exception {
     UUID id = UUID.randomUUID();
     var executor = Executors.newFixedThreadPool(2);
     try {
@@ -216,6 +217,47 @@ class ServiceRequestPersistenceTest {
     assertThatThrownBy(() -> settings.save(STANDARD, new ServiceRequestSettingsUpdate(A, 5, null)))
         .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     tx.execute(s -> settings.save(DIRECTOR, new ServiceRequestSettingsUpdate(A, 3, "")));
+  }
+
+  @Test void srFr07_srFr12_srFr15_aVisitScheduledFromARequestCarriesItsQuoteAcross() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "9 Visit Street");
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    UUID visit = UUID.randomUUID();
+    Instant start = NOW.plusSeconds(86400);
+    var draft = new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer", "021 000", "9 Visit Street", "No cooling",
+        "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER, -1, null, null, id);
+    var saved = tx.execute(s -> scheduling.save(DIRECTOR, visit, draft));
+    assertThat(saved.entry().serviceRequestId()).isEqualTo(id);
+    assertThat(saved.entry().serviceRequestReference()).startsWith("SR-");
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).summary().status()).isEqualTo(ServiceRequestStatus.ASSESSMENT_SCHEDULED);
+    var done = tx.execute(s -> scheduling.complete(STANDARD, visit, 0, "QUOTE_NEEDED", "Compressor failed", true));
+    assertThat(done.status()).isEqualTo("AWAITING_QUOTE");
+    assertThat(done.findings()).isEqualTo("Compressor failed");
+    var awaiting = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(awaiting.summary().status()).isEqualTo(ServiceRequestStatus.AWAITING_QUOTE);
+    assertThat(awaiting.summary().flags()).contains(ServiceRequestFlag.CHARGEABLE_VISIT);
+    UUID quote = quote(A, "SENT", "QUOTED", null, null);
+    tx.execute(s -> scheduling.linkQuote(STANDARD, visit, done.version(), quote));
+    var quoted = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(quoted.quotes()).extracting(ServiceRequestQuote::id).containsExactly(quote);
+    assertThat(quoted.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_OUT);
+  }
+
+  @Test void srFr13_aVisitThatNeedsNoQuoteCompletesAndWaitsForClosure() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "10 Resolved Street");
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    UUID visit = UUID.randomUUID();
+    Instant start = NOW.plusSeconds(172800);
+    tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+        "021 000", "10 Resolved Street", "No cooling", "", start, start.plusSeconds(3600), List.of(STAFF), STAFF, -1, null, null, id)));
+    var done = tx.execute(s -> scheduling.complete(DIRECTOR, visit, 0, "RESOLVED_ON_SITE", "Reset the unit", false));
+    assertThat(done.status()).isEqualTo("COMPLETED");
+    assertThat(jdbc.queryForObject("select count(*) from public.schedule_preparation_tasks where entry_id=?", Integer.class, visit)).isZero();
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
   }
 
   @Test void srInt07_newTablesAreClosedToBrowserRolesAndEventsAreAppendOnly() {

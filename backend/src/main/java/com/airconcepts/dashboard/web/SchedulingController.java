@@ -32,7 +32,7 @@ public class SchedulingController {
   @PutMapping("/{id}") @Operation(operationId="saveScheduleEntry",summary="Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally")
   public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { return ok(service.save(current(jwt),id,body)); }
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
-  public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { return ok(service.complete(current(jwt),id,body.version())); }
+  public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { return ok(service.complete(current(jwt),id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()))); }
   @PostMapping("/{id}/quote") @Operation(operationId="linkAppointmentQuote",summary="Link a current same-entity quote and complete the preparation task")
   public ResponseEntity<ScheduleEntry> quote(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { return ok(service.linkQuote(current(jwt),id,body.version(),body.quoteItemId())); }
   @PostMapping("/{id}/cancel") @Operation(operationId="cancelScheduleEntry",summary="Cancel the commitment and task; retain the operational job and history")

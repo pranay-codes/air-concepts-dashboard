@@ -5561,6 +5561,10 @@
           "xeroContactId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "serviceRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         },
         "required" : [ "employeeIds", "endsAt", "entityId", "kind", "startsAt" ]
@@ -5694,6 +5698,22 @@
           },
           "xeroContactName" : {
             "type" : "string"
+          },
+          "serviceRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serviceRequestReference" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "findings" : {
+            "type" : "string"
+          },
+          "chargeable" : {
+            "type" : "boolean"
           }
         }
       },
@@ -6269,6 +6289,19 @@
           "quoteItemId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "outcome" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          },
+          "findings" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "chargeable" : {
+            "type" : "boolean"
           }
         }
       },
@@ -8525,6 +8558,13 @@
           },
           "truncated" : {
             "type" : "boolean"
+          },
+          "serviceManagerEntityIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
           }
         }
       },

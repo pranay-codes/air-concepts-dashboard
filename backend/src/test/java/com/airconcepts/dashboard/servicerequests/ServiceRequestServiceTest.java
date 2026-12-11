@@ -97,7 +97,7 @@ class ServiceRequestServiceTest {
     failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, blank));
   }
 
-  @Test void srInt04_repeatingTheSameCreateReturnsTheSameRequestWithoutANewReference() {
+  @Test void srInt07_repeatingTheSameCreateReturnsTheSameRequestWithoutANewReference() {
     existing("NEW", 0);
     when(repo.sameCreate(eq(id), eq(actor(finance)), any())).thenReturn(true);
     assertThat(service.save(finance, id, draft(null, -1)).summary().id()).isEqualTo(id);
@@ -105,7 +105,7 @@ class ServiceRequestServiceTest {
     verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
   }
 
-  @Test void srInt04_reusingAnIdForADifferentRequestIsRejected() {
+  @Test void srInt07_reusingAnIdForADifferentRequestIsRejected() {
     existing("NEW", 0);
     failsWith(HttpStatus.CONFLICT, () -> service.save(finance, id, draft(null, -1)));
   }
@@ -125,7 +125,7 @@ class ServiceRequestServiceTest {
     failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, moved));
   }
 
-  @Test void srInt04_aStaleVersionIsRejected() {
+  @Test void srInt07_aStaleVersionIsRejected() {
     existing("NEW", 3);
     when(repo.update(any(), any(), any(), any(), eq(2))).thenReturn(0);
     failsWith(HttpStatus.CONFLICT, () -> service.save(finance, id, draft(null, 2)));

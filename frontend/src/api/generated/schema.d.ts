@@ -1927,6 +1927,8 @@ export interface components {
             acknowledgement?: string;
             /** Format: uuid */
             xeroContactId?: string;
+            /** Format: uuid */
+            serviceRequestId?: string;
         };
         ScheduleConflict: {
             /** Format: uuid */
@@ -1981,6 +1983,12 @@ export interface components {
             /** Format: uuid */
             xeroContactId?: string;
             xeroContactName?: string;
+            /** Format: uuid */
+            serviceRequestId?: string;
+            serviceRequestReference?: string;
+            outcome?: string;
+            findings?: string;
+            chargeable?: boolean;
         };
         ScheduleSave: {
             saved?: boolean;
@@ -2197,6 +2205,9 @@ export interface components {
             version?: number;
             /** Format: uuid */
             quoteItemId?: string;
+            outcome?: string;
+            findings?: string;
+            chargeable?: boolean;
         };
         Resolve: {
             /** Format: uuid */
@@ -3025,6 +3036,7 @@ export interface components {
             entries?: components["schemas"]["ScheduleEntry"][];
             employees?: components["schemas"]["ScheduleEmployee"][];
             truncated?: boolean;
+            serviceManagerEntityIds?: string[];
         };
         ScheduleEmployee: {
             /** Format: uuid */
