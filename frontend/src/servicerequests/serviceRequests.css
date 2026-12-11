@@ -4,28 +4,6 @@
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 }
-.request-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-  gap: var(--space-3);
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.request-wide {
-  grid-column: 1 / -1;
-}
-.request-contact {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  align-items: start;
-  gap: var(--space-3);
-}
-.request-contact > p {
-  grid-column: 1 / -1;
-  margin: 0;
-}
 .request-field {
   display: flex;
   flex-direction: column;
@@ -118,4 +96,66 @@
   margin: 0 0 var(--space-3);
   padding: 0;
   list-style: none;
+}
+
+/* Requests list */
+.request-summary {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+.work-field.request-search input {
+  width: 18rem;
+}
+.request-grid td {
+  vertical-align: top;
+}
+.request-grid tbody th {
+  vertical-align: top;
+}
+/* The reported issue is a preview; the request page has the whole text. */
+.request-issue {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.request-flags {
+  display: flex;
+  margin-top: var(--space-1);
+}
+
+/* The request form uses the schedule drawer; these cover its own fields. */
+.request-drawer .request-field {
+  margin: 0;
+}
+.schedule-editor .request-field :is(input, select, textarea) {
+  margin-top: 0;
+}
+.schedule-editor fieldset.request-reach {
+  display: grid;
+  gap: var(--space-2);
+}
+.request-reach p {
+  margin: 0;
+}
+.request-reach-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.request-duplicates {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.request-duplicates .text-button {
+  min-height: 1.5rem;
+  padding-block: 0;
+  font-weight: 600;
+}
+
+@media (width < 48rem) {
+  .work-field.request-search input {
+    width: 100%;
+  }
 }

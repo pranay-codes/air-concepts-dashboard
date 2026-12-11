@@ -9,6 +9,8 @@ export type CloseReason = NonNullable<Schema["ServiceRequestClose"]["reason"]>;
 export type RequestSource = NonNullable<Schema["ServiceRequestDraft"]["source"]>;
 export type RecordType = NonNullable<Schema["ServiceRequestLinkAction"]["type"]>;
 export type RequestFilter = "OPEN" | "NEEDS_ME" | "UNASSIGNED" | "OVERDUE" | "CLOSED" | "ALL";
+export type RequestSort = "WAITING" | "CUSTOMER" | "REFERENCE";
+export type SortDirection = "ASC" | "DESC";
 export type TaskKind = "REQUEST" | "QUOTE_FOLLOW_UP" | "JOB" | "INVOICE";
 
 export type Person = { id: string; name: string; active: boolean };

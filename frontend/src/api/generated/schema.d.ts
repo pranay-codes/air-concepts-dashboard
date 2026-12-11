@@ -5649,6 +5649,8 @@ export interface operations {
                 status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
                 search?: string;
                 page?: number;
+                sort?: "WAITING" | "CUSTOMER" | "REFERENCE";
+                direction?: "ASC" | "DESC";
             };
             header?: never;
             path?: never;

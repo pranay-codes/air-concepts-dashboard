@@ -21,6 +21,8 @@ export class ServiceRequestApi {
       status: c.RequestStatus | "";
       search: string;
       page: number;
+      sort: c.RequestSort;
+      direction: c.SortDirection;
     },
     signal?: AbortSignal,
   ) {

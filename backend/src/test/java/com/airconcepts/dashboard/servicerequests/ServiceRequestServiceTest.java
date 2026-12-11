@@ -308,10 +308,22 @@ class ServiceRequestServiceTest {
   @Test void srFr21_theListIsLimitedToAuthorisedEntities() {
     when(entities.list(finance)).thenReturn(List.of(new Entity(entity, "Services")));
     when(repo.counts(any(), any(), any())).thenReturn(new ServiceRequestRepository.Counts(0, 0, 0, 0));
-    service.list(finance, null, ServiceRequestFilter.OPEN, null, "", 1);
+    service.list(finance, null, ServiceRequestFilter.OPEN, null, "", 1, ServiceRequestSort.WAITING,
+        ServiceRequestSortDirection.DESC);
     verify(refresher).refreshEntities(List.of(entity));
     verify(repo).list(eq(List.of(entity)), eq(ServiceRequestFilter.OPEN), isNull(), eq(""), eq(actor(finance)),
-        eq(LocalDate.of(2026, 12, 11)), eq(51), eq(0));
+        eq(LocalDate.of(2026, 12, 11)), eq(ServiceRequestSort.WAITING), eq(ServiceRequestSortDirection.DESC), eq(51),
+        eq(0));
+  }
+
+  @Test void srUx03_theChosenSortAppliesAcrossPages() {
+    when(entities.list(finance)).thenReturn(List.of(new Entity(entity, "Services")));
+    when(repo.counts(any(), any(), any())).thenReturn(new ServiceRequestRepository.Counts(0, 0, 0, 0));
+    service.list(finance, null, ServiceRequestFilter.OPEN, null, "", 2, ServiceRequestSort.CUSTOMER,
+        ServiceRequestSortDirection.ASC);
+    verify(repo).list(eq(List.of(entity)), eq(ServiceRequestFilter.OPEN), isNull(), eq(""), eq(actor(finance)),
+        eq(LocalDate.of(2026, 12, 11)), eq(ServiceRequestSort.CUSTOMER), eq(ServiceRequestSortDirection.ASC), eq(51),
+        eq(50));
   }
 
   @Test void srFr24_aRequestPastItsDateIsFlaggedOverdue() {

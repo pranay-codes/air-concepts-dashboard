@@ -28,6 +28,7 @@ export function ServiceRequestDetail({
   profile,
   entities,
   requestId,
+  notice,
   onBack,
   onDirty,
   onAccessDenied,
@@ -41,6 +42,8 @@ export function ServiceRequestDetail({
   profile: Profile;
   entities: Entity[];
   requestId: string;
+  /** A confirmation to show on arrival, such as after creating the request. */
+  notice?: string;
   onBack(): void;
   onDirty(value: boolean): void;
   onAccessDenied(): void;
@@ -49,7 +52,7 @@ export function ServiceRequestDetail({
   const [dialog, setDialog] = useState<"edit" | "link" | "close" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(notice ?? "");
   const [matches, setMatches] = useState<ContactResult["matches"] | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -310,6 +313,10 @@ export function ServiceRequestDetail({
           entities={entities}
           entityId={entityId}
           existing={detail}
+          onOpenRequest={(id) => {
+            setDialog(null);
+            onOpenRequest(id);
+          }}
           onDirty={onDirty}
           onAccessDenied={onAccessDenied}
           onClose={() => setDialog(null)}

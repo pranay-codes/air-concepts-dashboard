@@ -79,7 +79,8 @@ public class ServiceRequestRepository {
   // ---- lists
 
   public List<Row> list(List<UUID> entities, ServiceRequestFilter filter, ServiceRequestStatus status, String search,
-      UUID actor, LocalDate today, int limit, int offset) {
+      UUID actor, LocalDate today, ServiceRequestSort sort, ServiceRequestSortDirection direction, int limit,
+      int offset) {
     var args = new ArrayList<Object>(entities);
     var where = new StringBuilder(" where r.entity_id in (" + marks(entities.size()) + ")");
     switch (filter) {
@@ -97,8 +98,21 @@ public class ServiceRequestRepository {
       args.add(like); args.add(like); args.add(like);
     }
     args.add(limit); args.add(offset);
-    return jdbc.query(SELECT + where + " order by (r.status='CLOSED'),r.status_entered_at,r.id limit ? offset ?", ROW,
+    return jdbc.query(SELECT + where + " order by " + order(sort, direction) + ",r.id limit ? offset ?", ROW,
         args.toArray());
+  }
+
+  /** Built only from enum values. Open requests stay ahead of closed ones when ordered by waiting time. */
+  private static String order(ServiceRequestSort sort, ServiceRequestSortDirection direction) {
+    boolean descending = direction == ServiceRequestSortDirection.DESC;
+    String way = descending ? " desc" : " asc";
+    return switch (sort) {
+      // The longest wait is the earliest entry time, so the timestamp runs the opposite way.
+      case WAITING -> "(r.status='CLOSED'),r.status_entered_at" + (descending ? " asc" : " desc");
+      case CUSTOMER -> "lower(r.customer_name)" + way;
+      // By length first, so SR-10000 follows SR-9999.
+      case REFERENCE -> "length(r.reference)" + way + ",r.reference" + way;
+    };
   }
 
   public Counts counts(List<UUID> entities, UUID actor, LocalDate today) {

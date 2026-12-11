@@ -3,15 +3,19 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Profile } from "../api/contracts";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { ServiceRequests } from "./ServiceRequests";
-import { detail, director, entityA, entityB, fakeApi, standard } from "./testData";
+import { detail, director, entityA, entityB, fakeApi, standard, summary } from "./testData";
 
-function show(api: ReturnType<typeof fakeApi>["api"], profile: Profile = director) {
+function show(
+  api: ReturnType<typeof fakeApi>["api"],
+  profile: Profile = director,
+  entity: typeof entityA | null = entityA,
+) {
   const onDirty = vi.fn();
   render(
     <ServiceRequests
       api={api}
       profile={profile}
-      entity={entityA}
+      entity={entity}
       entities={[entityA, entityB]}
       onDirty={onDirty}
       onAccessDenied={vi.fn()}
@@ -44,7 +48,15 @@ test("SR-FR-20 lists each request with its status, next action and who has it", 
   expect(screen.getByText("Arrange an assessment")).toBeInTheDocument();
   expect(screen.getByText("Jay Example")).toBeInTheDocument();
   expect(serviceRequests.list).toHaveBeenCalledWith(
-    { entityId: "a", filter: "OPEN", status: "", search: "", page: 1 },
+    {
+      entityId: "a",
+      filter: "OPEN",
+      status: "",
+      search: "",
+      page: 1,
+      sort: "WAITING",
+      direction: "DESC",
+    },
     expect.anything(),
   );
 });
@@ -229,4 +241,188 @@ test("SR-FR-02 choosing a Xero contact fills editable customer and site fields",
   expect(screen.getByLabelText("Site address")).toHaveValue("9 Contact Road");
   fill("Site address", "Unit 2, 9 Contact Road");
   expect(screen.getByLabelText("Site address")).toHaveValue("Unit 2, 9 Contact Road");
+});
+
+const page = (items: (typeof summary)[], more = false) => ({
+  items,
+  page: 1,
+  more,
+  counts: { open: items.length, needsMe: 0, unassigned: 0, overdue: 0 },
+});
+
+const openForm = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  return screen.getByRole("dialog");
+};
+
+test("SR-UX-01 marks a request that needs attention and one waiting on the user", async () => {
+  const { api, serviceRequests } = fakeApi();
+  serviceRequests.list.mockResolvedValue(
+    page([
+      { ...summary, flags: ["OVERDUE"], actionOwner: { id: "me", name: "Me", active: true } },
+      { ...summary, id: "r2", reference: "SR-0002" },
+    ]),
+  );
+  show(api);
+  const mine = (await screen.findByRole("button", { name: "Open SR-0001" })).closest("tr")!;
+  expect(mine).toHaveClass("urgent");
+  expect(within(mine).getByText("You")).toBeInTheDocument();
+  expect(within(mine).getByText("Overdue")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Open SR-0002" }).closest("tr")).not.toHaveClass(
+    "urgent",
+  );
+});
+
+test("SR-UX-02 shows the reported issue, time in status and other work", async () => {
+  const { api, serviceRequests } = fakeApi();
+  serviceRequests.list.mockResolvedValue(page([{ ...summary, otherQuotes: 1, otherJobs: 2 }]));
+  show(api);
+  await screen.findByRole("button", { name: "Open SR-0001" });
+  expect(screen.getByText("Heat pump not cooling")).toBeInTheDocument();
+  expect(screen.getByText("2 days")).toBeInTheDocument();
+  expect(screen.getByText("+1 quote, +2 jobs")).toBeInTheDocument();
+});
+
+test("SR-UX-03 sorts on the server from the column headers", async () => {
+  const { api, serviceRequests } = fakeApi();
+  show(api);
+  await screen.findByRole("button", { name: "Open SR-0001" });
+  expect(screen.getByRole("columnheader", { name: /In status/ })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Customer" }));
+  await waitFor(() =>
+    expect(serviceRequests.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: "CUSTOMER", direction: "ASC", page: 1 }),
+      expect.anything(),
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /^Customer/ }));
+  await waitFor(() =>
+    expect(serviceRequests.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: "CUSTOMER", direction: "DESC" }),
+      expect.anything(),
+    ),
+  );
+});
+
+test("SR-UX-04 counts the results and clears every filter at once", async () => {
+  const { api, serviceRequests } = fakeApi();
+  show(api);
+  expect(await screen.findByText("1 request")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+  fill("Search requests", "kiwi");
+  fill("Status", "NEW");
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByLabelText("Search requests")).toHaveValue("");
+  expect(screen.getByLabelText("Status")).toHaveValue("");
+  await waitFor(() =>
+    expect(serviceRequests.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filter: "OPEN", status: "", search: "" }),
+      expect.anything(),
+    ),
+  );
+});
+
+test("SR-UX-04 says which results are shown when there are more pages", async () => {
+  const { api, serviceRequests } = fakeApi();
+  serviceRequests.list.mockResolvedValue(page([summary], true));
+  show(api);
+  expect(await screen.findByText(/Requests 1–1/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByText(/Requests 51–51/)).toBeInTheDocument();
+});
+
+test("SR-UX-05 the next action opens the request, and Back returns focus to its row", async () => {
+  const { api } = fakeApi();
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "Arrange an assessment for SR-0001" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Back to requests/ }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Open SR-0001" })).toHaveFocus());
+});
+
+test("SR-UX-07 moves focus to the first invalid field", async () => {
+  const { api } = fakeApi();
+  show(api);
+  await openForm();
+  fill("Customer name", "Kiwi Cafe");
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  await waitFor(() => expect(screen.getByLabelText("Mobile")).toHaveFocus());
+});
+
+test("SR-UX-07 reports an unusable email when the field is left", async () => {
+  const { api } = fakeApi();
+  show(api);
+  await openForm();
+  fill("Email", "jo at example");
+  expect(screen.queryByText("Enter a valid email address.")).not.toBeInTheDocument();
+  fireEvent.blur(screen.getByLabelText("Email"));
+  expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+});
+
+test("SR-UX-08 asks for the entity when the list shows every entity", async () => {
+  const { api, serviceRequests } = fakeApi();
+  show(api, director, null);
+  await openForm();
+  expect(screen.getByLabelText("Entity")).toHaveValue("");
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(await screen.findByText("Choose the entity for this request.")).toBeInTheDocument();
+  expect(serviceRequests.save).not.toHaveBeenCalled();
+  fill("Entity", "b");
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
+  expect(serviceRequests.save.mock.calls[0]?.[1]).toMatchObject({ entityId: "b" });
+});
+
+test("SR-UX-09 a possible duplicate can be opened, after confirming the discard", async () => {
+  const { api, serviceRequests } = fakeApi({
+    duplicates: vi.fn().mockResolvedValue([
+      {
+        id: "old",
+        reference: "SR-0009",
+        customerName: "Kiwi Cafe",
+        siteAddress: "1 Queen Street",
+        status: "QUOTE_OUT",
+      },
+    ]),
+  });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  show(api);
+  await openForm();
+  fillRequired();
+  const other = await screen.findByRole("button", { name: "Open SR-0009" });
+  fireEvent.click(other);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  confirm.mockReturnValue(true);
+  fireEvent.click(other);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(serviceRequests.get).toHaveBeenCalledWith("old", expect.anything()));
+});
+
+test("SR-UX-10 names the default owner and confirms the new request", async () => {
+  const { api } = fakeApi();
+  show(api);
+  await openForm();
+  expect(
+    await screen.findByRole("option", { name: "Default: Jay Example (Service Manager)" }),
+  ).toBeInTheDocument();
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(await screen.findByText("SR-0001 created.")).toBeInTheDocument();
+});
+
+test("SR-UX-11 warns before the tab is closed with typed details", async () => {
+  const { api } = fakeApi();
+  show(api);
+  await openForm();
+  const leave = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(leave()).toBe(false);
+  fill("Customer name", "Kiwi Cafe");
+  expect(leave()).toBe(true);
 });

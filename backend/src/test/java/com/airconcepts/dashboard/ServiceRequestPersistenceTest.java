@@ -248,11 +248,21 @@ class ServiceRequestPersistenceTest {
     UUID id = UUID.randomUUID();
     var created = create(A, id, "8 Search Street");
     for (var filter : ServiceRequestFilter.values()) {
-      tx.execute(s -> service.list(DIRECTOR, A, filter, null, "", 1));
+      tx.execute(s -> service.list(DIRECTOR, A, filter, null, "", 1, ServiceRequestSort.WAITING,
+          ServiceRequestSortDirection.DESC));
     }
-    var found = tx.execute(s -> service.list(DIRECTOR, null, ServiceRequestFilter.OPEN, ServiceRequestStatus.NEW, "8 search", 1));
+    // SR-UX-03: every sort is valid SQL in both directions.
+    for (var sort : ServiceRequestSort.values()) {
+      for (var direction : ServiceRequestSortDirection.values()) {
+        assertThat(tx.execute(s -> service.list(DIRECTOR, A, ServiceRequestFilter.ALL, null, "", 1, sort, direction))
+            .items()).extracting(ServiceRequestSummary::id).contains(id);
+      }
+    }
+    var found = tx.execute(s -> service.list(DIRECTOR, null, ServiceRequestFilter.OPEN, ServiceRequestStatus.NEW, "8 search",
+        1, ServiceRequestSort.WAITING, ServiceRequestSortDirection.DESC));
     assertThat(found.items()).extracting(ServiceRequestSummary::id).contains(id);
-    assertThat(tx.execute(s -> service.list(DIRECTOR, A, ServiceRequestFilter.OPEN, null, "100%", 1)).items()).isEmpty();
+    assertThat(tx.execute(s -> service.list(DIRECTOR, A, ServiceRequestFilter.OPEN, null, "100%", 1,
+        ServiceRequestSort.WAITING, ServiceRequestSortDirection.DESC)).items()).isEmpty();
     assertThat(tx.execute(s -> service.myWork(STANDARD, null)).items()).extracting(ServiceRequestSummary::id).contains(id);
     List<ServiceRequestDuplicate> sameSite = tx.execute(s -> service.duplicates(DIRECTOR, A, "8 SEARCH STREET", null, null));
     assertThat(sameSite).extracting(ServiceRequestDuplicate::id).contains(id);
