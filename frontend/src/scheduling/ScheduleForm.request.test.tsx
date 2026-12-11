@@ -143,3 +143,14 @@ test("SR-FR-26 the Service Manager may change future entries of their own entity
   expect(canEdit(manager, { ...entry, startsAt: "2020-01-01T00:00:00Z" }, ["a"])).toBe(false);
   expect(canEdit(manager, { ...entry, status: "COMPLETED" }, ["a"])).toBe(false);
 });
+
+test("saving the schedule protects an unfinished visit outcome", () => {
+  const api = show(existing);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+  fireEvent.click(screen.getByText("Resolved on site"));
+  expect(screen.getByRole("radio", { name: "Resolved on site" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: /^(Save|Create)/ }));
+  expect(confirm).toHaveBeenCalled();
+  expect(api.saveSchedule).not.toHaveBeenCalled();
+  confirm.mockRestore();
+});
