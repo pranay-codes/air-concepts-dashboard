@@ -110,8 +110,7 @@ public class ServiceRequestContactService {
 
     UUID contact;
     try {
-      contact = writer.create(access, new XeroContactWriteClient.NewContact(name, email(row.contactDetails()),
-          phone(row.contactDetails())), operation);
+      contact = writer.create(access, newContact(name, row), operation);
     } catch (XeroContactWriteClient.Rejected refused) {
       tx.executeWithoutResult(s -> operations.fail(operation, "XERO_REJECTED", 400, clock.instant()));
       throw conflict("XERO_CONTACT_REJECTED",
@@ -144,6 +143,16 @@ public class ServiceRequestContactService {
     return new ServiceRequestContactResult(outcome,
         matches.stream().map(c -> new ServiceRequestContactMatch(c.id(), c.name())).toList(), contact);
   }
+
+  /** Older requests hold one block of text, so their email and phone are picked out of it. */
+  private static XeroContactWriteClient.NewContact newContact(String name, ServiceRequestRepository.Row row) {
+    var fields = row.contactFields();
+    if (fields.empty())
+      return new XeroContactWriteClient.NewContact(name, email(row.contactDetails()), phone(row.contactDetails()), null);
+    return new XeroContactWriteClient.NewContact(name, present(fields.email()), present(fields.phone()), present(fields.mobile()));
+  }
+
+  private static String present(String value) { return value.isEmpty() ? null : value; }
 
   static String email(String details) {
     var found = EMAIL.matcher(details);

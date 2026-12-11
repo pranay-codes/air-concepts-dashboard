@@ -1,5 +1,6 @@
 package com.airconcepts.dashboard.servicerequests;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,12 +37,53 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestPage(List<ServiceRequestSummary> items, int page, boolean more, ServiceRequestCounts counts) {}
 
-  /** version -1 creates. The client supplies the ID, so an uncertain create can be retried safely. */
+  /** All four are empty on requests recorded before they were held separately. */
+  public record ServiceRequestContactFields(@Size(max = 255) String name, @Size(max = 255) String email,
+      @Size(max = 50) String phone, @Size(max = 50) String mobile) {
+    public static final ServiceRequestContactFields EMPTY = new ServiceRequestContactFields("", "", "", "");
+
+    public ServiceRequestContactFields {
+      name = name == null ? "" : name.strip();
+      email = email == null ? "" : email.strip();
+      phone = phone == null ? "" : phone.strip();
+      mobile = mobile == null ? "" : mobile.strip();
+    }
+
+    boolean empty() { return equals(EMPTY); }
+
+    /** The readable summary used wherever contact details are shown or copied as one block of text. */
+    String summary() {
+      var lines = new java.util.ArrayList<String>();
+      if (!name.isEmpty()) lines.add(name);
+      if (!email.isEmpty()) lines.add(email);
+      if (!phone.isEmpty()) lines.add("Phone: " + phone);
+      if (!mobile.isEmpty()) lines.add("Mobile: " + mobile);
+      return String.join("\n", lines);
+    }
+
+    @Override public String toString() { return "ServiceRequestContactFields[redacted]"; }
+  }
+
+  /**
+   * version -1 creates. The client supplies the ID, so an uncertain create can be retried safely. When any contact field
+   * is filled, contactDetails is built from them; otherwise it keeps the text of an older request.
+   */
   public record ServiceRequestDraft(@NotNull UUID entityId, @Size(max = 500) String customerName,
       @Size(max = 2000) String contactDetails, @Size(max = 2000) String siteAddress,
       @Size(max = 4000) String issueDescription, @Size(max = 4000) String notes, ServiceRequestSource source,
       @Size(max = 500) String equipmentNote, LocalDate preferredDate, UUID ownerId, UUID xeroContactId,
-      @Min(-1) int version) {}
+      @Min(-1) int version, @Valid ServiceRequestContactFields contactFields) {
+    public ServiceRequestDraft {
+      contactFields = contactFields == null ? ServiceRequestContactFields.EMPTY : contactFields;
+    }
+
+    public ServiceRequestDraft(UUID entityId, String customerName, String contactDetails, String siteAddress,
+        String issueDescription, String notes, ServiceRequestSource source, String equipmentNote, LocalDate preferredDate,
+        UUID ownerId, UUID xeroContactId, int version) {
+      this(entityId, customerName, contactDetails, siteAddress, issueDescription, notes, source, equipmentNote, preferredDate,
+          ownerId, xeroContactId, version, null);
+    }
+  }
 
   public record ServiceRequestAppointment(UUID id, String kind, String status, Instant startsAt, Instant endsAt,
       ServiceRequestPerson responsible, List<String> employeeNames, String outcome, String findings, boolean chargeable,
@@ -66,7 +108,8 @@ public final class ServiceRequestViews {
       ServiceRequestSource source, String equipmentNote, LocalDate preferredDate, ServiceRequestContact contact,
       ServiceRequestCloseReason closeReason, String closingNote, Instant closedAt,
       List<ServiceRequestAppointment> appointments, List<ServiceRequestQuote> quotes, List<ServiceRequestJob> jobs,
-      List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities) {}
+      List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities,
+      ServiceRequestContactFields contactFields) {}
 
   /** recordType is REQUEST, APPOINTMENT, QUOTE or JOB. */
   public record ServiceRequestTimelineEntry(Instant at, String recordType, String eventType, String actorName,

@@ -165,6 +165,7 @@ export function ServiceRequestDetail({
         entityId,
         customerName: summary.customerName,
         contactDetails: detail.contactDetails,
+        contactFields: detail.contactFields,
         siteAddress: summary.siteAddress,
         issueDescription: summary.issueDescription,
         notes: detail.notes,

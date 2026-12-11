@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Profile } from "../api/contracts";
+import { ServiceRequestForm } from "./ServiceRequestForm";
 import { ServiceRequests } from "./ServiceRequests";
-import { director, entityA, entityB, fakeApi, standard } from "./testData";
+import { detail, director, entityA, entityB, fakeApi, standard } from "./testData";
 
 function show(api: ReturnType<typeof fakeApi>["api"], profile: Profile = director) {
   const onDirty = vi.fn();
@@ -30,7 +31,7 @@ const fill = (label: string | RegExp, value: string) =>
 
 function fillRequired() {
   fill("Customer name", "Kiwi Cafe");
-  fill("Contact details", "021 000 000");
+  fill("Mobile", "021 000 000");
   fill("Site address", "1 Queen Street");
   fill("Reported issue", "Heat pump not cooling");
 }
@@ -91,6 +92,64 @@ test("SR-FR-01 does not send a request with required fields missing", async () =
   expect(serviceRequests.save).not.toHaveBeenCalled();
 });
 
+test("SR-FR-01 sends the contact name, email, phone and mobile separately", async () => {
+  const { api, serviceRequests } = fakeApi();
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fill("Contact name (optional)", "Jo");
+  fill("Email", "jo@example.invalid");
+  fill("Phone", "09 000 0000");
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
+  expect(serviceRequests.save.mock.calls[0]?.[1]).toMatchObject({
+    contactDetails: "",
+    contactFields: {
+      name: "Jo",
+      email: "jo@example.invalid",
+      phone: "09 000 0000",
+      mobile: "021 000 000",
+    },
+  });
+});
+
+test("SR-FR-01 needs an email, phone or mobile, and a usable email", async () => {
+  const { api, serviceRequests } = fakeApi();
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fill("Mobile", "");
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(await screen.findByText("Enter an email, phone or mobile number.")).toBeInTheDocument();
+  fill("Email", "jo at example");
+  expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+  expect(serviceRequests.save).not.toHaveBeenCalled();
+});
+
+test("SR-FR-01 editing an older request keeps its contact text until fields are filled", async () => {
+  const { api, serviceRequests } = fakeApi();
+  render(
+    <ServiceRequestForm
+      api={api}
+      entities={[entityA]}
+      entityId="a"
+      existing={detail}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+      onDirty={vi.fn()}
+      onAccessDenied={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/Jo, 021 000 000/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
+  expect(serviceRequests.save.mock.calls[0]?.[1]).toMatchObject({
+    contactDetails: "Jo, 021 000 000",
+    contactFields: { name: "", email: "", phone: "", mobile: "" },
+  });
+});
+
 test("SR-FR-11 warns about a likely duplicate without blocking the save", async () => {
   const { api, serviceRequests } = fakeApi({
     duplicates: vi.fn().mockResolvedValue([
@@ -147,7 +206,11 @@ test("SR-FR-02 choosing a Xero contact fills editable customer and site fields",
       id: "c1",
       entityId: "a",
       name: "Kiwi Cafe Ltd",
-      contactDetails: "Jo, 021 000 000",
+      contactDetails: "Jo\njo@example.invalid\n09 000 0000\n021 000 000",
+      contactName: "Jo",
+      email: "jo@example.invalid",
+      phone: "09 000 0000",
+      mobile: "021 000 000",
       streetAddress: "9 Contact Road",
       postalAddress: "PO Box 1",
     }),
@@ -159,7 +222,10 @@ test("SR-FR-02 choosing a Xero contact fills editable customer and site fields",
   fireEvent.change(search, { target: { value: "Kiwi" } });
   fireEvent.click(await screen.findByRole("option", { name: "Kiwi Cafe Ltd" }));
   await waitFor(() => expect(screen.getByLabelText("Customer name")).toHaveValue("Kiwi Cafe Ltd"));
-  expect(screen.getByLabelText("Contact details")).toHaveValue("Jo, 021 000 000");
+  expect(screen.getByLabelText("Contact name (optional)")).toHaveValue("Jo");
+  expect(screen.getByLabelText("Email")).toHaveValue("jo@example.invalid");
+  expect(screen.getByLabelText("Phone")).toHaveValue("09 000 0000");
+  expect(screen.getByLabelText("Mobile")).toHaveValue("021 000 000");
   expect(screen.getByLabelText("Site address")).toHaveValue("9 Contact Road");
   fill("Site address", "Unit 2, 9 Contact Road");
   expect(screen.getByLabelText("Site address")).toHaveValue("Unit 2, 9 Contact Road");

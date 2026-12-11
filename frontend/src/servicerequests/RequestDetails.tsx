@@ -17,7 +17,13 @@ export function RequestDetails({
   onCreateContact(confirmNew: boolean): void;
   onLinkMatch(contactId: string): void;
 }) {
-  const { summary } = detail;
+  const { summary, contactFields } = detail;
+  const contact = [
+    ["Contact name", contactFields.name],
+    ["Email", contactFields.email],
+    ["Phone", contactFields.phone],
+    ["Mobile", contactFields.mobile],
+  ].filter(([, value]) => value);
   const exactMatch = matches?.some(
     (match) => match.name.trim().toLowerCase() === summary.customerName.trim().toLowerCase(),
   );
@@ -26,10 +32,19 @@ export function RequestDetails({
       <h2 id="request-details-heading">Details</h2>
       <p className="request-text">{summary.issueDescription}</p>
       <dl className="request-facts">
-        <div>
-          <dt>Contact</dt>
-          <dd className="request-text">{detail.contactDetails}</dd>
-        </div>
+        {contact.length ? (
+          contact.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className="request-text">{value}</dd>
+            </div>
+          ))
+        ) : (
+          <div>
+            <dt>Contact</dt>
+            <dd className="request-text">{detail.contactDetails}</dd>
+          </div>
+        )}
         <div>
           <dt>Arrived by</dt>
           <dd>{sourceLabels[detail.source]}</dd>

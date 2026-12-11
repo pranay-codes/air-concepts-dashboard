@@ -1735,6 +1735,12 @@ export interface components {
             verifiedAt?: string;
             errorCode?: string;
         };
+        ServiceRequestContactFields: {
+            name?: string;
+            email?: string;
+            phone?: string;
+            mobile?: string;
+        };
         ServiceRequestDraft: {
             /** Format: uuid */
             entityId: string;
@@ -1754,6 +1760,7 @@ export interface components {
             xeroContactId?: string;
             /** Format: int32 */
             version?: number;
+            contactFields?: components["schemas"]["ServiceRequestContactFields"];
         };
         ServiceRequestAppointment: {
             /** Format: uuid */
@@ -1809,6 +1816,7 @@ export interface components {
             jobs?: components["schemas"]["ServiceRequestJob"][];
             customerHistory?: components["schemas"]["ServiceRequestHistoryItem"][];
             capabilities?: components["schemas"]["ServiceRequestCapabilities"];
+            contactFields?: components["schemas"]["ServiceRequestContactFields"];
         };
         ServiceRequestHistoryItem: {
             /** Format: uuid */
@@ -2226,6 +2234,10 @@ export interface components {
             postalAddress: string;
             /** Format: date-time */
             fetchedAt: string;
+            contactName: string;
+            email: string;
+            phone: string;
+            mobile: string;
         };
         CreateEntity: {
             displayName: string;

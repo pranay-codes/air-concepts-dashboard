@@ -23,7 +23,7 @@ class XeroContactWriteClientTest {
   final UUID tenant = UUID.randomUUID(), operation = UUID.randomUUID(), contact = UUID.randomUUID();
   final TenantAccess access = new TenantAccess(UUID.randomUUID(), tenant, UUID.randomUUID(), "synthetic",
       Set.of("accounting.contacts", "accounting.contacts.read"));
-  final XeroContactWriteClient.NewContact kiwi = new XeroContactWriteClient.NewContact("Kiwi Cafe", "owner@example.invalid", "021 000 000");
+  final XeroContactWriteClient.NewContact kiwi = new XeroContactWriteClient.NewContact("Kiwi Cafe", "owner@example.invalid", "09 000 0000", "021 000 000");
 
   @Test void srInt05_createsWithPutSoAnExistingContactCannotBeChanged() {
     server.expect(requestTo("https://xero.example.invalid/api.xro/2.0/Contacts"))
@@ -33,7 +33,10 @@ class XeroContactWriteClientTest {
         .andExpect(jsonPath("$.Contacts.length()").value(1))
         .andExpect(jsonPath("$.Contacts[0].Name").value("Kiwi Cafe"))
         .andExpect(jsonPath("$.Contacts[0].EmailAddress").value("owner@example.invalid"))
-        .andExpect(jsonPath("$.Contacts[0].Phones[0].PhoneNumber").value("021 000 000"))
+        .andExpect(jsonPath("$.Contacts[0].Phones[0].PhoneType").value("DEFAULT"))
+        .andExpect(jsonPath("$.Contacts[0].Phones[0].PhoneNumber").value("09 000 0000"))
+        .andExpect(jsonPath("$.Contacts[0].Phones[1].PhoneType").value("MOBILE"))
+        .andExpect(jsonPath("$.Contacts[0].Phones[1].PhoneNumber").value("021 000 000"))
         .andExpect(jsonPath("$.Contacts[0].ContactID").doesNotExist())
         .andRespond(withSuccess("{\"Contacts\":[{\"ContactID\":\"" + contact + "\",\"Name\":\"Kiwi Cafe\"}]}", MediaType.APPLICATION_JSON));
     assertThat(client.create(access, kiwi, operation)).isEqualTo(contact);

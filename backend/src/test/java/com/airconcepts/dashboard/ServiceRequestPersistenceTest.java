@@ -114,6 +114,16 @@ class ServiceRequestPersistenceTest {
     assertThat(other.summary().flags()).contains(ServiceRequestFlag.UNASSIGNED);
   }
 
+  @Test void srFr01_separateContactFieldsSurviveSaveAndReload() {
+    UUID id = UUID.randomUUID();
+    var fields = new ServiceRequestContactFields("Jo", "jo@example.invalid", "09 000 0000", "021 000 000");
+    tx.execute(s -> service.save(DIRECTOR, id, new ServiceRequestDraft(A, "Synthetic customer", null, "4 Contact Street",
+        "No cooling", "", null, "", null, null, null, -1, fields)));
+    var saved = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(saved.contactFields()).isEqualTo(fields);
+    assertThat(saved.contactDetails()).contains("jo@example.invalid", "Mobile: 021 000 000");
+  }
+
   static int number(ServiceRequestDetail detail) { return Integer.parseInt(detail.summary().reference().substring(3)); }
 
   @Test void srInt07_concurrentCreatesOfOneRequestMakeOneRow() throws Exception {

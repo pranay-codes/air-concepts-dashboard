@@ -22,7 +22,7 @@ Where this pack and the gap analysis differ, this pack wins.
 ## Requirement IDs
 
 ### Request record
-- SR-FR-01 A Director or Financial Admin creates a request with entity, customer name, contact details, site address and reported issue. Optional: same-entity Xero contact, source channel, equipment note, preferred date, notes.
+- SR-FR-01 A Director or Financial Admin creates a request with entity, customer name, contact details, site address and reported issue. Contact details are separate email, phone and mobile fields, at least one of which is required, plus an optional contact name (human instruction, 11 December 2026). Requests recorded earlier keep their single block of text until the fields are filled in. Optional: same-entity Xero contact, source channel, equipment note, preferred date, notes.
 - SR-FR-02 Selecting a Xero contact copies its name, details and STREET address into editable fields. The site address stays editable and independent.
 - SR-FR-03 Each request has a reference unique within its entity (`SR-0001`).
 - SR-FR-04 A new request is assigned to the entity's Service Manager unless the creator picks another active staff member. With no owner it is flagged unassigned, never blocked.

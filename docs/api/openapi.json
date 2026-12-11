@@ -5030,6 +5030,31 @@
         },
         "required" : [ "status" ]
       },
+      "ServiceRequestContactFields" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "phone" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          },
+          "mobile" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          }
+        }
+      },
       "ServiceRequestDraft" : {
         "type" : "object",
         "properties" : {
@@ -5087,6 +5112,9 @@
             "type" : "integer",
             "format" : "int32",
             "minimum" : -1
+          },
+          "contactFields" : {
+            "$ref" : "#/components/schemas/ServiceRequestContactFields"
           }
         },
         "required" : [ "entityId" ]
@@ -5244,6 +5272,9 @@
           },
           "capabilities" : {
             "$ref" : "#/components/schemas/ServiceRequestCapabilities"
+          },
+          "contactFields" : {
+            "$ref" : "#/components/schemas/ServiceRequestContactFields"
           }
         }
       },
@@ -6345,9 +6376,21 @@
           "fetchedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "contactName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "mobile" : {
+            "type" : "string"
           }
         },
-        "required" : [ "contactDetails", "entityId", "fetchedAt", "id", "name", "postalAddress", "streetAddress" ]
+        "required" : [ "contactDetails", "contactName", "email", "entityId", "fetchedAt", "id", "mobile", "name", "phone", "postalAddress", "streetAddress" ]
       },
       "CreateEntity" : {
         "type" : "object",

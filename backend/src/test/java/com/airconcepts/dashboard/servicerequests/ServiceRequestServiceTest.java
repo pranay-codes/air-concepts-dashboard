@@ -46,7 +46,7 @@ class ServiceRequestServiceTest {
     return new ServiceRequestRepository.Row(id, entity, "Services", "SR-0001", "Kiwi Cafe", "021 000 000", "1 Queen Street",
         "No cooling", "", "PHONE", "", null, null, null, null, null, new ServiceRequestPerson(sm, "Sam", true), null, status,
         "ARRANGE_ASSESSMENT", Set.of(), 0, 0, CLOCK.instant(), LocalDate.of(2026, 12, 16), null, null, null,
-        CLOCK.instant(), version);
+        CLOCK.instant(), version, ServiceRequestContactFields.EMPTY);
   }
 
   void existing(String status, int version) { when(repo.find(id)).thenReturn(Optional.of(row(status, version))); }
@@ -95,6 +95,32 @@ class ServiceRequestServiceTest {
   @Test void srFr01_requiredFieldsAreEnforced() {
     var blank = new ServiceRequestDraft(entity, "Kiwi Cafe", "021", "  ", "No cooling", null, null, null, null, null, null, -1);
     failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, blank));
+  }
+
+  ServiceRequestDraft split(String name, String email, String phone, String mobile) {
+    return new ServiceRequestDraft(entity, "Kiwi Cafe", null, "1 Queen Street", "No cooling", null, null, null, null, null,
+        null, -1, new ServiceRequestContactFields(name, email, phone, mobile));
+  }
+
+  @Test void srFr01_separateContactFieldsAreStoredAndSummarised() {
+    when(repo.find(id)).thenReturn(Optional.empty(), Optional.of(row("NEW", 0)));
+    when(repo.nextReference(entity)).thenReturn("SR-0001");
+    service.save(finance, id, split(" Jo ", " jo@example.invalid ", "09 000 0000", " 021 000 000 "));
+    verify(repo).insert(eq(id), argThat(d -> d.contactFields().equals(
+        new ServiceRequestContactFields("Jo", "jo@example.invalid", "09 000 0000", "021 000 000"))
+        && d.contactDetails().equals("Jo\njo@example.invalid\nPhone: 09 000 0000\nMobile: 021 000 000")),
+        eq("SR-0001"), eq(sm), isNull(), eq(actor(finance)), any());
+  }
+
+  @Test void srFr01_anEmailPhoneOrMobileIsRequired() {
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, split("Jo", "", " ", null)));
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, split("", "", "", "")));
+    verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test void srFr01_anInvalidEmailIsRejected() {
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, split("", "jo at example", "", "")));
+    verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
   }
 
   @Test void srInt07_repeatingTheSameCreateReturnsTheSameRequestWithoutANewReference() {
@@ -293,7 +319,7 @@ class ServiceRequestServiceTest {
     when(repo.find(id)).thenReturn(Optional.of(new ServiceRequestRepository.Row(late.id(), entity, "Services", "SR-0001",
         "Kiwi Cafe", "021", "1 Queen Street", "No cooling", "", "PHONE", "", null, null, null, null, null, late.owner(), null,
         "NEW", "ARRANGE_ASSESSMENT", Set.of("UNASSIGNED"), 0, 0, Instant.parse("2026-12-01T00:00:00Z"),
-        LocalDate.of(2026, 12, 4), null, null, null, CLOCK.instant(), 0)));
+        LocalDate.of(2026, 12, 4), null, null, null, CLOCK.instant(), 0, ServiceRequestContactFields.EMPTY)));
     var summary = service.get(finance, id).summary();
     assertThat(summary.flags()).containsExactly(ServiceRequestFlag.UNASSIGNED, ServiceRequestFlag.OVERDUE);
     assertThat(summary.daysInStatus()).isEqualTo(10);
