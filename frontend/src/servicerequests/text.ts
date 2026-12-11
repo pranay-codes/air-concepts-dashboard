@@ -28,7 +28,7 @@ export const actionLabels: Record<RequestAction, string> = {
   ARRANGE_ASSESSMENT: "Arrange an assessment",
   BOOK_VISIT: "Book another visit",
   COMPLETE_VISIT: "Complete the visit",
-  PREPARE_QUOTE: "Prepare the quote",
+  PREPARE_QUOTE: "Prepare and send the quote",
   FOLLOW_UP_QUOTE: "Follow up the quote",
   DECIDE_QUOTE: "Decide what happens to the quote",
   CREATE_JOB: "Create the vWork job",

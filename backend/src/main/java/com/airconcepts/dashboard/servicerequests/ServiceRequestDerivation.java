@@ -22,7 +22,12 @@ public final class ServiceRequestDerivation {
 
   /** A mirrored Xero quote. jobKnown is true when its vWork job is also on the request. */
   public record QuoteBranch(String xeroStatus, String stage, String closeReason, boolean hasJob, boolean jobKnown,
-      UUID ownerId, LocalDate expiry) {}
+      UUID ownerId, LocalDate expiry, boolean linkedVisit) {
+    public QuoteBranch(String xeroStatus, String stage, String closeReason, boolean hasJob, boolean jobKnown,
+        UUID ownerId, LocalDate expiry) {
+      this(xeroStatus, stage, closeReason, hasJob, jobKnown, ownerId, expiry, false);
+    }
+  }
 
   /** A vWork job. scheduled means a non-cancelled local work period exists. */
   public record JobBranch(String vworkStatus, boolean deleted, String invoicingStatus, String invoiceStatus, UUID ownerId,
@@ -43,7 +48,7 @@ public final class ServiceRequestDerivation {
 
   /** The order in which live branches need a person; the first match is shown. */
   private static final List<ServiceRequestStatus> RANK = List.of(READY_TO_INVOICE, JOB_TO_CREATE, JOB_TO_SCHEDULE,
-      AWAITING_QUOTE, INVOICE_DRAFT, QUOTE_OUT, ASSESSMENT_SCHEDULED, JOB_SCHEDULED, INVOICED);
+      INVOICE_DRAFT, ASSESSMENT_SCHEDULED, JOB_SCHEDULED, INVOICED, QUOTE_OUT, AWAITING_QUOTE);
 
   public static Result derive(Input input) {
     var people = input.people();
@@ -116,6 +121,9 @@ public final class ServiceRequestDerivation {
         live.add(new Branch(Kind.QUOTE, JOB_TO_CREATE, CREATE_JOB, serviceManager));
       } else if ("SENT".equals(quote.xeroStatus()) && quote.expiry() != null && quote.expiry().isBefore(input.today())) {
         deadQuotes++;
+      } else if ("DRAFT".equals(quote.xeroStatus())) {
+        activeQuotes++;
+        live.add(new Branch(Kind.QUOTE, AWAITING_QUOTE, PREPARE_QUOTE, person(people, quote.ownerId(), owner)));
       } else {
         activeQuotes++;
         live.add(new Branch(Kind.QUOTE, QUOTE_OUT, FOLLOW_UP_QUOTE, person(people, quote.ownerId(), owner)));
@@ -140,8 +148,15 @@ public final class ServiceRequestDerivation {
     }
     String outcome = latestCompleted == null ? null : latestCompleted.outcome();
 
+    boolean unmatchedQuote = input.quotes().stream().anyMatch(q -> !q.linkedVisit() && !q.hasJob()
+        && (!"CLOSED".equals(q.stage()) || decision));
+    if (decision && unmatchedQuote && live.stream().allMatch(b -> b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE))
+      return result(QUOTE_DECISION, DECIDE_QUOTE, owner, flags, people, 0, 0, false);
     if (!live.isEmpty()) {
-      var primary = live.stream().min(Comparator.comparingInt((Branch b) -> RANK.indexOf(b.status()))).orElseThrow();
+      var primary = live.stream().min(Comparator.comparingInt((Branch b) ->
+          b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE && !unmatchedQuote
+              ? RANK.indexOf(QUOTE_OUT) * 2 - 1
+              : RANK.indexOf(b.status()) * 2 + (b.kind() == Kind.VISIT ? 1 : 0))).orElseThrow();
       var others = new ArrayList<>(live);
       others.remove(primary);
       return result(primary.status(), primary.action(), primary.person(), flags, people,

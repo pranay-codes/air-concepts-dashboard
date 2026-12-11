@@ -140,6 +140,12 @@ The entity's designated Service Manager (`green_line_entity_settings.service_man
 - The Xero short code is typed in per entity; no new scope is requested to read it.
 - Decisions taken in the approved plan: the outcome is required only for visits on a request; "Closure to confirm" is a status; a job follows its quote; open requests' unpaid invoices join the existing invoice refresh.
 
+### Quote workflow amendment (human, 12 December 2026)
+
+- A request is the root of its appointments, quotes, jobs and invoices. A directly linked quote with exactly one awaiting assessment is also linked to that assessment; if several await a quote, no appointment is chosen automatically. The recorded visit outcome and findings remain intact.
+- A linked draft quote uses Awaiting quote / Prepare and send the quote, owned by the quote owner. A sent quote uses Quote out / Follow up quote; an accepted quote without a job uses Job to create; declined quotes retain the existing decision workflow. An awaiting appointment does not mask a linked quote.
+- Removing a quote recalculates the request and restores quote preparation for an appointment that referred to it. Advanced jobs and invoices take priority over an additional draft or sent quote. These decisions supersede the corresponding status and priority rows above and the SR-FR-06 rule that linking never changes the linked appointment.
+
 ## Out of scope
 vWork scheduling sync, emails or any notification, Xero quote creation, photos or attachments, a customer table, backfill, any Live operation.
 

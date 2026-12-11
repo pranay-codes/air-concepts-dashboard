@@ -212,12 +212,17 @@ public class ServiceRequestService {
     var row = require(user, id);
     ServiceRequestPolicy.edit(user, serviceManager(user, row.entityId()));
     open(row);
+    repo.lockScheduling();
     var target = target(row, body.type(), body.recordId());
     if (id.equals(target.requestId())) return detail(user, row);
     if (row.version() != body.version()) throw changed();
     var chain = new ArrayList<ServiceRequestRepository.Linkable>();
     collect(row, target, chain);
     for (var record : chain) repo.setLink(record.type(), row.entityId(), record.id(), id);
+    for (var record : chain) {
+      if (record.type() == ServiceRequestRecordType.QUOTE && record.requestId() == null)
+        repo.matchOnlyAwaitingVisit(row.entityId(), id, record.id(), actor(user));
+    }
     if (repo.bump(id, body.version()) != 1) throw changed();
     repo.event(row.entityId(), id, actor(user), "LINKED", Map.of(),
         Map.of("type", body.type().name(), "recordId", body.recordId().toString()));
@@ -252,6 +257,7 @@ public class ServiceRequestService {
     var row = require(user, id);
     ServiceRequestPolicy.manage(user);
     open(row);
+    repo.lockScheduling();
     var target = target(row, body.type(), body.recordId());
     if (target.requestId() == null) return detail(user, row);
     if (!id.equals(target.requestId())) throw recordUnavailable();
@@ -264,6 +270,7 @@ public class ServiceRequestService {
         repo.setLink(ServiceRequestRecordType.APPOINTMENT, entity, target.id(), null);
       }
       case QUOTE -> {
+        repo.detachQuoteFromVisits(entity, id, target.id());
         repo.setLink(ServiceRequestRecordType.QUOTE, entity, target.id(), null);
         if (target.vworkJobId() != null) {
           repo.jobForQuote(entity, target.vworkJobId()).filter(job -> id.equals(job.requestId())).ifPresent(job -> removeJob(row, job.id()));
