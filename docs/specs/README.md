@@ -9,3 +9,4 @@
 ## Current packs
 - [UC4.md](UC4.md) — Financial forecast and business cash position (approved for this goal; delegated decisions recorded).
 - [UC4-template-map.md](UC4-template-map.md) — workbook cell map supporting UC4.
+- [SR-service-request.md](SR-service-request.md) — service request workflow (approved 11 December 2026); behaviour and traceability in [service-requests.md](../service-requests.md).

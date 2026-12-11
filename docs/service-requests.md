@@ -1,0 +1,125 @@
+# Service requests
+
+A service request is one record per customer enquiry. It shows the status, who holds it and what happens next, from first call to paid invoice. Requirements and the status table are in [the spec pack](specs/SR-service-request.md).
+
+## How it fits together
+
+A request is the parent of any number of appointments, Xero quotes and vWork jobs in the same entity. Invoices are reached through jobs. Each of those records keeps its own workflow; the request only reads them. Records without a request behave as before, and nothing is backfilled.
+
+Links are made by hand (**Link a record**) or inherited:
+
+- an appointment booked from the request;
+- a quote linked to one of those appointments, and that quote's job;
+- a work period for one of the request's jobs.
+
+Removing a quote from a request also removes its job and that job's work periods.
+
+## Status
+
+The status, next action and person are derived from the linked records (`ServiceRequestDerivation`). Nobody sets them. People only close and reopen.
+
+They are recalculated after a linked record changes, after a workflow sync, and before a request is read. Recalculation reads the database only and calls no provider.
+
+A request closes itself only when no live work remains and a job's Xero invoice is paid. To see payment, entities with an unpaid invoice on an open request are included in the existing changed-since invoice refresh; there is no new poller and no per-job Xero call. A job marked invoiced by hand, with no linked invoice, is closed by a person. A reopened request never closes itself again.
+
+A request is overdue after a number of working days (Monday to Friday, default 3) in its current status. Public holidays count as working days.
+
+## Screens
+
+| Where | What |
+|---|---|
+| Requests | List with filters (open, needs me, unassigned, overdue, closed), search and status; create, edit, link, close and reopen |
+| Request detail | Next action and person, appointments with outcome and findings, quotes, jobs and invoices, timeline, the customer's other requests |
+| My Work | Requests waiting on the signed-in user |
+| Scheduling | Visit outcome, findings and "chargeable" when completing a visit on a request; a link back to the request |
+| Quote and vWork job panels | A link to the request that holds the record |
+| Overview (Director) | Open requests by status, and open requests, quote follow-ups, jobs and invoices by person |
+| Settings, Requests tab (Director) | Overdue threshold and Xero short code per entity |
+
+The person shown for each kind of task in the workload is: a request's next-action holder; a quote's owner; an unfinished job's scheduled worker, or the Service Manager if it has none; an invoice's job owner. The view is capped at 1000 tasks and says so when it is cut.
+
+## Permissions
+
+The backend checks role and entity on every call. The full table is in the spec pack. In short: everyone can view; Director and Financial Admin create; they and the entity's Service Manager edit and link; only Director and Financial Admin unlink, close, reopen or create a Xero contact; closing with unfinished work needs a Director to confirm; settings and workload are Director only. Standard Users do not receive money amounts.
+
+## Xero
+
+**Open in Xero** links to `https://go.xero.com/app/{shortcode}/contacts/contact/{contactId}`. It appears when the request has a linked contact and a Director has entered the entity's short code. The short code is cleared if the entity is connected to a different Xero organisation. The link format comes from Xero's documentation and has not been tried against the client's organisations.
+
+Xero documents no link that starts a new quote, so quotes are created and sent in Xero by hand.
+
+### Creating a contact (off by default)
+
+`XERO_CONTACT_WRITE_ENABLED=false` hides **Create in Xero** and keeps `accounting.contacts` out of the consent request. When enabled, a Director must reconnect Xero to grant the scope.
+
+Creation happens only when a user asks for it:
+
+1. Xero is searched first. An exact name match is offered for linking and is never duplicated; similar names need confirmation.
+2. A reservation row allows one unresolved creation per request and per name.
+3. The contact is created with an idempotency key and recorded in the provider audit.
+4. If the outcome is unknown (timeout or server error), nothing is retried for 10 minutes, and the next attempt searches before creating.
+
+This path is tested with mocks only. Verify it on a Xero demo organisation before enabling it; see [the spike note](spikes/sr-xero-contact-create.md).
+
+## API
+
+All paths are under `/api/v1/service-requests`, authenticated, and return `Cache-Control: no-store`.
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /` | List, 50 per page |
+| `GET /needs-me` | Requests waiting on the current user |
+| `GET /{id}`, `PUT /{id}` | Read; create with `version=-1` and a client UUID, or edit with the current version |
+| `GET /{id}/timeline` | Merged history |
+| `POST /{id}/close`, `POST /{id}/reopen` | Manual closure and reopening |
+| `POST /{id}/links`, `POST /{id}/unlink` | Link or remove an appointment, quote or job |
+| `POST /{id}/xero-contact` | Create the Xero contact (flagged) |
+| `GET /choices`, `GET /duplicates`, `GET /record-link` | Linkable records, likely duplicates, the request holding a record |
+| `GET /settings`, `PUT /settings` | Entity settings; saving is Director only |
+| `GET /workload` | Director only |
+
+## Data
+
+| Migration | Change |
+|---|---|
+| `20261211010000_service_requests.sql` | New request, event and operation tables with RLS and service-role grants; nullable request links on existing tables |
+| `20261211020000_service_request_assessment.sql` | Visit outcome, findings and chargeable; overdue threshold; replaces two check constraints with wider ones (`COMPLETED` visit status, `QUOTE_EXPIRED` attention code) |
+| `20261211030000_service_request_xero_settings.sql` | Xero short code per entity connection |
+
+All are forward-only. The constraint replacements need human approval before they run; see [the Live runbook](live-environment-runbook.md).
+
+## Rollback
+
+Redeploy the previous API and frontend and leave the schema in place; the new columns are nullable or defaulted. One caveat: once a visit has been completed without needing a quote, its status is `COMPLETED`, which the previous release does not know. Check for such rows before rolling back the application, and fix forward if any exist. Never delete request or event history.
+
+## Not verified
+
+- Migrations and database tests have not run outside CI.
+- Nothing has been tried against the Test environment, a real Xero organisation or vWork.
+- That a payment shows up in Xero's changed-since invoice read, which automatic closure relies on.
+
+## Traceability
+
+| Requirement | Tests |
+|---|---|
+| SR-FR-01, 03, 04 record, reference, owner | `ServiceRequestServiceTest`, `ServiceRequestPolicyTest`, `ServiceRequests.test.tsx` |
+| SR-FR-02 contact copy | `ServiceRequests.test.tsx` |
+| SR-FR-05, 06, 07 linking and inheritance | `ServiceRequestServiceTest`, `ServiceRequestScheduleHooksTest`, `ServiceRequestPersistenceTest` (CI) |
+| SR-FR-08, 20 derived status and next action | `ServiceRequestDerivationTest`, `ServiceRequestRefresherTest`, `ServiceRequestWork.test.tsx` |
+| SR-FR-09 close and reopen | `ServiceRequestServiceTest`, `ServiceRequestDetail.test.tsx` |
+| SR-FR-10 unlinked records unchanged | `ScheduleAssessmentTest` and the existing suites |
+| SR-FR-11 duplicate warning | `ServiceRequests.test.tsx` |
+| SR-FR-12 to 16 assessment | `ScheduleAssessmentTest`, `ScheduleForm.request.test.tsx` |
+| SR-FR-17 to 19 quotes and jobs | `ServiceRequestDerivationTest`, `ServiceRequestDetail.test.tsx` |
+| SR-FR-21 list filters | `ServiceRequestServiceTest`, `ServiceRequests.test.tsx` |
+| SR-FR-22, 25 timeline and customer history | `ServiceRequestDetail.test.tsx` |
+| SR-FR-23, 29 Director overview | `ServiceRequestWorkloadTest`, `ServiceRequestWorkload.test.tsx` |
+| SR-FR-24 overdue | `ServiceRequestRefresherTest`, `ServiceRequestWorkload.test.tsx` |
+| SR-FR-26 Service Manager | `ScheduleServiceManagerPolicyTest`, `ScheduleForm.request.test.tsx` |
+| SR-FR-27, SR-INT-05, 06 contact creation | `ServiceRequestContactServiceTest`, `XeroContactWriteClientTest`, `XeroContactScopeTest` |
+| SR-FR-28 Xero link | `XeroContactLinkTest`, `ServiceRequestDetail.test.tsx` |
+| SR-FR-30 automatic closure | `ServiceRequestDerivationTest`, `ServiceRequestPaymentWatchTest`, `VworkInvoicePaymentWatchTest` |
+| SR-INT-01 no vWork writes; SR-INT-03 quotes by hand | By design: no such client call exists |
+| SR-INT-02, 07 entity, role, idempotency | `ServiceRequestServiceTest`, `ServiceRequestPolicyTest`, `ServiceRequestPersistenceTest` (CI) |
+| SR-INT-04 local reads | `ServiceRequestRefresherTest` |
+| Whole flow, reflow, keyboard | `frontend/e2e/service-requests.spec.ts` (Chromium, synthetic API) |
