@@ -98,6 +98,95 @@
   list-style: none;
 }
 
+/* Link a record: a compact picker. Only the results scroll, so the actions stay in view. */
+.modal.link-record {
+  width: min(36rem, 100%);
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.link-record > p {
+  margin: 0;
+}
+.link-record form {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.link-record form > p {
+  margin: 0;
+}
+.link-record-filters {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.link-record-filters .request-field {
+  margin: 0;
+}
+.link-record-filters label {
+  margin: 0;
+  font-size: var(--font-small);
+}
+.link-record-results {
+  /* What is left after the rest of the dialog, so the actions stay on screen. */
+  height: clamp(7rem, 100dvh - 22rem, 17rem);
+  overflow-y: auto;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
+.link-record-results > :is(p, .notice) {
+  margin: var(--space-3);
+}
+.link-record-results fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.link-record-row {
+  display: grid;
+  grid-template-columns: auto 8.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.5rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--font-small);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.link-record-row:hover {
+  background: var(--workspace);
+}
+.link-record-row:has(input:checked) {
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.link-record-row:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* The row carries the focus ring. */
+.link-record-row input:focus-visible {
+  outline: none;
+}
+.link-record-row input {
+  width: 1rem;
+  min-height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.link-record-number {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.link-record-row .badge {
+  grid-column: 4;
+  padding-block: 0;
+}
+
 /* Requests list */
 .request-summary {
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
@@ -157,5 +246,28 @@
 @media (width < 48rem) {
   .work-field.request-search input {
     width: 100%;
+  }
+  .link-record-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .link-record-results {
+    height: clamp(7rem, 100dvh - 27rem, 17rem);
+  }
+  /* Number and status on the first line, customer beneath. */
+  .link-record-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .link-record-row input {
+    grid-area: 1 / 1 / span 2;
+  }
+  .link-record-number {
+    grid-area: 1 / 2;
+  }
+  .link-record-customer {
+    grid-area: 2 / 2;
+  }
+  .link-record-row .badge {
+    grid-area: 1 / 3 / span 2;
   }
 }
