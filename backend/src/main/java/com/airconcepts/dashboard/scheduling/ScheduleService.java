@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.time.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +20,12 @@ public class ScheduleService {
   private final ScheduleRepository repo;
   private final EntityService entities;
   private final Clock clock;
+  private final ScheduleRequestHooks requests;
   private final JsonMapper json = JsonMapper.builder().build();
-  public ScheduleService(ScheduleRepository repo, EntityService entities, Clock clock) { this.repo=repo; this.entities=entities; this.clock=clock; }
+  private static final Set<String> OUTCOMES=Set.of("QUOTE_NEEDED","RESOLVED_ON_SITE","NO_QUOTE_NEEDED","FURTHER_VISIT","CUSTOMER_DECLINED");
+  public ScheduleService(ScheduleRepository repo, EntityService entities, Clock clock) { this(repo,entities,clock,ScheduleRequestHooks.NONE); }
+  @Autowired
+  public ScheduleService(ScheduleRepository repo, EntityService entities, Clock clock, ScheduleRequestHooks requests) { this.repo=repo; this.entities=entities; this.clock=clock; this.requests=requests; }
 
   @Transactional(readOnly=true)
   public ScheduleCalendar calendar(CurrentUser user,LocalDate from,LocalDate to) {
@@ -28,7 +33,8 @@ public class ScheduleService {
     if (from==null || to==null || !to.isAfter(from) || to.isAfter(from.plusDays(42))) invalid("Choose a range of up to 42 calendar days.");
     var allowed=entities.list(user).stream().map(e->e.id()).collect(java.util.stream.Collectors.toSet());
     var rows=repo.calendar(SchedulePolicy.dayStart(from),SchedulePolicy.dayStart(to)).stream().filter(e->allowed.contains(e.entityId())).toList();
-    return new ScheduleCalendar(rows.subList(0,Math.min(rows.size(),2000)),repo.employees(),rows.size()>2000);
+    var managed=SchedulePolicy.manager(user)?List.<UUID>of():repo.serviceManagerEntities(actor(user)).stream().filter(allowed::contains).toList();
+    return new ScheduleCalendar(rows.subList(0,Math.min(rows.size(),2000)),repo.employees(),rows.size()>2000,managed);
   }
   @Transactional(readOnly=true)
   public ScheduleEntry get(CurrentUser user,UUID id) { return accessible(user,id); }
@@ -53,7 +59,7 @@ public class ScheduleService {
     access(user,d.entityId());
     repo.lockContext(d.entityId());
     var prior=repo.find(id).orElse(null);
-    String fingerprint=hash(json.writeValueAsString(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),-1,null,d.xeroContactId())));
+    String fingerprint=hash(json.writeValueAsString(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),-1,null,d.xeroContactId(),d.serviceRequestId())));
     if (d.version()==-1 && prior!=null) {
       if (prior.entityId().equals(d.entityId()) && repo.sameCreate(id,actor(user),fingerprint)) return new ScheduleSave(true,prior,List.of(),null);
       changed();
@@ -61,10 +67,14 @@ public class ScheduleService {
     if (prior==null && d.version()!=-1) unavailable();
     if (prior!=null) {
       if (!prior.entityId().equals(d.entityId()) || !prior.kind().equals(d.kind()) || !Objects.equals(prior.jobId(),d.jobId())) invalid("Entity, activity type and job cannot be changed on an existing entry.");
+      if (d.serviceRequestId()!=null && !d.serviceRequestId().equals(prior.serviceRequestId())) invalid("Link or remove the service request from the request itself.");
       if (prior.version()!=d.version()) changed();
       if (!Set.of("SCHEDULED","AWAITING_QUOTE").contains(prior.status())) invalid("Terminal entries cannot be reopened or edited.");
-      SchedulePolicy.edit(user,prior.startsAt(),prior.employeeIds(),d.startsAt(),d.employeeIds(),clock.instant());
-    } else SchedulePolicy.create(user,d.startsAt(),clock.instant());
+      SchedulePolicy.edit(user,prior.startsAt(),prior.employeeIds(),d.startsAt(),d.employeeIds(),clock.instant(),serviceManager(user,d.entityId()));
+    } else {
+      SchedulePolicy.create(user,d.startsAt(),clock.instant(),serviceManager(user,d.entityId()));
+      if (d.serviceRequestId()!=null) requests.requireLinkable(user,d.entityId(),d.serviceRequestId());
+    }
     var retainedHistorical=prior!=null && SchedulePolicy.manager(user) && prior.startsAt().isBefore(clock.instant()) && d.startsAt().isBefore(clock.instant())?prior.employeeIds():List.<UUID>of();
     if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active employees. Existing inactive employees may be retained only on historical entries.");
     if(d.xeroContactId()!=null)repo.contactTenant(d.entityId(),d.xeroContactId());
@@ -80,17 +90,31 @@ public class ScheduleService {
     var after=repo.find(id).orElseThrow();
     repo.event(id,actor(user),prior==null?"CREATED":"UPDATED",prior,after,acknowledgement);
     if (after.kind().equals("OPERATIONAL")) repo.event(id,actor(user),"SYNC_FAILED",prior,after,null);
+    changedRequest(after);
     return new ScheduleSave(true,after,conflicts,acknowledgement);
   }
   @Transactional
-  public ScheduleEntry complete(CurrentUser user,UUID id,int version) {
+  public ScheduleEntry complete(CurrentUser user,UUID id,int version) { return complete(user,id,version,null,null,false); }
+  /** SR-FR-13..16. Without an outcome, which only a visit outside a service request allows, a quote is expected. */
+  @Transactional
+  public ScheduleEntry complete(CurrentUser user,UUID id,int version,String outcome,String findings,boolean chargeable) {
     repo.lock(); var before=accessible(user,id); workflow(user,before);
     repo.lockContext(before.entityId());
-    if (Set.of("AWAITING_QUOTE","QUOTED").contains(before.status())) return before;
+    if (Set.of("AWAITING_QUOTE","QUOTED","COMPLETED").contains(before.status())) {
+      if (outcome!=null && before.outcome()!=null && !outcome.equals(before.outcome())) changed();
+      return before;
+    }
     if (!before.status().equals("SCHEDULED")) invalid("Only a scheduled appointment can be completed.");
     if (before.version()!=version) changed();
-    var after=repo.workflow(id,"AWAITING_QUOTE",null,version);
-    repo.createTask(id,before.responsibleId()); repo.event(id,actor(user),"COMPLETED",before,after,null); return after;
+    if (outcome==null && before.serviceRequestId()!=null) invalid("Choose the visit outcome.");
+    if (outcome!=null && !OUTCOMES.contains(outcome)) invalid("Choose a listed visit outcome.");
+    String found=text(findings,4000,false);
+    if (outcome!=null && Set.of("QUOTE_NEEDED","RESOLVED_ON_SITE").contains(outcome) && found.isEmpty()) invalid("Record what you found on the visit.");
+    if (outcome!=null || chargeable || !found.isEmpty()) repo.assessment(id,outcome,found,chargeable);
+    boolean quote=outcome==null || outcome.equals("QUOTE_NEEDED");
+    var after=repo.workflow(id,quote?"AWAITING_QUOTE":"COMPLETED",null,version);
+    if (quote) repo.createTask(id,before.responsibleId());
+    repo.event(id,actor(user),"COMPLETED",before,after,null); changedRequest(after); return after;
   }
   @Transactional
   public ScheduleEntry linkQuote(CurrentUser user,UUID id,int version,UUID quote) {
@@ -101,23 +125,29 @@ public class ScheduleService {
     if (!before.status().equals("AWAITING_QUOTE")) invalid("Complete the appointment before linking a quote. Quote corrections require review.");
     if (before.version()!=version) changed();
     var after=repo.workflow(id,"QUOTED",quote,version);
-    repo.closeTask(id,"COMPLETED"); repo.event(id,actor(user),"QUOTE_LINKED",before,after,null); return after;
+    repo.closeTask(id,"COMPLETED"); repo.event(id,actor(user),"QUOTE_LINKED",before,after,null);
+    if (before.serviceRequestId()!=null) requests.quoteLinked(user,before.entityId(),before.serviceRequestId(),quote);
+    return after;
   }
   @Transactional
   public ScheduleEntry cancel(CurrentUser user,UUID id,int version) {
     repo.lock(); var before=accessible(user,id);
     repo.lockContext(before.entityId());
-    SchedulePolicy.edit(user,before.startsAt(),before.employeeIds(),before.startsAt(),before.employeeIds(),clock.instant());
+    SchedulePolicy.edit(user,before.startsAt(),before.employeeIds(),before.startsAt(),before.employeeIds(),clock.instant(),serviceManager(user,before.entityId()));
     if (before.status().equals("CANCELLED")) return before;
+    if (before.status().equals("COMPLETED")) invalid("A completed visit cannot be cancelled. Its findings are retained.");
     if (before.status().equals("QUOTED")) invalid("A quoted appointment cannot be cancelled. Its linked quote is retained.");
     if (before.version()!=version) changed();
     var after=repo.workflow(id,"CANCELLED",null,version);
-    repo.closeTask(id,"CANCELLED"); repo.event(id,actor(user),"CANCELLED",before,after,null); return after;
+    repo.closeTask(id,"CANCELLED"); repo.event(id,actor(user),"CANCELLED",before,after,null); changedRequest(after); return after;
   }
   private void workflow(CurrentUser user,ScheduleEntry entry) {
     if (!entry.kind().equals("QUOTING")) invalid("Only quoting appointments have a quote preparation workflow.");
-    SchedulePolicy.workflow(user,entry.responsibleId());
+    SchedulePolicy.workflow(user,entry.responsibleId(),entry.startsAt(),clock.instant(),serviceManager(user,entry.entityId()));
   }
+  /** Only a Standard User needs the designation; Directors and Financial Admins already have every right it gives. */
+  private boolean serviceManager(CurrentUser user,UUID entity) { return !SchedulePolicy.manager(user) && repo.isServiceManager(entity,actor(user)); }
+  private void changedRequest(ScheduleEntry entry) { if (entry.serviceRequestId()!=null) requests.changed(entry.serviceRequestId()); }
   private ScheduleEntry accessible(CurrentUser user,UUID id) {
     SchedulePolicy.active(user); var row=repo.find(id).orElseThrow(()->new ApiFailure(HttpStatus.NOT_FOUND,"RECORD_UNAVAILABLE","Schedule entry unavailable.")); access(user,row.entityId()); return row;
   }
@@ -134,7 +164,8 @@ public class ScheduleService {
     if(!quoting&&contact.isEmpty())contact="Not recorded in local job";
     if(!quoting&&site.isEmpty())site="Not recorded in local job";
     String description=quoting?text(d.description(),4000,true):"From vWork job";
-    return new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,text(d.notes(),4000,false),d.startsAt(),d.endsAt(),d.employeeIds().stream().sorted().toList(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId());
+    if (!quoting && d.serviceRequestId()!=null) invalid("A work period follows its job's service request.");
+    return new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,text(d.notes(),4000,false),d.startsAt(),d.endsAt(),d.employeeIds().stream().sorted().toList(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId(),d.serviceRequestId());
   }
   private static String text(String value,int max,boolean required) {
     value=value==null?"":value.strip(); if ((required && value.isEmpty()) || value.length()>max || value.chars().anyMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t')) invalid("Check required text fields and their lengths."); return value;

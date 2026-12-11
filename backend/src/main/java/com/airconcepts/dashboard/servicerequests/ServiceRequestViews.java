@@ -1,0 +1,130 @@
+package com.airconcepts.dashboard.servicerequests;
+
+import jakarta.validation.constraints.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** Service request API contracts (SR-FR-01..30). No tenant IDs, tokens or provider payloads. */
+public final class ServiceRequestViews {
+  private ServiceRequestViews() {}
+
+  public enum ServiceRequestStatus { NEW, ASSESSMENT_SCHEDULED, AWAITING_QUOTE, QUOTE_OUT, QUOTE_DECISION, JOB_TO_CREATE,
+    JOB_TO_SCHEDULE, JOB_SCHEDULED, READY_TO_INVOICE, INVOICE_DRAFT, INVOICED, CLOSURE_TO_CONFIRM, CLOSED }
+  public enum ServiceRequestAction { ARRANGE_ASSESSMENT, BOOK_VISIT, COMPLETE_VISIT, PREPARE_QUOTE, FOLLOW_UP_QUOTE,
+    DECIDE_QUOTE, CREATE_JOB, SCHEDULE_JOB, COMPLETE_JOB, CREATE_INVOICE, REVIEW_INVOICE, SEND_INVOICE, AWAIT_PAYMENT,
+    CONFIRM_CLOSE, NONE }
+  /** OVERDUE is derived from today's date when read; the others are stored. */
+  public enum ServiceRequestFlag { UNASSIGNED, QUOTE_DECISION_NEEDED, CHARGEABLE_VISIT, INVOICE_NEEDS_REVIEW,
+    VWORK_JOB_CANCELLED, OVERDUE }
+  public enum ServiceRequestCloseReason { PAID, RESOLVED, NO_QUOTE_NEEDED, CUSTOMER_DECLINED, LOST, DUPLICATE, OTHER }
+  public enum ServiceRequestSource { PHONE, EMAIL, WALK_IN, OTHER }
+  public enum ServiceRequestRecordType { APPOINTMENT, QUOTE, JOB }
+  public enum ServiceRequestFilter { OPEN, NEEDS_ME, UNASSIGNED, OVERDUE, CLOSED, ALL }
+  public enum ServiceRequestTaskKind { REQUEST, QUOTE_FOLLOW_UP, JOB, INVOICE }
+  public enum ServiceRequestContactOutcome { CREATED, LINKED_EXISTING, MATCHES_FOUND }
+
+  public record ServiceRequestPerson(UUID id, String name, boolean active) {}
+
+  public record ServiceRequestSummary(UUID id, UUID entityId, String entityName, String reference, String customerName,
+      String siteAddress, String issueDescription, ServiceRequestStatus status, ServiceRequestAction nextAction,
+      ServiceRequestPerson owner, ServiceRequestPerson actionOwner, List<ServiceRequestFlag> flags, int otherQuotes,
+      int otherJobs, Instant statusEnteredAt, int daysInStatus, Instant createdAt, int version) {}
+
+  public record ServiceRequestCounts(int open, int needsMe, int unassigned, int overdue) {}
+
+  public record ServiceRequestPage(List<ServiceRequestSummary> items, int page, boolean more, ServiceRequestCounts counts) {}
+
+  /** version -1 creates. The client supplies the ID, so an uncertain create can be retried safely. */
+  public record ServiceRequestDraft(@NotNull UUID entityId, @Size(max = 500) String customerName,
+      @Size(max = 2000) String contactDetails, @Size(max = 2000) String siteAddress,
+      @Size(max = 4000) String issueDescription, @Size(max = 4000) String notes, ServiceRequestSource source,
+      @Size(max = 500) String equipmentNote, LocalDate preferredDate, UUID ownerId, UUID xeroContactId,
+      @Min(-1) int version) {}
+
+  public record ServiceRequestAppointment(UUID id, String kind, String status, Instant startsAt, Instant endsAt,
+      ServiceRequestPerson responsible, List<String> employeeNames, String outcome, String findings, boolean chargeable,
+      UUID quoteItemId, UUID jobId, String syncStatus) {}
+
+  /** total and currency are omitted for Standard Users. */
+  public record ServiceRequestQuote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiryDate,
+      boolean expired, LocalDate followUpDate, ServiceRequestPerson owner, String total, String currency, String xeroUrl) {}
+
+  public record ServiceRequestJob(UUID id, String vworkJobId, String reference, String vworkStatus, String invoicingStatus,
+      boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus) {}
+
+  public record ServiceRequestContact(UUID id, String name, String xeroUrl) {}
+
+  public record ServiceRequestHistoryItem(UUID id, String reference, String issueDescription, ServiceRequestStatus status,
+      Instant createdAt) {}
+
+  public record ServiceRequestCapabilities(boolean edit, boolean link, boolean unlink, boolean close, boolean reopen,
+      boolean createContact) {}
+
+  public record ServiceRequestDetail(ServiceRequestSummary summary, String contactDetails, String notes,
+      ServiceRequestSource source, String equipmentNote, LocalDate preferredDate, ServiceRequestContact contact,
+      ServiceRequestCloseReason closeReason, String closingNote, Instant closedAt,
+      List<ServiceRequestAppointment> appointments, List<ServiceRequestQuote> quotes, List<ServiceRequestJob> jobs,
+      List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities) {}
+
+  /** recordType is REQUEST, APPOINTMENT, QUOTE or JOB. */
+  public record ServiceRequestTimelineEntry(Instant at, String recordType, String eventType, String actorName,
+      String recordLabel) {}
+
+  public record ServiceRequestTimeline(List<ServiceRequestTimelineEntry> items, boolean truncated) {}
+
+  public record ServiceRequestDuplicate(UUID id, String reference, String customerName, String siteAddress,
+      ServiceRequestStatus status) {}
+
+  public record ServiceRequestChoice(UUID id, String label, String customerName, String detail) {}
+
+  public record ServiceRequestChoices(List<ServiceRequestChoice> items, boolean more) {}
+
+  public record ServiceRequestLinkAction(@Min(0) int version, @NotNull ServiceRequestRecordType type, @NotNull UUID recordId) {}
+
+  public record ServiceRequestClose(@Min(0) int version, @NotNull ServiceRequestCloseReason reason,
+      @NotBlank @Size(max = 500) String note, boolean confirmUnfinishedWork) {}
+
+  public record ServiceRequestReopen(@Min(0) int version) {}
+
+  /**
+   * Which request a quote, job or appointment belongs to, for chips and My Work. externalId is the vWork job ID for a
+   * job and otherwise repeats recordId. The request fields are null when the record is not on a request.
+   */
+  public record ServiceRequestRecordLink(UUID recordId, String externalId, ServiceRequestRecordType type, UUID requestId,
+      String reference, String customerName, boolean canLink) {}
+
+  /** items: requests waiting on the user. links: quotes and jobs on open requests, to label other My Work rows. */
+  public record ServiceRequestMyWork(List<ServiceRequestSummary> items, List<ServiceRequestRecordLink> links,
+      boolean truncated) {}
+
+  public record ServiceRequestSettings(UUID entityId, int overdueWorkingDays, String xeroShortCode,
+      boolean contactCreationEnabled, boolean canCreate, boolean canManage, List<ServiceRequestPerson> staff,
+      UUID serviceManagerId) {}
+
+  public record ServiceRequestSettingsUpdate(@NotNull UUID entityId, @Min(1) @Max(60) int overdueWorkingDays,
+      @Size(max = 33) String xeroShortCode) {}
+
+  /** confirmNew creates even though similar names exist. An exact name match is always offered instead. */
+  public record ServiceRequestContactCreate(@Min(0) int version, boolean confirmNew) {}
+
+  public record ServiceRequestContactMatch(UUID id, String name) {}
+
+  public record ServiceRequestContactResult(ServiceRequestContactOutcome outcome, List<ServiceRequestContactMatch> matches,
+      UUID contactId) {}
+
+  public record ServiceRequestStatusCount(ServiceRequestStatus status, int count) {}
+
+  /** externalId is the vWork job ID for a job or invoice task, so it can be opened. */
+  public record ServiceRequestTask(ServiceRequestTaskKind kind, UUID id, UUID entityId, String entityName, String label,
+      String customerName, String action, int ageDays, boolean overdue, UUID requestId, String requestReference,
+      String externalId) {}
+
+  /** A null person is the unassigned group. */
+  public record ServiceRequestPersonWorkload(ServiceRequestPerson person, int requests, int quotes, int jobs, int invoices,
+      int overdue, List<ServiceRequestTask> tasks) {}
+
+  public record ServiceRequestWorkload(Instant generatedAt, List<ServiceRequestStatusCount> byStatus, int open,
+      int unassigned, int overdue, List<ServiceRequestPersonWorkload> people, boolean truncated) {}
+}

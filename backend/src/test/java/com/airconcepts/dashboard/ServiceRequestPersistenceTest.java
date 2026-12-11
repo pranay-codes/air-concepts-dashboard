@@ -1,0 +1,332 @@
+package com.airconcepts.dashboard;
+
+import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
+import static org.assertj.core.api.Assertions.*;
+
+import com.airconcepts.dashboard.entities.*;
+import com.airconcepts.dashboard.scheduling.*;
+import com.airconcepts.dashboard.security.*;
+import com.airconcepts.dashboard.servicerequests.*;
+import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
+import com.airconcepts.dashboard.vworkjobs.StoredInvoiceRepository;
+import com.airconcepts.dashboard.vworkjobs.VworkJobRepository;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.*;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Real SQL and constraints for service requests on disposable PostgreSQL. No provider or hosted database access. */
+class ServiceRequestPersistenceTest {
+  static PostgreSQLContainer postgres;
+  static JdbcTemplate jdbc;
+  static TransactionTemplate tx;
+  static ServiceRequestRepository repo;
+  static ServiceRequestService service;
+  static ServiceRequestSettingsService settings;
+  static final UUID A = UUID.randomUUID(), B = UUID.randomUUID(), STAFF = UUID.randomUUID(), MANAGER = UUID.randomUUID();
+  static final Instant NOW = Instant.parse("2026-12-11T00:00:00Z");
+  static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+  static final CurrentUser DIRECTOR = new CurrentUser(STAFF.toString(), Role.DIRECTOR),
+      STANDARD = new CurrentUser(MANAGER.toString(), Role.STANDARD_USER);
+
+  @BeforeAll static void setup() throws Exception {
+    DockerRequirement.check("true".equals(System.getenv("CI")), DockerClientFactory.instance().isDockerAvailable());
+    postgres = new PostgreSQLContainer("postgres:17-alpine");
+    postgres.start();
+    var ds = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    jdbc = new JdbcTemplate(ds);
+    tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+    jdbc.execute("create role anon;create role authenticated;create role service_role;create role supabase_auth_admin;"
+        + "create schema auth;create table auth.users(id uuid primary key)");
+    try (var files = Files.list(Path.of("..", "supabase", "migrations"))) {
+      for (var file : files.filter(p -> p.toString().endsWith(".sql")).sorted().toList()) jdbc.execute(Files.readString(file));
+    }
+    for (var staff : List.of(STAFF, MANAGER)) {
+      jdbc.update("insert into auth.users(id) values (?)", staff);
+      jdbc.update("insert into public.staff_users(id,email,display_name,role) values (?,?,?,?)", staff, staff + "@example.invalid",
+          "Employee " + staff, staff.equals(STAFF) ? "DIRECTOR" : "STANDARD_USER");
+    }
+    for (var entity : List.of(A, B)) {
+      jdbc.update("insert into public.entities(id,code,display_name) values (?,?,?)", entity, entity.toString(), "Entity " + entity);
+      UUID grant = UUID.randomUUID();
+      jdbc.update("insert into public.xero_grants(id,access_ciphertext,refresh_ciphertext,expires_at,status) values (?,?,?,now()+interval '1 hour','ACTIVE')",
+          grant, "synthetic-".repeat(5), "synthetic-".repeat(5));
+      jdbc.update("insert into public.xero_entity_connections(entity_id,grant_id,tenant_id,connection_id,tenant_name,verified_at) values (?,?,?,?,?,now())",
+          entity, grant, UUID.randomUUID(), UUID.randomUUID(), "Synthetic");
+    }
+    jdbc.update("insert into public.green_line_entity_settings(entity_id,service_manager_id,default_owner_id) values (?,?,?)", A, MANAGER, STAFF);
+    repo = new ServiceRequestRepository(jdbc);
+    var entities = new EntityService(new EntityRepository(jdbc));
+    service = new ServiceRequestService(repo, new ServiceRequestRefresher(repo, CLOCK), entities, ExternalLinks.withoutVwork(), CLOCK);
+    settings = new ServiceRequestSettingsService(repo, entities);
+  }
+
+  @AfterAll static void stop() { if (postgres != null) postgres.stop(); }
+
+  static ServiceRequestDraft draft(UUID entity, String site) {
+    return new ServiceRequestDraft(entity, "Synthetic customer", "021 000", site, "No cooling", "", null, "", null, null, null, -1);
+  }
+
+  static ServiceRequestDetail create(UUID entity, UUID id, String site) {
+    return tx.execute(s -> service.save(DIRECTOR, id, draft(entity, site)));
+  }
+
+  static UUID quote(UUID entity, String status, String stage, String vworkJobId, LocalDate expiry) {
+    UUID id = UUID.randomUUID();
+    jdbc.update("""
+        insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,xero_quote_status,stage,vwork_job_id,
+          quote_expiry_date,quote_total,quote_currency)
+        select ?,?,tenant_id,?,?,?,?,?,?,100,'NZD' from public.xero_entity_connections where entity_id=?
+        """, id, entity, UUID.randomUUID(), "QU-" + id.toString().substring(0, 8), status, stage, vworkJobId,
+        expiry == null ? null : java.sql.Date.valueOf(expiry), entity);
+    return id;
+  }
+
+  static UUID job(UUID entity, String vworkJobId) {
+    UUID id = UUID.randomUUID();
+    jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,customer_name,vwork_status,fetched_at) values (?,?,?,'Customer','UNASSIGNED',now())",
+        id, entity, vworkJobId);
+    return id;
+  }
+
+  static ServiceRequestDetail link(UUID request, ServiceRequestRecordType type, UUID record) {
+    return tx.execute(s -> service.link(DIRECTOR, request,
+        new ServiceRequestLinkAction(service.get(DIRECTOR, request).summary().version(), type, record)));
+  }
+
+  @Test void srFr03_srFr04_referencesArePerEntityAndRetriesDoNotConsumeThem() {
+    UUID first = UUID.randomUUID();
+    var a = create(A, first, "1 Reference Street");
+    var again = create(A, first, "1 Reference Street");
+    var next = create(A, UUID.randomUUID(), "2 Reference Street");
+    var other = create(B, UUID.randomUUID(), "1 Reference Street");
+    assertThat(again.summary().reference()).isEqualTo(a.summary().reference());
+    assertThat(number(next)).isEqualTo(number(a) + 1);
+    assertThat(other.summary().reference()).startsWith("SR-");
+    assertThat(a.summary().owner().id()).isEqualTo(MANAGER);
+    assertThat(other.summary().owner()).isNull();
+    assertThat(other.summary().flags()).contains(ServiceRequestFlag.UNASSIGNED);
+  }
+
+  static int number(ServiceRequestDetail detail) { return Integer.parseInt(detail.summary().reference().substring(3)); }
+
+  @Test void srInt07_concurrentCreatesOfOneRequestMakeOneRow() throws Exception {
+    UUID id = UUID.randomUUID();
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      var results = executor.invokeAll(List.<Callable<ServiceRequestDetail>>of(
+          () -> create(A, id, "3 Race Street"), () -> create(A, id, "3 Race Street")));
+      assertThat(results.get(0).get().summary().reference()).isEqualTo(results.get(1).get().summary().reference());
+    } finally {
+      executor.shutdownNow();
+    }
+    assertThat(jdbc.queryForObject("select count(*) from public.service_requests where id=?", Integer.class, id)).isEqualTo(1);
+  }
+
+  @Test void srFr06_srFr07_srFr08_linksCarryRelatedRecordsAndDeriveTheStatus() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "4 Link Street");
+    String vwork = "sr-" + UUID.randomUUID();
+    UUID job = job(A, vwork);
+    UUID quote = quote(A, "ACCEPTED", "JOB_CREATED", vwork, null);
+    var linked = link(id, ServiceRequestRecordType.QUOTE, quote);
+    assertThat(linked.quotes()).hasSize(1);
+    assertThat(linked.jobs()).extracting(ServiceRequestJob::id).containsExactly(job);
+    assertThat(linked.summary().status()).isEqualTo(ServiceRequestStatus.JOB_TO_SCHEDULE);
+    jdbc.update("update public.vwork_jobs set vwork_status='COMPLETED',invoicing_status='READY_TO_INVOICE' where id=?", job);
+    var ready = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(ready.summary().status()).isEqualTo(ServiceRequestStatus.READY_TO_INVOICE);
+    assertThat(ready.summary().actionOwner().id()).isEqualTo(STAFF);
+    assertThat(tx.execute(s -> service.timeline(DIRECTOR, id)).items()).extracting(ServiceRequestTimelineEntry::eventType)
+        .contains("CREATED", "LINKED", "STATUS_CHANGED");
+    var unlinked = tx.execute(s -> service.unlink(DIRECTOR, id,
+        new ServiceRequestLinkAction(service.get(DIRECTOR, id).summary().version(), ServiceRequestRecordType.QUOTE, quote)));
+    assertThat(unlinked.quotes()).isEmpty();
+    assertThat(unlinked.jobs()).isEmpty();
+    assertThat(unlinked.summary().status()).isEqualTo(ServiceRequestStatus.NEW);
+  }
+
+  @Test void srInt02_recordsOfAnotherEntityCannotBeLinkedByTheServiceOrTheDatabase() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "5 Isolation Street");
+    UUID foreign = quote(B, "SENT", "QUOTED", null, null);
+    assertThatThrownBy(() -> link(id, ServiceRequestRecordType.QUOTE, foreign)).hasMessageContaining("unavailable");
+    assertThatThrownBy(() -> jdbc.update("update public.work_items set service_request_id=? where id=?", id, foreign))
+        .hasMessageContaining("work_items_service_request");
+  }
+
+  @Test void srFr30_aPaidInvoiceClosesTheRequestAndAReopenStaysOpen() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "6 Paid Street");
+    UUID job = job(A, "sr-" + UUID.randomUUID());
+    link(id, ServiceRequestRecordType.JOB, job);
+    jdbc.update("""
+        update public.vwork_jobs set vwork_status='COMPLETED',invoicing_status='INVOICED',xero_invoice_id=?,
+          invoice_status='PAID' where id=?
+        """, UUID.randomUUID(), job);
+    var closed = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(closed.summary().status()).isEqualTo(ServiceRequestStatus.CLOSED);
+    assertThat(closed.closeReason()).isEqualTo(ServiceRequestCloseReason.PAID);
+    var reopened = tx.execute(s -> service.reopen(DIRECTOR, id, new ServiceRequestReopen(closed.summary().version())));
+    assertThat(reopened.summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
+  }
+
+  @Test void srFr30_aSentUnpaidInvoiceKeepsTheEntityOnTheInvoiceRefresh() {
+    UUID id = UUID.randomUUID();
+    create(B, id, "11 Unpaid Street");
+    UUID job = job(B, "sr-" + UUID.randomUUID());
+    link(id, ServiceRequestRecordType.JOB, job);
+    UUID invoice = UUID.randomUUID();
+    UUID tenant = jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?", UUID.class, B);
+    jdbc.update("""
+        update public.vwork_jobs set vwork_status='COMPLETED',invoicing_status='INVOICED',xero_invoice_id=?,invoice_tenant_id=?,
+          invoice_status='AUTHORISED' where id=?
+        """, invoice, tenant, job);
+    jdbc.update("insert into public.green_line_entity_settings(entity_id,enabled) values (?,true) on conflict(entity_id) do update set enabled=true", B);
+    assertThat(repo.awaitingPayment(B)).isTrue();
+    assertThat(new VworkJobRepository(jdbc).invoiceRefreshDue(NOW)).contains(B);
+    assertThat(new StoredInvoiceRepository(jdbc).linkedToRead(B, tenant)).contains(invoice);
+    jdbc.update("insert into public.xero_sales_invoices(entity_id,tenant_id,invoice_id,status) values (?,?,?,'PAID')", B, tenant, invoice);
+    assertThat(repo.awaitingPayment(B)).isFalse();
+    assertThat(new StoredInvoiceRepository(jdbc).linkedToRead(B, tenant)).doesNotContain(invoice);
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).closeReason()).isEqualTo(ServiceRequestCloseReason.PAID);
+  }
+
+  @Test void srFr10_srFr18_anExpiredQuoteIsMarkedOnlyWhenItIsOnARequest() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "7 Expiry Street");
+    LocalDate past = LocalDate.of(2026, 12, 1);
+    UUID onRequest = quote(A, "SENT", "QUOTED", null, past);
+    UUID loose = quote(A, "SENT", "QUOTED", null, past);
+    var linked = link(id, ServiceRequestRecordType.QUOTE, onRequest);
+    assertThat(linked.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_DECISION);
+    String codes = "select array_to_string(attention_codes,',') from public.work_items where id=?";
+    assertThat(jdbc.queryForObject(codes, String.class, onRequest)).contains("QUOTE_EXPIRED");
+    assertThat(jdbc.queryForObject(codes, String.class, loose)).doesNotContain("QUOTE_EXPIRED");
+  }
+
+  @Test void srFr21_listFiltersSearchChoicesDuplicatesAndMyWorkRun() {
+    UUID id = UUID.randomUUID();
+    var created = create(A, id, "8 Search Street");
+    for (var filter : ServiceRequestFilter.values()) {
+      tx.execute(s -> service.list(DIRECTOR, A, filter, null, "", 1));
+    }
+    var found = tx.execute(s -> service.list(DIRECTOR, null, ServiceRequestFilter.OPEN, ServiceRequestStatus.NEW, "8 search", 1));
+    assertThat(found.items()).extracting(ServiceRequestSummary::id).contains(id);
+    assertThat(tx.execute(s -> service.list(DIRECTOR, A, ServiceRequestFilter.OPEN, null, "100%", 1)).items()).isEmpty();
+    assertThat(tx.execute(s -> service.myWork(STANDARD, null)).items()).extracting(ServiceRequestSummary::id).contains(id);
+    List<ServiceRequestDuplicate> sameSite = tx.execute(s -> service.duplicates(DIRECTOR, A, "8 SEARCH STREET", null, null));
+    assertThat(sameSite).extracting(ServiceRequestDuplicate::id).contains(id);
+    List<ServiceRequestDuplicate> excluded = tx.execute(s -> service.duplicates(DIRECTOR, A, "8 Search Street", null, id));
+    assertThat(excluded).isEmpty();
+    UUID free = quote(A, "SENT", "QUOTED", null, null);
+    for (var type : ServiceRequestRecordType.values()) tx.execute(s -> service.choices(DIRECTOR, A, type, ""));
+    var link = tx.execute(s -> service.recordLink(DIRECTOR, A, ServiceRequestRecordType.QUOTE, free.toString()));
+    assertThat(link.requestId()).isNull();
+    assertThat(link.canLink()).isTrue();
+    assertThat(created.customerHistory()).isEmpty();
+  }
+
+  @Test void srFr24_srFr28_directorSettingsPersist() {
+    var saved = tx.execute(s -> settings.save(DIRECTOR, new ServiceRequestSettingsUpdate(A, 5, "!abc12")));
+    assertThat(saved.overdueWorkingDays()).isEqualTo(5);
+    assertThat(saved.xeroShortCode()).isEqualTo("!abc12");
+    assertThatThrownBy(() -> settings.save(STANDARD, new ServiceRequestSettingsUpdate(A, 5, null)))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    tx.execute(s -> settings.save(DIRECTOR, new ServiceRequestSettingsUpdate(A, 3, "")));
+  }
+
+  @Test void srFr07_srFr12_srFr15_aVisitScheduledFromARequestCarriesItsQuoteAcross() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "9 Visit Street");
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    UUID visit = UUID.randomUUID();
+    Instant start = NOW.plusSeconds(86400);
+    var draft = new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer", "021 000", "9 Visit Street", "No cooling",
+        "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER, -1, null, null, id);
+    var saved = tx.execute(s -> scheduling.save(DIRECTOR, visit, draft));
+    assertThat(saved.entry().serviceRequestId()).isEqualTo(id);
+    assertThat(saved.entry().serviceRequestReference()).startsWith("SR-");
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).summary().status()).isEqualTo(ServiceRequestStatus.ASSESSMENT_SCHEDULED);
+    var done = tx.execute(s -> scheduling.complete(STANDARD, visit, 0, "QUOTE_NEEDED", "Compressor failed", true));
+    assertThat(done.status()).isEqualTo("AWAITING_QUOTE");
+    assertThat(done.findings()).isEqualTo("Compressor failed");
+    var awaiting = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(awaiting.summary().status()).isEqualTo(ServiceRequestStatus.AWAITING_QUOTE);
+    assertThat(awaiting.summary().flags()).contains(ServiceRequestFlag.CHARGEABLE_VISIT);
+    UUID quote = quote(A, "SENT", "QUOTED", null, null);
+    tx.execute(s -> scheduling.linkQuote(STANDARD, visit, done.version(), quote));
+    var quoted = tx.execute(s -> service.get(DIRECTOR, id));
+    assertThat(quoted.quotes()).extracting(ServiceRequestQuote::id).containsExactly(quote);
+    assertThat(quoted.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_OUT);
+  }
+
+  @Test void srFr13_aVisitThatNeedsNoQuoteCompletesAndWaitsForClosure() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "10 Resolved Street");
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    UUID visit = UUID.randomUUID();
+    Instant start = NOW.plusSeconds(172800);
+    tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+        "021 000", "10 Resolved Street", "No cooling", "", start, start.plusSeconds(3600), List.of(STAFF), STAFF, -1, null, null, id)));
+    var done = tx.execute(s -> scheduling.complete(DIRECTOR, visit, 0, "RESOLVED_ON_SITE", "Reset the unit", false));
+    assertThat(done.status()).isEqualTo("COMPLETED");
+    assertThat(jdbc.queryForObject("select count(*) from public.schedule_preparation_tasks where entry_id=?", Integer.class, visit)).isZero();
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
+  }
+
+  @Test void srInt05_oneUnresolvedContactCreationPerRequestAndPerName() {
+    UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+    create(A, first, "12 Contact Street");
+    create(A, second, "13 Contact Street");
+    var operations = new ServiceRequestOperationRepository(jdbc);
+    UUID tenant = UUID.randomUUID();
+    String name = "a".repeat(64);
+    UUID attempt = UUID.randomUUID();
+    operations.reserve(attempt, A, first, tenant, name, 1, STAFF, NOW);
+    assertThatThrownBy(() -> operations.reserve(UUID.randomUUID(), A, first, tenant, "b".repeat(64), 2, STAFF, NOW))
+        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    assertThatThrownBy(() -> operations.reserve(UUID.randomUUID(), A, second, tenant, name, 1, STAFF, NOW))
+        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    operations.unknown(attempt, "XERO_UNAVAILABLE", null);
+    assertThat(operations.active(first)).get().extracting(ServiceRequestOperationRepository.Operation::status).isEqualTo("UNKNOWN");
+    operations.succeed(attempt, UUID.randomUUID(), NOW);
+    assertThat(operations.active(first)).isEmpty();
+    assertThat(operations.attempts(first)).isEqualTo(1);
+    UUID failed = UUID.randomUUID();
+    operations.reserve(failed, A, second, tenant, name, 1, STAFF, NOW);
+    operations.fail(failed, "XERO_REJECTED", 400, NOW);
+    assertThat(operations.active(second)).isEmpty();
+  }
+
+  @Test void srFr29_workloadReadsOpenRequestsOfTheChosenEntityOnly() {
+    UUID mine = UUID.randomUUID(), other = UUID.randomUUID();
+    create(A, mine, "14 Workload Street");
+    create(B, other, "15 Workload Street");
+    var workload = new ServiceRequestWorkloadRepository(jdbc);
+    assertThat(workload.items(List.of(A), 1000)).extracting(ServiceRequestWorkloadRepository.Item::id)
+        .contains(mine).doesNotContain(other);
+    assertThat(workload.items(List.of(A, B), 1000)).extracting(ServiceRequestWorkloadRepository.Item::id)
+        .contains(mine, other);
+    assertThat(workload.statusCounts(List.of(A))).containsKey(ServiceRequestViews.ServiceRequestStatus.NEW);
+    assertThat(workload.people()).containsKey(STAFF);
+  }
+
+  @Test void srInt07_newTablesAreClosedToBrowserRolesAndEventsAreAppendOnly() {
+    for (var table : List.of("service_requests", "service_request_counters", "service_request_events", "service_request_operations")) {
+      assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid=cast(? as regclass)", Boolean.class,
+          "public." + table)).isTrue();
+      assertThat(jdbc.queryForObject("select has_table_privilege('authenticated',?,'SELECT')", Boolean.class, "public." + table)).isFalse();
+    }
+    assertThat(jdbc.queryForObject("select has_table_privilege('service_role','public.service_request_events','UPDATE')", Boolean.class))
+        .isFalse();
+  }
+}

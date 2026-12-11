@@ -24,6 +24,21 @@ public final class SchedulePolicy {
     if (!manager(user) && (oldStart.isBefore(now) || oldEmployees.size() != 1 || employees.size() != 1
         || !oldEmployees.getFirst().toString().equals(user.subject()) || !oldEmployees.equals(employees))) deny();
   }
+  // SR-FR-26 (FR-08 amendment): serviceManager means the designated Service Manager of the entry's entity. The
+  // designation covers entries that have not started; anything else falls back to the FR-08 rules.
+  public static void create(CurrentUser user, Instant start, Instant now, boolean serviceManager) {
+    active(user);
+    if (!(serviceManager && !start.isBefore(now))) create(user, start, now);
+  }
+  public static void edit(CurrentUser user, Instant oldStart, List<UUID> oldEmployees, Instant start, List<UUID> employees,
+      Instant now, boolean serviceManager) {
+    active(user);
+    if (!(serviceManager && !oldStart.isBefore(now) && !start.isBefore(now))) edit(user, oldStart, oldEmployees, start, employees, now);
+  }
+  public static void workflow(CurrentUser user, UUID responsible, Instant start, Instant now, boolean serviceManager) {
+    active(user);
+    if (!(serviceManager && !start.isBefore(now))) workflow(user, responsible);
+  }
   public static void workflow(CurrentUser user, UUID responsible) {
     active(user);
     if (!manager(user) && (responsible == null || !responsible.toString().equals(user.subject()))) deny();

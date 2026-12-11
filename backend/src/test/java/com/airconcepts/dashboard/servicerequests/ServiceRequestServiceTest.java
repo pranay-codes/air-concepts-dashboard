@@ -1,0 +1,299 @@
+package com.airconcepts.dashboard.servicerequests;
+
+import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.airconcepts.dashboard.entities.Entity;
+import com.airconcepts.dashboard.entities.EntityService;
+import com.airconcepts.dashboard.security.CurrentUser;
+import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
+import com.airconcepts.dashboard.web.ApiFailure;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.*;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+
+class ServiceRequestServiceTest {
+  static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T01:00:00Z"), ZoneOffset.UTC);
+  final ServiceRequestRepository repo = mock(ServiceRequestRepository.class);
+  final ServiceRequestRefresher refresher = mock(ServiceRequestRefresher.class);
+  final EntityService entities = mock(EntityService.class);
+  final ServiceRequestService service =
+      new ServiceRequestService(repo, refresher, entities, ExternalLinks.withoutVwork(), CLOCK);
+  final UUID entity = UUID.randomUUID(), otherEntity = UUID.randomUUID(), id = UUID.randomUUID(), sm = UUID.randomUUID();
+  final CurrentUser director = user(Role.DIRECTOR), finance = user(Role.FINANCIAL_ADMIN), standard = user(Role.STANDARD_USER);
+
+  static CurrentUser user(Role role) { return new CurrentUser(UUID.randomUUID().toString(), role); }
+  static UUID actor(CurrentUser user) { return UUID.fromString(user.subject()); }
+
+  @BeforeEach void setUp() {
+    when(entities.get(any(), eq(entity))).thenReturn(new Entity(entity, "Services"));
+    when(repo.team(entity)).thenReturn(new ServiceRequestRepository.Team(sm, null, 3));
+    when(repo.activeStaff()).thenReturn(Set.of(sm));
+  }
+
+  ServiceRequestRepository.Row row(String status, int version) {
+    return new ServiceRequestRepository.Row(id, entity, "Services", "SR-0001", "Kiwi Cafe", "021 000 000", "1 Queen Street",
+        "No cooling", "", "PHONE", "", null, null, null, null, null, new ServiceRequestPerson(sm, "Sam", true), null, status,
+        "ARRANGE_ASSESSMENT", Set.of(), 0, 0, CLOCK.instant(), LocalDate.of(2026, 12, 16), null, null, null,
+        CLOCK.instant(), version);
+  }
+
+  void existing(String status, int version) { when(repo.find(id)).thenReturn(Optional.of(row(status, version))); }
+
+  ServiceRequestDraft draft(UUID contact, int version) {
+    return new ServiceRequestDraft(entity, " Kiwi Cafe ", "021 000 000", "1 Queen Street", "No cooling", null, null, null,
+        null, null, contact, version);
+  }
+
+  ServiceRequestRepository.Linkable record(ServiceRequestRecordType type, UUID recordId, UUID owningEntity, UUID request,
+      UUID quote, UUID job, String vworkJobId) {
+    var value = new ServiceRequestRepository.Linkable(type, recordId, owningEntity, request, quote, job, vworkJobId, true);
+    when(repo.record(type, recordId)).thenReturn(Optional.of(value));
+    return value;
+  }
+
+  static void failsWith(HttpStatus status, ThrowingCallable call) {
+    assertThatThrownBy(call).isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.status()).isEqualTo(status));
+  }
+
+  @Test void srFr01_srFr03_srFr04_createTakesTheNextReferenceAndTheServiceManager() {
+    when(repo.find(id)).thenReturn(Optional.empty(), Optional.of(row("NEW", 0)));
+    when(repo.nextReference(entity)).thenReturn("SR-0001");
+    var result = service.save(finance, id, draft(null, -1));
+    assertThat(result.summary().reference()).isEqualTo("SR-0001");
+    verify(repo).insert(eq(id), argThat(d -> d.customerName().equals("Kiwi Cafe") && d.source() == ServiceRequestSource.PHONE),
+        eq("SR-0001"), eq(sm), isNull(), eq(actor(finance)), matches("[0-9a-f]{64}"));
+    verify(repo).event(eq(entity), eq(id), eq(actor(finance)), eq("CREATED"), any(), any());
+    verify(refresher).refresh(List.of(id));
+  }
+
+  @Test void srFr04_withNoServiceManagerTheRequestIsSavedUnowned() {
+    when(repo.team(entity)).thenReturn(new ServiceRequestRepository.Team(null, null, 3));
+    when(repo.find(id)).thenReturn(Optional.empty(), Optional.of(row("NEW", 0)));
+    when(repo.nextReference(entity)).thenReturn("SR-0002");
+    service.save(director, id, draft(null, -1));
+    verify(repo).insert(eq(id), any(), eq("SR-0002"), isNull(), isNull(), any(), any());
+  }
+
+  @Test void srFr01_aStandardUserCannotCreateEvenAsServiceManager() {
+    when(repo.isServiceManager(entity, actor(standard))).thenReturn(true);
+    assertThatThrownBy(() -> service.save(standard, id, draft(null, -1))).isInstanceOf(AccessDeniedException.class);
+    verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test void srFr01_requiredFieldsAreEnforced() {
+    var blank = new ServiceRequestDraft(entity, "Kiwi Cafe", "021", "  ", "No cooling", null, null, null, null, null, null, -1);
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, blank));
+  }
+
+  @Test void srInt07_repeatingTheSameCreateReturnsTheSameRequestWithoutANewReference() {
+    existing("NEW", 0);
+    when(repo.sameCreate(eq(id), eq(actor(finance)), any())).thenReturn(true);
+    assertThat(service.save(finance, id, draft(null, -1)).summary().id()).isEqualTo(id);
+    verify(repo, never()).nextReference(any());
+    verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test void srInt07_reusingAnIdForADifferentRequestIsRejected() {
+    existing("NEW", 0);
+    failsWith(HttpStatus.CONFLICT, () -> service.save(finance, id, draft(null, -1)));
+  }
+
+  @Test void srInt02_aContactThatIsNotInThisEntitysOrganisationIsRejected() {
+    var contact = UUID.randomUUID();
+    when(repo.find(id)).thenReturn(Optional.empty());
+    when(repo.contactTenant(entity, contact)).thenReturn(Optional.empty());
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, draft(contact, -1)));
+    verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test void srInt02_theEntityOfARequestCannotChange() {
+    existing("NEW", 0);
+    var moved = new ServiceRequestDraft(otherEntity, "Kiwi Cafe", "021", "1 Queen Street", "No cooling", null, null, null,
+        null, null, null, 0);
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.save(finance, id, moved));
+  }
+
+  @Test void srInt07_aStaleVersionIsRejected() {
+    existing("NEW", 3);
+    when(repo.update(any(), any(), any(), any(), eq(2))).thenReturn(0);
+    failsWith(HttpStatus.CONFLICT, () -> service.save(finance, id, draft(null, 2)));
+  }
+
+  @Test void srInt07_anotherStandardUserCannotEditOrLink() {
+    existing("NEW", 0);
+    assertThatThrownBy(() -> service.save(standard, id, draft(null, 0))).isInstanceOf(AccessDeniedException.class);
+    var link = new ServiceRequestLinkAction(0, ServiceRequestRecordType.QUOTE, UUID.randomUUID());
+    assertThatThrownBy(() -> service.link(standard, id, link)).isInstanceOf(AccessDeniedException.class);
+    verify(repo, never()).setLink(any(), any(), any(), any());
+  }
+
+  @Test void srFr06_srInt02_linkingARecordOfAnotherEntityIsRejected() {
+    existing("NEW", 0);
+    var quote = UUID.randomUUID();
+    record(ServiceRequestRecordType.QUOTE, quote, otherEntity, null, null, null, null);
+    failsWith(HttpStatus.NOT_FOUND,
+        () -> service.link(finance, id, new ServiceRequestLinkAction(0, ServiceRequestRecordType.QUOTE, quote)));
+    verify(repo, never()).setLink(any(), any(), any(), any());
+  }
+
+  @Test void srFr06_aRecordOnAnotherRequestIsRejected() {
+    existing("NEW", 0);
+    var quote = UUID.randomUUID();
+    record(ServiceRequestRecordType.QUOTE, quote, entity, UUID.randomUUID(), null, null, null);
+    failsWith(HttpStatus.CONFLICT,
+        () -> service.link(finance, id, new ServiceRequestLinkAction(0, ServiceRequestRecordType.QUOTE, quote)));
+    verify(repo, never()).setLink(any(), any(), any(), any());
+  }
+
+  @Test void srFr07_linkingAQuoteBringsItsJob() {
+    existing("NEW", 0);
+    when(repo.bump(id, 0)).thenReturn(1);
+    var quote = UUID.randomUUID();
+    var job = UUID.randomUUID();
+    record(ServiceRequestRecordType.QUOTE, quote, entity, null, null, null, "9001");
+    when(repo.jobForQuote(entity, "9001")).thenReturn(Optional.of(
+        new ServiceRequestRepository.Linkable(ServiceRequestRecordType.JOB, job, entity, null, null, null, "9001", true)));
+    service.link(finance, id, new ServiceRequestLinkAction(0, ServiceRequestRecordType.QUOTE, quote));
+    verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, id);
+    verify(repo).setLink(ServiceRequestRecordType.JOB, entity, job, id);
+    verify(refresher).refresh(List.of(id));
+  }
+
+  @Test void srFr07_linkingAnAssessmentVisitBringsItsQuote() {
+    existing("NEW", 0);
+    when(repo.bump(id, 0)).thenReturn(1);
+    var visit = UUID.randomUUID();
+    var quote = UUID.randomUUID();
+    record(ServiceRequestRecordType.APPOINTMENT, visit, entity, null, quote, null, null);
+    record(ServiceRequestRecordType.QUOTE, quote, entity, null, null, null, null);
+    service.link(finance, id, new ServiceRequestLinkAction(0, ServiceRequestRecordType.APPOINTMENT, visit));
+    verify(repo).setLink(ServiceRequestRecordType.APPOINTMENT, entity, visit, id);
+    verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, id);
+  }
+
+  @Test void srFr06_theEntityServiceManagerMayLinkButNotUnlink() {
+    existing("NEW", 0);
+    when(repo.isServiceManager(entity, actor(standard))).thenReturn(true);
+    when(repo.bump(id, 0)).thenReturn(1);
+    var quote = UUID.randomUUID();
+    record(ServiceRequestRecordType.QUOTE, quote, entity, null, null, null, null);
+    var action = new ServiceRequestLinkAction(0, ServiceRequestRecordType.QUOTE, quote);
+    service.link(standard, id, action);
+    verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, id);
+    assertThatThrownBy(() -> service.unlink(standard, id, action)).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test void srFr07_unlinkingAQuoteAlsoRemovesItsJobAndWorkPeriods() {
+    existing("JOB_SCHEDULED", 1);
+    when(repo.bump(id, 1)).thenReturn(1);
+    var quote = UUID.randomUUID();
+    var job = UUID.randomUUID();
+    record(ServiceRequestRecordType.QUOTE, quote, entity, id, null, null, "9001");
+    when(repo.jobForQuote(entity, "9001")).thenReturn(Optional.of(
+        new ServiceRequestRepository.Linkable(ServiceRequestRecordType.JOB, job, entity, id, null, null, "9001", true)));
+    service.unlink(finance, id, new ServiceRequestLinkAction(1, ServiceRequestRecordType.QUOTE, quote));
+    verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, null);
+    verify(repo).setLink(ServiceRequestRecordType.JOB, entity, job, null);
+    verify(repo).unlinkWorkPeriods(entity, job, id);
+  }
+
+  @Test void srFr06_aJobCannotBeRemovedWhileItsQuoteStays() {
+    existing("JOB_SCHEDULED", 1);
+    var job = UUID.randomUUID();
+    record(ServiceRequestRecordType.JOB, job, entity, id, null, null, "9001");
+    when(repo.quoteForJob(entity, "9001")).thenReturn(Optional.of(new ServiceRequestRepository.Linkable(
+        ServiceRequestRecordType.QUOTE, UUID.randomUUID(), entity, id, null, null, "9001", true)));
+    failsWith(HttpStatus.CONFLICT,
+        () -> service.unlink(finance, id, new ServiceRequestLinkAction(1, ServiceRequestRecordType.JOB, job)));
+    verify(repo, never()).setLink(any(), any(), any(), any());
+  }
+
+  @Test void srFr09_closingRecordsTheReasonAndNote() {
+    existing("CLOSURE_TO_CONFIRM", 2);
+    service.close(finance, id, new ServiceRequestClose(2, ServiceRequestCloseReason.RESOLVED, " Fixed on site ", false));
+    verify(repo).close(id, ServiceRequestCloseReason.RESOLVED, "Fixed on site", CLOCK.instant());
+    verify(repo).event(eq(entity), eq(id), eq(actor(finance)), eq("CLOSED"), any(), any());
+  }
+
+  @Test void srFr09_aStandardUserCannotClose() {
+    existing("NEW", 0);
+    when(repo.isServiceManager(entity, actor(standard))).thenReturn(true);
+    assertThatThrownBy(() -> service.close(standard, id,
+        new ServiceRequestClose(0, ServiceRequestCloseReason.OTHER, "x", true))).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test void srFr09_onlyADirectorWhoConfirmsMayCloseWithAnUnfinishedJob() {
+    existing("JOB_SCHEDULED", 0);
+    when(repo.hasUnfinishedJob(id)).thenReturn(true);
+    var confirmed = new ServiceRequestClose(0, ServiceRequestCloseReason.OTHER, "Customer cancelled", true);
+    assertThatThrownBy(() -> service.close(finance, id, confirmed)).isInstanceOf(AccessDeniedException.class);
+    failsWith(HttpStatus.CONFLICT, () -> service.close(director, id,
+        new ServiceRequestClose(0, ServiceRequestCloseReason.OTHER, "Customer cancelled", false)));
+    verify(repo, never()).close(any(), any(), any(), any());
+    service.close(director, id, confirmed);
+    verify(repo).close(eq(id), eq(ServiceRequestCloseReason.OTHER), eq("Customer cancelled"), any());
+  }
+
+  @Test void srFr09_reopenIsForDirectorAndFinancialAdminAndIsRepeatable() {
+    existing("CLOSED", 4);
+    service.reopen(finance, id, new ServiceRequestReopen(4));
+    verify(repo).reopen(id, CLOCK.instant());
+    existing("NEW", 5);
+    service.reopen(finance, id, new ServiceRequestReopen(4));
+    verify(repo, times(1)).reopen(any(), any());
+  }
+
+  @Test void srInt07_standardUsersDoNotReceiveQuoteAmounts() {
+    existing("QUOTE_OUT", 0);
+    when(repo.quotes(entity, id)).thenReturn(List.of(new ServiceRequestRepository.Quote(UUID.randomUUID(), "QU-0001", "SENT",
+        "QUOTED", LocalDate.of(2026, 12, 1), null, null, "100.00", "NZD", UUID.randomUUID())));
+    var hidden = service.get(standard, id).quotes().get(0);
+    assertThat(hidden.total()).isNull();
+    assertThat(hidden.currency()).isNull();
+    assertThat(hidden.expired()).isTrue();
+    assertThat(service.get(finance, id).quotes().get(0).total()).isEqualTo("100.00");
+  }
+
+  @Test void srFr08_capabilitiesFollowTheRoleAndStatus() {
+    existing("NEW", 0);
+    var view = service.get(standard, id).capabilities();
+    assertThat(view.edit()).isFalse();
+    assertThat(view.close()).isFalse();
+    var managed = service.get(finance, id).capabilities();
+    assertThat(managed.edit()).isTrue();
+    assertThat(managed.close()).isTrue();
+    assertThat(managed.reopen()).isFalse();
+  }
+
+  @Test void srFr21_theListIsLimitedToAuthorisedEntities() {
+    when(entities.list(finance)).thenReturn(List.of(new Entity(entity, "Services")));
+    when(repo.counts(any(), any(), any())).thenReturn(new ServiceRequestRepository.Counts(0, 0, 0, 0));
+    service.list(finance, null, ServiceRequestFilter.OPEN, null, "", 1);
+    verify(refresher).refreshEntities(List.of(entity));
+    verify(repo).list(eq(List.of(entity)), eq(ServiceRequestFilter.OPEN), isNull(), eq(""), eq(actor(finance)),
+        eq(LocalDate.of(2026, 12, 11)), eq(51), eq(0));
+  }
+
+  @Test void srFr24_aRequestPastItsDateIsFlaggedOverdue() {
+    var late = row("NEW", 0);
+    when(repo.find(id)).thenReturn(Optional.of(new ServiceRequestRepository.Row(late.id(), entity, "Services", "SR-0001",
+        "Kiwi Cafe", "021", "1 Queen Street", "No cooling", "", "PHONE", "", null, null, null, null, null, late.owner(), null,
+        "NEW", "ARRANGE_ASSESSMENT", Set.of("UNASSIGNED"), 0, 0, Instant.parse("2026-12-01T00:00:00Z"),
+        LocalDate.of(2026, 12, 4), null, null, null, CLOCK.instant(), 0)));
+    var summary = service.get(finance, id).summary();
+    assertThat(summary.flags()).containsExactly(ServiceRequestFlag.UNASSIGNED, ServiceRequestFlag.OVERDUE);
+    assertThat(summary.daysInStatus()).isEqualTo(10);
+  }
+}

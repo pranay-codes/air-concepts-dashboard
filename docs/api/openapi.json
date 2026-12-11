@@ -122,6 +122,137 @@
         } ]
       }
     },
+    "/api/v1/service-requests/{id}" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Read a request with its linked records",
+        "operationId" : "getServiceRequest",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Create with version -1 or update with the current version",
+        "operationId" : "saveServiceRequest",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestDraft"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/settings" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Read request settings and assignable staff for an entity",
+        "operationId" : "getServiceRequestSettings",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestSettings"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Set the overdue threshold and Xero short code (Director)",
+        "operationId" : "updateServiceRequestSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestSettingsUpdate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestSettings"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/scheduling/{id}" : {
       "get" : {
         "tags" : [ "scheduling-controller" ],
@@ -830,6 +961,211 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/StaffMember"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/xero-contact" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Create the customer in Xero, on demand and only when enabled",
+        "operationId" : "createServiceRequestXeroContact",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestContactCreate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestContactResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/unlink" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Remove a record from the request",
+        "operationId" : "unlinkServiceRequestRecord",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestLinkAction"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/reopen" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Reopen a closed request",
+        "operationId" : "reopenServiceRequest",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestReopen"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/links" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Link a same-entity appointment, quote or job",
+        "operationId" : "linkServiceRequestRecord",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestLinkAction"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/close" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Close with a reason and note",
+        "operationId" : "closeServiceRequest",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestClose"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
                 }
               }
             }
@@ -3191,6 +3527,315 @@
         } ]
       }
     },
+    "/api/v1/service-requests" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "List service requests from local data, 50 per page",
+        "operationId" : "listServiceRequests",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "filter",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "OPEN",
+            "enum" : [ "OPEN", "NEEDS_ME", "UNASSIGNED", "OVERDUE", "CLOSED", "ALL" ]
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+          }
+        }, {
+          "name" : "search",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestPage"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/timeline" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Merged history of the request and its records",
+        "operationId" : "getServiceRequestTimeline",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestTimeline"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/workload" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Who holds which task (Director)",
+        "operationId" : "getServiceRequestWorkload",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestWorkload"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/record-link" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Find the request that holds a quote, job or appointment",
+        "operationId" : "getServiceRequestRecordLink",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "type",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "APPOINTMENT", "QUOTE", "JOB" ]
+          }
+        }, {
+          "name" : "recordId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestRecordLink"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/needs-me" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Requests waiting on the current user",
+        "operationId" : "getServiceRequestMyWork",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestMyWork"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/duplicates" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Open requests with the same contact or site",
+        "operationId" : "findServiceRequestDuplicates",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "siteAddress",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        }, {
+          "name" : "contactId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "excludeId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ServiceRequestDuplicate"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/choices" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Search records of one entity that are not on a request",
+        "operationId" : "getServiceRequestChoices",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "type",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "APPOINTMENT", "QUOTE", "JOB" ]
+          }
+        }, {
+          "name" : "search",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestChoices"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/scheduling" : {
       "get" : {
         "tags" : [ "scheduling-controller" ],
@@ -4385,6 +5030,464 @@
         },
         "required" : [ "status" ]
       },
+      "ServiceRequestDraft" : {
+        "type" : "object",
+        "properties" : {
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "customerName" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "contactDetails" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          },
+          "siteAddress" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          },
+          "issueDescription" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "notes" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "PHONE", "EMAIL", "WALK_IN", "OTHER" ]
+          },
+          "equipmentNote" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "preferredDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "ownerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "xeroContactId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : -1
+          }
+        },
+        "required" : [ "entityId" ]
+      },
+      "ServiceRequestAppointment" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "responsible" : {
+            "$ref" : "#/components/schemas/ServiceRequestPerson"
+          },
+          "employeeNames" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "findings" : {
+            "type" : "string"
+          },
+          "chargeable" : {
+            "type" : "boolean"
+          },
+          "quoteItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "jobId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "syncStatus" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestCapabilities" : {
+        "type" : "object",
+        "properties" : {
+          "edit" : {
+            "type" : "boolean"
+          },
+          "link" : {
+            "type" : "boolean"
+          },
+          "unlink" : {
+            "type" : "boolean"
+          },
+          "close" : {
+            "type" : "boolean"
+          },
+          "reopen" : {
+            "type" : "boolean"
+          },
+          "createContact" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestContact" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "xeroUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestDetail" : {
+        "type" : "object",
+        "properties" : {
+          "summary" : {
+            "$ref" : "#/components/schemas/ServiceRequestSummary"
+          },
+          "contactDetails" : {
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "PHONE", "EMAIL", "WALK_IN", "OTHER" ]
+          },
+          "equipmentNote" : {
+            "type" : "string"
+          },
+          "preferredDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "contact" : {
+            "$ref" : "#/components/schemas/ServiceRequestContact"
+          },
+          "closeReason" : {
+            "type" : "string",
+            "enum" : [ "PAID", "RESOLVED", "NO_QUOTE_NEEDED", "CUSTOMER_DECLINED", "LOST", "DUPLICATE", "OTHER" ]
+          },
+          "closingNote" : {
+            "type" : "string"
+          },
+          "closedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "appointments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestAppointment"
+            }
+          },
+          "quotes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestQuote"
+            }
+          },
+          "jobs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestJob"
+            }
+          },
+          "customerHistory" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestHistoryItem"
+            }
+          },
+          "capabilities" : {
+            "$ref" : "#/components/schemas/ServiceRequestCapabilities"
+          }
+        }
+      },
+      "ServiceRequestHistoryItem" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "issueDescription" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ServiceRequestJob" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "vworkJobId" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "vworkStatus" : {
+            "type" : "string"
+          },
+          "invoicingStatus" : {
+            "type" : "string"
+          },
+          "scheduled" : {
+            "type" : "boolean"
+          },
+          "workerName" : {
+            "type" : "string"
+          },
+          "invoiceNumber" : {
+            "type" : "string"
+          },
+          "invoiceStatus" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestPerson" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestQuote" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quoteNumber" : {
+            "type" : "string"
+          },
+          "xeroStatus" : {
+            "type" : "string"
+          },
+          "stage" : {
+            "type" : "string"
+          },
+          "expiryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "expired" : {
+            "type" : "boolean"
+          },
+          "followUpDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "owner" : {
+            "$ref" : "#/components/schemas/ServiceRequestPerson"
+          },
+          "total" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "xeroUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestSummary" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "entityName" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "siteAddress" : {
+            "type" : "string"
+          },
+          "issueDescription" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+          },
+          "nextAction" : {
+            "type" : "string",
+            "enum" : [ "ARRANGE_ASSESSMENT", "BOOK_VISIT", "COMPLETE_VISIT", "PREPARE_QUOTE", "FOLLOW_UP_QUOTE", "DECIDE_QUOTE", "CREATE_JOB", "SCHEDULE_JOB", "COMPLETE_JOB", "CREATE_INVOICE", "REVIEW_INVOICE", "SEND_INVOICE", "AWAIT_PAYMENT", "CONFIRM_CLOSE", "NONE" ]
+          },
+          "owner" : {
+            "$ref" : "#/components/schemas/ServiceRequestPerson"
+          },
+          "actionOwner" : {
+            "$ref" : "#/components/schemas/ServiceRequestPerson"
+          },
+          "flags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "UNASSIGNED", "QUOTE_DECISION_NEEDED", "CHARGEABLE_VISIT", "INVOICE_NEEDS_REVIEW", "VWORK_JOB_CANCELLED", "OVERDUE" ]
+            }
+          },
+          "otherQuotes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "otherJobs" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "statusEnteredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "daysInStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ServiceRequestSettingsUpdate" : {
+        "type" : "object",
+        "properties" : {
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "overdueWorkingDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 60,
+            "minimum" : 1
+          },
+          "xeroShortCode" : {
+            "type" : "string",
+            "maxLength" : 33,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "entityId" ]
+      },
+      "ServiceRequestSettings" : {
+        "type" : "object",
+        "properties" : {
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "overdueWorkingDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "xeroShortCode" : {
+            "type" : "string"
+          },
+          "contactCreationEnabled" : {
+            "type" : "boolean"
+          },
+          "canCreate" : {
+            "type" : "boolean"
+          },
+          "canManage" : {
+            "type" : "boolean"
+          },
+          "staff" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestPerson"
+            }
+          },
+          "serviceManagerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "ScheduleDraft" : {
         "type" : "object",
         "properties" : {
@@ -4456,6 +5559,10 @@
             "minLength" : 0
           },
           "xeroContactId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serviceRequestId" : {
             "type" : "string",
             "format" : "uuid"
           }
@@ -4591,6 +5698,22 @@
           },
           "xeroContactName" : {
             "type" : "string"
+          },
+          "serviceRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serviceRequestReference" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "findings" : {
+            "type" : "string"
+          },
+          "chargeable" : {
+            "type" : "boolean"
           }
         }
       },
@@ -5059,6 +6182,102 @@
         },
         "required" : [ "active", "displayName", "email", "id", "role" ]
       },
+      "ServiceRequestContactCreate" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "confirmNew" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestContactMatch" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestContactResult" : {
+        "type" : "object",
+        "properties" : {
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "CREATED", "LINKED_EXISTING", "MATCHES_FOUND" ]
+          },
+          "matches" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestContactMatch"
+            }
+          },
+          "contactId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "ServiceRequestLinkAction" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "APPOINTMENT", "QUOTE", "JOB" ]
+          },
+          "recordId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "recordId", "type" ]
+      },
+      "ServiceRequestReopen" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          }
+        }
+      },
+      "ServiceRequestClose" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "PAID", "RESOLVED", "NO_QUOTE_NEEDED", "CUSTOMER_DECLINED", "LOST", "DUPLICATE", "OTHER" ]
+          },
+          "note" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "confirmUnfinishedWork" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "note", "reason" ]
+      },
       "ScheduleAction" : {
         "type" : "object",
         "properties" : {
@@ -5070,6 +6289,19 @@
           "quoteItemId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "outcome" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          },
+          "findings" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "chargeable" : {
+            "type" : "boolean"
           }
         }
       },
@@ -7003,6 +8235,315 @@
         },
         "required" : [ "displayName", "id" ]
       },
+      "ServiceRequestCounts" : {
+        "type" : "object",
+        "properties" : {
+          "open" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "needsMe" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unassigned" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "overdue" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ServiceRequestPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestSummary"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "more" : {
+            "type" : "boolean"
+          },
+          "counts" : {
+            "$ref" : "#/components/schemas/ServiceRequestCounts"
+          }
+        }
+      },
+      "ServiceRequestTimeline" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestTimelineEntry"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestTimelineEntry" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recordType" : {
+            "type" : "string"
+          },
+          "eventType" : {
+            "type" : "string"
+          },
+          "actorName" : {
+            "type" : "string"
+          },
+          "recordLabel" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestPersonWorkload" : {
+        "type" : "object",
+        "properties" : {
+          "person" : {
+            "$ref" : "#/components/schemas/ServiceRequestPerson"
+          },
+          "requests" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quotes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "jobs" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "invoices" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "overdue" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tasks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestTask"
+            }
+          }
+        }
+      },
+      "ServiceRequestStatusCount" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ServiceRequestTask" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "REQUEST", "QUOTE_FOLLOW_UP", "JOB", "INVOICE" ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "entityId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "entityName" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "action" : {
+            "type" : "string"
+          },
+          "ageDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "overdue" : {
+            "type" : "boolean"
+          },
+          "requestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "requestReference" : {
+            "type" : "string"
+          },
+          "externalId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestWorkload" : {
+        "type" : "object",
+        "properties" : {
+          "generatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "byStatus" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestStatusCount"
+            }
+          },
+          "open" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unassigned" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "overdue" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "people" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestPersonWorkload"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestRecordLink" : {
+        "type" : "object",
+        "properties" : {
+          "recordId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "externalId" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "APPOINTMENT", "QUOTE", "JOB" ]
+          },
+          "requestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "canLink" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestMyWork" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestSummary"
+            }
+          },
+          "links" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestRecordLink"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ServiceRequestDuplicate" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "siteAddress" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+          }
+        }
+      },
+      "ServiceRequestChoice" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestChoices" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestChoice"
+            }
+          },
+          "more" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "ScheduleCalendar" : {
         "type" : "object",
         "properties" : {
@@ -7020,6 +8561,13 @@
           },
           "truncated" : {
             "type" : "boolean"
+          },
+          "serviceManagerEntityIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
           }
         }
       },

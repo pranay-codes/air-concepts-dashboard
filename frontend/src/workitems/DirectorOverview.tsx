@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { RequestNavigationContext } from "../servicerequests/navigation";
+import { WorkloadPanel } from "../servicerequests/WorkloadPanel";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -34,6 +45,7 @@ export function DirectorOverview({
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
 }) {
   const ids = useId();
+  const requestNavigation = useContext(RequestNavigationContext);
   const narrow = useMediaQuery("(width < 48rem)");
   const presets = periodPresets(businessToday());
   const [period, setPeriod] = useState<Period>(() => periodPresets(businessToday())[1]!.period);
@@ -181,6 +193,17 @@ export function DirectorOverview({
           </p>
         )}
       </div>
+      {requestNavigation ? (
+        <WorkloadPanel
+          api={api}
+          subject={profile.subject}
+          entityId={entityId}
+          onAccessDenied={onAccessDenied}
+          onOpenRequest={requestNavigation.openRequest}
+          onOpenQuote={requestNavigation.openQuote}
+          onOpenVworkJob={onOpenVworkJob}
+        />
+      ) : null}
       {resource.status === "loading" ? <Loading label="Loading the overview…" /> : null}
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry overview" />

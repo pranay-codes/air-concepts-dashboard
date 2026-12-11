@@ -1,0 +1,442 @@
+import { expect, test, type Page } from "@playwright/test";
+import { greenLane, signIn, ENTITY_A, STAFF_A } from "./support/green-lane";
+
+/**
+ * Walks a service request through the UI against a synthetic API (SR-FR-01, 06, 08, 12..14, 20, 23, 29).
+ * The synthetic API moves the status by hand: derivation itself is covered by the backend tests.
+ */
+const VISIT = "00000000-0000-4000-8000-000000000601";
+const QUOTE = "00000000-0000-4000-8000-000000000602";
+const JOB = "00000000-0000-4000-8000-000000000603";
+const person = { id: STAFF_A, name: "Alex Example", active: true };
+
+async function serve(page: Page) {
+  await greenLane(page);
+  const state = {
+    request: null as Record<string, unknown> | null,
+    status: "NEW",
+    action: "ARRANGE_ASSESSMENT",
+    visit: null as Record<string, unknown> | null,
+    quotes: [] as Record<string, unknown>[],
+    jobs: [] as Record<string, unknown>[],
+    completion: null as Record<string, unknown> | null,
+    version: 0,
+  };
+  const summary = () => ({
+    id: state.request!.id,
+    entityId: ENTITY_A,
+    entityName: "First entity",
+    reference: "SR-0001",
+    customerName: state.request!.customerName,
+    siteAddress: state.request!.siteAddress,
+    issueDescription: state.request!.issueDescription,
+    status: state.status,
+    nextAction: state.action,
+    owner: person,
+    actionOwner: person,
+    flags: [],
+    otherQuotes: 0,
+    otherJobs: 0,
+    statusEnteredAt: "2026-12-11T00:00:00Z",
+    daysInStatus: 0,
+    createdAt: "2026-12-11T00:00:00Z",
+    version: state.version,
+  });
+  const detail = () => ({
+    summary: summary(),
+    contactDetails: state.request!.contactDetails,
+    notes: "",
+    source: "PHONE",
+    equipmentNote: "",
+    preferredDate: null,
+    contact: null,
+    closeReason: null,
+    closingNote: null,
+    closedAt: null,
+    appointments: state.visit
+      ? [
+          {
+            id: VISIT,
+            kind: "QUOTING",
+            status: state.visit.status,
+            startsAt: state.visit.startsAt,
+            endsAt: state.visit.endsAt,
+            responsible: person,
+            employeeNames: [person.name],
+            outcome: state.completion?.outcome ?? null,
+            findings: state.completion?.findings ?? null,
+            chargeable: false,
+            quoteItemId: null,
+            jobId: null,
+            syncStatus: null,
+          },
+        ]
+      : [],
+    quotes: state.quotes,
+    jobs: state.jobs,
+    customerHistory: [],
+    capabilities: {
+      edit: true,
+      link: true,
+      unlink: true,
+      close: true,
+      reopen: false,
+      createContact: false,
+    },
+  });
+
+  await page.route(
+    /synthetic-api\.example\.invalid\/api\/v1\/(service-requests|scheduling)(?:[/?].*)?$/,
+    async (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fallback();
+      const url = new URL(request.url());
+      const path = url.pathname.replace("/api/v1/", "");
+      const method = request.method();
+      const body = () => request.postDataJSON() as Record<string, unknown>;
+      let result: unknown;
+      if (path === "service-requests")
+        result = {
+          items: state.request ? [summary()] : [],
+          page: 1,
+          more: false,
+          counts: { open: state.request ? 1 : 0, needsMe: 0, unassigned: 0, overdue: 0 },
+        };
+      else if (path === "service-requests/needs-me")
+        result = { items: state.request ? [summary()] : [], links: [], truncated: false };
+      else if (path === "service-requests/settings")
+        result = {
+          entityId: ENTITY_A,
+          overdueWorkingDays: 3,
+          xeroShortCode: null,
+          contactCreationEnabled: false,
+          canCreate: true,
+          canManage: true,
+          staff: [person],
+          serviceManagerId: STAFF_A,
+        };
+      else if (path === "service-requests/duplicates") result = [];
+      else if (path === "service-requests/record-link")
+        result = { recordId: "none", type: "QUOTE", requestId: null, canLink: false };
+      else if (path === "service-requests/choices") {
+        const type = url.searchParams.get("type");
+        result = {
+          items:
+            type === "QUOTE"
+              ? [{ id: QUOTE, label: "QU-0023", customerName: "Kiwi Cafe", detail: "Sent" }]
+              : [{ id: JOB, label: "JOB-104", customerName: "Kiwi Cafe", detail: "Assigned" }],
+          more: false,
+        };
+      } else if (path === "service-requests/workload")
+        result = {
+          generatedAt: "2026-12-11T00:00:00Z",
+          byStatus: state.request ? [{ status: state.status, count: 1 }] : [],
+          open: state.request ? 1 : 0,
+          unassigned: 0,
+          overdue: 1,
+          truncated: false,
+          people: state.request
+            ? [
+                {
+                  person,
+                  requests: 1,
+                  quotes: 0,
+                  jobs: 0,
+                  invoices: 1,
+                  overdue: 1,
+                  tasks: [
+                    {
+                      kind: "REQUEST",
+                      id: state.request.id,
+                      entityId: ENTITY_A,
+                      entityName: "First entity",
+                      label: "SR-0001",
+                      customerName: "Kiwi Cafe",
+                      action: state.action,
+                      ageDays: 1,
+                      overdue: false,
+                      requestId: state.request.id,
+                      requestReference: "SR-0001",
+                      externalId: null,
+                    },
+                    {
+                      kind: "INVOICE",
+                      id: JOB,
+                      entityId: ENTITY_A,
+                      entityName: "First entity",
+                      label: "INV-7",
+                      customerName: "Another customer",
+                      action: "CREATE_INVOICE",
+                      ageDays: 9,
+                      overdue: true,
+                      requestId: null,
+                      requestReference: null,
+                      externalId: "8001",
+                    },
+                  ],
+                },
+              ]
+            : [],
+        };
+      else if (path.endsWith("/timeline")) result = { items: [], truncated: false };
+      else if (path.endsWith("/links")) {
+        state.version += 1;
+        if (body().type === "QUOTE") {
+          state.status = "QUOTE_OUT";
+          state.action = "FOLLOW_UP_QUOTE";
+          state.quotes = [
+            {
+              id: QUOTE,
+              quoteNumber: "QU-0023",
+              xeroStatus: "SENT",
+              stage: "QUOTED",
+              expiryDate: "2026-12-31",
+              expired: false,
+              followUpDate: "2026-12-15",
+              owner: person,
+              total: "1200.00",
+              currency: "NZD",
+              xeroUrl: null,
+            },
+          ];
+        } else {
+          state.status = "INVOICED";
+          state.action = "AWAIT_PAYMENT";
+          state.jobs = [
+            {
+              id: JOB,
+              vworkJobId: "8001",
+              reference: "JOB-104",
+              vworkStatus: "COMPLETED",
+              invoicingStatus: "INVOICED",
+              scheduled: true,
+              workerName: person.name,
+              invoiceNumber: "INV-0104",
+              invoiceStatus: "AUTHORISED",
+            },
+          ];
+        }
+        result = detail();
+      } else if (path.startsWith("service-requests/")) {
+        if (method === "PUT") state.request = { ...body(), id: path.split("/")[1] };
+        result = detail();
+      } else if (path === "scheduling/preparation-tasks") result = [];
+      else if (path === "scheduling/contacts") result = [];
+      else if (path === "scheduling/choices") result = { items: [], page: 1, more: false };
+      else if (path === "scheduling")
+        result = {
+          entries: state.visit ? [state.visit] : [],
+          employees: [person],
+          truncated: false,
+          serviceManagerEntityIds: [],
+        };
+      else if (path.endsWith("/complete")) {
+        state.completion = body();
+        state.visit = { ...state.visit!, status: "AWAITING_QUOTE", version: 1 };
+        state.status = "AWAITING_QUOTE";
+        state.action = "PREPARE_QUOTE";
+        result = state.visit;
+      } else if (method === "PUT") {
+        const draft = body();
+        state.visit = {
+          ...draft,
+          id: VISIT,
+          entityName: "First entity",
+          status: "SCHEDULED",
+          quoteItemId: null,
+          syncStatus: null,
+          syncError: null,
+          lastSyncedAt: null,
+          externalRef: null,
+          version: 0,
+          quoteNumber: null,
+          xeroQuoteId: null,
+          jobStatus: null,
+          externalJobId: null,
+          xeroContactName: null,
+          serviceRequestReference: "SR-0001",
+        };
+        state.status = "ASSESSMENT_SCHEDULED";
+        state.action = "COMPLETE_VISIT";
+        result = { saved: true, entry: state.visit, conflicts: [], acknowledgement: null };
+      } else result = state.visit;
+      await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: result });
+    },
+  );
+  return state;
+}
+
+const nav = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name, exact: true });
+
+/** The page must not scroll sideways, and every visible control needs a usable target. */
+async function checkLayout(page: Page, label: string) {
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    `${label}: no sideways scrolling`,
+  ).toBe(true);
+  const small = await page
+    .locator("main button, [role=dialog] button, [role=dialog] select")
+    .filter({ visible: true })
+    .evaluateAll((elements) =>
+      elements
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return { name: element.textContent?.trim(), height: box.height, width: box.width };
+        })
+        .filter((box) => box.height < 24 || box.width < 24),
+    );
+  expect(small, `${label}: targets at least 24px (WCAG 2.2 AA)`).toEqual([]);
+  const unnamed = await page
+    .locator("input, select, textarea")
+    .filter({ visible: true })
+    .evaluateAll(
+      (elements) =>
+        elements.filter((element) => {
+          const control = element as HTMLInputElement;
+          return !control.labels?.length && !control.getAttribute("aria-label");
+        }).length,
+    );
+  expect(unnamed, `${label}: every field is labelled`).toBe(0);
+}
+
+async function shot(page: Page, name: string) {
+  await page.screenshot({
+    path: `../output/playwright/service-requests/${name}.png`,
+    fullPage: true,
+  });
+}
+
+async function createRequest(page: Page) {
+  await nav(page, "Requests").click();
+  await page.getByRole("button", { name: "New request" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Customer name").fill("Kiwi Cafe");
+  await form.getByLabel("Contact details").fill("Jo, 021 000 000");
+  await form.getByLabel("Site address").fill("1 Queen Street, Auckland");
+  await form.getByLabel("Reported issue").fill("Heat pump is not cooling");
+  return form;
+}
+
+test("a request goes from first call to invoice, and shows in the Director's workload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await serve(page);
+  await signIn(page, "mywork");
+  await nav(page, "Requests").click();
+  await expect(page.getByText("No open requests.")).toBeVisible();
+
+  const form = await createRequest(page);
+  await checkLayout(page, "new request form");
+  await shot(page, "01-new-request");
+  await form.getByRole("button", { name: "Create request" }).click();
+  const heading = page.getByRole("heading", { level: 1, name: /SR-0001 · Kiwi Cafe/ });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText("Arrange an assessment")).toBeVisible();
+
+  await page.getByRole("button", { name: "Book assessment visit" }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText("For service request SR-0001.")).toBeVisible();
+  await expect(drawer.getByLabel("Customer name")).toHaveValue("Kiwi Cafe");
+  await expect(drawer.getByRole("checkbox", { name: /Alex Example/ })).toBeChecked();
+  await shot(page, "02-book-visit");
+  await drawer.getByRole("button", { name: "Save schedule" }).click();
+  await expect(drawer).toBeHidden();
+  expect(state.visit?.serviceRequestId).toBe(state.request?.id);
+
+  await nav(page, "Requests").click();
+  await page.getByRole("button", { name: "Open SR-0001" }).click();
+  await page.getByRole("button", { name: /Open appointment/ }).click();
+  const visit = page.getByRole("dialog");
+  await visit.getByRole("button", { name: "Mark visit complete" }).click();
+  await expect(visit.getByRole("alert")).toContainText("Choose the visit outcome.");
+  await visit.getByRole("radio", { name: "Quote needed", exact: true }).check();
+  await visit.getByLabel("What did you find?").fill("Compressor has failed");
+  await shot(page, "03-visit-outcome");
+  await visit.getByRole("button", { name: "Mark visit complete" }).click();
+  await expect(visit).toBeHidden();
+  expect(state.completion).toMatchObject({ outcome: "QUOTE_NEEDED" });
+
+  await nav(page, "Requests").click();
+  await page.getByRole("button", { name: "Open SR-0001" }).click();
+  await expect(page.getByText("Prepare the quote")).toBeVisible();
+  for (const [type, record] of [
+    ["QUOTE", /QU-0023/],
+    ["JOB", /JOB-104/],
+  ] as const) {
+    await page.getByRole("button", { name: "Link a record" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Record type").selectOption(type);
+    await dialog.getByRole("button", { name: record }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(page.getByText("Invoice INV-0104 · Authorised")).toBeVisible();
+  await expect(page.getByText("Waiting for payment")).toBeVisible();
+  await checkLayout(page, "request detail");
+  await shot(page, "04-detail-invoiced");
+
+  await nav(page, "Overview").click();
+  await expect(page.getByRole("heading", { name: "Open work by person" })).toBeVisible();
+  await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
+  await checkLayout(page, "workload panel");
+  await shot(page, "05-workload");
+  await page.getByRole("button", { name: /Request SR-0001/ }).click();
+  await expect(heading).toBeVisible();
+});
+
+for (const width of [320, 390, 768, 1024]) {
+  test(`request screens reflow and stay usable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serve(page);
+    await signIn(page, "mywork");
+    const form = await createRequest(page);
+    await checkLayout(page, `form ${width}`);
+    await shot(page, `w${width}-form`);
+    await form.getByRole("button", { name: "Create request" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /SR-0001/ })).toBeVisible();
+    await checkLayout(page, `detail ${width}`);
+    await shot(page, `w${width}-detail`);
+    await page.getByRole("button", { name: "← Back to requests" }).click();
+    await expect(page.getByRole("button", { name: "Open SR-0001" })).toBeVisible();
+    await checkLayout(page, `list ${width}`);
+    await shot(page, `w${width}-list`);
+    await nav(page, "Overview").click();
+    await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
+    await checkLayout(page, `workload ${width}`);
+    await shot(page, `w${width}-workload`);
+  });
+}
+
+test("the request form works from the keyboard and returns focus when closed", async ({ page }) => {
+  await serve(page);
+  await signIn(page, "mywork");
+  await nav(page, "Requests").click();
+  const opener = page.getByRole("button", { name: "New request" });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const form = page.getByRole("dialog");
+  await expect(form).toBeVisible();
+  for (let step = 0; step < 20; step++) {
+    await page.keyboard.press("Tab");
+    expect(await form.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+for (const height of [720, 600, 480]) {
+  test(`the navigation keeps Sign out reachable on a ${height}px tall screen`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height });
+    await serve(page);
+    await signIn(page, "mywork");
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+    await signOut.scrollIntoViewIfNeeded();
+    await expect(signOut).toBeInViewport({ ratio: 1 });
+    await signOut.click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  });
+}

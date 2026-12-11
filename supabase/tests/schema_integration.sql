@@ -113,4 +113,15 @@ select
         or has_table_privilege('authenticated',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE')
         or has_table_privilege('anon',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE'))
     then 'FAIL: a vWork jobs table is missing, lacks RLS or is open to a browser role' end)::int::text,
-    'PASS: vWork jobs tables are server-owned with RLS') as vwork_jobs_security;
+    'PASS: vWork jobs tables are server-owned with RLS') as vwork_jobs_security,
+  coalesce((case when exists (
+      select 1 from unnest(array['service_requests','service_request_counters','service_request_events','service_request_operations']) as t(name)
+      where to_regclass('public.' || t.name) is null
+        or not coalesce((select relrowsecurity from pg_class where oid=to_regclass('public.' || t.name)),false)
+        or has_table_privilege('authenticated',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE')
+        or has_table_privilege('anon',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE'))
+    then 'FAIL: a service request table is missing, lacks RLS or is open to a browser role' end)::int::text,
+    'PASS: service request tables are server-owned with RLS') as service_request_security,
+  coalesce((case when has_table_privilege('service_role',to_regclass('public.service_request_events'),'UPDATE,DELETE,TRUNCATE')
+    then 'FAIL: service role can modify service request audit events' end)::int::text,
+    'PASS: service request audit events are append-only') as service_request_audit_security;

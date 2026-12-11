@@ -47,13 +47,18 @@ public class StoredInvoiceRepository {
         StoredInvoiceRepository::row, args.toArray());
   }
 
-  /** Linked invoices to read by ID: awaiting sending, or awaiting action and missing from the copy. */
+  /**
+   * Linked invoices to read by ID: awaiting sending, awaiting action and missing from the copy, or awaiting a payment that
+   * an open service request depends on (SR-FR-30).
+   */
   public List<UUID> linkedToRead(UUID entity, UUID tenant) {
     return jdbc.queryForList("""
         select j.xero_invoice_id from public.vwork_jobs j
         left join public.xero_sales_invoices s on s.entity_id=j.entity_id and s.invoice_id=j.xero_invoice_id and s.tenant_id=?
         where j.entity_id=? and not j.vwork_deleted and j.xero_invoice_id is not null
-          and (j.invoicing_status='INVOICE_CREATED' or (j.invoicing_status='NEEDS_REVIEW' and s.invoice_id is null))
+          and (j.invoicing_status='INVOICE_CREATED' or (j.invoicing_status='NEEDS_REVIEW' and s.invoice_id is null)
+            or (j.invoicing_status='INVOICED' and coalesce(s.status,j.invoice_status,'') not in ('PAID','VOIDED','DELETED')
+              and exists(select 1 from public.service_requests r where r.id=j.service_request_id and r.status<>'CLOSED')))
         order by j.last_invoice_check_at nulls first limit 100
         """, UUID.class, tenant, entity);
   }

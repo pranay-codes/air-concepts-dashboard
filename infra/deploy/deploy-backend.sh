@@ -39,6 +39,7 @@ declare -A key_for=(
   [xero/token-encryption-key]=XERO_TOKEN_ENCRYPTION_KEY
   [xero/quote-workflow-enabled]=XERO_QUOTE_WORKFLOW_ENABLED
   [xero/attachment-write-enabled]=XERO_ATTACHMENT_WRITE_ENABLED
+  [xero/contact-write-enabled]=XERO_CONTACT_WRITE_ENABLED
   [xero/invoice-idempotency-verified]=XERO_INVOICE_IDEMPOTENCY_VERIFIED
   [vwork/mode]=VWORK_MODE
   [vwork/credential-encryption-key]=VWORK_CREDENTIAL_ENCRYPTION_KEY

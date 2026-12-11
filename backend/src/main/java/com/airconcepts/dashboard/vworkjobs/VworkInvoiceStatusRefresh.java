@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,6 +31,9 @@ public class VworkInvoiceStatusRefresh implements InvoiceStatusRefresh {
   private final Clock clock;
   private final StoredInvoices stored;
   private final XeroSyncCursors cursors;
+  private PaymentWatch payments = PaymentWatch.NONE;
+  @Autowired(required = false)
+  public void setPaymentWatch(PaymentWatch payments) { this.payments = payments; }
   public VworkInvoiceStatusRefresh(VworkJobRepository repository, CompletedJobWorkflow workflow, TransactionTemplate tx, Clock clock,
       StoredInvoices stored, XeroSyncCursors cursors) {
     this.repository = repository; this.workflow = workflow; this.tx = tx; this.clock = clock;
@@ -41,7 +45,9 @@ public class VworkInvoiceStatusRefresh implements InvoiceStatusRefresh {
     List<String> jobs = tx.execute(status -> repository.awaitingInvoice(entity, MAX_JOBS));
     cursors.attempted(entity, XeroSyncCursors.Kind.INVOICES, clock.instant());
     // Nothing waiting means nothing to ask Xero; the next refresh still reads from the same cursor.
-    if (jobs.isEmpty()) return new Result(0, 0, 0);
+    // An invoiced job still awaiting payment needs only the changed-invoices read, which the mock gateway does not have.
+    boolean awaitingPayment = payments.awaiting(entity);
+    if (jobs.isEmpty() && !(awaitingPayment && stored.enabled())) return new Result(0, 0, 0);
     CompletedJobWorkflow.InvoiceReads copied = null;
     Supplier<TenantAccess> resolved = access;
     if (stored.enabled()) {
@@ -65,6 +71,7 @@ public class VworkInvoiceStatusRefresh implements InvoiceStatusRefresh {
         log.warn("Invoice status check failed for a vWork job");
       }
     }
+    if (awaitingPayment) payments.checked(entity);
     return new Result(checked, failed, jobs.size() - checked - failed);
   }
 }

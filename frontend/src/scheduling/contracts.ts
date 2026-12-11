@@ -16,6 +16,11 @@ export type ScheduleEntry = Omit<
   | "jobStatus"
   | "xeroContactId"
   | "xeroContactName"
+  | "serviceRequestId"
+  | "serviceRequestReference"
+  | "outcome"
+  | "findings"
+  | "chargeable"
 > & {
   jobId: string | null;
   externalJobId: string | null;
@@ -30,16 +35,24 @@ export type ScheduleEntry = Omit<
   jobStatus: string | null;
   xeroContactId: string | null;
   xeroContactName: string | null;
+  serviceRequestId?: string | null;
+  serviceRequestReference?: string | null;
+  outcome?: string | null;
+  findings?: string | null;
+  chargeable?: boolean;
 };
 export type ScheduleDraft = Omit<
   components["schemas"]["ScheduleDraft"],
-  "jobId" | "responsibleId" | "acknowledgement" | "xeroContactId"
+  "jobId" | "responsibleId" | "acknowledgement" | "xeroContactId" | "serviceRequestId"
 > & {
   jobId: string | null;
   responsibleId: string | null;
   acknowledgement: string | null;
   xeroContactId?: string | null;
+  serviceRequestId?: string | null;
 };
+/** SR-FR-13..16: what a visit on a service request found. */
+export type VisitAssessment = { outcome: string; findings: string; chargeable: boolean };
 export type ScheduleContactOption = Required<components["schemas"]["ScheduleContactOption"]>;
 export type ScheduleContactDetails = Required<components["schemas"]["ScheduleContactDetails"]>;
 export const isContactOptions = (v: unknown): v is ScheduleContactOption[] =>
@@ -56,6 +69,7 @@ export type ScheduleCalendar = {
   entries: ScheduleEntry[];
   employees: ScheduleEmployee[];
   truncated: boolean;
+  serviceManagerEntityIds?: string[];
 };
 export type ScheduleChoice = Required<components["schemas"]["ScheduleChoice"]>;
 export type ScheduleChoices = { items: ScheduleChoice[]; page: number; more: boolean };

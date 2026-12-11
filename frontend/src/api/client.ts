@@ -144,6 +144,27 @@ const messages = {
   QUOTE_INVOICE_DATA_INCOMPLETE: "The quote is missing information needed to prepare an invoice.",
   CONTACT_SEARCH_INVALID: "Search for 2 to 100 characters.",
   OWNER_UNAVAILABLE: "Choose an active Director or Financial Admin.",
+  SERVICE_REQUEST_ALREADY_LINKED:
+    "That record, or one connected to it, is already on another request.",
+  SERVICE_REQUEST_CHANGED: "This request changed. Reload it before continuing.",
+  SERVICE_REQUEST_CLOSED: "This request is closed. Reopen it before making changes.",
+  SERVICE_REQUEST_INVALID: "Check the request details and try again.",
+  SERVICE_REQUEST_LINKED_THROUGH:
+    "This record follows its quote or job. Remove that record instead.",
+  SERVICE_REQUEST_RECORD_UNUSABLE:
+    "That record is cancelled, deleted or from a different Xero organisation.",
+  SERVICE_REQUEST_UNFINISHED_WORK:
+    "A linked job is not finished. A Director can confirm that the request should close anyway.",
+  XERO_CONTACT_ATTEMPT_LIMIT: "Too many attempts. Create the contact in Xero, then link it.",
+  XERO_CONTACT_CREATE_DISABLED:
+    "Creating Xero contacts is switched off. Create the contact in Xero, then link it.",
+  XERO_CONTACT_IN_PROGRESS: "A contact with this name is already being created. Reload shortly.",
+  XERO_CONTACT_REJECTED:
+    "Xero refused to create this contact. Check whether it already exists in Xero.",
+  XERO_CONTACT_UNCONFIRMED:
+    "The last attempt was not confirmed. Wait ten minutes, then try again; Xero is searched first.",
+  XERO_CONTACT_UNKNOWN:
+    "Xero did not confirm whether the contact was created. Try again in ten minutes.",
   STATUS_ACTION_NOT_ALLOWED: "This action is not available for this job now. Refresh it.",
 } as const;
 type Code = keyof typeof messages;

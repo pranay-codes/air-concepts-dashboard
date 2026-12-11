@@ -94,6 +94,7 @@ KEYS = (
     Key("backend/xero/token-encryption-key", "SecureString", "API XERO_TOKEN_ENCRYPTION_KEY (base64 32-byte key)", required=False),
     Key("backend/xero/quote-workflow-enabled", "String", "API XERO_QUOTE_WORKFLOW_ENABLED (true or false; adds contact access, then reconnect)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/xero/attachment-write-enabled", "String", "API XERO_ATTACHMENT_WRITE_ENABLED (true or false; grants write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
+    Key("backend/xero/contact-write-enabled", "String", "API XERO_CONTACT_WRITE_ENABLED (true or false; grants contact write access in Xero)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/xero/invoice-idempotency-verified", "String", "API XERO_INVOICE_IDEMPOTENCY_VERIFIED (true or false; only after a spike confirms Idempotency-Key)", required=False, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-enabled", "String", "API XERO_DIAGNOSTICS_ENABLED (true or false; Test only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),
     Key("backend/diagnostics/xero-include-bodies", "String", "API XERO_DIAGNOSTICS_INCLUDE_BODIES (true or false; synthetic Test data only)", required=False, test_only=True, accepts=TRUE_OR_FALSE),

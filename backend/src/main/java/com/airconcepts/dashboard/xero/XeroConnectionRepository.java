@@ -111,6 +111,8 @@ public class XeroConnectionRepository {
     jdbc.update("insert into public.xero_entity_connections(entity_id,grant_id,tenant_id,connection_id,tenant_name,verified_at,connected_by) values(?,?,?,?,?,?,?) "
         + "on conflict(entity_id) do update set grant_id=excluded.grant_id,tenant_id=excluded.tenant_id,connection_id=excluded.connection_id,"
         + "tenant_name=excluded.tenant_name,verified_at=excluded.verified_at,connected_by=excluded.connected_by,read_error_code=null,read_upstream_status=null,"
+        // SR-FR-28: a short code belongs to one organisation, so it is dropped when the entity moves to another.
+        + "xero_short_code=case when xero_entity_connections.tenant_id=excluded.tenant_id then xero_entity_connections.xero_short_code end,"
         + "read_retry_at=null,read_updated_at=null", attempt.entityId(), attempt.grantId(), selected.tenantId(),
         selected.connectionId(), selected.name(), Timestamp.from(now), attempt.directorId());
     for (var tenant : authorised) {

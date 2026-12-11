@@ -43,6 +43,7 @@ BAD_VALUES = {
     "audit/retention-days": "3651",
     "xero/quote-workflow-enabled": "bad-quote-value",
     "xero/attachment-write-enabled": "bad-attachment-value",
+    "xero/contact-write-enabled": "bad-contact-value",
     "vwork/mode": "bad-mode-value",
     "vwork/job-creation-enabled": "bad-job-value",
     "workflow/sync-enabled": "bad-workflow-value",
@@ -273,6 +274,7 @@ class DeployTestScriptTests(unittest.TestCase):
         switches = {
             "xero/quote-workflow-enabled": "XERO_QUOTE_WORKFLOW_ENABLED=true",
             "xero/attachment-write-enabled": "XERO_ATTACHMENT_WRITE_ENABLED=true",
+            "xero/contact-write-enabled": "XERO_CONTACT_WRITE_ENABLED=true",
             "vwork/job-creation-enabled": "VWORK_JOB_CREATION_ENABLED=true",
             "workflow/sync-enabled": "WORKFLOW_SYNC_ENABLED=false",
             "forecast/sync-enabled": "FORECAST_SYNC_ENABLED=false",
