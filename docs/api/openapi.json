@@ -3574,6 +3574,24 @@
             "format" : "int32",
             "default" : 1
           }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "WAITING",
+            "enum" : [ "WAITING", "CUSTOMER", "REFERENCE" ]
+          }
+        }, {
+          "name" : "direction",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "DESC",
+            "enum" : [ "ASC", "DESC" ]
+          }
         } ],
         "responses" : {
           "200" : {

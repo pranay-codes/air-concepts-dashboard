@@ -43,8 +43,10 @@ public class ServiceRequestController {
   @Operation(operationId = "listServiceRequests", summary = "List service requests from local data, 50 per page")
   public ResponseEntity<ServiceRequestPage> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID entityId,
       @RequestParam(defaultValue = "OPEN") ServiceRequestFilter filter, @RequestParam(required = false) ServiceRequestStatus status,
-      @RequestParam(defaultValue = "") String search, @RequestParam(defaultValue = "1") int page) {
-    return ok(requests.list(current(jwt), entityId, filter, status, search, page));
+      @RequestParam(defaultValue = "") String search, @RequestParam(defaultValue = "1") int page,
+      @RequestParam(defaultValue = "WAITING") ServiceRequestSort sort,
+      @RequestParam(defaultValue = "DESC") ServiceRequestSortDirection direction) {
+    return ok(requests.list(current(jwt), entityId, filter, status, search, page, sort, direction));
   }
 
   @GetMapping("/needs-me")

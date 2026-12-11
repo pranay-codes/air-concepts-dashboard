@@ -58,7 +58,7 @@ public class ServiceRequestService {
 
   @Transactional
   public ServiceRequestPage list(CurrentUser user, UUID entity, ServiceRequestFilter filter, ServiceRequestStatus status,
-      String search, int page) {
+      String search, int page, ServiceRequestSort sort, ServiceRequestSortDirection direction) {
     ServiceRequestPolicy.view(user);
     if (page < 1 || page > 10_000) throw invalid("Choose a valid page.");
     String term = text(search);
@@ -67,7 +67,8 @@ public class ServiceRequestService {
     if (scope.isEmpty()) return new ServiceRequestPage(List.of(), page, false, new ServiceRequestCounts(0, 0, 0, 0));
     refresher.refreshEntities(scope);
     var today = today();
-    var rows = repo.list(scope, filter, status, term, actor(user), today, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE);
+    var rows = repo.list(scope, filter, status, term, actor(user), today, sort, direction, PAGE_SIZE + 1,
+        (page - 1) * PAGE_SIZE);
     var counts = repo.counts(scope, actor(user), today);
     return new ServiceRequestPage(rows.stream().limit(PAGE_SIZE).map(row -> summary(row, today)).toList(), page,
         rows.size() > PAGE_SIZE, new ServiceRequestCounts(counts.open(), counts.needsMe(), counts.unassigned(), counts.overdue()));

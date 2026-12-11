@@ -89,4 +89,20 @@ export const sentence = (code: string) =>
 export const who = (request: Pick<RequestSummary, "actionOwner" | "status">) =>
   request.status === "CLOSED" ? "No one" : (request.actionOwner?.name ?? "Unassigned");
 
-export const daysText = (days: number) => `${days} ${days === 1 ? "day" : "days"} in status`;
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export const daysText = (days: number) => `${count(days, "day")} in status`;
+
+export const waitingText = (days: number) => (days === 0 ? "Today" : count(days, "day"));
+
+/** The open quotes and jobs beyond the one that sets the status, such as "+1 quote". */
+export const otherWork = ({
+  otherQuotes,
+  otherJobs,
+}: Pick<RequestSummary, "otherQuotes" | "otherJobs">) =>
+  [
+    otherQuotes ? `+${count(otherQuotes, "quote")}` : "",
+    otherJobs ? `+${count(otherJobs, "job")}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");

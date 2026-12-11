@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -60,17 +68,21 @@ export function ServiceRequestForm({
   onSaved,
   onDirty,
   onAccessDenied,
+  onOpenRequest,
 }: {
   api: DashboardApi;
   entities: Entity[];
-  /** The entity a new request starts in. */
+  /** The entity a new request starts in, or "" when the user has to choose one. */
   entityId: string;
   existing?: RequestDetail;
   onClose(): void;
   onSaved(saved: RequestDetail): void;
   onDirty(value: boolean): void;
   onAccessDenied(): void;
+  /** Opens a possible duplicate in place of this form. */
+  onOpenRequest?(id: string): void;
 }) {
+  const ids = useId();
   // Stable for the life of the form, so that a retry after a lost response cannot create a second request.
   const [id] = useState(() => existing?.summary.id ?? crypto.randomUUID());
   const [draft, setDraft] = useState<RequestDraft>(() => ({
@@ -95,9 +107,29 @@ export function ServiceRequestForm({
   const [resolving, setResolving] = useState(false);
   const [edited, setEdited] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [emailLeft, setEmailLeft] = useState(false);
+  const [invalidAttempt, setInvalidAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const errorMessage = useRef<HTMLParagraphElement>(null);
   useEffect(() => () => onDirty(false), [onDirty]);
+  // Start at the first thing to ask: the entity if unknown, else the contact search.
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>("[data-first-field], [role=combobox]")?.focus();
+  }, []);
+  useEffect(() => {
+    if (invalidAttempt) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [invalidAttempt]);
+  useEffect(() => {
+    if (error) errorMessage.current?.focus();
+  }, [error]);
+  useEffect(() => {
+    if (!edited) return;
+    const warn = (event: Event) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [edited]);
 
   function change(patch: Partial<RequestDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -117,7 +149,17 @@ export function ServiceRequestForm({
     },
     [api, draft.entityId, onAccessDenied],
   );
-  const settings = useResource(JSON.stringify(["request-settings", draft.entityId]), loadSettings);
+  const settings = useResource(
+    JSON.stringify(["request-settings", draft.entityId]),
+    loadSettings,
+    !!draft.entityId,
+  );
+  const manager = settings.data?.staff.find((p) => p.id === settings.data?.serviceManagerId);
+  const defaultOwner = manager
+    ? `Default: ${manager.name} (Service Manager)`
+    : settings.data && !settings.data.serviceManagerId
+      ? "Default: unassigned (no Service Manager set)"
+      : "Default (Service Manager)";
 
   const [lookup, setLookup] = useState({ site: "", contactId: null as string | null });
   useEffect(() => {
@@ -143,10 +185,12 @@ export function ServiceRequestForm({
   const duplicates = useResource(
     JSON.stringify(["request-duplicates", draft.entityId, lookup]),
     loadDuplicates,
-    lookup.site.length >= 5 || !!lookup.contactId,
+    !!draft.entityId && (lookup.site.length >= 5 || !!lookup.contactId),
   );
 
-  const problems: Partial<Record<keyof typeof required | "contact" | "email", string>> = {};
+  const problems: Partial<Record<keyof typeof required | "entity" | "contact" | "email", string>> =
+    {};
+  if (!draft.entityId) problems.entity = "Choose the entity for this request.";
   for (const key of Object.keys(required) as (keyof typeof required)[])
     if (!draft[key].trim()) problems[key] = required[key];
   const { name, email, phone, mobile } = draft.contactFields;
@@ -156,7 +200,13 @@ export function ServiceRequestForm({
     problems.contact = "Enter an email, phone or mobile number.";
   if (email.trim() && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email.trim()))
     problems.email = "Enter a valid email address.";
-  const errors = submitted ? problems : {};
+  // Everything is reported on save; a mistyped email also as soon as the field is left.
+  const errors: typeof problems = submitted
+    ? problems
+    : { email: emailLeft ? problems.email : undefined };
+  const reachError = errors.contact
+    ? ({ "aria-invalid": true, "aria-describedby": `${ids}-reach-error` } as const)
+    : {};
 
   function changeContact(patch: Partial<RequestDraft["contactFields"]>) {
     change({ contactFields: { ...draft.contactFields, ...patch } });
@@ -179,17 +229,26 @@ export function ServiceRequestForm({
     });
   }
 
+  const mayDiscard = () => !edited || window.confirm("Discard unsaved changes to this request?");
+
   function close() {
-    if (busy) return;
-    if (edited && !window.confirm("Discard unsaved changes to this request?")) return;
-    onClose();
+    if (!busy && mayDiscard()) onClose();
+  }
+
+  function openOther(other: string) {
+    if (busy || !mayDiscard()) return;
+    onDirty(false);
+    onOpenRequest?.(other);
   }
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || resolving) return;
     setSubmitted(true);
-    if (Object.keys(problems).length) return;
+    if (Object.keys(problems).length) {
+      setInvalidAttempt((attempt) => attempt + 1);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -207,248 +266,329 @@ export function ServiceRequestForm({
   return (
     <Modal
       title={existing ? `Edit ${existing.summary.reference}` : "New service request"}
-      className="request-modal"
+      className="schedule-modal request-drawer"
       onClose={close}
     >
-      <form noValidate onSubmit={(event) => void save(event)}>
-        {error ? (
-          <p role="alert" className="request-field-error">
-            {error}
-          </p>
-        ) : null}
-        {submitted && Object.keys(problems).length ? (
-          <p role="status" className="request-field-error">
-            Check the highlighted fields before saving.
-          </p>
-        ) : null}
-        <fieldset className="request-form" disabled={busy}>
-          {!existing && entities.length > 1 ? (
-            <Field label="Entity">
-              {(props) => (
-                <select
-                  {...props}
-                  value={draft.entityId}
-                  onChange={(event) => {
-                    setContactName(null);
-                    change({
-                      entityId: event.target.value,
-                      ownerId: null,
-                      ...(draft.xeroContactId
-                        ? {
-                            xeroContactId: null,
-                            customerName: "",
-                            contactDetails: "",
-                            contactFields: noContact,
-                          }
-                        : {}),
-                    });
-                  }}
-                >
-                  {entities.map((entity) => (
-                    <option key={entity.id} value={entity.id}>
-                      {entity.displayName}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          ) : null}
-          <div className="request-wide">
-            <ScheduleContactPicker
-              key={draft.entityId}
-              api={api}
-              entityId={draft.entityId}
-              selected={
-                draft.xeroContactId
-                  ? { id: draft.xeroContactId, name: contactName ?? "Linked contact" }
-                  : null
-              }
-              onChoose={chooseContact}
-              onUnlink={() => {
-                setContactName(null);
-                change({ xeroContactId: null });
-              }}
-              onAccessDenied={onAccessDenied}
-              onResolving={setResolving}
-            />
-          </div>
-          <Field label="Customer name" error={errors.customerName}>
-            {(props) => (
-              <input
-                {...props}
-                maxLength={500}
-                value={draft.customerName}
-                onChange={(event) => change({ customerName: event.target.value })}
-              />
-            )}
-          </Field>
-          <Field label="Contact name (optional)">
-            {(props) => (
-              <input
-                {...props}
-                maxLength={255}
-                value={draft.contactFields.name}
-                onChange={(event) => changeContact({ name: event.target.value })}
-              />
-            )}
-          </Field>
-          <div className="request-wide request-contact">
-            {draft.contactDetails ? (
-              <p className="request-text">
-                Saved contact details: {draft.contactDetails}
-                {"\n"}Filling in the fields below replaces this text.
+      <section className="schedule-editor" aria-label="Request fields">
+        <button
+          type="button"
+          className="schedule-close"
+          aria-label="Close request form"
+          onClick={close}
+          disabled={busy}
+        >
+          ×
+        </button>
+        <form ref={form} noValidate onSubmit={(event) => void save(event)}>
+          <div className="schedule-body">
+            <p className="supporting">Fields are required unless marked optional.</p>
+            {error ? (
+              <p role="alert" className="notice error" ref={errorMessage} tabIndex={-1}>
+                {error}
               </p>
             ) : null}
-            <Field label="Email" error={errors.email ?? errors.contact}>
-              {(props) => (
-                <input
-                  {...props}
-                  type="email"
-                  maxLength={255}
-                  value={draft.contactFields.email}
-                  onChange={(event) => changeContact({ email: event.target.value })}
-                />
-              )}
-            </Field>
-            <Field label="Phone">
-              {(props) => (
-                <input
-                  {...props}
-                  type="tel"
-                  maxLength={50}
-                  value={draft.contactFields.phone}
-                  onChange={(event) => changeContact({ phone: event.target.value })}
-                />
-              )}
-            </Field>
-            <Field label="Mobile">
-              {(props) => (
-                <input
-                  {...props}
-                  type="tel"
-                  maxLength={50}
-                  value={draft.contactFields.mobile}
-                  onChange={(event) => changeContact({ mobile: event.target.value })}
-                />
-              )}
-            </Field>
-          </div>
-          <Field label="Site address" error={errors.siteAddress}>
-            {(props) => (
-              <textarea
-                {...props}
-                rows={2}
-                maxLength={2000}
-                value={draft.siteAddress}
-                onChange={(event) => change({ siteAddress: event.target.value })}
-              />
-            )}
-          </Field>
-          <Field label="Reported issue" error={errors.issueDescription}>
-            {(props) => (
-              <textarea
-                {...props}
-                rows={3}
-                maxLength={4000}
-                value={draft.issueDescription}
-                onChange={(event) => change({ issueDescription: event.target.value })}
-              />
-            )}
-          </Field>
-          <Field label="How it arrived">
-            {(props) => (
-              <select
-                {...props}
-                value={draft.source}
-                onChange={(event) => change({ source: event.target.value as RequestSource })}
-              >
-                {Object.entries(sourceLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Owner">
-            {(props) => (
-              <select
-                {...props}
-                value={draft.ownerId ?? ""}
-                onChange={(event) => change({ ownerId: event.target.value || null })}
-              >
-                <option value="">{existing ? "Unassigned" : "Default (Service Manager)"}</option>
-                {existing?.summary.owner &&
-                !settings.data?.staff.some((p) => p.id === existing.summary.owner?.id) ? (
-                  <option value={existing.summary.owner.id}>{existing.summary.owner.name}</option>
+            {submitted && Object.keys(problems).length ? (
+              <p role="status" className="request-field-error">
+                Check the highlighted fields before saving.
+              </p>
+            ) : null}
+            <fieldset className="schedule-form-fields" disabled={busy}>
+              <section aria-labelledby={`${ids}-customer`}>
+                <h3 id={`${ids}-customer`}>Customer</h3>
+                {!existing && entities.length > 1 ? (
+                  <Field label="Entity" error={errors.entity}>
+                    {(props) => (
+                      <select
+                        {...props}
+                        data-first-field={entityId ? undefined : true}
+                        value={draft.entityId}
+                        onChange={(event) => {
+                          setContactName(null);
+                          change({
+                            entityId: event.target.value,
+                            ownerId: null,
+                            ...(draft.xeroContactId
+                              ? {
+                                  xeroContactId: null,
+                                  customerName: "",
+                                  contactDetails: "",
+                                  contactFields: noContact,
+                                }
+                              : {}),
+                          });
+                        }}
+                      >
+                        {entityId ? null : (
+                          <option value="" disabled>
+                            Choose an entity
+                          </option>
+                        )}
+                        {entities.map((entity) => (
+                          <option key={entity.id} value={entity.id}>
+                            {entity.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
                 ) : null}
-                {settings.data?.staff.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Preferred visit date (optional)">
-            {(props) => (
-              <input
-                {...props}
-                type="date"
-                value={draft.preferredDate ?? ""}
-                onChange={(event) => change({ preferredDate: event.target.value || null })}
-              />
-            )}
-          </Field>
-          <Field label="Equipment (optional)">
-            {(props) => (
-              <input
-                {...props}
-                maxLength={500}
-                value={draft.equipmentNote}
-                onChange={(event) => change({ equipmentNote: event.target.value })}
-              />
-            )}
-          </Field>
-          <div className="request-wide">
-            <Field label="Notes (optional)">
-              {(props) => (
-                <textarea
-                  {...props}
-                  rows={2}
-                  maxLength={4000}
-                  value={draft.notes}
-                  onChange={(event) => change({ notes: event.target.value })}
-                />
-              )}
-            </Field>
+                {draft.entityId ? (
+                  <ScheduleContactPicker
+                    key={draft.entityId}
+                    api={api}
+                    entityId={draft.entityId}
+                    selected={
+                      draft.xeroContactId
+                        ? { id: draft.xeroContactId, name: contactName ?? "Linked contact" }
+                        : null
+                    }
+                    onChoose={chooseContact}
+                    onUnlink={() => {
+                      setContactName(null);
+                      change({ xeroContactId: null });
+                    }}
+                    onAccessDenied={onAccessDenied}
+                    onResolving={setResolving}
+                  />
+                ) : (
+                  <p className="supporting">Choose an entity to search its Xero contacts.</p>
+                )}
+                <div className="schedule-fields">
+                  <Field label="Customer name" error={errors.customerName}>
+                    {(props) => (
+                      <input
+                        {...props}
+                        maxLength={500}
+                        autoComplete="off"
+                        value={draft.customerName}
+                        onChange={(event) => change({ customerName: event.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Contact name (optional)">
+                    {(props) => (
+                      <input
+                        {...props}
+                        maxLength={255}
+                        autoComplete="off"
+                        value={draft.contactFields.name}
+                        onChange={(event) => changeContact({ name: event.target.value })}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <fieldset className="request-reach" aria-describedby={`${ids}-reach`}>
+                  <legend>Contact details</legend>
+                  <p id={`${ids}-reach`} className="supporting">
+                    Enter at least one of mobile, phone or email.
+                  </p>
+                  {draft.contactDetails ? (
+                    <p className="request-text">
+                      Saved contact details: {draft.contactDetails}
+                      {"\n"}Filling in the fields below replaces this text.
+                    </p>
+                  ) : null}
+                  <div className="request-reach-fields">
+                    <Field label="Mobile">
+                      {(props) => (
+                        <input
+                          {...props}
+                          {...reachError}
+                          type="tel"
+                          maxLength={50}
+                          autoComplete="off"
+                          value={draft.contactFields.mobile}
+                          onChange={(event) => changeContact({ mobile: event.target.value })}
+                        />
+                      )}
+                    </Field>
+                    <Field label="Phone">
+                      {(props) => (
+                        <input
+                          {...props}
+                          {...reachError}
+                          type="tel"
+                          maxLength={50}
+                          autoComplete="off"
+                          value={draft.contactFields.phone}
+                          onChange={(event) => changeContact({ phone: event.target.value })}
+                        />
+                      )}
+                    </Field>
+                    <Field label="Email" error={errors.email}>
+                      {(props) => (
+                        <input
+                          {...props}
+                          {...reachError}
+                          type="email"
+                          maxLength={255}
+                          autoComplete="off"
+                          value={draft.contactFields.email}
+                          onChange={(event) => changeContact({ email: event.target.value })}
+                          onBlur={() => setEmailLeft(true)}
+                        />
+                      )}
+                    </Field>
+                  </div>
+                  {errors.contact ? (
+                    <p id={`${ids}-reach-error`} className="request-field-error">
+                      {errors.contact}
+                    </p>
+                  ) : null}
+                </fieldset>
+              </section>
+
+              <section aria-labelledby={`${ids}-job`}>
+                <h3 id={`${ids}-job`}>Site and issue</h3>
+                <Field label="Site address" error={errors.siteAddress}>
+                  {(props) => (
+                    <textarea
+                      {...props}
+                      rows={2}
+                      maxLength={2000}
+                      value={draft.siteAddress}
+                      onChange={(event) => change({ siteAddress: event.target.value })}
+                    />
+                  )}
+                </Field>
+                {duplicates.data?.length ? (
+                  <Notice tone="warning">
+                    <p>Possible duplicate. Open requests for the same customer or site:</p>
+                    <ul className="request-duplicates">
+                      {duplicates.data.map((item) => (
+                        <li key={item.id}>
+                          {onOpenRequest ? (
+                            <button
+                              type="button"
+                              className="text-button"
+                              aria-label={`Open ${item.reference}`}
+                              onClick={() => openOther(item.id)}
+                            >
+                              {item.reference}
+                            </button>
+                          ) : (
+                            <span>{item.reference}</span>
+                          )}{" "}
+                          · {item.customerName} · {item.siteAddress} ({statusLabels[item.status]})
+                        </li>
+                      ))}
+                    </ul>
+                  </Notice>
+                ) : null}
+                <Field label="Reported issue" error={errors.issueDescription}>
+                  {(props) => (
+                    <textarea
+                      {...props}
+                      rows={3}
+                      maxLength={4000}
+                      value={draft.issueDescription}
+                      onChange={(event) => change({ issueDescription: event.target.value })}
+                    />
+                  )}
+                </Field>
+                <div className="schedule-fields">
+                  <Field label="Equipment (optional)">
+                    {(props) => (
+                      <input
+                        {...props}
+                        maxLength={500}
+                        value={draft.equipmentNote}
+                        onChange={(event) => change({ equipmentNote: event.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Preferred visit date (optional)">
+                    {(props) => (
+                      <input
+                        {...props}
+                        type="date"
+                        value={draft.preferredDate ?? ""}
+                        onChange={(event) => change({ preferredDate: event.target.value || null })}
+                      />
+                    )}
+                  </Field>
+                </div>
+              </section>
+
+              <section aria-labelledby={`${ids}-handling`}>
+                <h3 id={`${ids}-handling`}>Handling</h3>
+                <div className="schedule-fields">
+                  <Field label="How it arrived">
+                    {(props) => (
+                      <select
+                        {...props}
+                        value={draft.source}
+                        onChange={(event) =>
+                          change({ source: event.target.value as RequestSource })
+                        }
+                      >
+                        {Object.entries(sourceLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                  <Field label="Owner">
+                    {(props) => (
+                      <select
+                        {...props}
+                        value={draft.ownerId ?? ""}
+                        onChange={(event) => change({ ownerId: event.target.value || null })}
+                      >
+                        <option value="">{existing ? "Unassigned" : defaultOwner}</option>
+                        {existing?.summary.owner &&
+                        !settings.data?.staff.some((p) => p.id === existing.summary.owner?.id) ? (
+                          <option value={existing.summary.owner.id}>
+                            {existing.summary.owner.name}
+                          </option>
+                        ) : null}
+                        {settings.data?.staff.map((person) => (
+                          <option key={person.id} value={person.id}>
+                            {person.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                </div>
+                {settings.error ? (
+                  <Failure
+                    error={settings.error}
+                    onRetry={settings.refresh}
+                    label="Retry staff list"
+                  />
+                ) : null}
+                <details className="schedule-more-fields" open={!!existing?.notes}>
+                  <summary>Add notes</summary>
+                  <Field label="Notes (optional)">
+                    {(props) => (
+                      <textarea
+                        {...props}
+                        rows={3}
+                        maxLength={4000}
+                        value={draft.notes}
+                        onChange={(event) => change({ notes: event.target.value })}
+                      />
+                    )}
+                  </Field>
+                </details>
+              </section>
+            </fieldset>
           </div>
-        </fieldset>
-        {settings.error ? (
-          <Failure error={settings.error} onRetry={settings.refresh} label="Retry staff list" />
-        ) : null}
-        {duplicates.data?.length ? (
-          <Notice tone="warning">
-            <p>Possible duplicate. Open requests for the same customer or site:</p>
-            <ul>
-              {duplicates.data.map((item) => (
-                <li key={item.id}>
-                  {item.reference} · {item.customerName} · {item.siteAddress} (
-                  {statusLabels[item.status]})
-                </li>
-              ))}
-            </ul>
-          </Notice>
-        ) : null}
-        <div className="action-row">
-          <button type="submit" className="primary" disabled={busy || resolving}>
-            {busy ? "Saving…" : existing ? "Save changes" : "Create request"}
-          </button>
-          <button type="button" onClick={close} disabled={busy}>
-            Cancel
-          </button>
-        </div>
-      </form>
+          <div className="schedule-footer">
+            <div className="schedule-footer-actions">
+              <button type="submit" className="primary" disabled={busy || resolving}>
+                {busy ? "Saving…" : existing ? "Save changes" : "Create request"}
+              </button>
+              <button type="button" onClick={close} disabled={busy}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
     </Modal>
   );
 }

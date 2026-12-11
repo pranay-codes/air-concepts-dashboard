@@ -23,6 +23,9 @@ public final class ServiceRequestViews {
   public enum ServiceRequestSource { PHONE, EMAIL, WALK_IN, OTHER }
   public enum ServiceRequestRecordType { APPOINTMENT, QUOTE, JOB }
   public enum ServiceRequestFilter { OPEN, NEEDS_ME, UNASSIGNED, OVERDUE, CLOSED, ALL }
+  /** WAITING is the time in the current status, so descending puts the longest wait first. */
+  public enum ServiceRequestSort { WAITING, CUSTOMER, REFERENCE }
+  public enum ServiceRequestSortDirection { ASC, DESC }
   public enum ServiceRequestTaskKind { REQUEST, QUOTE_FOLLOW_UP, JOB, INVOICE }
   public enum ServiceRequestContactOutcome { CREATED, LINKED_EXISTING, MATCHES_FOUND }
 

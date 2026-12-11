@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -7,10 +7,17 @@ import { useRefreshOnSync } from "../sync/syncRevision";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { PageHeader } from "../ui/PageHeader";
 import { useMediaQuery } from "../ui/useMediaQuery";
-import type { RequestFilter, RequestStatus, RequestSummary } from "./contracts";
+import type {
+  RequestCounts,
+  RequestFilter,
+  RequestSort,
+  RequestStatus,
+  RequestSummary,
+  SortDirection,
+} from "./contracts";
 import { ServiceRequestDetail, type RequestRecordHandlers } from "./ServiceRequestDetail";
 import { ServiceRequestForm } from "./ServiceRequestForm";
-import { actionLabels, daysText, flagLabels, statusLabels, who } from "./text";
+import { actionLabels, flagLabels, otherWork, statusLabels, waitingText, who } from "./text";
 import "./serviceRequests.css";
 
 type CountKey = "open" | "needsMe" | "unassigned" | "overdue";
@@ -23,12 +30,34 @@ const tiles: { key: RequestFilter; label: string; count?: CountKey }[] = [
   { key: "ALL", label: "All" },
 ];
 
+type Order = { sort: RequestSort; direction: SortDirection };
+const defaultOrder: Order = { sort: "WAITING", direction: "DESC" };
+/** The choices on small screens, where there are no column headers to press. */
+const orderOptions: (Order & { label: string })[] = [
+  { ...defaultOrder, label: "Waiting longest" },
+  { sort: "WAITING", direction: "ASC", label: "Recently changed" },
+  { sort: "CUSTOMER", direction: "ASC", label: "Customer, A to Z" },
+  { sort: "CUSTOMER", direction: "DESC", label: "Customer, Z to A" },
+  { sort: "REFERENCE", direction: "DESC", label: "Reference, highest first" },
+  { sort: "REFERENCE", direction: "ASC", label: "Reference, lowest first" },
+];
+/** The server returns this many requests per page. */
+const pageSize = 50;
+
+/** A chargeable visit is information for invoicing; every other flag means someone has to act. */
+const needsAttention = (request: RequestSummary) =>
+  request.flags.some((flag) => flag !== "CHARGEABLE_VISIT");
+
 function flags(request: RequestSummary) {
-  return request.flags.map((flag) => (
-    <span key={flag} className={`badge ${flag === "OVERDUE" ? "error" : "warning"}`}>
-      {flagLabels[flag]}
+  return request.flags.length ? (
+    <span className="status-group request-flags">
+      {request.flags.map((flag) => (
+        <span key={flag} className={`badge ${flag === "OVERDUE" ? "error" : "warning"}`}>
+          {flagLabels[flag]}
+        </span>
+      ))}
     </span>
-  ));
+  ) : null;
 }
 
 export function ServiceRequests({
@@ -56,10 +85,12 @@ export function ServiceRequests({
   const ids = useId();
   const [open, setOpen] = useState<string | null>(target ?? null);
   const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<{ id: string; reference: string } | null>(null);
   const [filter, setFilter] = useState<RequestFilter>("OPEN");
   const [status, setStatus] = useState<RequestStatus | "">("");
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
+  const [order, setOrder] = useState<Order>(defaultOrder);
   const [page, setPage] = useState(1);
   const [shownTarget, setShownTarget] = useState(target ?? null);
   if (target && target !== shownTarget) {
@@ -81,13 +112,16 @@ export function ServiceRequests({
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
-        return await api.serviceRequests!.list({ entityId, filter, status, search, page }, signal);
+        return await api.serviceRequests!.list(
+          { entityId, filter, status, search, page, ...order },
+          signal,
+        );
       } catch (failure) {
         if (!signal.aborted && isAccessFailure(failure)) onAccessDenied();
         throw failure;
       }
     },
-    [api, entityId, filter, status, search, page, onAccessDenied],
+    [api, entityId, filter, status, search, page, order, onAccessDenied],
   );
   const resource = useResource(
     JSON.stringify([
@@ -99,6 +133,7 @@ export function ServiceRequests({
       status,
       search,
       page,
+      order,
     ]),
     load,
     !open,
@@ -106,6 +141,31 @@ export function ServiceRequests({
   useRefreshOnSync(resource.revalidate, entityId);
   const compact = useMediaQuery("(width < 48rem)");
   const canCreate = profile.role !== "STANDARD_USER" && entities.length > 0;
+  const data = resource.data;
+
+  // The tile counts stay put while another filter loads, so the tiles do not jump.
+  const countScope = `${profile.subject}:${entityId}`;
+  const [lastCounts, setLastCounts] = useState<{ scope: string; counts: RequestCounts } | null>(
+    null,
+  );
+  if (data && data.counts !== lastCounts?.counts)
+    setLastCounts({ scope: countScope, counts: data.counts });
+  const counts =
+    data?.counts ??
+    (!resource.error && lastCounts?.scope === countScope ? lastCounts.counts : undefined);
+
+  // Back from a request puts focus on its row again.
+  const returnTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (open || resource.status !== "success" || !returnTo.current) return;
+    document.getElementById(`request-open-${returnTo.current}`)?.focus();
+    returnTo.current = null;
+  }, [open, resource.status]);
+
+  function show(id: string) {
+    setCreated(null);
+    setOpen(id);
+  }
 
   if (open)
     return (
@@ -115,26 +175,91 @@ export function ServiceRequests({
         profile={profile}
         entities={entities}
         requestId={open}
-        onBack={() => setOpen(null)}
-        onOpenRequest={setOpen}
+        notice={created?.id === open ? `${created.reference} created.` : undefined}
+        onBack={() => {
+          returnTo.current = open;
+          setCreated(null);
+          setOpen(null);
+        }}
+        onOpenRequest={show}
         onDirty={onDirty}
         onAccessDenied={onAccessDenied}
         {...records}
       />
     );
 
-  const data = resource.data;
-  const filtered = filter !== "OPEN" || status !== "" || search !== "";
+  const filtered = filter !== "OPEN" || status !== "" || text !== "";
+  function clearFilters() {
+    setFilter("OPEN");
+    setStatus("");
+    setText("");
+    setSearch("");
+    setPage(1);
+  }
+  function sortBy(sort: RequestSort) {
+    setOrder((current) => ({
+      sort,
+      direction:
+        current.sort === sort
+          ? current.direction === "ASC"
+            ? "DESC"
+            : "ASC"
+          : sort === "WAITING"
+            ? "DESC"
+            : "ASC",
+    }));
+    setPage(1);
+  }
+  const heading = (label: string, sort: RequestSort) => (
+    <th
+      scope="col"
+      aria-sort={
+        order.sort === sort ? (order.direction === "ASC" ? "ascending" : "descending") : undefined
+      }
+    >
+      <button type="button" className="sort-button" onClick={() => sortBy(sort)}>
+        {label}
+        {order.sort === sort ? (order.direction === "ASC" ? " ↑" : " ↓") : ""}
+      </button>
+    </th>
+  );
   const openButton = (request: RequestSummary) => (
     <button
+      id={`request-open-${request.id}`}
       type="button"
       className="row-title"
       aria-label={`Open ${request.reference}`}
-      onClick={() => setOpen(request.id)}
+      onClick={() => show(request.id)}
     >
       {request.reference}
     </button>
   );
+  const nextAction = (request: RequestSummary, className: string) =>
+    request.nextAction === "NONE" ? (
+      <span className="supporting">{actionLabels.NONE}</span>
+    ) : (
+      <button
+        type="button"
+        className={className}
+        aria-label={`${actionLabels[request.nextAction]} for ${request.reference}`}
+        onClick={() => show(request.id)}
+      >
+        {actionLabels[request.nextAction]}
+      </button>
+    );
+  const holder = (request: RequestSummary) =>
+    request.status !== "CLOSED" && request.actionOwner?.id === profile.subject ? (
+      <span className="badge information">You</span>
+    ) : (
+      who(request)
+    );
+
+  const first = (page - 1) * pageSize + 1;
+  const countText = !data?.items.length
+    ? null
+    : page === 1 && !data.more
+      ? `${data.items.length} ${data.items.length === 1 ? "request" : "requests"}`
+      : `Requests ${first}–${first + data.items.length - 1}${data.more ? " · more on the next page" : ""}`;
 
   return (
     <section aria-labelledby="requests-heading">
@@ -155,7 +280,7 @@ export function ServiceRequests({
           ) : null
         }
       />
-      <div className="mywork-summary" role="group" aria-label="Filter requests">
+      <div className="mywork-summary request-summary" role="group" aria-label="Filter requests">
         {tiles.map((tile) => (
           <button
             key={tile.key}
@@ -168,17 +293,18 @@ export function ServiceRequests({
             }}
           >
             <span>{tile.label}</span>{" "}
-            {tile.count && data ? <strong>{data.counts[tile.count]}</strong> : null}
+            {tile.count && counts ? <strong>{counts[tile.count]}</strong> : null}
           </button>
         ))}
       </div>
       <div className="work-toolbar">
-        <div className="work-field">
+        <div className="work-field request-search">
           <label htmlFor={`${ids}-search`}>Search requests</label>
           <input
             id={`${ids}-search`}
             type="search"
             maxLength={100}
+            placeholder="Customer, reference or site"
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
@@ -201,115 +327,179 @@ export function ServiceRequests({
             ))}
           </select>
         </div>
+        {compact ? (
+          <div className="work-field">
+            <label htmlFor={`${ids}-sort`}>Sort by</label>
+            <select
+              id={`${ids}-sort`}
+              value={`${order.sort}:${order.direction}`}
+              onChange={(event) => {
+                const [sort, direction] = event.target.value.split(":");
+                setOrder({ sort: sort as RequestSort, direction: direction as SortDirection });
+                setPage(1);
+              }}
+            >
+              {orderOptions.map((option) => (
+                <option key={option.label} value={`${option.sort}:${option.direction}`}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        {filtered ? (
+          <button type="button" onClick={clearFilters}>
+            Clear filters
+          </button>
+        ) : null}
       </div>
       {resource.status === "loading" ? <Loading label="Loading requests…" /> : null}
+      {resource.status === "refreshing" ? <p role="status">Refreshing requests…</p> : null}
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry requests" />
       ) : null}
+      <p className="work-count" aria-live="polite">
+        {countText}
+      </p>
       {data && !data.items.length ? (
-        <Notice>{filtered ? "No requests match these filters." : "No open requests."}</Notice>
+        <Notice>
+          {filtered
+            ? "No requests match these filters. Clear filters to see all open requests."
+            : `No open requests.${canCreate ? " Use New request to record the next enquiry." : ""}`}
+        </Notice>
       ) : null}
       {data?.items.length ? (
-        compact ? (
-          <ul className="mywork-cards" aria-label="Service requests">
-            {data.items.map((request) => (
-              <li key={request.id}>
-                <article className="card mywork-card">
-                  <div className="mywork-card-head">
-                    <h2 className="request-card-title">{openButton(request)}</h2>
-                    <span className="badge information">{statusLabels[request.status]}</span>
-                  </div>
-                  <p>{request.customerName}</p>
-                  <p className="supporting">
-                    {request.siteAddress} · {request.entityName}
-                  </p>
-                  <p className="status-group">{flags(request)}</p>
-                  <dl className="mywork-facts">
-                    <div>
-                      <dt>Next action</dt>
-                      <dd>{actionLabels[request.nextAction]}</dd>
-                    </div>
-                    <div>
-                      <dt>With</dt>
-                      <dd>{who(request)}</dd>
-                    </div>
-                    <div>
-                      <dt>Time in status</dt>
-                      <dd>{daysText(request.daysInStatus)}</dd>
-                    </div>
-                  </dl>
-                </article>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div
-            className="data-grid-scroll"
-            role="region"
-            aria-label="Service requests"
-            tabIndex={0}
-          >
-            <table className="data-grid">
-              <caption>Service requests · {entity?.displayName ?? "All entities"}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Request</th>
-                  <th scope="col">Customer</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Next action</th>
-                  <th scope="col">With</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((request) => (
-                  <tr key={request.id}>
-                    <th scope="row">
-                      {openButton(request)}
-                      <span className="supporting">{request.entityName}</span>
-                    </th>
-                    <td className="wrap">
-                      {request.customerName}
-                      <span className="supporting request-block">{request.siteAddress}</span>
-                    </td>
-                    <td>
+        <div aria-busy={resource.status === "refreshing"}>
+          {compact ? (
+            <ul className="mywork-cards" aria-label="Service requests">
+              {data.items.map((request) => (
+                <li key={request.id}>
+                  <article
+                    className={`card mywork-card${needsAttention(request) ? " urgent" : ""}`}
+                  >
+                    <div className="mywork-card-head">
+                      <h2 className="request-card-title">{openButton(request)}</h2>
                       <span className="badge information">{statusLabels[request.status]}</span>
-                      <span className="supporting request-block">
-                        {daysText(request.daysInStatus)}
-                      </span>
-                    </td>
-                    <td className="wrap">
-                      {actionLabels[request.nextAction]}
-                      <span className="status-group">{flags(request)}</span>
-                    </td>
-                    <td>{who(request)}</td>
+                    </div>
+                    <p>
+                      <strong>{request.customerName}</strong>
+                    </p>
+                    <p className="request-issue">{request.issueDescription}</p>
+                    <p className="supporting">
+                      {request.siteAddress} · {request.entityName}
+                    </p>
+                    {flags(request)}
+                    <dl className="mywork-facts">
+                      <div>
+                        <dt>With</dt>
+                        <dd>{holder(request)}</dd>
+                      </div>
+                      <div>
+                        <dt>In status</dt>
+                        <dd>{waitingText(request.daysInStatus)}</dd>
+                      </div>
+                      {otherWork(request) ? (
+                        <div>
+                          <dt>Also open</dt>
+                          <dd>{otherWork(request)}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                    {nextAction(request, "mywork-action")}
+                  </article>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div
+              className="data-grid-scroll"
+              role="region"
+              aria-label="Service requests"
+              tabIndex={0}
+            >
+              <table className="data-grid request-grid">
+                <caption>Service requests · {entity?.displayName ?? "All entities"}</caption>
+                <thead>
+                  <tr>
+                    {heading("Request", "REFERENCE")}
+                    {heading("Customer", "CUSTOMER")}
+                    <th scope="col">Status</th>
+                    <th scope="col">Next action</th>
+                    <th scope="col">With</th>
+                    {heading("In status", "WAITING")}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
+                </thead>
+                <tbody>
+                  {data.items.map((request) => (
+                    <tr key={request.id} className={needsAttention(request) ? "urgent" : undefined}>
+                      <th scope="row">
+                        {openButton(request)}
+                        <span className="supporting">{request.entityName}</span>
+                      </th>
+                      <td className="wrap">
+                        <strong>{request.customerName}</strong>
+                        <span className="request-issue">{request.issueDescription}</span>
+                        <span className="supporting">{request.siteAddress}</span>
+                      </td>
+                      <td className="badges">
+                        <span className="badge information">{statusLabels[request.status]}</span>
+                        {otherWork(request) ? (
+                          <span className="supporting">{otherWork(request)}</span>
+                        ) : null}
+                      </td>
+                      <td className="wrap">
+                        {nextAction(request, "row-action")}
+                        {flags(request)}
+                      </td>
+                      <td>{holder(request)}</td>
+                      <td>{waitingText(request.daysInStatus)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       ) : null}
       {data && (page > 1 || data.more) ? (
-        <div className="pagination">
-          <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
+        <nav className="work-pagination" aria-label="Requests pagination">
+          <button
+            type="button"
+            aria-label="Previous page"
+            title="Previous page"
+            disabled={page === 1}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            ‹
           </button>
           <span>Page {page}</span>
-          <button type="button" disabled={!data.more} onClick={() => setPage((p) => p + 1)}>
-            Next
+          <button
+            type="button"
+            aria-label="Next page"
+            title="Next page"
+            disabled={!data.more}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            ›
           </button>
-        </div>
+        </nav>
       ) : null}
       {creating ? (
         <ServiceRequestForm
           api={api}
           entities={entities}
-          entityId={entityId ?? entities[0]?.id ?? ""}
+          // With every entity in view, the user chooses; a request cannot move entity afterwards.
+          entityId={entityId ?? (entities.length === 1 ? entities[0]!.id : "")}
           onDirty={onDirty}
           onAccessDenied={onAccessDenied}
           onClose={() => setCreating(false)}
+          onOpenRequest={(id) => {
+            setCreating(false);
+            show(id);
+          }}
           onSaved={(saved) => {
             setCreating(false);
+            setCreated({ id: saved.summary.id, reference: saved.summary.reference });
             setOpen(saved.summary.id);
           }}
         />
