@@ -715,6 +715,8 @@ label {
   position: sticky;
   top: 0;
   height: 100dvh;
+  /* Scrolls on short screens, so every destination and Sign out stay reachable. */
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);

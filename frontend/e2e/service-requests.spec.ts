@@ -427,3 +427,16 @@ test("the request form works from the keyboard and returns focus when closed", a
   await expect(form).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+for (const height of [720, 600, 480]) {
+  test(`the navigation keeps Sign out reachable on a ${height}px tall screen`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height });
+    await serve(page);
+    await signIn(page, "mywork");
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+    await signOut.scrollIntoViewIfNeeded();
+    await expect(signOut).toBeInViewport({ ratio: 1 });
+    await signOut.click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  });
+}

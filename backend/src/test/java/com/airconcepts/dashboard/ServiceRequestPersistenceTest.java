@@ -134,7 +134,7 @@ class ServiceRequestPersistenceTest {
     create(A, id, "4 Link Street");
     String vwork = "sr-" + UUID.randomUUID();
     UUID job = job(A, vwork);
-    UUID quote = quote(A, "ACCEPTED", "SCHEDULED", vwork, null);
+    UUID quote = quote(A, "ACCEPTED", "JOB_CREATED", vwork, null);
     var linked = link(id, ServiceRequestRecordType.QUOTE, quote);
     assertThat(linked.quotes()).hasSize(1);
     assertThat(linked.jobs()).extracting(ServiceRequestJob::id).containsExactly(job);
