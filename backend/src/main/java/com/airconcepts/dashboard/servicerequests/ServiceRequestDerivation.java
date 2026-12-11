@@ -49,7 +49,7 @@ public final class ServiceRequestDerivation {
     var people = input.people();
     var owner = person(people, input.people().ownerId(), null);
     var serviceManager = person(people, people.serviceManagerId(), owner);
-    var finance = person(people, people.financialAdminId(), owner);
+    var finance = person(people, people.financialAdminId(), null);
     var live = new ArrayList<Branch>();
     var flags = EnumSet.noneOf(ServiceRequestFlag.class);
     int paid = 0, unbilled = 0;
@@ -62,7 +62,7 @@ public final class ServiceRequestDerivation {
         unbilled++;
         continue;
       }
-      var biller = person(people, job.ownerId(), finance);
+      var biller = finance;
       switch (invoicing) {
         case "NOT_COMPLETED" -> {
           if ("COMPLETED".equals(job.vworkStatus())) {
@@ -97,9 +97,11 @@ public final class ServiceRequestDerivation {
     int deadQuotes = 0, activeQuotes = 0;
     for (var quote : input.quotes()) {
       if (quote.hasJob()) {
-        activeQuotes++;
         // Its job normally speaks for it. Until the vWork read brings the job in, the work still needs scheduling.
-        if (!quote.jobKnown()) live.add(new Branch(Kind.QUOTE, JOB_TO_SCHEDULE, SCHEDULE_JOB, serviceManager));
+        if (!quote.jobKnown()) {
+          activeQuotes++;
+          live.add(new Branch(Kind.QUOTE, JOB_TO_SCHEDULE, SCHEDULE_JOB, serviceManager));
+        }
         continue;
       }
       boolean lost = "DECLINED".equals(quote.xeroStatus()) || "DELETED".equals(quote.xeroStatus())
@@ -119,7 +121,7 @@ public final class ServiceRequestDerivation {
         live.add(new Branch(Kind.QUOTE, QUOTE_OUT, FOLLOW_UP_QUOTE, person(people, quote.ownerId(), owner)));
       }
     }
-    boolean decision = deadQuotes > 0 && activeQuotes == 0 && input.jobs().isEmpty();
+    boolean decision = deadQuotes > 0 && activeQuotes == 0;
     if (decision) flags.add(ServiceRequestFlag.QUOTE_DECISION_NEEDED);
 
     Visit latestCompleted = null;
@@ -147,7 +149,7 @@ public final class ServiceRequestDerivation {
     }
     if (decision) return result(QUOTE_DECISION, DECIDE_QUOTE, owner, flags, people, 0, 0, false);
     boolean furtherVisit = "FURTHER_VISIT".equals(outcome);
-    if (paid > 0 && !furtherVisit) return result(CLOSURE_TO_CONFIRM, CONFIRM_CLOSE, finance, flags, people, 0, 0, true);
+    if (paid > 0 && !furtherVisit && unbilled == 0) return result(CLOSURE_TO_CONFIRM, CONFIRM_CLOSE, finance, flags, people, 0, 0, true);
     if (furtherVisit) return result(NEW, BOOK_VISIT, owner, flags, people, 0, 0, false);
     boolean visitSettled = outcome != null && Set.of("RESOLVED_ON_SITE", "NO_QUOTE_NEEDED", "CUSTOMER_DECLINED").contains(outcome);
     if (unbilled > 0 || visitSettled) return result(CLOSURE_TO_CONFIRM, CONFIRM_CLOSE, finance, flags, people, 0, 0, false);

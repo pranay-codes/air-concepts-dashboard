@@ -150,6 +150,21 @@ class ServiceRequestDerivationTest {
     assertThat(jobs(job("COMPLETED", "INVOICED", "VOIDED")).flags()).contains(INVOICE_NEEDS_REVIEW);
   }
 
+  @Test void srFr08_invoiceActionsBelongToFinancialAdminEvenWhenJobHasAnotherOwner() {
+    for (var invoicing : List.of("READY_TO_INVOICE", "NEEDS_REVIEW", "INVOICE_CREATED")) {
+      var result = jobs(new JobBranch("COMPLETED", false, invoicing, "DRAFT", SM, false, null));
+      assertThat(result.actionOwnerId()).as(invoicing).isEqualTo(FINANCE);
+    }
+  }
+
+  @Test void srFr08_missingFinancialAdminLeavesInvoiceActionUnassigned() {
+    var people = new People(OWNER, SM, GONE, Set.of(OWNER, SM));
+    var input = new Input(List.of(), List.of(), List.of(job("COMPLETED", "READY_TO_INVOICE", null)), people, TODAY);
+    var result = ServiceRequestDerivation.derive(input);
+    assertThat(result.actionOwnerId()).isNull();
+    assertThat(result.flags()).contains(UNASSIGNED);
+  }
+
   @Test void srFr30_onlyAPaidInvoiceFinishesTheRequest() {
     assertThat(jobs(job("COMPLETED", "INVOICED", "PAID")).paidAndFinished()).isTrue();
     assertThat(jobs(job("COMPLETED", "INVOICE_CREATED", "PAID")).paidAndFinished()).isTrue();
@@ -166,6 +181,16 @@ class ServiceRequestDerivationTest {
     assertThat(derive(List.of(visit("COMPLETED", "FURTHER_VISIT")), List.of(), List.of(paid)).paidAndFinished()).isFalse();
   }
 
+  @Test void srFr18And30_paidJobDoesNotCloseAnUnresolvedDeclinedExtraQuote() {
+    var declined = new QuoteBranch("DECLINED", "CLOSED", "LOST", false, false, SELLER, null);
+    var completedQuote = new QuoteBranch("ACCEPTED", "JOB_CREATED", null, true, true, SELLER, null);
+    var result = derive(List.of(), List.of(declined, completedQuote), List.of(job("COMPLETED", "INVOICED", "PAID")));
+    assertThat(result.status()).isEqualTo(QUOTE_DECISION);
+    assertThat(result.action()).isEqualTo(DECIDE_QUOTE);
+    assertThat(result.actionOwnerId()).isEqualTo(OWNER);
+    assertThat(result.paidAndFinished()).isFalse();
+  }
+
   @Test void srFr30_noInvoiceNeededOrCancelledJobWaitsForAPerson() {
     assertThat(jobs(job("COMPLETED", "NO_INVOICE_NEEDED", null)).status()).isEqualTo(CLOSURE_TO_CONFIRM);
     var cancelled = jobs(job("CANCELED", "NOT_COMPLETED", null));
@@ -173,6 +198,14 @@ class ServiceRequestDerivationTest {
     assertThat(cancelled.flags()).contains(VWORK_JOB_CANCELLED);
     var deleted = jobs(new JobBranch("ASSIGNED", true, "NOT_COMPLETED", null, null, false, null));
     assertThat(deleted.flags()).contains(VWORK_JOB_CANCELLED);
+  }
+
+  @Test void srFr30_paidJobDoesNotBypassConfirmationForCancelledJob() {
+    var result = jobs(job("COMPLETED", "INVOICED", "PAID"), job("CANCELED", "NOT_COMPLETED", null));
+    assertThat(result.status()).isEqualTo(CLOSURE_TO_CONFIRM);
+    assertThat(result.action()).isEqualTo(CONFIRM_CLOSE);
+    assertThat(result.paidAndFinished()).isFalse();
+    assertThat(result.flags()).contains(VWORK_JOB_CANCELLED);
   }
 
   @Test void srFr20_theBranchNeedingAPersonWinsAndTheRestAreCounted() {
