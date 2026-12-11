@@ -5,7 +5,7 @@ import { RequestChip } from "./RequestChip";
 import { ServiceRequestWork } from "./ServiceRequestWork";
 import { fakeApi, summary } from "./testData";
 
-test("SR-FR-22 lists the requests waiting on the user and opens one", () => {
+test("SR-FR-20 lists the requests waiting on the user and opens one", () => {
   const onOpen = vi.fn();
   render(<ServiceRequestWork items={[summary]} truncated={false} onOpen={onOpen} />);
   expect(
@@ -15,14 +15,14 @@ test("SR-FR-22 lists the requests waiting on the user and opens one", () => {
   expect(onOpen).toHaveBeenCalledWith("a", "r1");
 });
 
-test("SR-FR-22 takes no space when nothing is waiting", () => {
+test("SR-FR-20 takes no space when nothing is waiting", () => {
   const { container } = render(
     <ServiceRequestWork items={[]} truncated={false} onOpen={vi.fn()} />,
   );
   expect(container).toBeEmptyDOMElement();
 });
 
-test("SR-FR-09 a quote or job on a request links back to it", async () => {
+test("SR-FR-05 a quote or job on a request links back to it", async () => {
   const openRequest = vi.fn();
   const { api, serviceRequests } = fakeApi({
     recordLink: vi.fn().mockResolvedValue({

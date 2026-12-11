@@ -33,7 +33,7 @@ const loaded = () => screen.findByRole("heading", { level: 1, name: /SR-0001/ })
 
 afterEach(() => vi.restoreAllMocks());
 
-test("SR-FR-06 shows the status, the next action and who has it", async () => {
+test("SR-FR-08 SR-FR-20 shows the status, the next action and who has it", async () => {
   show();
   await loaded();
   expect(screen.getByText("New")).toBeInTheDocument();
@@ -57,7 +57,7 @@ test("SR-FR-12 books an assessment with the request details filled in", async ()
   });
 });
 
-test("SR-FR-09 lists linked records with the visit findings, and opens each", async () => {
+test("SR-FR-05 SR-FR-17 SR-FR-19 lists linked records with the visit findings, and opens each", async () => {
   const { onOpenQuote, onOpenVworkJob, onOpenSchedule } = show({
     ...detail,
     appointments: [
@@ -118,7 +118,7 @@ test("SR-FR-09 lists linked records with the visit findings, and opens each", as
   expect(onOpenSchedule).toHaveBeenCalledWith("a", "v1");
 });
 
-test("SR-FR-08 links a record of the same entity with the current version", async () => {
+test("SR-FR-06 links a record of the same entity with the current version", async () => {
   const { serviceRequests } = show();
   await loaded();
   fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
@@ -129,7 +129,7 @@ test("SR-FR-08 links a record of the same entity with the current version", asyn
   expect(serviceRequests.choices).toHaveBeenLastCalledWith("a", "QUOTE", "", expect.anything());
 });
 
-test("SR-FR-24 closing needs a note, and unfinished work needs a second confirmation", async () => {
+test("SR-FR-09 closing needs a note, and unfinished work needs a second confirmation", async () => {
   const close = vi
     .fn()
     .mockRejectedValueOnce(new ApiError(409, "SERVICE_REQUEST_UNFINISHED_WORK"))
@@ -159,7 +159,7 @@ test("SR-FR-24 closing needs a note, and unfinished work needs a second confirma
   );
 });
 
-test("SR-FR-26 offers only what the server allows", async () => {
+test("SR-INT-07 offers only what the server allows", async () => {
   show({
     ...detail,
     capabilities: {
@@ -245,4 +245,47 @@ test("a closed request shows why, and can be reopened", async () => {
   expect(screen.queryByRole("button", { name: "Book assessment visit" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reopen request" }));
   await waitFor(() => expect(serviceRequests.reopen).toHaveBeenCalledWith("r1", 3));
+});
+
+test("SR-FR-22 shows one timeline across the request and its records", async () => {
+  show(detail, {
+    timeline: vi.fn().mockResolvedValue({
+      items: [
+        {
+          at: "2026-12-11T01:00:00Z",
+          recordType: "QUOTE",
+          eventType: "STAGE_CHANGED",
+          actorName: "Jay Example",
+          recordLabel: "QU-0023",
+        },
+        {
+          at: "2026-12-11T00:00:00Z",
+          recordType: "REQUEST",
+          eventType: "CREATED",
+          actorName: null,
+          recordLabel: null,
+        },
+      ],
+      truncated: false,
+    }),
+  });
+  expect(await screen.findByText("Stage changed · Xero quote QU-0023")).toBeInTheDocument();
+  expect(screen.getByText("Created")).toBeInTheDocument();
+});
+
+test("SR-FR-25 lists the customer's other requests and opens one", async () => {
+  const { onOpenRequest } = show({
+    ...detail,
+    customerHistory: [
+      {
+        id: "r0",
+        reference: "SR-0000",
+        status: "CLOSED",
+        issueDescription: "Annual service",
+        createdAt: "2026-11-01T00:00:00Z",
+      },
+    ],
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "SR-0000" }));
+  expect(onOpenRequest).toHaveBeenCalledWith("r0");
 });

@@ -89,7 +89,7 @@ class ServiceRequestWorkloadTest {
     assertThat(result.people().getFirst().tasks()).hasSize(1000);
   }
 
-  @Test void srInt03_oneEntityIsCheckedAndOnlyItIsRead() {
+  @Test void srInt07_oneEntityIsCheckedAndOnlyItIsRead() {
     when(entities.get(director, a)).thenReturn(new Entity(a, "Services"));
     service.get(director, a);
     verify(refresher).refreshEntities(List.of(a));
@@ -97,7 +97,7 @@ class ServiceRequestWorkloadTest {
     verify(entities, never()).list(any());
   }
 
-  @Test void srInt03_anUnavailableEntityReturnsNothing() {
+  @Test void srInt07_anUnavailableEntityReturnsNothing() {
     when(entities.get(director, a)).thenThrow(new AccessDeniedException("no"));
     assertThatThrownBy(() -> service.get(director, a)).isInstanceOf(AccessDeniedException.class);
     verifyNoInteractions(work);

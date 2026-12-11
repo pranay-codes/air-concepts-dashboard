@@ -124,7 +124,7 @@ test("closing the form with typed details asks first", async () => {
   );
 });
 
-test("SR-FR-26 a Standard User is not offered request creation", async () => {
+test("SR-FR-01 a Standard User is not offered request creation", async () => {
   const { api } = fakeApi();
   show(api, standard);
   await screen.findByRole("button", { name: "Open SR-0001" });
@@ -137,4 +137,30 @@ test("a failed load offers a retry", async () => {
   show(api);
   fireEvent.click(await screen.findByRole("button", { name: "Retry requests" }));
   expect(await screen.findByRole("button", { name: "Open SR-0001" })).toBeInTheDocument();
+});
+
+test("SR-FR-02 choosing a Xero contact fills editable customer and site fields", async () => {
+  const { api, raw } = fakeApi();
+  Object.assign(raw, {
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "Kiwi Cafe Ltd" }]),
+    resolveScheduleContact: vi.fn().mockResolvedValue({
+      id: "c1",
+      entityId: "a",
+      name: "Kiwi Cafe Ltd",
+      contactDetails: "Jo, 021 000 000",
+      streetAddress: "9 Contact Road",
+      postalAddress: "PO Box 1",
+    }),
+  });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  const search = screen.getByRole("combobox", { name: "Search Xero contacts (optional)" });
+  fireEvent.focus(search);
+  fireEvent.change(search, { target: { value: "Kiwi" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Kiwi Cafe Ltd" }));
+  await waitFor(() => expect(screen.getByLabelText("Customer name")).toHaveValue("Kiwi Cafe Ltd"));
+  expect(screen.getByLabelText("Contact details")).toHaveValue("Jo, 021 000 000");
+  expect(screen.getByLabelText("Site address")).toHaveValue("9 Contact Road");
+  fill("Site address", "Unit 2, 9 Contact Road");
+  expect(screen.getByLabelText("Site address")).toHaveValue("Unit 2, 9 Contact Road");
 });
