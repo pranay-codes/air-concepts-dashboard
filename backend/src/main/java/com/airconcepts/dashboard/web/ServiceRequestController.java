@@ -68,11 +68,11 @@ public class ServiceRequestController {
     return ok(requests.duplicates(current(jwt), entityId, siteAddress, contactId, excludeId));
   }
 
-  @GetMapping("/record-links")
-  @Operation(operationId = "getServiceRequestRecordLinks", summary = "Find the request that holds a quote, job or appointment")
-  public ResponseEntity<List<ServiceRequestRecordLink>> recordLinks(@AuthenticationPrincipal Jwt jwt, @RequestParam UUID entityId,
-      @RequestParam ServiceRequestRecordType type, @RequestParam UUID recordId) {
-    return ok(requests.recordLinks(current(jwt), entityId, type, recordId));
+  @GetMapping("/record-link")
+  @Operation(operationId = "getServiceRequestRecordLink", summary = "Find the request that holds a quote, job or appointment")
+  public ResponseEntity<ServiceRequestRecordLink> recordLink(@AuthenticationPrincipal Jwt jwt, @RequestParam UUID entityId,
+      @RequestParam ServiceRequestRecordType type, @RequestParam String recordId) {
+    return ok(requests.recordLink(current(jwt), entityId, type, recordId));
   }
 
   @GetMapping("/settings")

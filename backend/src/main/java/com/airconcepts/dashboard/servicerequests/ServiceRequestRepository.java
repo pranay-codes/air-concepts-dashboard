@@ -1,0 +1,624 @@
+package com.airconcepts.dashboard.servicerequests;
+
+import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
+
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
+
+/** JDBC persistence, called inside the service transaction. All SQL values are bound; entity scope is explicit. */
+@Repository
+public class ServiceRequestRepository {
+  public record Row(UUID id, UUID entityId, String entityName, String reference, String customerName, String contactDetails,
+      String siteAddress, String issueDescription, String notes, String source, String equipmentNote, LocalDate preferredDate,
+      UUID xeroContactId, UUID contactTenantId, String contactName, String shortCode, ServiceRequestPerson owner,
+      ServiceRequestPerson actionOwner, String status, String nextAction, Set<String> attention, int otherQuotes,
+      int otherJobs, Instant statusEnteredAt, LocalDate overdueAfter, String closeReason, String closingNote,
+      Instant closedAt, Instant createdAt, int version) {
+    public boolean closed() { return "CLOSED".equals(status); }
+  }
+
+  /** What derivation needs to know about one open request. */
+  public record State(UUID id, UUID entityId, UUID ownerId, String status, String nextAction, UUID actionOwnerId,
+      Set<String> attention, int otherQuotes, int otherJobs, Instant statusEnteredAt, LocalDate overdueAfter,
+      boolean autoCloseDisabled) {}
+
+  public record Team(UUID serviceManagerId, UUID financialAdminId, int overdueWorkingDays) {}
+
+  /** A linkable record. quoteItemId, jobId and vworkJobId let a link carry its related records with it. */
+  public record Linkable(ServiceRequestRecordType type, UUID id, UUID entityId, UUID requestId, UUID quoteItemId, UUID jobId,
+      String vworkJobId, boolean usable) {}
+
+  public record Counts(int open, int needsMe, int unassigned, int overdue) {}
+
+  public record Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
+      ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId) {}
+
+  private final JdbcTemplate jdbc;
+  private final JsonMapper json = JsonMapper.builder().build();
+
+  public ServiceRequestRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+  private static final String SELECT = """
+      select r.*,e.display_name entity_name,
+        o.display_name owner_name,o.active owner_active,
+        a.display_name action_owner_name,a.active action_owner_active,
+        contact.name contact_name,
+        case when c.tenant_id=r.contact_tenant_id then c.xero_short_code end short_code
+      from public.service_requests r
+      join public.entities e on e.id=r.entity_id
+      left join public.staff_users o on o.id=r.owner_id
+      left join public.staff_users a on a.id=r.action_owner_id
+      left join public.schedule_xero_contacts contact on contact.entity_id=r.entity_id
+        and contact.tenant_id=r.contact_tenant_id and contact.contact_id=r.xero_contact_id
+      left join public.xero_entity_connections c on c.entity_id=r.entity_id
+      """;
+
+  private static final RowMapper<Row> ROW = (r, n) -> new Row(uuid(r, "id"), uuid(r, "entity_id"), r.getString("entity_name"),
+      r.getString("reference"), r.getString("customer_name"), r.getString("contact_details"), r.getString("site_address"),
+      r.getString("issue_description"), r.getString("notes"), r.getString("source"), r.getString("equipment_note"),
+      date(r, "preferred_date"), uuid(r, "xero_contact_id"), uuid(r, "contact_tenant_id"), r.getString("contact_name"),
+      r.getString("short_code"), person(r, "owner_id", "owner_name", "owner_active"),
+      person(r, "action_owner_id", "action_owner_name", "action_owner_active"), r.getString("status"),
+      r.getString("next_action"), codes(r, "attention_codes"), r.getInt("other_quotes"), r.getInt("other_jobs"),
+      instant(r, "status_entered_at"), date(r, "overdue_after"), r.getString("close_reason"), r.getString("closing_note"),
+      instant(r, "closed_at"), instant(r, "created_at"), r.getInt("version"));
+
+  public Optional<Row> find(UUID id) { return jdbc.query(SELECT + " where r.id=?", ROW, id).stream().findFirst(); }
+
+  // ---- lists
+
+  public List<Row> list(List<UUID> entities, ServiceRequestFilter filter, ServiceRequestStatus status, String search,
+      UUID actor, LocalDate today, int limit, int offset) {
+    var args = new ArrayList<Object>(entities);
+    var where = new StringBuilder(" where r.entity_id in (" + marks(entities.size()) + ")");
+    switch (filter) {
+      case OPEN -> where.append(" and r.status<>'CLOSED'");
+      case NEEDS_ME -> { where.append(" and r.status<>'CLOSED' and r.action_owner_id=?"); args.add(actor); }
+      case UNASSIGNED -> where.append(" and r.status<>'CLOSED' and 'UNASSIGNED'=any(r.attention_codes)");
+      case OVERDUE -> { where.append(" and r.status<>'CLOSED' and r.overdue_after<?"); args.add(Date.valueOf(today)); }
+      case CLOSED -> where.append(" and r.status='CLOSED'");
+      case ALL -> { }
+    }
+    if (status != null) { where.append(" and r.status=?"); args.add(status.name()); }
+    if (!search.isEmpty()) {
+      where.append(" and (lower(r.customer_name) like ? or lower(r.reference) like ? or lower(r.site_address) like ?)");
+      var like = like(search);
+      args.add(like); args.add(like); args.add(like);
+    }
+    args.add(limit); args.add(offset);
+    return jdbc.query(SELECT + where + " order by (r.status='CLOSED'),r.status_entered_at,r.id limit ? offset ?", ROW,
+        args.toArray());
+  }
+
+  public Counts counts(List<UUID> entities, UUID actor, LocalDate today) {
+    var args = new ArrayList<Object>();
+    args.add(actor); args.add(Date.valueOf(today)); args.addAll(entities);
+    return jdbc.queryForObject("""
+        select count(*) open_count,count(*) filter (where action_owner_id=?) needs_me,
+          count(*) filter (where 'UNASSIGNED'=any(attention_codes)) unassigned,
+          count(*) filter (where overdue_after<?) overdue
+        from public.service_requests where status<>'CLOSED' and entity_id in (
+        """ + marks(entities.size()) + ")",
+        (r, n) -> new Counts(r.getInt("open_count"), r.getInt("needs_me"), r.getInt("unassigned"), r.getInt("overdue")),
+        args.toArray());
+  }
+
+  /** The actor's own actions, plus unassigned and to-be-arranged requests in the entities they coordinate. */
+  public List<Row> myWork(List<UUID> entities, List<UUID> coordinated, UUID actor, int limit) {
+    var args = new ArrayList<Object>(entities);
+    args.add(actor);
+    String coordinating = "";
+    if (!coordinated.isEmpty()) {
+      coordinating = " or (r.entity_id in (" + marks(coordinated.size()) + ") and (r.action_owner_id is null"
+          + " or 'UNASSIGNED'=any(r.attention_codes) or r.next_action in ('ARRANGE_ASSESSMENT','BOOK_VISIT')))";
+      args.addAll(coordinated);
+    }
+    args.add(limit);
+    return jdbc.query(SELECT + " where r.status<>'CLOSED' and r.entity_id in (" + marks(entities.size())
+        + ") and (r.action_owner_id=?" + coordinating + ") order by r.status_entered_at,r.id limit ?", ROW, args.toArray());
+  }
+
+  /** Quotes and jobs on open requests, so My Work can show which request each row belongs to. */
+  public List<ServiceRequestRecordLink> openRecordLinks(List<UUID> entities) {
+    var args = new ArrayList<Object>(entities);
+    args.addAll(entities);
+    String in = marks(entities.size());
+    return jdbc.query("""
+        select w.id record_id,w.id::text external_id,'QUOTE' type,r.id request_id,r.reference,r.customer_name
+        from public.work_items w join public.service_requests r on r.id=w.service_request_id and r.entity_id=w.entity_id
+        where r.status<>'CLOSED' and r.entity_id in (""" + in + """
+        )
+        union all
+        select j.id,j.vwork_job_id,'JOB',r.id,r.reference,r.customer_name
+        from public.vwork_jobs j join public.service_requests r on r.id=j.service_request_id and r.entity_id=j.entity_id
+        where r.status<>'CLOSED' and r.entity_id in (""" + in + ") limit 2000",
+        (r, n) -> new ServiceRequestRecordLink(uuid(r, "record_id"), r.getString("external_id"),
+            ServiceRequestRecordType.valueOf(r.getString("type")), uuid(r, "request_id"), r.getString("reference"),
+            r.getString("customer_name"), false),
+        args.toArray());
+  }
+
+  // ---- writes
+
+  /** Serialises retries of one create, so a double submit cannot take two reference numbers. */
+  public void lockCreate(UUID id) {
+    jdbc.query("select pg_advisory_xact_lock(150018,hashtext(?))", r -> { }, id.toString());
+  }
+
+  /** The organisation a remembered contact belongs to, only while the entity is still connected to it. */
+  public Optional<UUID> contactTenant(UUID entity, UUID contact) {
+    return jdbc.query("""
+        select s.tenant_id from public.schedule_xero_contacts s
+        join public.xero_entity_connections c on c.entity_id=s.entity_id and c.tenant_id=s.tenant_id
+        where s.entity_id=? and s.contact_id=?
+        """, (r, n) -> uuid(r, "tenant_id"), entity, contact).stream().findFirst();
+  }
+
+  public String nextReference(UUID entity) {
+    Integer number = jdbc.queryForObject("""
+        insert into public.service_request_counters as c(entity_id,last_number) values (?,1)
+        on conflict(entity_id) do update set last_number=c.last_number+1 returning last_number
+        """, Integer.class, entity);
+    return "SR-" + String.format("%04d", number);
+  }
+
+  public void insert(UUID id, ServiceRequestDraft d, String reference, UUID owner, UUID contactTenant, UUID actor, String hash) {
+    jdbc.update("""
+        insert into public.service_requests(id,entity_id,reference,customer_name,contact_details,site_address,issue_description,
+          notes,source,equipment_note,preferred_date,xero_contact_id,contact_tenant_id,owner_id,action_owner_id,created_by,request_hash)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """, id, d.entityId(), reference, d.customerName(), d.contactDetails(), d.siteAddress(), d.issueDescription(), d.notes(),
+        d.source().name(), d.equipmentNote(), sqlDate(d.preferredDate()), d.xeroContactId(), contactTenant, owner, owner, actor, hash);
+  }
+
+  public boolean sameCreate(UUID id, UUID actor, String hash) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists(select 1 from public.service_requests where id=? and created_by=? and request_hash=?)",
+        Boolean.class, id, actor, hash));
+  }
+
+  public int update(UUID id, ServiceRequestDraft d, UUID owner, UUID contactTenant, int version) {
+    return jdbc.update("""
+        update public.service_requests set customer_name=?,contact_details=?,site_address=?,issue_description=?,notes=?,source=?,
+          equipment_note=?,preferred_date=?,xero_contact_id=?,contact_tenant_id=?,owner_id=?,version=version+1,updated_at=now()
+        where id=? and version=?
+        """, d.customerName(), d.contactDetails(), d.siteAddress(), d.issueDescription(), d.notes(), d.source().name(),
+        d.equipmentNote(), sqlDate(d.preferredDate()), d.xeroContactId(), contactTenant, owner, id, version);
+  }
+
+  public int linkContact(UUID id, UUID contact, UUID tenant) {
+    return jdbc.update("""
+        update public.service_requests set xero_contact_id=?,contact_tenant_id=?,version=version+1,updated_at=now() where id=?
+        """, contact, tenant, id);
+  }
+
+  public int bump(UUID id, int version) {
+    return jdbc.update("update public.service_requests set version=version+1,updated_at=now() where id=? and version=?", id, version);
+  }
+
+  public void close(UUID id, ServiceRequestCloseReason reason, String note, Instant at) {
+    jdbc.update("""
+        update public.service_requests set status='CLOSED',close_reason=?,closing_note=?,closed_at=?,status_entered_at=?,
+          next_action='NONE',action_owner_id=null,attention_codes='{}',other_quotes=0,other_jobs=0,overdue_after=null,
+          version=version+1,updated_at=now()
+        where id=? and status<>'CLOSED'
+        """, reason.name(), note, Timestamp.from(at), Timestamp.from(at), id);
+  }
+
+  public void reopen(UUID id, Instant at) {
+    jdbc.update("""
+        update public.service_requests set status='NEW',close_reason=null,closing_note=null,closed_at=null,
+          auto_close_disabled=true,status_entered_at=?,next_action='ARRANGE_ASSESSMENT',action_owner_id=owner_id,
+          version=version+1,updated_at=now()
+        where id=? and status='CLOSED'
+        """, Timestamp.from(at), id);
+  }
+
+  /** Derived columns do not change the version, so a background refresh never invalidates someone's open form. */
+  public void applyDerived(UUID id, String status, String action, UUID actionOwner, Set<String> attention, int otherQuotes,
+      int otherJobs, Instant statusEnteredAt, LocalDate overdueAfter) {
+    jdbc.update("""
+        update public.service_requests set status=?,next_action=?,action_owner_id=?,attention_codes=string_to_array(?,','),
+          other_quotes=?,other_jobs=?,status_entered_at=?,overdue_after=?,updated_at=now()
+        where id=? and status<>'CLOSED'
+        """, status, action, actionOwner, String.join(",", new TreeSet<>(attention)), otherQuotes, otherJobs,
+        Timestamp.from(statusEnteredAt), sqlDate(overdueAfter), id);
+  }
+
+  public void event(UUID entity, UUID request, UUID actor, String type, Map<String, ?> before, Map<String, ?> after) {
+    jdbc.update("""
+        insert into public.service_request_events(entity_id,request_id,actor_id,source,event_type,before_value,after_value)
+        values (?,?,?,?,?,cast(? as jsonb),cast(? as jsonb))
+        """, entity, request, actor, actor == null ? "SYSTEM" : "USER", type, json.writeValueAsString(before),
+        json.writeValueAsString(after));
+  }
+
+  // ---- people and settings
+
+  public Team team(UUID entity) {
+    return jdbc.query("""
+        select service_manager_id,default_owner_id,request_overdue_working_days
+        from public.green_line_entity_settings where entity_id=?
+        """, (r, n) -> new Team(uuid(r, "service_manager_id"), uuid(r, "default_owner_id"),
+        r.getInt("request_overdue_working_days")), entity).stream().findFirst().orElse(new Team(null, null, 3));
+  }
+
+  public Set<UUID> activeStaff() {
+    return new HashSet<>(jdbc.queryForList("select id from public.staff_users where active", UUID.class));
+  }
+
+  public List<ServiceRequestPerson> staff() {
+    return jdbc.query("select id,display_name,active from public.staff_users where active order by lower(display_name),id",
+        (r, n) -> new ServiceRequestPerson(uuid(r, "id"), r.getString("display_name"), r.getBoolean("active")));
+  }
+
+  public boolean isServiceManager(UUID entity, UUID actor) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("""
+        select exists(select 1 from public.green_line_entity_settings g
+          join public.staff_users u on u.id=g.service_manager_id and u.active
+          where g.entity_id=? and g.service_manager_id=?)
+        """, Boolean.class, entity, actor));
+  }
+
+  public List<UUID> serviceManagerEntities(UUID actor) {
+    return jdbc.queryForList("select entity_id from public.green_line_entity_settings where service_manager_id=?", UUID.class, actor);
+  }
+
+  public String shortCode(UUID entity) {
+    return jdbc.query("select xero_short_code from public.xero_entity_connections where entity_id=?",
+        (r, n) -> Optional.ofNullable(r.getString(1)), entity).stream().findFirst().flatMap(v -> v).orElse(null);
+  }
+
+  /** False when the entity has no Xero connection to attach the short code to. */
+  public boolean saveShortCode(UUID entity, String shortCode) {
+    return jdbc.update("update public.xero_entity_connections set xero_short_code=? where entity_id=?", shortCode, entity) == 1;
+  }
+
+  public void saveOverdueDays(UUID entity, int days, UUID actor) {
+    jdbc.update("""
+        insert into public.green_line_entity_settings(entity_id,request_overdue_working_days,updated_by) values (?,?,?)
+        on conflict(entity_id) do update set request_overdue_working_days=excluded.request_overdue_working_days,
+          updated_by=excluded.updated_by,updated_at=now()
+        """, entity, days, actor);
+    jdbc.update("""
+        insert into public.work_item_events(entity_id,actor_id,source,event_type,after)
+        values (?,?,'USER','SERVICE_REQUEST_SETTINGS',jsonb_build_object('overdueWorkingDays',cast(? as integer)))
+        """, entity, actor, days);
+  }
+
+  // ---- derivation inputs
+
+  /** Carries a quote's request onto its vWork job, and a job's request onto its work periods (SR-FR-07). */
+  public void inherit(List<UUID> entities) {
+    String in = marks(entities.size());
+    jdbc.update("""
+        update public.vwork_jobs j set service_request_id=w.service_request_id from public.work_items w
+        where w.entity_id=j.entity_id and w.vwork_job_id=j.vwork_job_id and w.service_request_id is not null
+          and j.service_request_id is null and j.entity_id in (
+        """ + in + ")", entities.toArray());
+    jdbc.update("""
+        update public.schedule_entries s set service_request_id=j.service_request_id from public.vwork_jobs j
+        where j.id=s.job_id and j.entity_id=s.entity_id and j.service_request_id is not null
+          and s.service_request_id is null and s.entity_id in (
+        """ + in + ")", entities.toArray());
+  }
+
+  /** QUOTE_EXPIRED applies only to quotes on a request; other quotes behave as before (SR-FR-10). */
+  public void markExpiredQuotes(List<UUID> entities, LocalDate today) {
+    var args = new ArrayList<Object>(entities);
+    args.add(Date.valueOf(today));
+    String in = marks(entities.size());
+    jdbc.update("""
+        update public.work_items set attention_codes=array_append(attention_codes,'QUOTE_EXPIRED'),updated_at=now()
+        where entity_id in (""" + in + """
+        ) and service_request_id is not null and stage='QUOTED' and xero_quote_status='SENT'
+          and quote_expiry_date<? and not ('QUOTE_EXPIRED'=any(attention_codes))
+        """, args.toArray());
+    jdbc.update("""
+        update public.work_items set attention_codes=array_remove(attention_codes,'QUOTE_EXPIRED'),updated_at=now()
+        where entity_id in (""" + in + """
+        ) and 'QUOTE_EXPIRED'=any(attention_codes) and (service_request_id is null or stage<>'QUOTED'
+          or xero_quote_status<>'SENT' or quote_expiry_date is null or quote_expiry_date>=?)
+        """, args.toArray());
+  }
+
+  private static final RowMapper<State> STATE = (r, n) -> new State(uuid(r, "id"), uuid(r, "entity_id"), uuid(r, "owner_id"),
+      r.getString("status"), r.getString("next_action"), uuid(r, "action_owner_id"), codes(r, "attention_codes"),
+      r.getInt("other_quotes"), r.getInt("other_jobs"), instant(r, "status_entered_at"), date(r, "overdue_after"),
+      r.getBoolean("auto_close_disabled"));
+
+  public List<UUID> entitiesOf(List<UUID> requests) {
+    return jdbc.queryForList("select distinct entity_id from public.service_requests where id in (" + marks(requests.size()) + ")",
+        UUID.class, requests.toArray());
+  }
+
+  /** Open requests locked for recalculation. */
+  public List<State> lockOpen(List<UUID> requests) {
+    return jdbc.query("select * from public.service_requests where status<>'CLOSED' and id in (" + marks(requests.size())
+        + ") order by id for update", STATE, requests.toArray());
+  }
+
+  /** As lockOpen for whole entities; rows another transaction is changing are left for it to recalculate. */
+  public List<State> lockOpenIn(List<UUID> entities) {
+    return jdbc.query("select * from public.service_requests where status<>'CLOSED' and entity_id in (" + marks(entities.size())
+        + ") order by id for update skip locked", STATE, entities.toArray());
+  }
+
+  public Map<UUID, List<ServiceRequestDerivation.Visit>> visits(List<UUID> requests) {
+    var result = new HashMap<UUID, List<ServiceRequestDerivation.Visit>>();
+    jdbc.query("""
+        select service_request_id,status,outcome,chargeable,responsible_id,starts_at from public.schedule_entries
+        where kind='QUOTING' and service_request_id in (
+        """ + marks(requests.size()) + ")", r -> {
+      result.computeIfAbsent(uuid(r, "service_request_id"), k -> new ArrayList<>()).add(new ServiceRequestDerivation.Visit(
+          r.getString("status"), r.getString("outcome"), r.getBoolean("chargeable"), uuid(r, "responsible_id"),
+          instant(r, "starts_at")));
+    }, requests.toArray());
+    return result;
+  }
+
+  public Map<UUID, List<ServiceRequestDerivation.QuoteBranch>> quoteBranches(List<UUID> requests) {
+    var result = new HashMap<UUID, List<ServiceRequestDerivation.QuoteBranch>>();
+    jdbc.query("""
+        select w.service_request_id,w.xero_quote_status,w.stage,w.close_reason,w.owner_id,w.quote_expiry_date,
+          w.vwork_job_id is not null has_job,
+          exists(select 1 from public.vwork_jobs j where j.entity_id=w.entity_id and j.vwork_job_id=w.vwork_job_id
+            and j.service_request_id=w.service_request_id) job_known
+        from public.work_items w where w.service_request_id in (
+        """ + marks(requests.size()) + ")", r -> {
+      result.computeIfAbsent(uuid(r, "service_request_id"), k -> new ArrayList<>()).add(new ServiceRequestDerivation.QuoteBranch(
+          r.getString("xero_quote_status"), r.getString("stage"), r.getString("close_reason"), r.getBoolean("has_job"),
+          r.getBoolean("job_known"), uuid(r, "owner_id"), date(r, "quote_expiry_date")));
+    }, requests.toArray());
+    return result;
+  }
+
+  /** Paid is taken from either the job's own invoice cache or the changed-invoices copy for the same organisation. */
+  private static final String JOB_COLUMNS = """
+      case when j.invoice_status='PAID' or i.status='PAID' then 'PAID' else coalesce(j.invoice_status,i.status) end paid_status,
+      exists(select 1 from public.schedule_entries s where s.job_id=j.id and s.status<>'CANCELLED') scheduled
+      """;
+  private static final String JOB_FROM = """
+      from public.vwork_jobs j left join public.xero_sales_invoices i on i.entity_id=j.entity_id
+        and i.tenant_id=j.invoice_tenant_id and i.invoice_id=j.xero_invoice_id
+      """;
+
+  public Map<UUID, List<ServiceRequestDerivation.JobBranch>> jobBranches(List<UUID> requests) {
+    var result = new HashMap<UUID, List<ServiceRequestDerivation.JobBranch>>();
+    jdbc.query("select j.service_request_id,j.vwork_status,j.vwork_deleted,j.invoicing_status,j.owner_id,"
+        + "(select a.employee_id from public.schedule_entries s join public.schedule_assignments a on a.entry_id=s.id"
+        + " where s.job_id=j.id and s.status<>'CANCELLED' order by s.starts_at limit 1) worker_id,"
+        + JOB_COLUMNS + JOB_FROM + " where j.service_request_id in (" + marks(requests.size()) + ")", r -> {
+      result.computeIfAbsent(uuid(r, "service_request_id"), k -> new ArrayList<>()).add(new ServiceRequestDerivation.JobBranch(
+          r.getString("vwork_status"), r.getBoolean("vwork_deleted"), r.getString("invoicing_status"),
+          r.getString("paid_status"), uuid(r, "owner_id"), r.getBoolean("scheduled"), uuid(r, "worker_id")));
+    }, requests.toArray());
+    return result;
+  }
+
+  public boolean hasUnfinishedJob(UUID request) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("""
+        select exists(select 1 from public.vwork_jobs where service_request_id=? and not vwork_deleted and vwork_status<>'CANCELED'
+          and invoicing_status in ('NOT_COMPLETED','READY_TO_INVOICE','NEEDS_REVIEW','INVOICE_CREATED'))
+        """, Boolean.class, request));
+  }
+
+  // ---- linked record detail
+
+  public List<ServiceRequestAppointment> appointments(UUID entity, UUID request) {
+    return jdbc.query("""
+        select s.*,u.id person_id,u.display_name person_name,u.active person_active,
+          array(select su.display_name from public.schedule_assignments a join public.staff_users su on su.id=a.employee_id
+            where a.entry_id=s.id order by su.display_name) employee_names
+        from public.schedule_entries s left join public.staff_users u on u.id=s.responsible_id
+        where s.entity_id=? and s.service_request_id=? order by s.starts_at,s.id
+        """, (r, n) -> new ServiceRequestAppointment(uuid(r, "id"), r.getString("kind"), r.getString("status"),
+        instant(r, "starts_at"), instant(r, "ends_at"), person(r, "person_id", "person_name", "person_active"),
+        List.of((String[]) r.getArray("employee_names").getArray()), r.getString("outcome"), r.getString("findings"),
+        r.getBoolean("chargeable"), uuid(r, "quote_item_id"), uuid(r, "job_id"), r.getString("sync_status")), entity, request);
+  }
+
+  public List<Quote> quotes(UUID entity, UUID request) {
+    return jdbc.query("""
+        select w.id,w.quote_number,w.xero_quote_status,w.stage,w.quote_expiry_date,w.follow_up_date,w.quote_total,w.quote_currency,
+          w.xero_quote_id,u.id person_id,u.display_name person_name,u.active person_active
+        from public.work_items w left join public.staff_users u on u.id=w.owner_id
+        where w.entity_id=? and w.service_request_id=? order by w.created_at,w.id
+        """, (r, n) -> new Quote(uuid(r, "id"), r.getString("quote_number"), r.getString("xero_quote_status"), r.getString("stage"),
+        date(r, "quote_expiry_date"), date(r, "follow_up_date"), person(r, "person_id", "person_name", "person_active"),
+        r.getBigDecimal("quote_total") == null ? null : r.getBigDecimal("quote_total").toPlainString(),
+        r.getString("quote_currency"), uuid(r, "xero_quote_id")), entity, request);
+  }
+
+  public List<ServiceRequestJob> jobs(UUID entity, UUID request) {
+    return jdbc.query("select j.id,j.vwork_job_id,j.reference,j.vwork_status,j.invoicing_status,j.worker_name,j.invoice_number,"
+        + JOB_COLUMNS + JOB_FROM + " where j.entity_id=? and j.service_request_id=? order by j.created_at,j.id",
+        (r, n) -> new ServiceRequestJob(uuid(r, "id"), r.getString("vwork_job_id"), r.getString("reference"),
+            r.getString("vwork_status"), r.getString("invoicing_status"), r.getBoolean("scheduled"), r.getString("worker_name"),
+            r.getString("invoice_number"), r.getString("paid_status")), entity, request);
+  }
+
+  /** Other requests for the same Xero contact in the same entity (SR-FR-25). */
+  public List<ServiceRequestHistoryItem> history(UUID entity, UUID tenant, UUID contact, UUID exclude) {
+    return jdbc.query("""
+        select id,reference,issue_description,status,created_at from public.service_requests
+        where entity_id=? and contact_tenant_id=? and xero_contact_id=? and id<>? order by created_at desc,id limit 20
+        """, (r, n) -> new ServiceRequestHistoryItem(uuid(r, "id"), r.getString("reference"), r.getString("issue_description"),
+        ServiceRequestStatus.valueOf(r.getString("status")), instant(r, "created_at")), entity, tenant, contact, exclude);
+  }
+
+  public List<ServiceRequestDuplicate> duplicates(UUID entity, String site, UUID contact, UUID exclude) {
+    return jdbc.query("""
+        select id,reference,customer_name,site_address,status from public.service_requests
+        where entity_id=? and status<>'CLOSED' and (cast(? as uuid) is null or id<>?)
+          and ((cast(? as uuid) is not null and xero_contact_id=?)
+            or (? <> '' and lower(btrim(site_address))=lower(?)))
+        order by created_at desc,id limit 10
+        """, (r, n) -> new ServiceRequestDuplicate(uuid(r, "id"), r.getString("reference"), r.getString("customer_name"),
+        r.getString("site_address"), ServiceRequestStatus.valueOf(r.getString("status"))),
+        entity, exclude, exclude, contact, contact, site, site);
+  }
+
+  public List<ServiceRequestTimelineEntry> timeline(UUID request, int limit) {
+    return jdbc.query("""
+        select * from (
+          select ev.at,'REQUEST' record_type,ev.event_type,u.display_name actor_name,r.reference record_label
+          from public.service_request_events ev join public.service_requests r on r.id=ev.request_id
+          left join public.staff_users u on u.id=ev.actor_id where ev.request_id=?
+          union all
+          select ev.at,'APPOINTMENT',ev.event_type,u.display_name,
+            case when s.kind='QUOTING' then 'Assessment visit' else 'Work period' end
+          from public.schedule_events ev join public.schedule_entries s on s.id=ev.entry_id
+          left join public.staff_users u on u.id=ev.actor_id where s.service_request_id=?
+          union all
+          select ev.at,'QUOTE',ev.event_type,u.display_name,w.quote_number
+          from public.work_item_events ev join public.work_items w on w.id=ev.work_item_id and w.entity_id=ev.entity_id
+          left join public.staff_users u on u.id=ev.actor_id where w.service_request_id=?
+          union all
+          select ev.at,'JOB',ev.event_type,u.display_name,coalesce(j.reference,j.vwork_job_id)
+          from public.vwork_job_events ev join public.vwork_jobs j on j.id=ev.job_id and j.entity_id=ev.entity_id
+          left join public.staff_users u on u.id=ev.actor_id where j.service_request_id=?
+        ) merged order by at desc limit ?
+        """, (r, n) -> new ServiceRequestTimelineEntry(instant(r, "at"), r.getString("record_type"), r.getString("event_type"),
+        r.getString("actor_name"), r.getString("record_label")), request, request, request, request, limit);
+  }
+
+  // ---- linking
+
+  private static final String APPOINTMENT_RECORD = """
+      select id,entity_id,service_request_id,quote_item_id,job_id,cast(null as text) vwork_job_id,status<>'CANCELLED' usable
+      from public.schedule_entries where
+      """;
+  private static final String QUOTE_RECORD = """
+      select w.id,w.entity_id,w.service_request_id,cast(null as uuid) quote_item_id,cast(null as uuid) job_id,w.vwork_job_id,
+        w.xero_quote_status<>'DELETED' and exists(select 1 from public.xero_entity_connections c
+          where c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id) usable
+      from public.work_items w where
+      """;
+  private static final String JOB_RECORD = """
+      select id,entity_id,service_request_id,cast(null as uuid) quote_item_id,cast(null as uuid) job_id,vwork_job_id,
+        not vwork_deleted usable
+      from public.vwork_jobs where
+      """;
+
+  private static RowMapper<Linkable> record(ServiceRequestRecordType type) {
+    return (r, n) -> new Linkable(type, uuid(r, "id"), uuid(r, "entity_id"), uuid(r, "service_request_id"),
+        uuid(r, "quote_item_id"), uuid(r, "job_id"), r.getString("vwork_job_id"), r.getBoolean("usable"));
+  }
+
+  /** The record, locked, whatever its entity; the caller must compare entities. */
+  public Optional<Linkable> record(ServiceRequestRecordType type, UUID id) {
+    String sql = switch (type) {
+      case APPOINTMENT -> APPOINTMENT_RECORD + " id=? for update";
+      case QUOTE -> QUOTE_RECORD + " w.id=? for update of w";
+      case JOB -> JOB_RECORD + " id=? for update";
+    };
+    return jdbc.query(sql, record(type), id).stream().findFirst();
+  }
+
+  public Optional<Linkable> quoteForJob(UUID entity, String vworkJobId) {
+    return jdbc.query(QUOTE_RECORD + " w.entity_id=? and w.vwork_job_id=? for update of w",
+        record(ServiceRequestRecordType.QUOTE), entity, vworkJobId).stream().findFirst();
+  }
+
+  public Optional<Linkable> jobForQuote(UUID entity, String vworkJobId) {
+    return jdbc.query(JOB_RECORD + " entity_id=? and vwork_job_id=? for update",
+        record(ServiceRequestRecordType.JOB), entity, vworkJobId).stream().findFirst();
+  }
+
+  public void setLink(ServiceRequestRecordType type, UUID entity, UUID record, UUID request) {
+    String table = switch (type) {
+      case APPOINTMENT -> "public.schedule_entries";
+      case QUOTE -> "public.work_items";
+      case JOB -> "public.vwork_jobs";
+    };
+    jdbc.update("update " + table + " set service_request_id=?,updated_at=now() where entity_id=? and id=?", request, entity, record);
+  }
+
+  public void unlinkWorkPeriods(UUID entity, UUID job, UUID request) {
+    jdbc.update("""
+        update public.schedule_entries set service_request_id=null,updated_at=now()
+        where entity_id=? and job_id=? and service_request_id=?
+        """, entity, job, request);
+  }
+
+  /** Records of one entity that are not on any request. */
+  public List<ServiceRequestChoice> choices(UUID entity, ServiceRequestRecordType type, String search, int limit) {
+    String like = like(search);
+    String sql = switch (type) {
+      case QUOTE -> """
+          select w.id,w.quote_number label,coalesce(w.customer_name,'') customer_name,w.xero_quote_status detail
+          from public.work_items w join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
+          where w.entity_id=? and w.service_request_id is null and w.xero_quote_status<>'DELETED'
+            and (lower(w.quote_number) like ? or lower(coalesce(w.customer_name,'')) like ?)
+          order by w.created_at desc,w.id limit ?
+          """;
+      case JOB -> """
+          select id,coalesce(reference,vwork_job_id) label,coalesce(customer_name,'') customer_name,vwork_status detail
+          from public.vwork_jobs where entity_id=? and service_request_id is null and not vwork_deleted
+            and (lower(coalesce(reference,vwork_job_id)) like ? or lower(coalesce(customer_name,'')) like ?)
+          order by created_at desc,id limit ?
+          """;
+      case APPOINTMENT -> """
+          select id,to_char(starts_at at time zone 'Pacific/Auckland','DD Mon YYYY HH24:MI') label,customer_name,status detail
+          from public.schedule_entries where entity_id=? and service_request_id is null and kind='QUOTING' and status<>'CANCELLED'
+            and (lower(site_address) like ? or lower(customer_name) like ?)
+          order by starts_at desc,id limit ?
+          """;
+    };
+    return jdbc.query(sql, (r, n) -> new ServiceRequestChoice(uuid(r, "id"), r.getString("label"), r.getString("customer_name"),
+        r.getString("detail")), entity, like, like, limit);
+  }
+
+  /** Looks a record up by our ID, or for jobs by the vWork job ID the vWork screens use. */
+  public Optional<ServiceRequestRecordLink> recordLink(UUID entity, ServiceRequestRecordType type, String id) {
+    String from = switch (type) {
+      case APPOINTMENT -> "select x.id record_id,x.id::text external_id,x.service_request_id from public.schedule_entries x where x.entity_id=? and (x.id::text=? or x.id::text=?)";
+      case QUOTE -> "select x.id record_id,x.id::text external_id,x.service_request_id from public.work_items x where x.entity_id=? and (x.id::text=? or x.id::text=?)";
+      case JOB -> "select x.id record_id,x.vwork_job_id external_id,x.service_request_id from public.vwork_jobs x where x.entity_id=? and (x.id::text=? or x.vwork_job_id=?)";
+    };
+    return jdbc.query("select t.record_id,t.external_id,r.id request_id,r.reference,r.customer_name from (" + from
+        + ") t left join public.service_requests r on r.id=t.service_request_id limit 1",
+        (r, n) -> new ServiceRequestRecordLink(uuid(r, "record_id"), r.getString("external_id"), type, uuid(r, "request_id"),
+            r.getString("reference"), r.getString("customer_name"), false),
+        entity, id, id).stream().findFirst();
+  }
+
+  // ---- mapping helpers
+
+  static String marks(int n) { return String.join(",", Collections.nCopies(n, "?")); }
+
+  private static String like(String search) {
+    return "%" + search.toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+  }
+
+  private static UUID uuid(ResultSet r, String column) throws SQLException { return r.getObject(column, UUID.class); }
+
+  private static Instant instant(ResultSet r, String column) throws SQLException {
+    var value = r.getTimestamp(column);
+    return value == null ? null : value.toInstant();
+  }
+
+  private static LocalDate date(ResultSet r, String column) throws SQLException { return r.getObject(column, LocalDate.class); }
+
+  private static Date sqlDate(LocalDate value) { return value == null ? null : Date.valueOf(value); }
+
+  private static Set<String> codes(ResultSet r, String column) throws SQLException {
+    var array = r.getArray(column);
+    return array == null ? Set.of() : Set.of((String[]) array.getArray());
+  }
+
+  private static ServiceRequestPerson person(ResultSet r, String id, String name, String active) throws SQLException {
+    var value = uuid(r, id);
+    return value == null ? null : new ServiceRequestPerson(value, r.getString(name), r.getBoolean(active));
+  }
+}

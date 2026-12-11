@@ -1245,7 +1245,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/service-requests/record-links": {
+    "/api/v1/service-requests/record-link": {
         parameters: {
             query?: never;
             header?: never;
@@ -1253,7 +1253,7 @@ export interface paths {
             cookie?: never;
         };
         /** Find the request that holds a quote, job or appointment */
-        get: operations["getServiceRequestRecordLinks"];
+        get: operations["getServiceRequestRecordLink"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2986,18 +2986,19 @@ export interface components {
         };
         ServiceRequestRecordLink: {
             /** Format: uuid */
-            requestId?: string;
-            reference?: string;
-            customerName?: string;
+            recordId?: string;
+            externalId?: string;
             /** @enum {string} */
             type?: "APPOINTMENT" | "QUOTE" | "JOB";
             /** Format: uuid */
-            recordId?: string;
-            externalId?: string;
+            requestId?: string;
+            reference?: string;
+            customerName?: string;
+            canLink?: boolean;
         };
         ServiceRequestMyWork: {
-            toArrange?: components["schemas"]["ServiceRequestSummary"][];
-            mine?: components["schemas"]["ServiceRequestSummary"][];
+            items?: components["schemas"]["ServiceRequestSummary"][];
+            links?: components["schemas"]["ServiceRequestRecordLink"][];
             truncated?: boolean;
         };
         ServiceRequestDuplicate: {
@@ -5685,7 +5686,7 @@ export interface operations {
             };
         };
     };
-    getServiceRequestRecordLinks: {
+    getServiceRequestRecordLink: {
         parameters: {
             query: {
                 entityId: string;
@@ -5704,7 +5705,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ServiceRequestRecordLink"][];
+                    "application/json": components["schemas"]["ServiceRequestRecordLink"];
                 };
             };
         };

@@ -88,11 +88,15 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestReopen(@Min(0) int version) {}
 
-  /** Which open or closed request a quote, job or appointment belongs to, for chips and My Work. */
-  public record ServiceRequestRecordLink(UUID requestId, String reference, String customerName,
-      ServiceRequestRecordType type, UUID recordId, String externalId) {}
+  /**
+   * Which request a quote, job or appointment belongs to, for chips and My Work. externalId is the vWork job ID for a
+   * job and otherwise repeats recordId. The request fields are null when the record is not on a request.
+   */
+  public record ServiceRequestRecordLink(UUID recordId, String externalId, ServiceRequestRecordType type, UUID requestId,
+      String reference, String customerName, boolean canLink) {}
 
-  public record ServiceRequestMyWork(List<ServiceRequestSummary> toArrange, List<ServiceRequestSummary> mine,
+  /** items: requests waiting on the user. links: quotes and jobs on open requests, to label other My Work rows. */
+  public record ServiceRequestMyWork(List<ServiceRequestSummary> items, List<ServiceRequestRecordLink> links,
       boolean truncated) {}
 
   public record ServiceRequestSettings(UUID entityId, int overdueWorkingDays, String xeroShortCode,

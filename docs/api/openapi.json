@@ -3654,11 +3654,11 @@
         } ]
       }
     },
-    "/api/v1/service-requests/record-links" : {
+    "/api/v1/service-requests/record-link" : {
       "get" : {
         "tags" : [ "service-request-controller" ],
         "summary" : "Find the request that holds a quote, job or appointment",
-        "operationId" : "getServiceRequestRecordLinks",
+        "operationId" : "getServiceRequestRecordLink",
         "parameters" : [ {
           "name" : "entityId",
           "in" : "query",
@@ -3680,8 +3680,7 @@
           "in" : "query",
           "required" : true,
           "schema" : {
-            "type" : "string",
-            "format" : "uuid"
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -3690,10 +3689,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/ServiceRequestRecordLink"
-                  }
+                  "$ref" : "#/components/schemas/ServiceRequestRecordLink"
                 }
               }
             }
@@ -8412,6 +8408,17 @@
       "ServiceRequestRecordLink" : {
         "type" : "object",
         "properties" : {
+          "recordId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "externalId" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "APPOINTMENT", "QUOTE", "JOB" ]
+          },
           "requestId" : {
             "type" : "string",
             "format" : "uuid"
@@ -8422,32 +8429,24 @@
           "customerName" : {
             "type" : "string"
           },
-          "type" : {
-            "type" : "string",
-            "enum" : [ "APPOINTMENT", "QUOTE", "JOB" ]
-          },
-          "recordId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "externalId" : {
-            "type" : "string"
+          "canLink" : {
+            "type" : "boolean"
           }
         }
       },
       "ServiceRequestMyWork" : {
         "type" : "object",
         "properties" : {
-          "toArrange" : {
+          "items" : {
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ServiceRequestSummary"
             }
           },
-          "mine" : {
+          "links" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/ServiceRequestSummary"
+              "$ref" : "#/components/schemas/ServiceRequestRecordLink"
             }
           },
           "truncated" : {
