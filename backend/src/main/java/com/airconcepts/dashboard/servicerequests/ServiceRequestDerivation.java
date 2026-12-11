@@ -22,7 +22,12 @@ public final class ServiceRequestDerivation {
 
   /** A mirrored Xero quote. jobKnown is true when its vWork job is also on the request. */
   public record QuoteBranch(String xeroStatus, String stage, String closeReason, boolean hasJob, boolean jobKnown,
-      UUID ownerId, LocalDate expiry) {}
+      UUID ownerId, LocalDate expiry, boolean linkedVisit) {
+    public QuoteBranch(String xeroStatus, String stage, String closeReason, boolean hasJob, boolean jobKnown,
+        UUID ownerId, LocalDate expiry) {
+      this(xeroStatus, stage, closeReason, hasJob, jobKnown, ownerId, expiry, false);
+    }
+  }
 
   /** A vWork job. scheduled means a non-cancelled local work period exists. */
   public record JobBranch(String vworkStatus, boolean deleted, String invoicingStatus, String invoiceStatus, UUID ownerId,
@@ -42,8 +47,8 @@ public final class ServiceRequestDerivation {
   private record Branch(Kind kind, ServiceRequestStatus status, ServiceRequestAction action, UUID person) {}
 
   /** The order in which live branches need a person; the first match is shown. */
-  private static final List<ServiceRequestStatus> RANK = List.of(READY_TO_INVOICE, JOB_TO_SCHEDULE, INVOICE_DRAFT,
-      JOB_SCHEDULED, INVOICED, JOB_TO_CREATE, AWAITING_QUOTE, QUOTE_OUT, ASSESSMENT_SCHEDULED);
+  private static final List<ServiceRequestStatus> RANK = List.of(READY_TO_INVOICE, JOB_TO_CREATE, JOB_TO_SCHEDULE,
+      INVOICE_DRAFT, ASSESSMENT_SCHEDULED, JOB_SCHEDULED, INVOICED, QUOTE_OUT, AWAITING_QUOTE);
 
   public static Result derive(Input input) {
     var people = input.people();
@@ -133,10 +138,8 @@ public final class ServiceRequestDerivation {
       switch (visit.status()) {
         case "SCHEDULED" -> live.add(new Branch(Kind.VISIT, ASSESSMENT_SCHEDULED, COMPLETE_VISIT,
             person(people, visit.responsibleId(), owner)));
-        case "AWAITING_QUOTE" -> {
-          if (input.quotes().isEmpty()) live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
-              person(people, visit.responsibleId(), owner)));
-        }
+        case "AWAITING_QUOTE" -> live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
+            person(people, visit.responsibleId(), owner)));
         case "COMPLETED" -> {
           if (latestCompleted == null || visit.startsAt().isAfter(latestCompleted.startsAt())) latestCompleted = visit;
         }
@@ -145,8 +148,13 @@ public final class ServiceRequestDerivation {
     }
     String outcome = latestCompleted == null ? null : latestCompleted.outcome();
 
+    boolean unmatchedQuote = input.quotes().stream().anyMatch(q -> !q.linkedVisit());
+    if (decision && unmatchedQuote && live.stream().allMatch(b -> b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE))
+      return result(QUOTE_DECISION, DECIDE_QUOTE, owner, flags, people, 0, 0, false);
     if (!live.isEmpty()) {
-      var primary = live.stream().min(Comparator.comparingInt((Branch b) -> RANK.indexOf(b.status()))).orElseThrow();
+      var primary = live.stream().min(Comparator.comparingInt((Branch b) ->
+          b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE && !unmatchedQuote
+              ? RANK.indexOf(QUOTE_OUT) - 1 : RANK.indexOf(b.status()))).orElseThrow();
       var others = new ArrayList<>(live);
       others.remove(primary);
       return result(primary.status(), primary.action(), primary.person(), flags, people,

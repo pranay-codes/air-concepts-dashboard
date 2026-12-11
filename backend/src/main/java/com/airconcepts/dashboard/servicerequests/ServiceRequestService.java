@@ -209,6 +209,7 @@ public class ServiceRequestService {
 
   @Transactional
   public ServiceRequestDetail link(CurrentUser user, UUID id, ServiceRequestLinkAction body) {
+    repo.lockScheduling();
     var row = require(user, id);
     ServiceRequestPolicy.edit(user, serviceManager(user, row.entityId()));
     open(row);
@@ -218,8 +219,10 @@ public class ServiceRequestService {
     var chain = new ArrayList<ServiceRequestRepository.Linkable>();
     collect(row, target, chain);
     for (var record : chain) repo.setLink(record.type(), row.entityId(), record.id(), id);
-    if (body.type() == ServiceRequestRecordType.QUOTE)
-      repo.matchOnlyAwaitingVisit(row.entityId(), id, target.id(), actor(user));
+    for (var record : chain) {
+      if (record.type() == ServiceRequestRecordType.QUOTE && record.requestId() == null)
+        repo.matchOnlyAwaitingVisit(row.entityId(), id, record.id(), actor(user));
+    }
     if (repo.bump(id, body.version()) != 1) throw changed();
     repo.event(row.entityId(), id, actor(user), "LINKED", Map.of(),
         Map.of("type", body.type().name(), "recordId", body.recordId().toString()));
@@ -251,6 +254,7 @@ public class ServiceRequestService {
 
   @Transactional
   public ServiceRequestDetail unlink(CurrentUser user, UUID id, ServiceRequestLinkAction body) {
+    repo.lockScheduling();
     var row = require(user, id);
     ServiceRequestPolicy.manage(user);
     open(row);

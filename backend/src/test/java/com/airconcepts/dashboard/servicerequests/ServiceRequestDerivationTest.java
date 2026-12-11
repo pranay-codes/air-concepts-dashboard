@@ -119,6 +119,13 @@ class ServiceRequestDerivationTest {
     assertThat(result.action()).isEqualTo(COMPLETE_JOB);
   }
 
+  @Test void srFr08_quoteAlreadyMatchedToAnotherVisitDoesNotHideAnAwaitingAssessment() {
+    var matched = new QuoteBranch("SENT", "QUOTED", null, false, false, SELLER, null, true);
+    var result = derive(List.of(visit("AWAITING_QUOTE", "QUOTE_NEEDED")), List.of(matched), List.of());
+    assertThat(result.status()).isEqualTo(AWAITING_QUOTE);
+    assertThat(result.actionOwnerId()).isEqualTo(TECH);
+  }
+
   @Test void srFr18_declinedOrDeletedQuoteNeedsADecisionAndStaysOpen() {
     for (var status : List.of("DECLINED", "DELETED")) {
       var result = quotes(new QuoteBranch(status, "CLOSED", "LOST", false, false, SELLER, null));
@@ -208,6 +215,9 @@ class ServiceRequestDerivationTest {
     assertThat(derive(List.of(visit("SCHEDULED", null)), List.of(), List.of(paid)).paidAndFinished()).isFalse();
     assertThat(derive(List.of(), List.of(quote("SENT", "QUOTED")), List.of(paid)).paidAndFinished()).isFalse();
     assertThat(derive(List.of(visit("COMPLETED", "FURTHER_VISIT")), List.of(), List.of(paid)).paidAndFinished()).isFalse();
+    var completedQuote = new QuoteBranch("ACCEPTED", "JOB_CREATED", null, true, true, SELLER, null);
+    assertThat(derive(List.of(visit("AWAITING_QUOTE", "QUOTE_NEEDED")), List.of(completedQuote), List.of(paid))
+        .paidAndFinished()).isFalse();
   }
 
   @Test void srFr18And30_paidJobDoesNotCloseAnUnresolvedDeclinedExtraQuote() {

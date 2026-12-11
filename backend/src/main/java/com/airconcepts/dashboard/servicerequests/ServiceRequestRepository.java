@@ -326,6 +326,9 @@ public class ServiceRequestRepository {
 
   // ---- derivation inputs
 
+  /** Serialise appointment matching with the scheduling workflow. */
+  public void lockScheduling() { jdbc.execute("select pg_advisory_xact_lock(150017)"); }
+
   /** A directly linked quote can satisfy one unambiguous assessment; never guess between visits. */
   public void matchOnlyAwaitingVisit(UUID entity, UUID request, UUID quote, UUID actor) {
     var visits = jdbc.queryForList("""
@@ -435,13 +438,15 @@ public class ServiceRequestRepository {
     jdbc.query("""
         select w.service_request_id,w.xero_quote_status,w.stage,w.close_reason,w.owner_id,w.quote_expiry_date,
           w.vwork_job_id is not null has_job,
+          exists(select 1 from public.schedule_entries s where s.entity_id=w.entity_id and s.service_request_id=w.service_request_id
+            and s.quote_item_id=w.id and s.status='QUOTED') linked_visit,
           exists(select 1 from public.vwork_jobs j where j.entity_id=w.entity_id and j.vwork_job_id=w.vwork_job_id
             and j.service_request_id=w.service_request_id) job_known
         from public.work_items w where w.service_request_id in (
         """ + marks(requests.size()) + ")", r -> {
       result.computeIfAbsent(uuid(r, "service_request_id"), k -> new ArrayList<>()).add(new ServiceRequestDerivation.QuoteBranch(
           r.getString("xero_quote_status"), r.getString("stage"), r.getString("close_reason"), r.getBoolean("has_job"),
-          r.getBoolean("job_known"), uuid(r, "owner_id"), date(r, "quote_expiry_date")));
+          r.getBoolean("job_known"), uuid(r, "owner_id"), date(r, "quote_expiry_date"), r.getBoolean("linked_visit")));
     }, requests.toArray());
     return result;
   }

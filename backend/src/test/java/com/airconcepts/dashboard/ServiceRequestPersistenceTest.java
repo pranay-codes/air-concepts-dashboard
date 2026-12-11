@@ -317,7 +317,7 @@ class ServiceRequestPersistenceTest {
     var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
         new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
     UUID visit = UUID.randomUUID();
-    Instant start = NOW.plusSeconds(86400);
+    Instant start = NOW.plusSeconds(86400L * 200);
     tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
         "021 000", "9a Direct quote Street", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
         -1, null, null, id)));
@@ -344,7 +344,7 @@ class ServiceRequestPersistenceTest {
         new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
     for (int n = 0; n < 2; n++) {
       UUID visit = UUID.randomUUID();
-      Instant start = NOW.plusSeconds(86400L * (n + 1));
+      Instant start = NOW.plusSeconds(86400L * (n + 210));
       tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
           "021 000", "9b Multiple visits Street", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
           -1, null, null, id)));

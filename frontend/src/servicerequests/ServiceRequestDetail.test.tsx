@@ -134,10 +134,13 @@ test("SR-FR-06 links a record of the same entity with the current version", asyn
 });
 
 test("SR-FR-08 linking a quote refreshes the request status and next action", async () => {
-  const get = vi.fn().mockResolvedValueOnce(detail).mockResolvedValue({
-    ...detail,
-    summary: { ...detail.summary, status: "QUOTE_OUT", nextAction: "FOLLOW_UP_QUOTE" },
-  });
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(detail)
+    .mockResolvedValue({
+      ...detail,
+      summary: { ...detail.summary, status: "QUOTE_OUT", nextAction: "FOLLOW_UP_QUOTE" },
+    });
   show(detail, { get });
   await loaded();
   fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
