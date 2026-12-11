@@ -363,6 +363,13 @@ export function ScheduleForm({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving.current || contactBusy) return;
+    if (
+      (assessment.outcome || assessment.findings || assessment.chargeable) &&
+      !window.confirm(
+        "Visit outcome details are only recorded when you mark the visit complete. Save the schedule and discard these details?",
+      )
+    )
+      return;
     setError("");
     setSubmitted(true);
     if (Object.keys(problems()).length) {
@@ -584,46 +591,6 @@ export function ScheduleForm({
                   Open linked Xero quote {entry.quoteNumber}
                 </a>
               </p>
-            ) : null}
-            {workflow && (entry.status === "SCHEDULED" || entry.status === "AWAITING_QUOTE") ? (
-              <div className="schedule-workflow">
-                {edited ? (
-                  <p>Save or discard schedule edits before progressing quote preparation.</p>
-                ) : null}
-                {entry.status === "SCHEDULED" ? (
-                  <>
-                    {entry.serviceRequestId ? (
-                      <VisitOutcome
-                        value={assessment}
-                        disabled={frozen || edited}
-                        onChange={(value) => {
-                          setAssessment(value);
-                          setError("");
-                          onDirty(true);
-                        }}
-                      />
-                    ) : null}
-                    <button
-                      type="button"
-                      disabled={frozen || edited}
-                      onClick={() => void action("complete")}
-                    >
-                      Mark visit complete
-                    </button>
-                  </>
-                ) : (
-                  <fieldset disabled={frozen || edited}>
-                    <h3>Prepare quote</h3>
-                    <p>Choose an existing quote from this entity to complete the My Work task.</p>
-                    <ScheduleSearch
-                      api={api}
-                      entityId={entry.entityId}
-                      type="QUOTES"
-                      onChoose={(quote) => void action("quote", quote.id)}
-                    />
-                  </fieldset>
-                )}
-              </div>
             ) : null}
 
             <fieldset
@@ -868,6 +835,47 @@ export function ScheduleForm({
               </section>
             </fieldset>
 
+            {workflow && (entry.status === "SCHEDULED" || entry.status === "AWAITING_QUOTE") ? (
+              <section className="schedule-workflow" aria-label="Visit workflow">
+                {edited ? (
+                  <p>Save or discard schedule edits before progressing quote preparation.</p>
+                ) : null}
+                {entry.status === "SCHEDULED" ? (
+                  <>
+                    {entry.serviceRequestId ? (
+                      <VisitOutcome
+                        value={assessment}
+                        disabled={frozen || edited}
+                        onChange={(value) => {
+                          setAssessment(value);
+                          setError("");
+                          onDirty(true);
+                        }}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={frozen || edited}
+                      onClick={() => void action("complete")}
+                    >
+                      Mark visit complete
+                    </button>
+                  </>
+                ) : (
+                  <fieldset disabled={frozen || edited}>
+                    <h3>Prepare quote</h3>
+                    <p>Choose an existing quote from this entity to complete the My Work task.</p>
+                    <ScheduleSearch
+                      api={api}
+                      entityId={entry.entityId}
+                      type="QUOTES"
+                      onChoose={(quote) => void action("quote", quote.id)}
+                    />
+                  </fieldset>
+                )}
+              </section>
+            ) : null}
+
             {entry?.externalJobId ? (
               <div className="action-row">
                 <button
@@ -923,6 +931,16 @@ export function ScheduleForm({
                 </label>
               </section>
             ) : null}
+            {entry && editable ? (
+              <button
+                type="button"
+                className="danger schedule-cancel"
+                onClick={() => void action("cancel")}
+                disabled={frozen || edited}
+              >
+                Cancel commitment
+              </button>
+            ) : null}
           </div>
 
           <div className="schedule-footer">
@@ -941,16 +959,6 @@ export function ScheduleForm({
               <button type="button" onClick={onClose} disabled={frozen}>
                 Back to calendar
               </button>
-              {entry && editable ? (
-                <button
-                  type="button"
-                  className="danger schedule-cancel"
-                  onClick={() => void action("cancel")}
-                  disabled={frozen || edited}
-                >
-                  Cancel commitment
-                </button>
-              ) : null}
             </div>
           </div>
         </form>
