@@ -4,9 +4,20 @@ import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
 import { Modal } from "../ui/Modal";
+import { vworkStatusLabels } from "../vworkjobs/contracts";
 import type { CloseReason, RecordType, RequestDetail } from "./contracts";
-import { closeReasonLabels, recordTypeLabels } from "./text";
+import { closeReasonLabels, recordTypeLabels, sentence } from "./text";
 import "./serviceRequests.css";
+
+const recordPlurals: Record<RecordType, string> = {
+  APPOINTMENT: "appointments",
+  QUOTE: "Xero quotes",
+  JOB: "vWork jobs",
+};
+
+const recordStatus = (type: RecordType, code: string) =>
+  (type === "JOB" ? vworkStatusLabels[code.toUpperCase()] : undefined) ??
+  sentence(code.toUpperCase());
 
 /** SR-FR-08: attaches an existing record of the same entity. The server refuses anything else. */
 export function LinkRecordDialog({
@@ -26,6 +37,7 @@ export function LinkRecordDialog({
   const [type, setType] = useState<RecordType>("QUOTE");
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -46,8 +58,17 @@ export function LinkRecordDialog({
   );
   const resource = useResource(JSON.stringify(["request-choices", entityId, type, search]), load);
 
-  async function link(recordId: string) {
-    if (busy) return;
+  // Appointments are searched by address, not by a record number.
+  const searchLabel =
+    type === "APPOINTMENT" ? "Search by customer or address" : "Search by number or customer";
+  const searching = text.trim() !== search || resource.status === "loading";
+  const items = searching ? [] : (resource.data?.items ?? []);
+  // Only a record that is on screen can be linked.
+  const recordId = items.find((item) => item.id === selected)?.id;
+
+  async function link(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !recordId) return;
     setBusy(true);
     setError("");
     try {
@@ -61,64 +82,99 @@ export function LinkRecordDialog({
   }
 
   return (
-    <Modal title="Link a record" className="request-modal" onClose={() => !busy && onClose()}>
+    <Modal title="Link a record" className="link-record" onClose={() => !busy && onClose()}>
       <p className="supporting">
         Records from {request.summary.entityName} that are not on another request.
       </p>
-      {error ? (
-        <p role="alert" className="request-field-error">
-          {error}
-        </p>
-      ) : null}
-      <div className="request-field">
-        <label htmlFor={`${ids}-type`}>Record type</label>
-        <select
-          id={`${ids}-type`}
-          value={type}
-          onChange={(event) => setType(event.target.value as RecordType)}
-        >
-          {Object.entries(recordTypeLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="request-field">
-        <label htmlFor={`${ids}-search`}>Search by number or customer</label>
-        <input
-          id={`${ids}-search`}
-          type="search"
-          maxLength={100}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </div>
-      {resource.status === "loading" ? <p role="status">Searching…</p> : null}
-      {resource.error ? (
-        <Failure error={resource.error} onRetry={resource.refresh} label="Retry search" />
-      ) : null}
-      {resource.data ? (
-        resource.data.items.length ? (
-          <ul className="request-choices">
-            {resource.data.items.map((choice) => (
-              <li key={choice.id}>
-                <button type="button" disabled={busy} onClick={() => void link(choice.id)}>
-                  {[choice.label, choice.customerName, choice.detail].filter(Boolean).join(" · ")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No matching records.</p>
-        )
-      ) : null}
-      {resource.data?.more ? <p className="supporting">Search to narrow the list.</p> : null}
-      <div className="action-row">
-        <button type="button" onClick={onClose} disabled={busy}>
-          Cancel
-        </button>
-      </div>
+      <form noValidate onSubmit={(event) => void link(event)}>
+        <div className="link-record-filters">
+          <div className="request-field">
+            <label htmlFor={`${ids}-type`}>Record type</label>
+            <select
+              id={`${ids}-type`}
+              value={type}
+              disabled={busy}
+              onChange={(event) => {
+                setType(event.target.value as RecordType);
+                setSelected("");
+              }}
+            >
+              {Object.entries(recordTypeLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="request-field">
+            <label htmlFor={`${ids}-search`}>{searchLabel}</label>
+            <input
+              id={`${ids}-search`}
+              data-autofocus
+              type="search"
+              autoComplete="off"
+              maxLength={100}
+              value={text}
+              disabled={busy}
+              onChange={(event) => {
+                setText(event.target.value);
+                setSelected("");
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+            />
+          </div>
+        </div>
+        <div className="link-record-results">
+          {searching ? (
+            <p role="status">Searching…</p>
+          ) : resource.error ? (
+            <Failure error={resource.error} onRetry={resource.refresh} label="Retry search" />
+          ) : items.length ? (
+            <fieldset disabled={busy}>
+              <legend className="visually-hidden">Matching {recordPlurals[type]}</legend>
+              {items.map((item) => (
+                <label key={item.id} className="link-record-row">
+                  <input
+                    type="radio"
+                    name={`${ids}-record`}
+                    checked={item.id === recordId}
+                    onChange={() => setSelected(item.id)}
+                  />
+                  <span className="link-record-number">{item.label}</span>
+                  <span className="link-record-customer">{item.customerName}</span>
+                  {item.detail ? (
+                    <span className="badge neutral">{recordStatus(type, item.detail)}</span>
+                  ) : null}
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <p role="status">
+              {search
+                ? `No ${recordPlurals[type]} match “${search}”.`
+                : `No ${recordPlurals[type]} are available to link.`}
+            </p>
+          )}
+        </div>
+        {!searching && resource.data?.more ? (
+          <p className="supporting">Showing the first {items.length}. Search to narrow the list.</p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="request-field-error">
+            {error}
+          </p>
+        ) : null}
+        <div className="dialog-actions">
+          <button type="submit" className="primary" disabled={!recordId || busy}>
+            {busy ? "Linking…" : "Link record"}
+          </button>
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

@@ -372,7 +372,10 @@ test("a request goes from first call to invoice, and shows in the Director's wor
     await page.getByRole("button", { name: "Link a record" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Record type").selectOption(type);
-    await dialog.getByRole("button", { name: record }).click();
+    await dialog.getByRole("radio", { name: record }).check();
+    await checkLayout(page, "link a record");
+    await shot(page, `link-${type.toLowerCase()}`);
+    await dialog.getByRole("button", { name: "Link record" }).click();
     await expect(dialog).toBeHidden();
   }
   await expect(page.getByText("Invoice INV-0104 · Authorised")).toBeVisible();

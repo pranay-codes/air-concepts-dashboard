@@ -124,9 +124,76 @@ test("SR-FR-06 links a record of the same entity with the current version", asyn
   fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
   const dialog = screen.getByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Record type"), { target: { value: "QUOTE" } });
-  fireEvent.click(await within(dialog).findByRole("button", { name: /QU-0023/ }));
+  const confirm = within(dialog).getByRole("button", { name: "Link record" });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(await within(dialog).findByRole("radio", { name: /QU-0023/ }));
+  expect(serviceRequests.link).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
   await waitFor(() => expect(serviceRequests.link).toHaveBeenCalledWith("r1", 3, "QUOTE", "q1"));
   expect(serviceRequests.choices).toHaveBeenLastCalledWith("a", "QUOTE", "", expect.anything());
+});
+
+test("SR-FR-08 shows each record's number, customer and status badge", async () => {
+  show(detail, {
+    choices: vi.fn().mockResolvedValue({
+      items: [{ id: "j1", label: "104", customerName: "Kiwi Cafe", detail: "CANCELED" }],
+      more: true,
+    }),
+  });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("status")).toHaveTextContent("Searching…");
+  fireEvent.change(within(dialog).getByLabelText("Record type"), { target: { value: "JOB" } });
+  expect(await within(dialog).findByText("Cancelled")).toHaveClass("badge");
+  expect(within(dialog).getByText("104")).toBeInTheDocument();
+  expect(within(dialog).getByText("Kiwi Cafe")).toBeInTheDocument();
+  expect(within(dialog).getByText(/Search to narrow the list/)).toBeInTheDocument();
+});
+
+test("SR-FR-08 searches as you type and never links a record that is no longer selected", async () => {
+  const choices = vi.fn((_entity: string, _type: string, search: string) =>
+    Promise.resolve({
+      items: search ? [] : [{ id: "q1", label: "QU-0023", customerName: "", detail: "SENT" }],
+      more: false,
+    }),
+  );
+  const { serviceRequests } = show(detail, { choices });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
+  const dialog = screen.getByRole("dialog");
+  const search = within(dialog).getByLabelText("Search by number or customer");
+  expect(search).toHaveFocus();
+  fireEvent.click(await within(dialog).findByRole("radio", { name: /QU-0023/ }));
+  // Enter in the search field must not link the selected record.
+  expect(fireEvent.keyDown(search, { key: "Enter" })).toBe(false);
+  fireEvent.change(search, { target: { value: "zzz" } });
+  expect(within(dialog).getByRole("button", { name: "Link record" })).toBeDisabled();
+  expect(await within(dialog).findByText("No Xero quotes match “zzz”.")).toBeInTheDocument();
+  expect(serviceRequests.link).not.toHaveBeenCalled();
+});
+
+test("SR-FR-08 says when nothing can be linked, and drops the selection on a type change", async () => {
+  const choices = vi.fn((_entity: string, type: string) =>
+    Promise.resolve({
+      items:
+        type === "QUOTE" ? [{ id: "q1", label: "QU-0023", customerName: "", detail: "SENT" }] : [],
+      more: false,
+    }),
+  );
+  show(detail, { choices });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(await within(dialog).findByRole("radio", { name: /QU-0023/ }));
+  fireEvent.change(within(dialog).getByLabelText("Record type"), {
+    target: { value: "APPOINTMENT" },
+  });
+  expect(within(dialog).getByRole("button", { name: "Link record" })).toBeDisabled();
+  expect(
+    await within(dialog).findByText("No appointments are available to link."),
+  ).toBeInTheDocument();
+  expect(within(dialog).getByLabelText("Search by customer or address")).toBeInTheDocument();
 });
 
 test("SR-FR-09 closing needs a note, and unfinished work needs a second confirmation", async () => {
