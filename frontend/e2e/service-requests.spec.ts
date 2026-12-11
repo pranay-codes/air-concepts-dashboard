@@ -44,7 +44,9 @@ async function serve(page: Page) {
   });
   const detail = () => ({
     summary: summary(),
-    contactDetails: state.request!.contactDetails,
+    // The real API builds this summary from the separate fields.
+    contactDetails: `Mobile: ${(state.request!.contactFields as { mobile: string }).mobile}`,
+    contactFields: state.request!.contactFields,
     notes: "",
     source: "PHONE",
     equipmentNote: "",
@@ -314,7 +316,7 @@ async function createRequest(page: Page) {
   await page.getByRole("button", { name: "New request" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Customer name").fill("Kiwi Cafe");
-  await form.getByLabel("Contact details").fill("Jo, 021 000 000");
+  await form.getByLabel("Mobile").fill("021 000 000");
   await form.getByLabel("Site address").fill("1 Queen Street, Auckland");
   await form.getByLabel("Reported issue").fill("Heat pump is not cooling");
   return form;

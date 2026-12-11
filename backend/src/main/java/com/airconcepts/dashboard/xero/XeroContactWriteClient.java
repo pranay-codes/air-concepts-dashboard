@@ -15,7 +15,7 @@ import org.springframework.web.client.RestClient;
  * is an unknown outcome. Not verified against a Xero organisation (docs/spikes/sr-xero-contact-create.md).
  */
 public class XeroContactWriteClient {
-  public record NewContact(String name, String email, String phone) {
+  public record NewContact(String name, String email, String phone, String mobile) {
     @Override public String toString() { return "NewContact[redacted]"; }
   }
 
@@ -47,7 +47,10 @@ public class XeroContactWriteClient {
     var fields = new LinkedHashMap<String, Object>();
     fields.put("Name", contact.name());
     if (contact.email() != null) fields.put("EmailAddress", contact.email());
-    if (contact.phone() != null) fields.put("Phones", List.of(Map.of("PhoneType", "DEFAULT", "PhoneNumber", contact.phone())));
+    var phones = new ArrayList<Map<String, String>>();
+    if (contact.phone() != null) phones.add(Map.of("PhoneType", "DEFAULT", "PhoneNumber", contact.phone()));
+    if (contact.mobile() != null) phones.add(Map.of("PhoneType", "MOBILE", "PhoneNumber", contact.mobile()));
+    if (!phones.isEmpty()) fields.put("Phones", phones);
     pacer.await(access.tenantId());
     try {
       var response = XeroReadErrors.call(() -> api.put().uri("/api.xro/2.0/Contacts")

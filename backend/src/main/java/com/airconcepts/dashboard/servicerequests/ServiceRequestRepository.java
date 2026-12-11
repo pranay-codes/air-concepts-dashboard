@@ -22,7 +22,7 @@ public class ServiceRequestRepository {
       UUID xeroContactId, UUID contactTenantId, String contactName, String shortCode, ServiceRequestPerson owner,
       ServiceRequestPerson actionOwner, String status, String nextAction, Set<String> attention, int otherQuotes,
       int otherJobs, Instant statusEnteredAt, LocalDate overdueAfter, String closeReason, String closingNote,
-      Instant closedAt, Instant createdAt, int version) {
+      Instant closedAt, Instant createdAt, int version, ServiceRequestContactFields contactFields) {
     public boolean closed() { return "CLOSED".equals(status); }
   }
 
@@ -51,7 +51,7 @@ public class ServiceRequestRepository {
       select r.*,e.display_name entity_name,
         o.display_name owner_name,o.active owner_active,
         a.display_name action_owner_name,a.active action_owner_active,
-        contact.name contact_name,
+        contact.name xero_contact_name,
         case when c.tenant_id=r.contact_tenant_id then c.xero_short_code end short_code
       from public.service_requests r
       join public.entities e on e.id=r.entity_id
@@ -65,12 +65,14 @@ public class ServiceRequestRepository {
   private static final RowMapper<Row> ROW = (r, n) -> new Row(uuid(r, "id"), uuid(r, "entity_id"), r.getString("entity_name"),
       r.getString("reference"), r.getString("customer_name"), r.getString("contact_details"), r.getString("site_address"),
       r.getString("issue_description"), r.getString("notes"), r.getString("source"), r.getString("equipment_note"),
-      date(r, "preferred_date"), uuid(r, "xero_contact_id"), uuid(r, "contact_tenant_id"), r.getString("contact_name"),
+      date(r, "preferred_date"), uuid(r, "xero_contact_id"), uuid(r, "contact_tenant_id"), r.getString("xero_contact_name"),
       r.getString("short_code"), person(r, "owner_id", "owner_name", "owner_active"),
       person(r, "action_owner_id", "action_owner_name", "action_owner_active"), r.getString("status"),
       r.getString("next_action"), codes(r, "attention_codes"), r.getInt("other_quotes"), r.getInt("other_jobs"),
       instant(r, "status_entered_at"), date(r, "overdue_after"), r.getString("close_reason"), r.getString("closing_note"),
-      instant(r, "closed_at"), instant(r, "created_at"), r.getInt("version"));
+      instant(r, "closed_at"), instant(r, "created_at"), r.getInt("version"),
+      new ServiceRequestContactFields(r.getString("contact_name"), r.getString("contact_email"), r.getString("contact_phone"),
+          r.getString("contact_mobile")));
 
   public Optional<Row> find(UUID id) { return jdbc.query(SELECT + " where r.id=?", ROW, id).stream().findFirst(); }
 
@@ -174,10 +176,12 @@ public class ServiceRequestRepository {
   public void insert(UUID id, ServiceRequestDraft d, String reference, UUID owner, UUID contactTenant, UUID actor, String hash) {
     jdbc.update("""
         insert into public.service_requests(id,entity_id,reference,customer_name,contact_details,site_address,issue_description,
-          notes,source,equipment_note,preferred_date,xero_contact_id,contact_tenant_id,owner_id,action_owner_id,created_by,request_hash)
-        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          notes,source,equipment_note,preferred_date,xero_contact_id,contact_tenant_id,owner_id,action_owner_id,created_by,request_hash,
+          contact_name,contact_email,contact_phone,contact_mobile)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, id, d.entityId(), reference, d.customerName(), d.contactDetails(), d.siteAddress(), d.issueDescription(), d.notes(),
-        d.source().name(), d.equipmentNote(), sqlDate(d.preferredDate()), d.xeroContactId(), contactTenant, owner, owner, actor, hash);
+        d.source().name(), d.equipmentNote(), sqlDate(d.preferredDate()), d.xeroContactId(), contactTenant, owner, owner, actor, hash,
+        d.contactFields().name(), d.contactFields().email(), d.contactFields().phone(), d.contactFields().mobile());
   }
 
   public boolean sameCreate(UUID id, UUID actor, String hash) {
@@ -189,10 +193,12 @@ public class ServiceRequestRepository {
   public int update(UUID id, ServiceRequestDraft d, UUID owner, UUID contactTenant, int version) {
     return jdbc.update("""
         update public.service_requests set customer_name=?,contact_details=?,site_address=?,issue_description=?,notes=?,source=?,
-          equipment_note=?,preferred_date=?,xero_contact_id=?,contact_tenant_id=?,owner_id=?,version=version+1,updated_at=now()
+          equipment_note=?,preferred_date=?,xero_contact_id=?,contact_tenant_id=?,owner_id=?,contact_name=?,contact_email=?,
+          contact_phone=?,contact_mobile=?,version=version+1,updated_at=now()
         where id=? and version=?
         """, d.customerName(), d.contactDetails(), d.siteAddress(), d.issueDescription(), d.notes(), d.source().name(),
-        d.equipmentNote(), sqlDate(d.preferredDate()), d.xeroContactId(), contactTenant, owner, id, version);
+        d.equipmentNote(), sqlDate(d.preferredDate()), d.xeroContactId(), contactTenant, owner,
+        d.contactFields().name(), d.contactFields().email(), d.contactFields().phone(), d.contactFields().mobile(), id, version);
   }
 
   public int linkContact(UUID id, UUID contact, UUID tenant) {

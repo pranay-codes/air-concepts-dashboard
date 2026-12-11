@@ -59,8 +59,10 @@ class ServiceRequestContactServiceTest {
     when(repo.find(id)).thenReturn(Optional.of(new ServiceRequestRepository.Row(id, entity, "Services", "SR-0001",
         "Kiwi Cafe", "Jo\njo@example.invalid\n021 000 000", "1 Queen Street", "No cooling", "", "PHONE", "", null, contact,
         contact == null ? null : tenant, null, null, null, null, "NEW", "ARRANGE_ASSESSMENT", Set.of(), 0, 0, NOW, null, null,
-        null, null, NOW, 2)));
+        null, null, NOW, 2, fields)));
   }
+
+  ServiceRequestContactFields fields = ServiceRequestContactFields.EMPTY;
 
   static XeroContactClient.Contact found(String name) {
     return new XeroContactClient.Contact(UUID.randomUUID(), name, null, null, null, null, null, null);
@@ -121,6 +123,14 @@ class ServiceRequestContactServiceTest {
     order.verify(operations).succeed(any(), eq(created), eq(NOW));
     order.verify(cache).remember(eq(finance), eq(access), any());
     order.verify(repo).linkContact(id, created, tenant);
+  }
+
+  @Test void srFr27_sendsEmailPhoneAndMobileSeparately() {
+    fields = new ServiceRequestContactFields("Jo", "jo@example.invalid", "09 000 0000", "021 000 000");
+    stored(null);
+    create(false);
+    verify(writer).create(eq(access), eq(new XeroContactWriteClient.NewContact("Kiwi Cafe", "jo@example.invalid",
+        "09 000 0000", "021 000 000")), any());
   }
 
   @Test void srInt05_aRejectionIsRecordedAsFailed() {

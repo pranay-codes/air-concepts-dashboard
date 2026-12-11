@@ -32,6 +32,7 @@ export const summary: RequestSummary = {
 export const detail: RequestDetail = {
   summary,
   contactDetails: "Jo, 021 000 000",
+  contactFields: { name: "", email: "", phone: "", mobile: "" },
   notes: "Side door",
   source: "PHONE",
   equipmentNote: "Rooftop unit",

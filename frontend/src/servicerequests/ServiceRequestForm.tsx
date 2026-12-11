@@ -43,9 +43,10 @@ function Field({
   );
 }
 
+const noContact = { name: "", email: "", phone: "", mobile: "" };
+
 const required = {
   customerName: "Enter the customer name.",
-  contactDetails: "Enter the contact details.",
   siteAddress: "Enter the site address.",
   issueDescription: "Describe the reported issue.",
 } as const;
@@ -75,7 +76,11 @@ export function ServiceRequestForm({
   const [draft, setDraft] = useState<RequestDraft>(() => ({
     entityId: existing?.summary.entityId ?? entityId,
     customerName: existing?.summary.customerName ?? "",
-    contactDetails: existing?.contactDetails ?? "",
+    contactDetails:
+      existing && !Object.values(existing.contactFields).some(Boolean)
+        ? existing.contactDetails
+        : "",
+    contactFields: existing?.contactFields ?? noContact,
     siteAddress: existing?.summary.siteAddress ?? "",
     issueDescription: existing?.summary.issueDescription ?? "",
     notes: existing?.notes ?? "",
@@ -141,10 +146,21 @@ export function ServiceRequestForm({
     lookup.site.length >= 5 || !!lookup.contactId,
   );
 
-  const problems: Partial<Record<keyof typeof required, string>> = {};
+  const problems: Partial<Record<keyof typeof required | "contact" | "email", string>> = {};
   for (const key of Object.keys(required) as (keyof typeof required)[])
     if (!draft[key].trim()) problems[key] = required[key];
+  const { name, email, phone, mobile } = draft.contactFields;
+  const reachable = [email, phone, mobile].some((value) => value.trim());
+  // An older request may keep its text, but once any field is filled it needs a way to reach them.
+  if (!reachable && (name.trim() || !draft.contactDetails))
+    problems.contact = "Enter an email, phone or mobile number.";
+  if (email.trim() && !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(email.trim()))
+    problems.email = "Enter a valid email address.";
   const errors = submitted ? problems : {};
+
+  function changeContact(patch: Partial<RequestDraft["contactFields"]>) {
+    change({ contactFields: { ...draft.contactFields, ...patch } });
+  }
 
   function chooseContact(details: ScheduleContactDetails) {
     if (details.entityId !== draft.entityId) return;
@@ -152,7 +168,13 @@ export function ServiceRequestForm({
     change({
       xeroContactId: details.id,
       customerName: details.name,
-      contactDetails: details.contactDetails,
+      contactDetails: "",
+      contactFields: {
+        name: details.contactName,
+        email: details.email,
+        phone: details.phone,
+        mobile: details.mobile,
+      },
       siteAddress: details.streetAddress || draft.siteAddress,
     });
   }
@@ -212,7 +234,12 @@ export function ServiceRequestForm({
                       entityId: event.target.value,
                       ownerId: null,
                       ...(draft.xeroContactId
-                        ? { xeroContactId: null, customerName: "", contactDetails: "" }
+                        ? {
+                            xeroContactId: null,
+                            customerName: "",
+                            contactDetails: "",
+                            contactFields: noContact,
+                          }
                         : {}),
                     });
                   }}
@@ -255,17 +282,57 @@ export function ServiceRequestForm({
               />
             )}
           </Field>
-          <Field label="Contact details" error={errors.contactDetails}>
+          <Field label="Contact name (optional)">
             {(props) => (
-              <textarea
+              <input
                 {...props}
-                rows={3}
-                maxLength={2000}
-                value={draft.contactDetails}
-                onChange={(event) => change({ contactDetails: event.target.value })}
+                maxLength={255}
+                value={draft.contactFields.name}
+                onChange={(event) => changeContact({ name: event.target.value })}
               />
             )}
           </Field>
+          <div className="request-wide request-contact">
+            {draft.contactDetails ? (
+              <p className="request-text">
+                Saved contact details: {draft.contactDetails}
+                {"\n"}Filling in the fields below replaces this text.
+              </p>
+            ) : null}
+            <Field label="Email" error={errors.email ?? errors.contact}>
+              {(props) => (
+                <input
+                  {...props}
+                  type="email"
+                  maxLength={255}
+                  value={draft.contactFields.email}
+                  onChange={(event) => changeContact({ email: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Phone">
+              {(props) => (
+                <input
+                  {...props}
+                  type="tel"
+                  maxLength={50}
+                  value={draft.contactFields.phone}
+                  onChange={(event) => changeContact({ phone: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Mobile">
+              {(props) => (
+                <input
+                  {...props}
+                  type="tel"
+                  maxLength={50}
+                  value={draft.contactFields.mobile}
+                  onChange={(event) => changeContact({ mobile: event.target.value })}
+                />
+              )}
+            </Field>
+          </div>
           <Field label="Site address" error={errors.siteAddress}>
             {(props) => (
               <textarea

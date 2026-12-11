@@ -16,6 +16,16 @@
 .request-wide {
   grid-column: 1 / -1;
 }
+.request-contact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.request-contact > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .request-field {
   display: flex;
   flex-direction: column;

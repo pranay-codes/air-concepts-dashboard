@@ -39,10 +39,13 @@ export type RequestPage = {
   more: boolean;
   counts: RequestCounts;
 };
+export type ContactFields = { name: string; email: string; phone: string; mobile: string };
 export type RequestDraft = {
   entityId: string;
   customerName: string;
+  /** Only the text of a request recorded before the fields below; the server rebuilds it from them. */
   contactDetails: string;
+  contactFields: ContactFields;
   siteAddress: string;
   issueDescription: string;
   notes: string;
@@ -111,6 +114,7 @@ export type RequestCapabilities = {
 export type RequestDetail = {
   summary: RequestSummary;
   contactDetails: string;
+  contactFields: ContactFields;
   notes: string;
   source: RequestSource;
   equipmentNote: string;
@@ -223,6 +227,7 @@ export const isPage = (v: unknown): v is RequestPage =>
 export const isDetail = (v: unknown): v is RequestDetail =>
   isRecord(v) &&
   isSummary(v.summary) &&
+  isRecord(v.contactFields) &&
   list(v.appointments, (a) => strings(a.id, a.kind, a.status, a.startsAt)) &&
   list(v.quotes, (q) => strings(q.id, q.quoteNumber)) &&
   list(v.jobs, (j) => strings(j.id, j.vworkJobId)) &&

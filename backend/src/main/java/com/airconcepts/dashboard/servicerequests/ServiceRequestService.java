@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class ServiceRequestService {
   static final int PAGE_SIZE = 50;
   private static final int CHOICE_LIMIT = 20, TIMELINE_LIMIT = 200, MY_WORK_LIMIT = 100;
+  private static final String NO_CONTACT = "Enter an email, phone or mobile number.";
+  private static final Pattern EMAIL = Pattern.compile("[^\\s<>,;@]+@[^\\s<>,;@]+\\.[^\\s<>,;@]+");
 
   private final ServiceRequestRepository repo;
   private final ServiceRequestRefresher refresher;
@@ -301,7 +304,7 @@ public class ServiceRequestService {
         row.closeReason() == null ? null : ServiceRequestCloseReason.valueOf(row.closeReason()), row.closingNote(), row.closedAt(),
         repo.appointments(row.entityId(), row.id()), quotes, repo.jobs(row.entityId(), row.id()), history,
         new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(),
-            contactCreation && manager && !row.closed() && row.xeroContactId() == null));
+            contactCreation && manager && !row.closed() && row.xeroContactId() == null), row.contactFields());
   }
 
   static ServiceRequestSummary summary(ServiceRequestRepository.Row row, LocalDate today) {
@@ -354,10 +357,18 @@ public class ServiceRequestService {
 
   private static ServiceRequestDraft normalise(ServiceRequestDraft d) {
     return new ServiceRequestDraft(d.entityId(), required(d.customerName(), "Enter the customer name."),
-        required(d.contactDetails(), "Enter the contact details."), required(d.siteAddress(), "Enter the site address."),
+        contactDetails(d), required(d.siteAddress(), "Enter the site address."),
         required(d.issueDescription(), "Describe the reported issue."), text(d.notes()),
         d.source() == null ? ServiceRequestSource.PHONE : d.source(), text(d.equipmentNote()), d.preferredDate(), d.ownerId(),
-        d.xeroContactId(), d.version());
+        d.xeroContactId(), d.version(), d.contactFields());
+  }
+
+  private static String contactDetails(ServiceRequestDraft d) {
+    var fields = d.contactFields();
+    if (fields.empty()) return required(d.contactDetails(), NO_CONTACT);
+    if (fields.email().isEmpty() && fields.phone().isEmpty() && fields.mobile().isEmpty()) throw invalid(NO_CONTACT);
+    if (!fields.email().isEmpty() && !EMAIL.matcher(fields.email()).matches()) throw invalid("Enter a valid email address.");
+    return fields.summary();
   }
 
   private static String required(String value, String message) {

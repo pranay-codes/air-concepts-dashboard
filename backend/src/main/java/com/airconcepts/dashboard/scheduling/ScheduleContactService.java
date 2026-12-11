@@ -13,8 +13,12 @@ import org.springframework.stereotype.Service;
 public class ScheduleContactService {
   @io.swagger.v3.oas.annotations.media.Schema(name="ScheduleContactOption",requiredProperties={"id","name"})
   public record Option(UUID id,String name) {}
-  @io.swagger.v3.oas.annotations.media.Schema(name="ScheduleContactDetails",requiredProperties={"id","entityId","name","contactDetails","streetAddress","postalAddress","fetchedAt"})
-  public record Details(UUID id,UUID entityId,String name,String contactDetails,String streetAddress,String postalAddress,Instant fetchedAt) {
+  @io.swagger.v3.oas.annotations.media.Schema(name="ScheduleContactDetails",requiredProperties={"id","entityId","name","contactDetails","streetAddress","postalAddress","fetchedAt","contactName","email","phone","mobile"})
+  public record Details(UUID id,UUID entityId,String name,String contactDetails,String streetAddress,String postalAddress,Instant fetchedAt,
+      String contactName,String email,String phone,String mobile) {
+    public Details(UUID id,UUID entityId,String name,String contactDetails,String streetAddress,String postalAddress,Instant fetchedAt){
+      this(id,entityId,name,contactDetails,streetAddress,postalAddress,fetchedAt,"","","","");
+    }
     @Override public String toString(){return "ScheduleContactDetails[redacted]";}
   }
   private final XeroConnectionService connections;private final XeroContactClient contacts;
@@ -30,7 +34,8 @@ public class ScheduleContactService {
     SchedulePolicy.active(user);var access=access(user,entity);var contact=contacts.detail(access,id);
     same(access,access(user,entity));
     if(contact==null||!id.equals(contact.id())||contact.name()==null||contact.name().isBlank())throw new ApiFailure(HttpStatus.BAD_GATEWAY,"XERO_INVALID_RESPONSE","Xero returned incomplete contact details.");
-    var result=new Details(id,entity,contact.name(),details(contact),address(contact,"STREET"),address(contact,"POBOX"),clock.instant());
+    var result=new Details(id,entity,contact.name(),details(contact),address(contact,"STREET"),address(contact,"POBOX"),clock.instant(),
+        contactName(contact),email(contact),phone(contact,"DEFAULT","DDI"),phone(contact,"MOBILE"));
     repo.remember(user,access,result);return result;
   }
   private TenantAccess access(CurrentUser user,UUID entity){var access=connections.authorisedAccess(user,entity);XeroScopes.require(access.grantedScopes(),XeroScopes.CONTACTS_READ);return access;}
@@ -41,6 +46,22 @@ public class ScheduleContactService {
     if(contact.persons()!=null)for(var person:contact.persons()){String value=join(person.firstName(),person.lastName(),person.email());if(!value.isBlank())result.add(value);}
     if(contact.phones()!=null)for(var phone:contact.phones())if(phone.number()!=null&&!phone.number().isBlank()&&!"FAX".equalsIgnoreCase(phone.type()))result.add(join(phone.countryCode(),phone.areaCode(),phone.number()));
     return String.join("\n",result);
+  }
+  private static String contactName(XeroContactClient.Contact contact){
+    String name=join(contact.firstName(),contact.lastName());
+    if(name.isEmpty()&&contact.persons()!=null)for(var person:contact.persons()){name=join(person.firstName(),person.lastName());if(!name.isEmpty())break;}
+    return name;
+  }
+  private static String email(XeroContactClient.Contact contact){
+    String email=join(contact.email());
+    if(email.isEmpty()&&contact.persons()!=null)for(var person:contact.persons()){email=join(person.email());if(!email.isEmpty())break;}
+    return email;
+  }
+  /** The first number of the earliest listed type that has one. */
+  private static String phone(XeroContactClient.Contact contact,String... types){
+    if(contact.phones()!=null)for(String type:types)for(var phone:contact.phones())
+      if(type.equalsIgnoreCase(phone.type())&&!join(phone.number()).isEmpty())return join(phone.countryCode(),phone.areaCode(),phone.number());
+    return "";
   }
   private static String address(XeroContactClient.Contact contact,String type){
     if(contact.addresses()!=null)for(var a:contact.addresses())if(type.equalsIgnoreCase(a.type())){
