@@ -364,7 +364,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
 
   await nav(page, "Requests").click();
   await page.getByRole("button", { name: "Open SR-0001" }).click();
-  await expect(page.getByText("Prepare the quote")).toBeVisible();
+  await expect(page.getByText("Prepare and send the quote")).toBeVisible();
   for (const [type, record] of [
     ["QUOTE", /QU-0023/],
     ["JOB", /JOB-104/],
