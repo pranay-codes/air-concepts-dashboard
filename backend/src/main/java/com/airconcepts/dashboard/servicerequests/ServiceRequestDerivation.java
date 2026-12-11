@@ -148,13 +148,15 @@ public final class ServiceRequestDerivation {
     }
     String outcome = latestCompleted == null ? null : latestCompleted.outcome();
 
-    boolean unmatchedQuote = input.quotes().stream().anyMatch(q -> !q.linkedVisit());
+    boolean unmatchedQuote = input.quotes().stream().anyMatch(q -> !q.linkedVisit() && !q.hasJob()
+        && (!"CLOSED".equals(q.stage()) || decision));
     if (decision && unmatchedQuote && live.stream().allMatch(b -> b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE))
       return result(QUOTE_DECISION, DECIDE_QUOTE, owner, flags, people, 0, 0, false);
     if (!live.isEmpty()) {
       var primary = live.stream().min(Comparator.comparingInt((Branch b) ->
           b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE && !unmatchedQuote
-              ? RANK.indexOf(QUOTE_OUT) - 1 : RANK.indexOf(b.status()))).orElseThrow();
+              ? RANK.indexOf(QUOTE_OUT) * 2 - 1
+              : RANK.indexOf(b.status()) * 2 + (b.kind() == Kind.VISIT ? 1 : 0))).orElseThrow();
       var others = new ArrayList<>(live);
       others.remove(primary);
       return result(primary.status(), primary.action(), primary.person(), flags, people,

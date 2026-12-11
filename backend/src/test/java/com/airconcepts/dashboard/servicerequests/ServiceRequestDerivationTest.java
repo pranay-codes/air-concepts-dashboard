@@ -126,6 +126,13 @@ class ServiceRequestDerivationTest {
     assertThat(result.actionOwnerId()).isEqualTo(TECH);
   }
 
+  @Test void srFr08_quoteWithAJobDoesNotMaskAnUnrelatedAwaitingAssessment() {
+    var historical = new QuoteBranch("ACCEPTED", "JOB_CREATED", null, true, true, SELLER, null);
+    var result = derive(List.of(visit("AWAITING_QUOTE", "QUOTE_NEEDED")), List.of(historical), List.of());
+    assertThat(result.status()).isEqualTo(AWAITING_QUOTE);
+    assertThat(result.actionOwnerId()).isEqualTo(TECH);
+  }
+
   @Test void srFr18_declinedOrDeletedQuoteNeedsADecisionAndStaysOpen() {
     for (var status : List.of("DECLINED", "DELETED")) {
       var result = quotes(new QuoteBranch(status, "CLOSED", "LOST", false, false, SELLER, null));

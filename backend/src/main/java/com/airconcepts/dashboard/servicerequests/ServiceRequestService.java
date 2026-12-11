@@ -209,10 +209,10 @@ public class ServiceRequestService {
 
   @Transactional
   public ServiceRequestDetail link(CurrentUser user, UUID id, ServiceRequestLinkAction body) {
-    repo.lockScheduling();
     var row = require(user, id);
     ServiceRequestPolicy.edit(user, serviceManager(user, row.entityId()));
     open(row);
+    repo.lockScheduling();
     var target = target(row, body.type(), body.recordId());
     if (id.equals(target.requestId())) return detail(user, row);
     if (row.version() != body.version()) throw changed();
@@ -254,10 +254,10 @@ public class ServiceRequestService {
 
   @Transactional
   public ServiceRequestDetail unlink(CurrentUser user, UUID id, ServiceRequestLinkAction body) {
-    repo.lockScheduling();
     var row = require(user, id);
     ServiceRequestPolicy.manage(user);
     open(row);
+    repo.lockScheduling();
     var target = target(row, body.type(), body.recordId());
     if (target.requestId() == null) return detail(user, row);
     if (!id.equals(target.requestId())) throw recordUnavailable();
