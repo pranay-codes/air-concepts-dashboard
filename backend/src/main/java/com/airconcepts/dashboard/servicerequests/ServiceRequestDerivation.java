@@ -42,8 +42,8 @@ public final class ServiceRequestDerivation {
   private record Branch(Kind kind, ServiceRequestStatus status, ServiceRequestAction action, UUID person) {}
 
   /** The order in which live branches need a person; the first match is shown. */
-  private static final List<ServiceRequestStatus> RANK = List.of(READY_TO_INVOICE, JOB_TO_CREATE, JOB_TO_SCHEDULE,
-      AWAITING_QUOTE, INVOICE_DRAFT, QUOTE_OUT, ASSESSMENT_SCHEDULED, JOB_SCHEDULED, INVOICED);
+  private static final List<ServiceRequestStatus> RANK = List.of(READY_TO_INVOICE, JOB_TO_SCHEDULE, INVOICE_DRAFT,
+      JOB_SCHEDULED, INVOICED, JOB_TO_CREATE, AWAITING_QUOTE, QUOTE_OUT, ASSESSMENT_SCHEDULED);
 
   public static Result derive(Input input) {
     var people = input.people();
@@ -116,6 +116,9 @@ public final class ServiceRequestDerivation {
         live.add(new Branch(Kind.QUOTE, JOB_TO_CREATE, CREATE_JOB, serviceManager));
       } else if ("SENT".equals(quote.xeroStatus()) && quote.expiry() != null && quote.expiry().isBefore(input.today())) {
         deadQuotes++;
+      } else if ("DRAFT".equals(quote.xeroStatus())) {
+        activeQuotes++;
+        live.add(new Branch(Kind.QUOTE, AWAITING_QUOTE, PREPARE_QUOTE, person(people, quote.ownerId(), owner)));
       } else {
         activeQuotes++;
         live.add(new Branch(Kind.QUOTE, QUOTE_OUT, FOLLOW_UP_QUOTE, person(people, quote.ownerId(), owner)));
@@ -130,8 +133,10 @@ public final class ServiceRequestDerivation {
       switch (visit.status()) {
         case "SCHEDULED" -> live.add(new Branch(Kind.VISIT, ASSESSMENT_SCHEDULED, COMPLETE_VISIT,
             person(people, visit.responsibleId(), owner)));
-        case "AWAITING_QUOTE" -> live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
-            person(people, visit.responsibleId(), owner)));
+        case "AWAITING_QUOTE" -> {
+          if (input.quotes().isEmpty()) live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
+              person(people, visit.responsibleId(), owner)));
+        }
         case "COMPLETED" -> {
           if (latestCompleted == null || visit.startsAt().isAfter(latestCompleted.startsAt())) latestCompleted = visit;
         }

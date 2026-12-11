@@ -218,6 +218,8 @@ public class ServiceRequestService {
     var chain = new ArrayList<ServiceRequestRepository.Linkable>();
     collect(row, target, chain);
     for (var record : chain) repo.setLink(record.type(), row.entityId(), record.id(), id);
+    if (body.type() == ServiceRequestRecordType.QUOTE)
+      repo.matchOnlyAwaitingVisit(row.entityId(), id, target.id(), actor(user));
     if (repo.bump(id, body.version()) != 1) throw changed();
     repo.event(row.entityId(), id, actor(user), "LINKED", Map.of(),
         Map.of("type", body.type().name(), "recordId", body.recordId().toString()));
@@ -264,6 +266,7 @@ public class ServiceRequestService {
         repo.setLink(ServiceRequestRecordType.APPOINTMENT, entity, target.id(), null);
       }
       case QUOTE -> {
+        repo.detachQuoteFromVisits(entity, id, target.id());
         repo.setLink(ServiceRequestRecordType.QUOTE, entity, target.id(), null);
         if (target.vworkJobId() != null) {
           repo.jobForQuote(entity, target.vworkJobId()).filter(job -> id.equals(job.requestId())).ifPresent(job -> removeJob(row, job.id()));

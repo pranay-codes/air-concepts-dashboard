@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- A service request is the root for multiple appointments, quotes, vWork jobs and invoices. When linking a quote directly to a request with exactly one appointment awaiting a quote, link it to that appointment; with several awaiting appointments, leave them unchanged until identified (human clarification, 12 December 2026).
 - For the service request PR review, use best judgement for remaining workflow decisions and add the reviewed changes to the existing PR (human instruction, 11 December 2026).
 - Scheduled items can optionally link a same-entity Xero contact to populate the address and contact details; keep the appointment site address editable (human instruction and clarification, 10 December 2026).
 - For scheduling, assign one worker per operational job and keep the same worker for every work period (human scope change and clarification, 10 December 2026).

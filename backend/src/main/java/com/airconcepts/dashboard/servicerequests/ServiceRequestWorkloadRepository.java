@@ -35,7 +35,9 @@ public class ServiceRequestWorkloadRepository {
           where r.entity_id in (%1$s) and r.status<>'CLOSED'
           union all
           select 'QUOTE_FOLLOW_UP',w.id,w.entity_id,e.display_name,w.quote_number,w.customer_name,
-            case w.stage when 'TO_SCHEDULE' then 'CREATE_JOB' else 'FOLLOW_UP_QUOTE' end,
+            case when w.stage='TO_SCHEDULE' then 'CREATE_JOB'
+                 when w.service_request_id is not null and w.xero_quote_status='DRAFT' then 'PREPARE_QUOTE'
+                 else 'FOLLOW_UP_QUOTE' end,
             w.owner_id,w.stage_entered_at,case when w.stage='QUOTED' then w.follow_up_date end,null::int,r.id,r.reference,null::text
           from public.work_items w
           join public.entities e on e.id=w.entity_id and e.archived_at is null

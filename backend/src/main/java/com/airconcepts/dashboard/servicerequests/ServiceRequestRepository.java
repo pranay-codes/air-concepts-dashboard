@@ -326,6 +326,41 @@ public class ServiceRequestRepository {
 
   // ---- derivation inputs
 
+  /** A directly linked quote can satisfy one unambiguous assessment; never guess between visits. */
+  public void matchOnlyAwaitingVisit(UUID entity, UUID request, UUID quote, UUID actor) {
+    var visits = jdbc.queryForList("""
+        select id from public.schedule_entries
+        where entity_id=? and service_request_id=? and kind='QUOTING' and status='AWAITING_QUOTE'
+        order by id for update
+        """, UUID.class, entity, request);
+    if (visits.size() != 1) return;
+    UUID visit = visits.getFirst();
+    int changed = jdbc.update("""
+        update public.schedule_entries set status='QUOTED',quote_item_id=?,version=version+1,updated_at=now()
+        where id=? and status='AWAITING_QUOTE'
+          and not exists (select 1 from public.schedule_entries where entity_id=? and quote_item_id=?)
+        """, quote, visit, entity, quote);
+    if (changed == 0) return;
+    jdbc.update("update public.schedule_preparation_tasks set status='COMPLETED',closed_at=now() where entry_id=? and status='OUTSTANDING'", visit);
+    jdbc.update("""
+        insert into public.schedule_events(entry_id,actor_id,event_type,before_value,after_value)
+        values (?,?,'QUOTE_LINKED',jsonb_build_object('status','AWAITING_QUOTE'),
+          jsonb_build_object('status','QUOTED','quoteItemId',cast(? as text)))
+        """, visit, actor, quote);
+  }
+
+  /** Removing a quote restores the preparation task of visits that referred to that quote. */
+  public void detachQuoteFromVisits(UUID entity, UUID request, UUID quote) {
+    var visits = jdbc.queryForList("""
+        update public.schedule_entries set status='AWAITING_QUOTE',quote_item_id=null,version=version+1,updated_at=now()
+        where entity_id=? and service_request_id=? and status='QUOTED' and quote_item_id=? returning id
+        """, UUID.class, entity, request, quote);
+    for (UUID visit : visits) jdbc.update("""
+        update public.schedule_preparation_tasks set status='OUTSTANDING',closed_at=null
+        where entry_id=? and status='COMPLETED'
+        """, visit);
+  }
+
   /** Carries a quote's request onto its vWork job, and a job's request onto its work periods (SR-FR-07). */
   public void inherit(List<UUID> entities) {
     String in = marks(entities.size());

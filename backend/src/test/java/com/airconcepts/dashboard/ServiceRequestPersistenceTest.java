@@ -311,6 +311,54 @@ class ServiceRequestPersistenceTest {
     assertThat(quoted.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_OUT);
   }
 
+  @Test void srFr08_directQuoteLinkAndRemovalUpdateTheOnlyAwaitingVisit() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "9a Direct quote Street");
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    UUID visit = UUID.randomUUID();
+    Instant start = NOW.plusSeconds(86400);
+    tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+        "021 000", "9a Direct quote Street", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
+        -1, null, null, id)));
+    tx.execute(s -> scheduling.complete(STANDARD, visit, 0, "QUOTE_NEEDED", "Compressor failed", false));
+    UUID quote = quote(A, "SENT", "QUOTED", null, null);
+    var linked = link(id, ServiceRequestRecordType.QUOTE, quote);
+    assertThat(linked.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_OUT);
+    assertThat(linked.appointments().getFirst().status()).isEqualTo("QUOTED");
+    assertThat(linked.appointments().getFirst().outcome()).isEqualTo("QUOTE_NEEDED");
+    assertThat(jdbc.queryForObject("select status from public.schedule_preparation_tasks where entry_id=?", String.class, visit))
+        .isEqualTo("COMPLETED");
+    var unlinked = tx.execute(s -> service.unlink(DIRECTOR, id,
+        new ServiceRequestLinkAction(linked.summary().version(), ServiceRequestRecordType.QUOTE, quote)));
+    assertThat(unlinked.summary().status()).isEqualTo(ServiceRequestStatus.AWAITING_QUOTE);
+    assertThat(unlinked.appointments().getFirst().outcome()).isEqualTo("QUOTE_NEEDED");
+    assertThat(jdbc.queryForObject("select status from public.schedule_preparation_tasks where entry_id=?", String.class, visit))
+        .isEqualTo("OUTSTANDING");
+  }
+
+  @Test void srFr08_directQuoteLinkDoesNotGuessBetweenAwaitingVisits() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "9b Multiple visits Street");
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    for (int n = 0; n < 2; n++) {
+      UUID visit = UUID.randomUUID();
+      Instant start = NOW.plusSeconds(86400L * (n + 1));
+      tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+          "021 000", "9b Multiple visits Street", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
+          -1, null, null, id)));
+      tx.execute(s -> scheduling.complete(STANDARD, visit, 0, "QUOTE_NEEDED", "Inspection needed", false));
+    }
+    var linked = link(id, ServiceRequestRecordType.QUOTE, quote(A, "SENT", "QUOTED", null, null));
+    assertThat(linked.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_OUT);
+    assertThat(linked.appointments()).hasSize(2).allSatisfy(visit -> {
+      assertThat(visit.status()).isEqualTo("AWAITING_QUOTE");
+      assertThat(visit.quoteItemId()).isNull();
+      assertThat(visit.outcome()).isEqualTo("QUOTE_NEEDED");
+    });
+  }
+
   @Test void srFr13_aVisitThatNeedsNoQuoteCompletesAndWaitsForClosure() {
     UUID id = UUID.randomUUID();
     create(A, id, "10 Resolved Street");

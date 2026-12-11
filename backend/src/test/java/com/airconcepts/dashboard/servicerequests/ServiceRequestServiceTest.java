@@ -192,6 +192,7 @@ class ServiceRequestServiceTest {
     when(repo.jobForQuote(entity, "9001")).thenReturn(Optional.of(
         new ServiceRequestRepository.Linkable(ServiceRequestRecordType.JOB, job, entity, null, null, null, "9001", true)));
     service.link(finance, id, new ServiceRequestLinkAction(0, ServiceRequestRecordType.QUOTE, quote));
+    verify(repo).matchOnlyAwaitingVisit(entity, id, quote, actor(finance));
     verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, id);
     verify(repo).setLink(ServiceRequestRecordType.JOB, entity, job, id);
     verify(refresher).refresh(List.of(id));
@@ -230,6 +231,7 @@ class ServiceRequestServiceTest {
     when(repo.jobForQuote(entity, "9001")).thenReturn(Optional.of(
         new ServiceRequestRepository.Linkable(ServiceRequestRecordType.JOB, job, entity, id, null, null, "9001", true)));
     service.unlink(finance, id, new ServiceRequestLinkAction(1, ServiceRequestRecordType.QUOTE, quote));
+    verify(repo).detachQuoteFromVisits(entity, id, quote);
     verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, null);
     verify(repo).setLink(ServiceRequestRecordType.JOB, entity, job, null);
     verify(repo).unlinkWorkPeriods(entity, job, id);

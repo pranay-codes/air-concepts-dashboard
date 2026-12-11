@@ -133,6 +133,23 @@ test("SR-FR-06 links a record of the same entity with the current version", asyn
   expect(serviceRequests.choices).toHaveBeenLastCalledWith("a", "QUOTE", "", expect.anything());
 });
 
+test("SR-FR-08 linking a quote refreshes the request status and next action", async () => {
+  const get = vi.fn().mockResolvedValueOnce(detail).mockResolvedValue({
+    ...detail,
+    summary: { ...detail.summary, status: "QUOTE_OUT", nextAction: "FOLLOW_UP_QUOTE" },
+  });
+  show(detail, { get });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Record type"), { target: { value: "QUOTE" } });
+  fireEvent.click(await within(dialog).findByRole("radio", { name: /QU-0023/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Link record" }));
+  expect(await screen.findByText("Quote with customer")).toBeInTheDocument();
+  expect(screen.getByText("Follow up the quote")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
 test("SR-FR-08 shows each record's number, customer and status badge", async () => {
   show(detail, {
     choices: vi.fn().mockResolvedValue({

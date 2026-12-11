@@ -64,6 +64,24 @@ class ServiceRequestRefresherTest {
     verify(repo, never()).applyDerived(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any());
   }
 
+  @Test void srFr08_syncedSentQuoteUpdatesStatusAndAction() {
+    stored("AWAITING_QUOTE", "PREPARE_QUOTE", false, LocalDate.of(2026, 12, 16));
+    when(repo.quoteBranches(List.of(id))).thenReturn(Map.of(id, List.of(
+        new ServiceRequestDerivation.QuoteBranch("SENT", "QUOTED", null, false, false, owner, null))));
+    refresher.refresh(List.of(id));
+    verify(repo).applyDerived(eq(id), eq("QUOTE_OUT"), eq("FOLLOW_UP_QUOTE"), eq(owner), any(), eq(0), eq(0), eq(NOW), any());
+    verify(repo).event(eq(entity), eq(id), isNull(), eq("STATUS_CHANGED"), any(), any());
+  }
+
+  @Test void srFr08_repeatingAnUnchangedSyncedQuoteDoesNotWriteOrCreateEvents() {
+    stored("QUOTE_OUT", "FOLLOW_UP_QUOTE", false, LocalDate.of(2026, 12, 16));
+    when(repo.quoteBranches(List.of(id))).thenReturn(Map.of(id, List.of(
+        new ServiceRequestDerivation.QuoteBranch("SENT", "QUOTED", null, false, false, owner, null))));
+    refresher.refresh(List.of(id));
+    verify(repo, never()).applyDerived(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any());
+    verify(repo, never()).event(any(), any(), any(), any(), any(), any());
+  }
+
   @Test void srInt04_refreshingReadsLocalRecordsOnlyAndDoesNothingForNoRequests() {
     refresher.refresh(List.of());
     refresher.refreshEntities(List.of());
