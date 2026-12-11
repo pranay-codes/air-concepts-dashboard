@@ -1,0 +1,338 @@
+import { useCallback, useState } from "react";
+import { apiMessage, isAccessFailure } from "../api/client";
+import type { Entity, Profile } from "../api/contracts";
+import type { DashboardApi } from "../api/dashboard";
+import { useResource } from "../api/useResource";
+import { useRefreshOnSync } from "../sync/syncRevision";
+import { Failure, Loading, Notice } from "../ui/Feedback";
+import { formatFetchTime } from "../ui/format";
+import { PageHeader } from "../ui/PageHeader";
+import type { ContactResult, RecordType } from "./contracts";
+import type { RequestBooking } from "./navigation";
+import { CloseRequestDialog, LinkRecordDialog } from "./RecordDialogs";
+import { RequestDetails } from "./RequestDetails";
+import { RequestRecords } from "./RequestRecords";
+import { ServiceRequestForm } from "./ServiceRequestForm";
+import { actionLabels, closeReasonLabels, daysText, flagLabels, statusLabels, who } from "./text";
+import "./serviceRequests.css";
+
+export type RequestRecordHandlers = {
+  onOpenQuote(entityId: string, itemId: string): void;
+  onOpenVworkJob(entityId: string, vworkJobId: string): void;
+  onOpenSchedule(entityId: string, entryId: string): void;
+  onBookVisit(booking: RequestBooking): void;
+};
+
+export function ServiceRequestDetail({
+  api,
+  profile,
+  entities,
+  requestId,
+  onBack,
+  onDirty,
+  onAccessDenied,
+  onOpenRequest,
+  onOpenQuote,
+  onOpenVworkJob,
+  onOpenSchedule,
+  onBookVisit,
+}: {
+  api: DashboardApi;
+  profile: Profile;
+  entities: Entity[];
+  requestId: string;
+  onBack(): void;
+  onDirty(value: boolean): void;
+  onAccessDenied(): void;
+  onOpenRequest(id: string): void;
+} & RequestRecordHandlers) {
+  const [dialog, setDialog] = useState<"edit" | "link" | "close" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [matches, setMatches] = useState<ContactResult["matches"] | null>(null);
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        const [detail, timeline] = await Promise.all([
+          api.serviceRequests!.get(requestId, signal),
+          api.serviceRequests!.timeline(requestId, signal),
+        ]);
+        return { detail, timeline };
+      } catch (failure) {
+        if (!signal.aborted && isAccessFailure(failure)) onAccessDenied();
+        throw failure;
+      }
+    },
+    [api, requestId, onAccessDenied],
+  );
+  const resource = useResource(
+    JSON.stringify(["service-request", profile.subject, profile.role, requestId]),
+    load,
+  );
+  useRefreshOnSync(resource.revalidate, null);
+
+  const back = (
+    <button type="button" className="text-button" onClick={onBack}>
+      ← Back to requests
+    </button>
+  );
+  if (!resource.data)
+    return (
+      <section>
+        {back}
+        {resource.error ? (
+          <Failure error={resource.error} onRetry={resource.refresh} label="Retry request" />
+        ) : (
+          <Loading label="Loading the request…" />
+        )}
+      </section>
+    );
+
+  const { detail, timeline } = resource.data;
+  const { summary, capabilities } = detail;
+  const closed = summary.status === "CLOSED";
+  const entityId = summary.entityId;
+
+  function done(text: string) {
+    setDialog(null);
+    setMessage(text);
+    setError("");
+    resource.refresh();
+  }
+
+  async function run(operation: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await operation();
+    } catch (failure) {
+      if (isAccessFailure(failure)) onAccessDenied();
+      setError(apiMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const reopen = () =>
+    run(async () => {
+      await api.serviceRequests!.reopen(summary.id, summary.version);
+      done("Request reopened.");
+    });
+
+  const unlink = (type: RecordType, recordId: string, label: string) => {
+    if (!window.confirm(`Remove ${label} from ${summary.reference}? The record itself is kept.`))
+      return;
+    void run(async () => {
+      await api.serviceRequests!.unlink(summary.id, summary.version, type, recordId);
+      done(`Removed ${label} from the request.`);
+    });
+  };
+
+  const createContact = (confirmNew: boolean) => {
+    if (
+      !window.confirm(
+        `Create "${summary.customerName}" as a new contact in the Xero organisation of ${summary.entityName}?`,
+      )
+    )
+      return;
+    void run(async () => {
+      const result = await api.serviceRequests!.createContact(
+        summary.id,
+        summary.version,
+        confirmNew,
+      );
+      if (result.outcome === "MATCHES_FOUND") {
+        setMatches(result.matches);
+        return;
+      }
+      setMatches(null);
+      done(
+        result.outcome === "CREATED"
+          ? "Customer created in Xero and linked."
+          : "Linked to the existing Xero contact.",
+      );
+    });
+  };
+
+  const linkMatch = (contactId: string) =>
+    void run(async () => {
+      // Resolving first records the contact against this entity's current Xero connection.
+      await api.resolveScheduleContact(entityId, contactId);
+      await api.serviceRequests!.save(summary.id, {
+        entityId,
+        customerName: summary.customerName,
+        contactDetails: detail.contactDetails,
+        siteAddress: summary.siteAddress,
+        issueDescription: summary.issueDescription,
+        notes: detail.notes,
+        source: detail.source,
+        equipmentNote: detail.equipmentNote,
+        preferredDate: detail.preferredDate,
+        ownerId: summary.owner?.id ?? null,
+        xeroContactId: contactId,
+        version: summary.version,
+      });
+      setMatches(null);
+      done("Linked to the existing Xero contact.");
+    });
+
+  function book() {
+    onBookVisit({
+      requestId: summary.id,
+      reference: summary.reference,
+      entityId,
+      customerName: summary.customerName,
+      contactDetails: detail.contactDetails,
+      siteAddress: summary.siteAddress,
+      description: summary.issueDescription,
+      contact: detail.contact
+        ? { id: detail.contact.id, name: detail.contact.name ?? summary.customerName }
+        : null,
+    });
+  }
+
+  return (
+    <section aria-labelledby="request-heading">
+      {back}
+      <PageHeader
+        title={`${summary.reference} · ${summary.customerName}`}
+        headingId="request-heading"
+        context={
+          <>
+            <strong>{summary.entityName}</strong> · {summary.siteAddress}
+          </>
+        }
+        actions={
+          <>
+            {!closed && capabilities.link ? (
+              <>
+                <button type="button" className="primary" onClick={book}>
+                  Book assessment visit
+                </button>
+                <button type="button" onClick={() => setDialog("link")}>
+                  Link a record
+                </button>
+              </>
+            ) : null}
+            {!closed && capabilities.edit ? (
+              <button type="button" onClick={() => setDialog("edit")}>
+                Edit request
+              </button>
+            ) : null}
+            {capabilities.close ? (
+              <button type="button" onClick={() => setDialog("close")}>
+                Close request
+              </button>
+            ) : null}
+            {capabilities.reopen ? (
+              <button type="button" disabled={busy} onClick={() => void reopen()}>
+                Reopen request
+              </button>
+            ) : null}
+          </>
+        }
+      />
+      {resource.error ? (
+        <Failure error={resource.error} onRetry={resource.refresh} label="Retry request" />
+      ) : null}
+      {error ? (
+        <p role="alert" className="notice error">
+          {error}
+        </p>
+      ) : null}
+      {message ? <Notice tone="success">{message}</Notice> : null}
+
+      <div className="card request-section">
+        <dl className="request-facts">
+          <div>
+            <dt>Status</dt>
+            <dd>
+              <span className="badge information">{statusLabels[summary.status]}</span>
+              <span className="supporting"> {daysText(summary.daysInStatus)}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>Next action</dt>
+            <dd>{actionLabels[summary.nextAction]}</dd>
+          </div>
+          <div>
+            <dt>With</dt>
+            <dd>{who(summary)}</dd>
+          </div>
+          <div>
+            <dt>Request owner</dt>
+            <dd>{summary.owner?.name ?? "Unassigned"}</dd>
+          </div>
+        </dl>
+        {summary.flags.length ? (
+          <p className="status-group">
+            {summary.flags.map((flag) => (
+              <span key={flag} className={`badge ${flag === "OVERDUE" ? "error" : "warning"}`}>
+                {flagLabels[flag]}
+              </span>
+            ))}
+          </p>
+        ) : null}
+        {closed ? (
+          <p>
+            Closed {formatFetchTime(detail.closedAt)}:{" "}
+            {detail.closeReason ? closeReasonLabels[detail.closeReason] : "No reason recorded"}.{" "}
+            {detail.closingNote}
+          </p>
+        ) : null}
+      </div>
+
+      <RequestDetails
+        detail={detail}
+        busy={busy}
+        matches={matches}
+        onCreateContact={createContact}
+        onLinkMatch={linkMatch}
+      />
+      <RequestRecords
+        detail={detail}
+        timeline={timeline}
+        busy={busy}
+        onUnlink={unlink}
+        onOpenQuote={onOpenQuote}
+        onOpenVworkJob={onOpenVworkJob}
+        onOpenSchedule={onOpenSchedule}
+        onOpenRequest={onOpenRequest}
+      />
+
+      {dialog === "edit" ? (
+        <ServiceRequestForm
+          api={api}
+          entities={entities}
+          entityId={entityId}
+          existing={detail}
+          onDirty={onDirty}
+          onAccessDenied={onAccessDenied}
+          onClose={() => setDialog(null)}
+          onSaved={() => done("Request saved.")}
+        />
+      ) : null}
+      {dialog === "link" ? (
+        <LinkRecordDialog
+          api={api}
+          request={detail}
+          onClose={() => setDialog(null)}
+          onLinked={() => done("Record linked.")}
+          onAccessDenied={onAccessDenied}
+        />
+      ) : null}
+      {dialog === "close" ? (
+        <CloseRequestDialog
+          api={api}
+          request={detail}
+          onClose={() => setDialog(null)}
+          onClosed={() => done("Request closed.")}
+          onAccessDenied={onAccessDenied}
+        />
+      ) : null}
+    </section>
+  );
+}

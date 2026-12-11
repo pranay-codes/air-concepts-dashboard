@@ -4,6 +4,7 @@ import * as f from "../forecast/contracts";
 import * as w from "../workitems/contracts";
 import * as v from "../vworkjobs/contracts";
 import * as s from "../scheduling/contracts";
+import { ServiceRequestApi } from "../servicerequests/api";
 import { isOverview, type Overview } from "../workitems/overviewContracts";
 import type { components } from "./generated/schema";
 
@@ -124,7 +125,11 @@ function matchesPeriod(rows: f.ForecastMonth[], start: string): boolean {
 
 /** Typed feature interface. All tenant selection and financial calculations remain on the backend. */
 export class DashboardApi {
-  constructor(private readonly client: ApiClient) {}
+  /** Service request calls. Screens that use them are hidden when this is absent. */
+  readonly serviceRequests?: ServiceRequestApi;
+  constructor(private readonly client: ApiClient) {
+    this.serviceRequests = new ServiceRequestApi(client);
+  }
   searchScheduleContacts(entityId: string, search: string, signal?: AbortSignal) {
     return this.client.json(
       `/api/v1/scheduling/contacts?${new URLSearchParams({ entityId, search })}`,
@@ -172,12 +177,13 @@ export class DashboardApi {
     action: "complete" | "quote" | "cancel",
     version: number,
     quoteItemId?: string,
+    assessment?: s.VisitAssessment,
   ) {
     return this.client.json(
       `/api/v1/scheduling/${encodeURIComponent(id)}/${action}`,
       s.isEntry,
       undefined,
-      { method: "POST", body: { version, quoteItemId } },
+      { method: "POST", body: { version, quoteItemId, ...assessment } },
     );
   }
   preparationTasks(signal?: AbortSignal) {

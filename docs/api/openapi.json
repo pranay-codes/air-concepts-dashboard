@@ -3700,7 +3700,7 @@
         } ]
       }
     },
-    "/api/v1/service-requests/my-work" : {
+    "/api/v1/service-requests/needs-me" : {
       "get" : {
         "tags" : [ "service-request-controller" ],
         "summary" : "Requests waiting on the current user",

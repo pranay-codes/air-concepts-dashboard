@@ -51,6 +51,8 @@ export type ScheduleDraft = Omit<
   xeroContactId?: string | null;
   serviceRequestId?: string | null;
 };
+/** SR-FR-13..16: what a visit on a service request found. */
+export type VisitAssessment = { outcome: string; findings: string; chargeable: boolean };
 export type ScheduleContactOption = Required<components["schemas"]["ScheduleContactOption"]>;
 export type ScheduleContactDetails = Required<components["schemas"]["ScheduleContactDetails"]>;
 export const isContactOptions = (v: unknown): v is ScheduleContactOption[] =>

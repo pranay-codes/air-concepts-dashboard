@@ -1,0 +1,248 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ApiError } from "../api/client";
+import type { RequestDetail } from "./contracts";
+import { ServiceRequestDetail } from "./ServiceRequestDetail";
+import { detail, director, entityA, fakeApi, summary } from "./testData";
+
+function show(value: RequestDetail = detail, overrides: Record<string, unknown> = {}) {
+  const fake = fakeApi({ get: vi.fn().mockResolvedValue(value), ...overrides });
+  const handlers = {
+    onBack: vi.fn(),
+    onOpenQuote: vi.fn(),
+    onOpenVworkJob: vi.fn(),
+    onOpenSchedule: vi.fn(),
+    onBookVisit: vi.fn(),
+    onOpenRequest: vi.fn(),
+  };
+  render(
+    <ServiceRequestDetail
+      api={fake.api}
+      profile={director}
+      entities={[entityA]}
+      requestId="r1"
+      onDirty={vi.fn()}
+      onAccessDenied={vi.fn()}
+      {...handlers}
+    />,
+  );
+  return { ...fake, ...handlers };
+}
+
+const loaded = () => screen.findByRole("heading", { level: 1, name: /SR-0001/ });
+
+afterEach(() => vi.restoreAllMocks());
+
+test("SR-FR-06 shows the status, the next action and who has it", async () => {
+  show();
+  await loaded();
+  expect(screen.getByText("New")).toBeInTheDocument();
+  expect(screen.getByText("Arrange an assessment")).toBeInTheDocument();
+  expect(screen.getAllByText("Jay Example").length).toBeGreaterThan(0);
+});
+
+test("SR-FR-12 books an assessment with the request details filled in", async () => {
+  const { onBookVisit } = show();
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Book assessment visit" }));
+  expect(onBookVisit).toHaveBeenCalledWith({
+    requestId: "r1",
+    reference: "SR-0001",
+    entityId: "a",
+    customerName: "Kiwi Cafe",
+    contactDetails: "Jo, 021 000 000",
+    siteAddress: "1 Queen Street",
+    description: "Heat pump not cooling",
+    contact: null,
+  });
+});
+
+test("SR-FR-09 lists linked records with the visit findings, and opens each", async () => {
+  const { onOpenQuote, onOpenVworkJob, onOpenSchedule } = show({
+    ...detail,
+    appointments: [
+      {
+        id: "v1",
+        kind: "QUOTING",
+        status: "COMPLETED",
+        startsAt: "2026-12-09T20:00:00Z",
+        endsAt: "2026-12-09T21:00:00Z",
+        responsible: null,
+        employeeNames: ["Jay Example"],
+        outcome: "RESOLVED_ON_SITE",
+        findings: "Replaced a fuse",
+        chargeable: true,
+        quoteItemId: null,
+        jobId: null,
+        syncStatus: null,
+      },
+    ],
+    quotes: [
+      {
+        id: "q1",
+        quoteNumber: "QU-0023",
+        xeroStatus: "SENT",
+        stage: "QUOTE_SENT",
+        expiryDate: null,
+        expired: false,
+        followUpDate: null,
+        owner: null,
+        total: "1200.00",
+        currency: "NZD",
+        xeroUrl: null,
+      },
+    ],
+    jobs: [
+      {
+        id: "j1",
+        vworkJobId: "8001",
+        reference: "104",
+        vworkStatus: "completed",
+        invoicingStatus: "INVOICE_CREATED",
+        scheduled: true,
+        workerName: "Jay Example",
+        invoiceNumber: "INV-7",
+        invoiceStatus: "DRAFT",
+      },
+    ],
+  });
+  await loaded();
+  expect(screen.getByText("Replaced a fuse")).toBeInTheDocument();
+  expect(screen.getByText(/Resolved on site/)).toBeInTheDocument();
+  expect(screen.getByText(/INV-7/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Open quote QU-0023" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open job 104" }));
+  fireEvent.click(screen.getByRole("button", { name: /Open appointment/ }));
+  expect(onOpenQuote).toHaveBeenCalledWith("a", "q1");
+  expect(onOpenVworkJob).toHaveBeenCalledWith("a", "8001");
+  expect(onOpenSchedule).toHaveBeenCalledWith("a", "v1");
+});
+
+test("SR-FR-08 links a record of the same entity with the current version", async () => {
+  const { serviceRequests } = show();
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Link a record" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Record type"), { target: { value: "QUOTE" } });
+  fireEvent.click(await within(dialog).findByRole("button", { name: /QU-0023/ }));
+  await waitFor(() => expect(serviceRequests.link).toHaveBeenCalledWith("r1", 3, "QUOTE", "q1"));
+  expect(serviceRequests.choices).toHaveBeenLastCalledWith("a", "QUOTE", "", expect.anything());
+});
+
+test("SR-FR-24 closing needs a note, and unfinished work needs a second confirmation", async () => {
+  const close = vi
+    .fn()
+    .mockRejectedValueOnce(new ApiError(409, "SERVICE_REQUEST_UNFINISHED_WORK"))
+    .mockResolvedValue(detail);
+  show(detail, { close });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Close request" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close request" }));
+  expect(within(dialog).getByText("Add a closing note.")).toBeInTheDocument();
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "LOST" } });
+  fireEvent.change(within(dialog).getByLabelText("Closing note"), {
+    target: { value: "Went elsewhere" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close request" }));
+  const confirm = await within(dialog).findByRole("checkbox", { name: /unfinished/ });
+  fireEvent.click(confirm);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close request" }));
+  await waitFor(() =>
+    expect(close).toHaveBeenLastCalledWith("r1", {
+      version: 3,
+      reason: "LOST",
+      note: "Went elsewhere",
+      confirmUnfinishedWork: true,
+    }),
+  );
+});
+
+test("SR-FR-26 offers only what the server allows", async () => {
+  show({
+    ...detail,
+    capabilities: {
+      edit: false,
+      link: false,
+      unlink: false,
+      close: false,
+      reopen: false,
+      createContact: false,
+    },
+  });
+  await loaded();
+  for (const name of ["Edit request", "Link a record", "Close request", "Create in Xero"])
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+});
+
+test("SR-FR-28 opens the customer in Xero only when a link is available", async () => {
+  show({
+    ...detail,
+    contact: {
+      id: "c1",
+      name: "Kiwi Cafe",
+      xeroUrl: "https://go.xero.com/app/!abc/contacts/contact/c1",
+    },
+  });
+  await loaded();
+  const link = screen.getByRole("link", { name: /Open in Xero/ });
+  expect(link).toHaveAttribute("href", "https://go.xero.com/app/!abc/contacts/contact/c1");
+  expect(link).toHaveAttribute("rel", "noreferrer");
+});
+
+const creatable = {
+  ...detail,
+  capabilities: { ...detail.capabilities, createContact: true },
+};
+
+test("SR-FR-27 creates a Xero contact only after the user confirms", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const createContact = vi
+    .fn()
+    .mockResolvedValue({ outcome: "CREATED", matches: [], contactId: "c1" });
+  show(creatable, { createContact });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Create in Xero" }));
+  expect(createContact).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Create in Xero" }));
+  await waitFor(() => expect(createContact).toHaveBeenCalledWith("r1", 3, false));
+  expect(await screen.findByText(/created in Xero/)).toBeInTheDocument();
+});
+
+test("SR-INT-05 an exact match is offered for linking and cannot be duplicated", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const createContact = vi.fn().mockResolvedValue({
+    outcome: "MATCHES_FOUND",
+    matches: [{ id: "c9", name: "kiwi cafe" }],
+    contactId: null,
+  });
+  const { serviceRequests, raw } = show(creatable, { createContact });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Create in Xero" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Link kiwi cafe" }));
+  await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
+  expect(raw.resolveScheduleContact).toHaveBeenCalledWith("a", "c9");
+  expect(serviceRequests.save.mock.calls[0]?.[1]).toMatchObject({
+    xeroContactId: "c9",
+    version: 3,
+  });
+  expect(screen.queryByRole("button", { name: "Create new anyway" })).not.toBeInTheDocument();
+});
+
+test("a closed request shows why, and can be reopened", async () => {
+  const { serviceRequests } = show({
+    ...detail,
+    summary: { ...summary, status: "CLOSED", nextAction: "NONE" },
+    closeReason: "LOST",
+    closingNote: "Went elsewhere",
+    closedAt: "2026-12-10T00:00:00Z",
+    capabilities: { ...detail.capabilities, close: false, reopen: true },
+  });
+  await loaded();
+  expect(screen.getByText(/Went elsewhere/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Book assessment visit" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Reopen request" }));
+  await waitFor(() => expect(serviceRequests.reopen).toHaveBeenCalledWith("r1", 3));
+});

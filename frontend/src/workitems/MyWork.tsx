@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -29,6 +38,8 @@ import {
   type WorkSort,
 } from "./myWorkModel";
 import { attentionLabel, flagLabel, stageLabels } from "./stageText";
+import { RequestNavigationContext } from "../servicerequests/navigation";
+import { ServiceRequestWork, useRequestWork } from "../servicerequests/ServiceRequestWork";
 
 /** GL-VJ-08: quote work has two actions. Invoicing actions on vWork jobs are listed in their own section. */
 const actionLabels: Record<string, string> = {
@@ -128,6 +139,15 @@ export function MyWork({
   );
   const resource = useResource(key, load);
   useRefreshOnSync(resource.revalidate, entityId);
+  const requestNavigation = useContext(RequestNavigationContext);
+  const requestWork = useRequestWork(
+    api,
+    profile.subject,
+    entityId,
+    onAccessDenied,
+    !!requestNavigation,
+  );
+  useRefreshOnSync(requestWork.revalidate, entityId);
   useEffect(() => {
     if (!selection && resource.status === "success" && restore.current) {
       document.getElementById(`mywork-action-${restore.current}`)?.focus();
@@ -198,9 +218,13 @@ export function MyWork({
     const { item } = row;
     const notes = item.attention.map((code) => attentionLabel(code, item.stage));
     const category = categoryBadges[row.category];
+    const request = requestWork.data?.links.find(
+      (link) => link.type === "QUOTE" && link.recordId === item.id,
+    );
     return (
       <div className="mywork-needs">
         <span className={`badge ${category.tone}`}>{category.label}</span>
+        {request?.reference ? <span className="badge neutral">{request.reference}</span> : null}
         {item.late ? <span className="badge error">Late</span> : null}
         {item.flags
           .filter((flag) => flag !== "LATE" && flag !== "JOB_ID_MISSING")
@@ -359,6 +383,20 @@ export function MyWork({
         />
       )}
       {resource.status === "loading" ? <Loading label="Loading your work…" /> : null}
+      {requestNavigation && requestWork.data ? (
+        <ServiceRequestWork
+          items={requestWork.data.items}
+          truncated={requestWork.data.truncated}
+          onOpen={requestNavigation.openRequest}
+        />
+      ) : null}
+      {requestWork.error ? (
+        <Failure
+          error={requestWork.error}
+          onRetry={requestWork.refresh}
+          label="Retry service requests"
+        />
+      ) : null}
       {onOpenSchedule ? (
         <PreparationWork
           api={api}

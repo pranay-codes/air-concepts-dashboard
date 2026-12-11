@@ -92,13 +92,26 @@ export function conflictingEntryIds(
   }
   return result;
 }
-export function canEdit(
-  profile: { subject: string; role: string },
-  entry: { startsAt: string; employeeIds: string[]; status: string },
+/** SR-FR-26: the designated Service Manager of the entry's entity manages entries that have not started. */
+export function managesUpcoming(
+  entry: { startsAt: string; entityId?: string },
+  serviceManagerEntityIds: readonly string[] = [],
 ): boolean {
   return (
-    !["QUOTED", "CANCELLED"].includes(entry.status) &&
+    !!entry.entityId &&
+    serviceManagerEntityIds.includes(entry.entityId) &&
+    Date.parse(entry.startsAt) >= Date.now()
+  );
+}
+export function canEdit(
+  profile: { subject: string; role: string },
+  entry: { startsAt: string; employeeIds: string[]; status: string; entityId?: string },
+  serviceManagerEntityIds?: readonly string[],
+): boolean {
+  return (
+    !["QUOTED", "CANCELLED", "COMPLETED"].includes(entry.status) &&
     (profile.role !== "STANDARD_USER" ||
+      managesUpcoming(entry, serviceManagerEntityIds) ||
       (Date.parse(entry.startsAt) >= Date.now() &&
         entry.employeeIds.length === 1 &&
         entry.employeeIds[0] === profile.subject))

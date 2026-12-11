@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../ui/Modal";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -12,7 +12,17 @@ import type {
   ScheduleEntry,
   ScheduleContactDetails,
 } from "./contracts";
-import { canEdit, dateLabel, localInput, timeLabel, wallInstant } from "./calendarModel";
+import {
+  canEdit,
+  dateLabel,
+  localInput,
+  managesUpcoming,
+  timeLabel,
+  wallInstant,
+} from "./calendarModel";
+import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
+import { outcomeLabels } from "../servicerequests/text";
+import { assessmentProblem, emptyAssessment, VisitOutcome } from "./VisitOutcome";
 import {
   commitmentRanges,
   durationLabel,
@@ -41,6 +51,8 @@ export type ScheduleSelection = {
   endsAt?: string;
   /** An existing work period whose visit details a further period for the same job reuses. */
   from?: ScheduleEntry;
+  /** The service request a new assessment appointment is for (SR-FR-12). */
+  booking?: RequestBooking;
 };
 
 const recorded = (value: string | undefined) =>
@@ -93,6 +105,7 @@ export function ScheduleForm({
   onAccessDenied,
   onDirty,
   onOpenJob,
+  serviceManagerEntityIds,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -109,30 +122,42 @@ export function ScheduleForm({
   onAccessDenied(): void;
   onDirty(value: boolean): void;
   onOpenJob(entity: string, external: string): void;
+  /** Entities for which the user is the designated Service Manager. */
+  serviceManagerEntityIds?: string[];
 }) {
   const entry = selection.entry;
   const source = entry ?? selection.from;
+  const booking = entry ? undefined : selection.booking;
+  const requestNavigation = useContext(RequestNavigationContext);
   const workerOfJob = (jobId: string) =>
     knownEntries.find(
       (other) => other.jobId === jobId && other.status !== "CANCELLED" && other.id !== selection.id,
     )?.employeeIds[0];
 
   const [entityId, setEntity] = useState(
-    entry?.entityId ?? selection.job?.entityId ?? selection.entityId ?? entities[0]?.id ?? "",
+    entry?.entityId ??
+      booking?.entityId ??
+      selection.job?.entityId ??
+      selection.entityId ??
+      entities[0]?.id ??
+      "",
   );
   const [kind, setKind] = useState(entry?.kind ?? (selection.job ? "OPERATIONAL" : "QUOTING"));
   const [job, setJob] = useState<ScheduleChoice | null>(selection.job ?? null);
-  const [customer, setCustomer] = useState(entry?.customerName ?? "");
-  const [contact, setContact] = useState(recorded(source?.contactDetails));
-  const [site, setSite] = useState(recorded(source?.siteAddress));
+  const [customer, setCustomer] = useState(entry?.customerName ?? booking?.customerName ?? "");
+  const [contact, setContact] = useState(
+    booking?.contactDetails ?? recorded(source?.contactDetails),
+  );
+  const [site, setSite] = useState(booking?.siteAddress ?? recorded(source?.siteAddress));
   const [linkedContact, setLinkedContact] = useState<{ id: string; name: string } | null>(
     source?.xeroContactId
       ? { id: source.xeroContactId, name: source.xeroContactName ?? "Linked contact" }
-      : null,
+      : (booking?.contact ?? null),
   );
   const [postalAddress, setPostalAddress] = useState("");
   const [contactBusy, setContactBusy] = useState(false);
-  const [description, setDescription] = useState(entry?.description ?? "");
+  const [description, setDescription] = useState(entry?.description ?? booking?.description ?? "");
+  const [assessment, setAssessment] = useState(emptyAssessment);
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [periods, setPeriods] = useState(() => {
     const startsAt = selection.startsAt ?? entry?.startsAt ?? wallInstant(`${selection.day}T08:00`);
@@ -192,10 +217,12 @@ export function ScheduleForm({
   }, [busy]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
-  const editable = !entry || canEdit(profile, entry);
+  const editable = !entry || canEdit(profile, entry, serviceManagerEntityIds);
   const workflow =
     entry?.kind === "QUOTING" &&
-    (profile.role !== "STANDARD_USER" || entry.responsibleId === profile.subject);
+    (profile.role !== "STANDARD_USER" ||
+      entry.responsibleId === profile.subject ||
+      managesUpcoming(entry, serviceManagerEntityIds));
   const operational = kind === "OPERATIONAL";
   const multiplePeriods = operational && !entry;
   const shownPeriods = multiplePeriods ? periods : periods.slice(0, 1);
@@ -299,6 +326,15 @@ export function ScheduleForm({
       setError("Save or discard your schedule edits before changing its workflow status.");
       return;
     }
+    // A visit on a service request records what it found; other appointments complete as before.
+    const records = name === "complete" && !!entry.serviceRequestId;
+    if (records) {
+      const problem = assessmentProblem(assessment);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     if (
       name === "cancel" &&
       !window.confirm(
@@ -309,7 +345,12 @@ export function ScheduleForm({
     setBusy(true);
     setError("");
     try {
-      await api.scheduleAction(entry.id, name, entry.version, quote);
+      if (records)
+        await api.scheduleAction(entry.id, name, entry.version, quote, {
+          ...assessment,
+          findings: assessment.findings.trim(),
+        });
+      else await api.scheduleAction(entry.id, name, entry.version, quote);
       onDirty(false);
       savedFocus.current = onSaved() ?? null;
     } catch (e) {
@@ -351,6 +392,7 @@ export function ScheduleForm({
           acknowledgement:
             accepted && conflict?.periodId === period.id ? conflict.acknowledgement : null,
           xeroContactId: linkedContact?.id ?? null,
+          ...(booking ? { serviceRequestId: booking.requestId } : {}),
         };
         const result = await api.saveSchedule(period.id, body);
         if (!result.saved) {
@@ -482,6 +524,32 @@ export function ScheduleForm({
                 : ""}
               Pacific/Auckland time.{editable ? " Fields are required unless marked optional." : ""}
             </p>
+            {booking ? <p>For service request {booking.reference}.</p> : null}
+            {entry?.serviceRequestId ? (
+              <p>
+                Service request{" "}
+                {requestNavigation ? (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() =>
+                      requestNavigation.openRequest(entry.entityId, entry.serviceRequestId!)
+                    }
+                  >
+                    {entry.serviceRequestReference}
+                  </button>
+                ) : (
+                  entry.serviceRequestReference
+                )}
+              </p>
+            ) : null}
+            {entry?.outcome ? (
+              <p>
+                Visit outcome: {outcomeLabels[entry.outcome] ?? statusName(entry.outcome)}
+                {entry.chargeable ? " · Chargeable visit" : ""}
+                {entry.findings ? `. ${entry.findings}` : ""}
+              </p>
+            ) : null}
             {entry?.syncStatus ? (
               <p role="status" className="schedule-sync-warning">
                 vWork: {entry.syncStatus}.{" "}
@@ -523,13 +591,26 @@ export function ScheduleForm({
                   <p>Save or discard schedule edits before progressing quote preparation.</p>
                 ) : null}
                 {entry.status === "SCHEDULED" ? (
-                  <button
-                    type="button"
-                    disabled={frozen || edited}
-                    onClick={() => void action("complete")}
-                  >
-                    Mark visit complete
-                  </button>
+                  <>
+                    {entry.serviceRequestId ? (
+                      <VisitOutcome
+                        value={assessment}
+                        disabled={frozen || edited}
+                        onChange={(value) => {
+                          setAssessment(value);
+                          setError("");
+                          onDirty(true);
+                        }}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={frozen || edited}
+                      onClick={() => void action("complete")}
+                    >
+                      Mark visit complete
+                    </button>
+                  </>
                 ) : (
                   <fieldset disabled={frozen || edited}>
                     <h3>Prepare quote</h3>
@@ -561,7 +642,7 @@ export function ScheduleForm({
                       Entity
                       <select
                         value={entityId}
-                        disabled={locked}
+                        disabled={locked || !!booking}
                         onChange={(e) => {
                           setEntity(e.target.value);
                           setJob(null);
@@ -581,7 +662,7 @@ export function ScheduleForm({
                         ))}
                       </select>
                     </label>
-                    <fieldset className="schedule-kind" disabled={locked}>
+                    <fieldset className="schedule-kind" disabled={locked || !!booking}>
                       <legend>Activity type</legend>
                       {[
                         ["QUOTING", "Quoting appointment"],

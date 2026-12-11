@@ -23,6 +23,7 @@ import {
   type VworkJobDetail,
 } from "./contracts";
 import { useRefreshOnSync } from "../sync/syncRevision";
+import { RequestChip } from "../servicerequests/RequestChip";
 import "./vwork-job-detail.css";
 
 type Dialog =
@@ -256,6 +257,7 @@ export function VworkJobPanel({
           </>
         }
       />
+      <RequestChip api={api} entityId={entityId} type="JOB" recordId={jobId} />
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {action.error ? <Failure error={action.error} /> : null}
       {resource.error ? (

@@ -1,0 +1,218 @@
+import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
+import type { RecordType, RequestDetail, Timeline } from "./contracts";
+import { outcomeLabels, recordTypeLabels, sentence, statusLabels } from "./text";
+
+/** The records on a request (SR-FR-09), its merged activity and the customer's other requests. */
+export function RequestRecords({
+  detail,
+  timeline,
+  busy,
+  onUnlink,
+  onOpenQuote,
+  onOpenVworkJob,
+  onOpenSchedule,
+  onOpenRequest,
+}: {
+  detail: RequestDetail;
+  timeline: Timeline;
+  busy: boolean;
+  onUnlink(type: RecordType, recordId: string, label: string): void;
+  onOpenQuote(entityId: string, itemId: string): void;
+  onOpenVworkJob(entityId: string, vworkJobId: string): void;
+  onOpenSchedule(entityId: string, entryId: string): void;
+  onOpenRequest(id: string): void;
+}) {
+  const entityId = detail.summary.entityId;
+  const removeButton = (type: RecordType, recordId: string, label: string) =>
+    detail.capabilities.unlink ? (
+      <button
+        type="button"
+        className="text-button"
+        disabled={busy}
+        aria-label={`Remove ${label} from request`}
+        onClick={() => onUnlink(type, recordId, label)}
+      >
+        Remove
+      </button>
+    ) : null;
+
+  return (
+    <>
+      <section className="card request-section" aria-labelledby="request-visits-heading">
+        <h2 id="request-visits-heading">Appointments</h2>
+        {detail.appointments.length ? (
+          <ul className="request-records">
+            {detail.appointments.map((visit) => {
+              const when = formatFetchTime(visit.startsAt);
+              return (
+                <li key={visit.id}>
+                  <div className="request-record-head">
+                    <button
+                      type="button"
+                      className="row-title"
+                      aria-label={`Open appointment ${when}`}
+                      onClick={() => onOpenSchedule(entityId, visit.id)}
+                    >
+                      {when}
+                    </button>
+                    <span className="badge neutral">{sentence(visit.status)}</span>
+                    {removeButton("APPOINTMENT", visit.id, `appointment ${when}`)}
+                  </div>
+                  <p className="supporting">
+                    {visit.kind === "QUOTING" ? "Assessment visit" : "Work period"}
+                    {visit.employeeNames.length ? ` · ${visit.employeeNames.join(", ")}` : ""}
+                  </p>
+                  {visit.outcome ? (
+                    <p>
+                      Outcome: {outcomeLabels[visit.outcome] ?? sentence(visit.outcome)}
+                      {visit.chargeable ? " · Chargeable visit" : ""}
+                    </p>
+                  ) : null}
+                  {visit.findings ? <p className="request-text">{visit.findings}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="supporting">No appointments yet.</p>
+        )}
+      </section>
+
+      <section className="card request-section" aria-labelledby="request-quotes-heading">
+        <h2 id="request-quotes-heading">Quotes</h2>
+        {detail.quotes.length ? (
+          <ul className="request-records">
+            {detail.quotes.map((quote) => (
+              <li key={quote.id}>
+                <div className="request-record-head">
+                  <button
+                    type="button"
+                    className="row-title"
+                    aria-label={`Open quote ${quote.quoteNumber}`}
+                    onClick={() => onOpenQuote(entityId, quote.id)}
+                  >
+                    {quote.quoteNumber}
+                  </button>
+                  {quote.xeroStatus ? (
+                    <span className="badge neutral">{sentence(quote.xeroStatus)}</span>
+                  ) : null}
+                  {quote.expired ? <span className="badge warning">Expired</span> : null}
+                  {removeButton("QUOTE", quote.id, `quote ${quote.quoteNumber}`)}
+                </div>
+                <p className="supporting">
+                  {[
+                    quote.total ? formatMoney(quote.total, quote.currency) : null,
+                    quote.expiryDate ? `Expires ${formatDate(quote.expiryDate)}` : null,
+                    quote.followUpDate ? `Follow up ${formatDate(quote.followUpDate)}` : null,
+                    quote.owner ? quote.owner.name : "No quote owner",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {quote.xeroUrl ? (
+                  <p>
+                    <a href={quote.xeroUrl} target="_blank" rel="noreferrer">
+                      View in Xero<span className="visually-hidden"> (new tab)</span>
+                    </a>
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="supporting">No quote linked yet.</p>
+        )}
+      </section>
+
+      <section className="card request-section" aria-labelledby="request-jobs-heading">
+        <h2 id="request-jobs-heading">Jobs and invoices</h2>
+        {detail.jobs.length ? (
+          <ul className="request-records">
+            {detail.jobs.map((job) => {
+              const name = job.reference || job.vworkJobId;
+              return (
+                <li key={job.id}>
+                  <div className="request-record-head">
+                    <button
+                      type="button"
+                      className="row-title"
+                      aria-label={`Open job ${name}`}
+                      onClick={() => onOpenVworkJob(entityId, job.vworkJobId)}
+                    >
+                      Job {name}
+                    </button>
+                    {job.vworkStatus ? (
+                      <span className="badge neutral">
+                        {sentence(job.vworkStatus.toUpperCase())}
+                      </span>
+                    ) : null}
+                    {removeButton("JOB", job.id, `job ${name}`)}
+                  </div>
+                  <p className="supporting">
+                    {job.workerName ?? "No worker"} ·{" "}
+                    {job.scheduled ? "Scheduled" : "Not scheduled"}
+                  </p>
+                  <p>
+                    {job.invoiceNumber
+                      ? `Invoice ${job.invoiceNumber}${job.invoiceStatus ? ` · ${sentence(job.invoiceStatus)}` : ""}`
+                      : job.invoicingStatus
+                        ? sentence(job.invoicingStatus)
+                        : "No invoice yet"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="supporting">No job yet.</p>
+        )}
+      </section>
+
+      <section className="card request-section" aria-labelledby="request-history-heading">
+        <h2 id="request-history-heading">Activity</h2>
+        {timeline.items.length ? (
+          <ol className="request-records">
+            {timeline.items.map((item, index) => (
+              <li key={`${item.at}-${index}`}>
+                <p>
+                  {sentence(item.eventType)}
+                  {item.recordType !== "REQUEST"
+                    ? ` · ${recordTypeLabels[item.recordType as RecordType] ?? sentence(item.recordType)}`
+                    : ""}
+                  {item.recordLabel ? ` ${item.recordLabel}` : ""}
+                </p>
+                <p className="supporting">
+                  {item.actorName ?? "Dashboard"} · {formatFetchTime(item.at)}
+                </p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="supporting">No activity recorded.</p>
+        )}
+        {timeline.truncated ? (
+          <p className="supporting">Only the latest activity is shown.</p>
+        ) : null}
+      </section>
+
+      {detail.customerHistory.length ? (
+        <section className="card request-section" aria-labelledby="request-customer-heading">
+          <h2 id="request-customer-heading">Other requests from this customer</h2>
+          <ul className="request-records">
+            {detail.customerHistory.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="row-title" onClick={() => onOpenRequest(item.id)}>
+                  {item.reference}
+                </button>
+                <p className="supporting">
+                  {statusLabels[item.status]} · {formatFetchTime(item.createdAt)} ·{" "}
+                  {item.issueDescription}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}

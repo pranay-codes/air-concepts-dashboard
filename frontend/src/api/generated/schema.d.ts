@@ -1262,7 +1262,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/service-requests/my-work": {
+    "/api/v1/service-requests/needs-me": {
         parameters: {
             query?: never;
             header?: never;

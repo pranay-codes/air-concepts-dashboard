@@ -12,6 +12,7 @@ import { ActivityTimeline } from "./ActivityTimeline";
 import { CreateJobForm } from "./CreateJobForm";
 import type { WorkItemDetail } from "./contracts";
 import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
+import { RequestChip } from "../servicerequests/RequestChip";
 import { useRefreshOnSync } from "../sync/syncRevision";
 
 /** Outcomes where Xero may already have changed: the page must not offer another write until reviewed. */
@@ -397,6 +398,7 @@ function DetailContent({
         </div>
       ) : null}
 
+      <RequestChip api={api} entityId={entity.id} type="QUOTE" recordId={itemId} />
       {message ? (
         <p role="status" className="notice success">
           {message}

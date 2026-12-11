@@ -47,7 +47,7 @@ public class ServiceRequestController {
     return ok(requests.list(current(jwt), entityId, filter, status, search, page));
   }
 
-  @GetMapping("/my-work")
+  @GetMapping("/needs-me")
   @Operation(operationId = "getServiceRequestMyWork", summary = "Requests waiting on the current user")
   public ResponseEntity<ServiceRequestMyWork> myWork(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID entityId) {
     return ok(requests.myWork(current(jwt), entityId));

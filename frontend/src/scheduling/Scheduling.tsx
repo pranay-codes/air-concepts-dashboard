@@ -23,6 +23,7 @@ import type { ScheduleChoice, ScheduleEntry } from "./contracts";
 import { ScheduleForm, type ScheduleSelection } from "./ScheduleForm";
 import { ScheduleSearch } from "./ScheduleSearch";
 import { ScheduleCalendar } from "./ScheduleCalendar";
+import type { RequestBooking } from "../servicerequests/navigation";
 import "./scheduling.css";
 
 export default function Scheduling({
@@ -34,6 +35,8 @@ export default function Scheduling({
   onOpenJob,
   target,
   onTargetShown,
+  booking,
+  onBookingShown,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -43,6 +46,9 @@ export default function Scheduling({
   onOpenJob(entity: string, external: string): void;
   target?: string | null;
   onTargetShown?(): void;
+  /** A service request that asked to book its assessment visit. */
+  booking?: RequestBooking | null;
+  onBookingShown?(): void;
 }) {
   const [day, setDay] = useState(businessDate);
   const [view, setView] = useState<CalendarView>("Week");
@@ -50,7 +56,10 @@ export default function Scheduling({
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [type, setType] = useState("");
   const [showCancelled, setCancelled] = useState(false);
-  const [selection, setSelection] = useState<ScheduleSelection | null>(null);
+  const [selection, setSelection] = useState<ScheduleSelection | null>(() =>
+    // A visit booked from a request starts tomorrow, so its default time is never already past.
+    booking ? { id: crypto.randomUUID(), day: addDays(businessDate(), 1), booking } : null,
+  );
   const [dirty, setDirty] = useState(false);
   const [targetError, setTargetError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
@@ -102,6 +111,9 @@ export default function Scheduling({
       });
     return () => controller.abort();
   }, [api, target, onTargetShown, onAccessDenied]);
+  useEffect(() => {
+    if (booking) onBookingShown?.();
+  }, [booking, onBookingShown]);
   const setPageDirty = useCallback(
     (value: boolean) => {
       setDirty(value);
@@ -185,7 +197,7 @@ export default function Scheduling({
     const id = resizeId || event.dataTransfer.getData("application/x-schedule-entry");
     if (id) {
       const entry = entries.find((e) => e.id === id);
-      if (!entry || !canEdit(profile, entry)) return;
+      if (!entry || !canEdit(profile, entry, resource.data?.serviceManagerEntityIds)) return;
       let slotStart: string;
       try {
         slotStart =
@@ -245,7 +257,7 @@ export default function Scheduling({
         <button
           type="button"
           className={`schedule-event ${entry.kind === "QUOTING" ? "quoting" : "operational"}${clashes ? " has-conflict" : ""}`}
-          draggable={canEdit(profile, entry)}
+          draggable={canEdit(profile, entry, resource.data?.serviceManagerEntityIds)}
           onDragStart={(event) =>
             event.dataTransfer.setData("application/x-schedule-entry", entry.id)
           }
@@ -282,7 +294,7 @@ export default function Scheduling({
             </span>
           ) : null}
         </button>
-        {view === "Day" && canEdit(profile, entry) ? (
+        {view === "Day" && canEdit(profile, entry, resource.data?.serviceManagerEntityIds) ? (
           <button
             type="button"
             draggable
@@ -585,6 +597,7 @@ export default function Scheduling({
           onAccessDenied={onAccessDenied}
           onDirty={setPageDirty}
           onOpenJob={onOpenJob}
+          serviceManagerEntityIds={resource.data?.serviceManagerEntityIds}
         />
       ) : null}
     </section>
