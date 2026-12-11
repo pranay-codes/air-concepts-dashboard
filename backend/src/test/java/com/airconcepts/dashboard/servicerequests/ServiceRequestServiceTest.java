@@ -222,8 +222,9 @@ class ServiceRequestServiceTest {
 
   @Test void srFr09_closingRecordsTheReasonAndNote() {
     existing("CLOSURE_TO_CONFIRM", 2);
+    when(repo.closeIfVersion(id, ServiceRequestCloseReason.RESOLVED, "Fixed on site", CLOCK.instant(), 2)).thenReturn(1);
     service.close(finance, id, new ServiceRequestClose(2, ServiceRequestCloseReason.RESOLVED, " Fixed on site ", false));
-    verify(repo).close(id, ServiceRequestCloseReason.RESOLVED, "Fixed on site", CLOCK.instant());
+    verify(repo).closeIfVersion(id, ServiceRequestCloseReason.RESOLVED, "Fixed on site", CLOCK.instant(), 2);
     verify(repo).event(eq(entity), eq(id), eq(actor(finance)), eq("CLOSED"), any(), any());
   }
 
@@ -241,9 +242,10 @@ class ServiceRequestServiceTest {
     assertThatThrownBy(() -> service.close(finance, id, confirmed)).isInstanceOf(AccessDeniedException.class);
     failsWith(HttpStatus.CONFLICT, () -> service.close(director, id,
         new ServiceRequestClose(0, ServiceRequestCloseReason.OTHER, "Customer cancelled", false)));
-    verify(repo, never()).close(any(), any(), any(), any());
+    verify(repo, never()).closeIfVersion(any(), any(), any(), any(), anyInt());
+    when(repo.closeIfVersion(eq(id), eq(ServiceRequestCloseReason.OTHER), eq("Customer cancelled"), any(), eq(0))).thenReturn(1);
     service.close(director, id, confirmed);
-    verify(repo).close(eq(id), eq(ServiceRequestCloseReason.OTHER), eq("Customer cancelled"), any());
+    verify(repo).closeIfVersion(eq(id), eq(ServiceRequestCloseReason.OTHER), eq("Customer cancelled"), any(), eq(0));
   }
 
   @Test void srFr09_reopenIsForDirectorAndFinancialAdminAndIsRepeatable() {

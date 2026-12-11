@@ -177,6 +177,14 @@ class ServiceRequestPersistenceTest {
     assertThat(reopened.summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
   }
 
+  @Test void srInt07_manualCloseRejectsAnOutdatedVersionAtomically() {
+    UUID id = UUID.randomUUID();
+    var created = create(A, id, "17 Version Street");
+    jdbc.update("update public.service_requests set version=version+1 where id=?", id);
+    assertThat(repo.closeIfVersion(id, ServiceRequestCloseReason.OTHER, "Done", NOW, created.summary().version())).isZero();
+    assertThat(tx.execute(s -> service.get(DIRECTOR, id)).summary().status()).isNotEqualTo(ServiceRequestStatus.CLOSED);
+  }
+
   @Test void srFr30_aSentUnpaidInvoiceKeepsTheEntityOnTheInvoiceRefresh() {
     UUID id = UUID.randomUUID();
     create(B, id, "11 Unpaid Street");
@@ -196,6 +204,21 @@ class ServiceRequestPersistenceTest {
     assertThat(repo.awaitingPayment(B)).isFalse();
     assertThat(new StoredInvoiceRepository(jdbc).linkedToRead(B, tenant)).doesNotContain(invoice);
     assertThat(tx.execute(s -> service.get(DIRECTOR, id)).closeReason()).isEqualTo(ServiceRequestCloseReason.PAID);
+  }
+
+  @Test void srFr19_refreshedVoidedInvoiceOverridesTheJobsCachedStatus() {
+    UUID request = UUID.randomUUID();
+    create(A, request, "16 Voided Street");
+    UUID job = job(A, "sr-" + UUID.randomUUID());
+    link(request, ServiceRequestRecordType.JOB, job);
+    UUID invoice = UUID.randomUUID();
+    UUID tenant = jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?", UUID.class, A);
+    jdbc.update("update public.vwork_jobs set vwork_status='COMPLETED',invoicing_status='INVOICED',xero_invoice_id=?,invoice_tenant_id=?,invoice_status='AUTHORISED' where id=?", invoice, tenant, job);
+    jdbc.update("insert into public.xero_sales_invoices(entity_id,tenant_id,invoice_id,status) values (?,?,?,'VOIDED')", A, tenant, invoice);
+    var result = tx.execute(s -> service.get(DIRECTOR, request));
+    assertThat(result.summary().status()).isEqualTo(ServiceRequestStatus.READY_TO_INVOICE);
+    assertThat(result.summary().nextAction()).isEqualTo(ServiceRequestAction.REVIEW_INVOICE);
+    assertThat(result.summary().flags()).contains(ServiceRequestFlag.INVOICE_NEEDS_REVIEW);
   }
 
   @Test void srFr10_srFr18_anExpiredQuoteIsMarkedOnlyWhenItIsOnARequest() {

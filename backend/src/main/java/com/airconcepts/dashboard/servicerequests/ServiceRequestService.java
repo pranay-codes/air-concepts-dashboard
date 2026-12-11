@@ -186,7 +186,7 @@ public class ServiceRequestService {
     }
     if (row.version() != body.version()) throw changed();
     if (repo.hasUnfinishedJob(id)) ServiceRequestPolicy.closeUnfinished(user, body.confirmUnfinishedWork());
-    repo.close(id, body.reason(), note, clock.instant());
+    if (repo.closeIfVersion(id, body.reason(), note, clock.instant(), body.version()) != 1) throw changed();
     repo.event(row.entityId(), id, actor(user), "CLOSED", Map.of("status", row.status()), Map.of("reason", body.reason().name()));
     return detail(user, require(user, id));
   }

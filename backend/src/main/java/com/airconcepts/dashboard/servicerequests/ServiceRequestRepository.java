@@ -214,6 +214,15 @@ public class ServiceRequestRepository {
         """, reason.name(), note, Timestamp.from(at), Timestamp.from(at), id);
   }
 
+  public int closeIfVersion(UUID id, ServiceRequestCloseReason reason, String note, Instant at, int version) {
+    return jdbc.update("""
+        update public.service_requests set status='CLOSED',close_reason=?,closing_note=?,closed_at=?,status_entered_at=?,
+          next_action='NONE',action_owner_id=null,attention_codes='{}',other_quotes=0,other_jobs=0,overdue_after=null,
+          version=version+1,updated_at=now()
+        where id=? and status<>'CLOSED' and version=?
+        """, reason.name(), note, Timestamp.from(at), Timestamp.from(at), id, version);
+  }
+
   public void reopen(UUID id, Instant at) {
     jdbc.update("""
         update public.service_requests set status='NEW',close_reason=null,closing_note=null,closed_at=null,
@@ -382,9 +391,9 @@ public class ServiceRequestRepository {
     return result;
   }
 
-  /** Paid is taken from either the job's own invoice cache or the changed-invoices copy for the same organisation. */
+  /** Prefer the refreshed invoice copy; fall back to the job's cached status when no copy is available. */
   private static final String JOB_COLUMNS = """
-      case when j.invoice_status='PAID' or i.status='PAID' then 'PAID' else coalesce(j.invoice_status,i.status) end paid_status,
+      coalesce(i.status,j.invoice_status) paid_status,
       exists(select 1 from public.schedule_entries s where s.job_id=j.id and s.status<>'CANCELLED') scheduled
       """;
   private static final String JOB_FROM = """
