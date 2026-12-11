@@ -307,6 +307,19 @@ class ServiceRequestPersistenceTest {
     assertThat(operations.active(second)).isEmpty();
   }
 
+  @Test void srFr29_workloadReadsOpenRequestsOfTheChosenEntityOnly() {
+    UUID mine = UUID.randomUUID(), other = UUID.randomUUID();
+    create(A, mine, "14 Workload Street");
+    create(B, other, "15 Workload Street");
+    var workload = new ServiceRequestWorkloadRepository(jdbc);
+    assertThat(workload.items(List.of(A), 1000)).extracting(ServiceRequestWorkloadRepository.Item::id)
+        .contains(mine).doesNotContain(other);
+    assertThat(workload.items(List.of(A, B), 1000)).extracting(ServiceRequestWorkloadRepository.Item::id)
+        .contains(mine, other);
+    assertThat(workload.statusCounts(List.of(A))).containsKey(ServiceRequestViews.ServiceRequestStatus.NEW);
+    assertThat(workload.people()).containsKey(STAFF);
+  }
+
   @Test void srInt07_newTablesAreClosedToBrowserRolesAndEventsAreAppendOnly() {
     for (var table : List.of("service_requests", "service_request_counters", "service_request_events", "service_request_operations")) {
       assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid=cast(? as regclass)", Boolean.class,

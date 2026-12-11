@@ -36,7 +36,7 @@ test("SR-FR-09 a quote or job on a request links back to it", async () => {
     }),
   });
   render(
-    <RequestNavigationContext.Provider value={{ openRequest }}>
+    <RequestNavigationContext.Provider value={{ openRequest, openQuote: vi.fn() }}>
       <RequestChip api={api} entityId="a" type="QUOTE" recordId="q1" />
     </RequestNavigationContext.Provider>,
   );

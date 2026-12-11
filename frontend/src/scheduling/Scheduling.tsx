@@ -581,7 +581,8 @@ export default function Scheduling({
           </aside>
         ) : null}
       </div>
-      {selection ? (
+      {/* A visit booked from a request waits for the staff list, so the default employee is selected. */}
+      {selection && (!selection.booking || resource.data) ? (
         <ScheduleForm
           key={selection.id}
           api={api}

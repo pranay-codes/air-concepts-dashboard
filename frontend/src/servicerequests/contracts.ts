@@ -184,6 +184,7 @@ export type WorkloadTask = {
   overdue: boolean;
   requestId: string | null;
   requestReference: string | null;
+  externalId: string | null;
 };
 export type PersonWorkload = {
   person: Person | null;

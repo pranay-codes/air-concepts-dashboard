@@ -208,6 +208,8 @@ export function Workspace({
     ? {
         openRequest: (entity: string, id: string) =>
           openTarget({ route: "requests", entityId: entity, id }),
+        openQuote: (entity: string, id: string) =>
+          openTarget({ route: "jobs", entityId: entity, id }),
       }
     : null;
   function changeChoice(id: string) {

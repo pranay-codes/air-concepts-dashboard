@@ -116,8 +116,10 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestStatusCount(ServiceRequestStatus status, int count) {}
 
+  /** externalId is the vWork job ID for a job or invoice task, so it can be opened. */
   public record ServiceRequestTask(ServiceRequestTaskKind kind, UUID id, UUID entityId, String entityName, String label,
-      String customerName, String action, int ageDays, boolean overdue, UUID requestId, String requestReference) {}
+      String customerName, String action, int ageDays, boolean overdue, UUID requestId, String requestReference,
+      String externalId) {}
 
   /** A null person is the unassigned group. */
   public record ServiceRequestPersonWorkload(ServiceRequestPerson person, int requests, int quotes, int jobs, int invoices,

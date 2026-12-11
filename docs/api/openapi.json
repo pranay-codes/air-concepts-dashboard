@@ -8399,6 +8399,9 @@
           },
           "requestReference" : {
             "type" : "string"
+          },
+          "externalId" : {
+            "type" : "string"
           }
         }
       },

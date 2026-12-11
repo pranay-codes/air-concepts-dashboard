@@ -5,6 +5,7 @@ import { Notice } from "../ui/Feedback";
 import { EntitySettings } from "./EntitySettings";
 import { UserSettings } from "./UserSettings";
 import { WorkflowSettings } from "./WorkflowSettings";
+import { RequestSettingsSection } from "../servicerequests/RequestSettingsSection";
 
 export interface SettingsProps {
   api: DashboardApi;
@@ -21,7 +22,7 @@ export default function Settings(props: SettingsProps) {
   return <DirectorSettings {...props} />;
 }
 function DirectorSettings(props: SettingsProps) {
-  const [tab, setTab] = useState<"entities" | "users" | "workflow">("entities");
+  const [tab, setTab] = useState<"entities" | "users" | "workflow" | "requests">("entities");
   const [dirty, setDirty] = useState(false);
   function changeDirty(value: boolean) {
     setDirty(value);
@@ -31,7 +32,14 @@ function DirectorSettings(props: SettingsProps) {
     <section aria-labelledby="settings-title">
       <h1 id="settings-title">Settings</h1>
       <div className="action-row settings-tabs" aria-label="Settings sections">
-        {(["entities", "users", "workflow"] as const).map((value) => (
+        {(
+          [
+            "entities",
+            "users",
+            "workflow",
+            ...(props.api.serviceRequests ? (["requests"] as const) : []),
+          ] as const
+        ).map((value) => (
           <button
             key={value}
             type="button"
@@ -46,7 +54,14 @@ function DirectorSettings(props: SettingsProps) {
               setTab(value);
             }}
           >
-            {value === "entities" ? "Entities" : value === "users" ? "Users" : "Workflow"}
+            {
+              {
+                entities: "Entities",
+                users: "Users",
+                workflow: "Workflow",
+                requests: "Requests",
+              }[value]
+            }
           </button>
         ))}
       </div>
@@ -56,6 +71,13 @@ function DirectorSettings(props: SettingsProps) {
         <UserSettings
           api={props.api}
           profile={props.profile}
+          onDirty={changeDirty}
+          onAccessDenied={props.onAccessDenied}
+        />
+      ) : tab === "requests" ? (
+        <RequestSettingsSection
+          api={props.api}
+          entities={props.entities}
           onDirty={changeDirty}
           onAccessDenied={props.onAccessDenied}
         />

@@ -2981,6 +2981,7 @@ export interface components {
             /** Format: uuid */
             requestId?: string;
             requestReference?: string;
+            externalId?: string;
         };
         ServiceRequestWorkload: {
             /** Format: date-time */
