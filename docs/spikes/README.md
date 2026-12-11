@@ -9,6 +9,8 @@
 Scheduling worker/period API feasibility: [scheduling-vwork.md](scheduling-vwork.md) — partial (published API inspected; independent periods/account configuration unverified).
 | Question | Status | Note |
 |---|---|---|
+| Create a Xero contact from a service request (`PUT /Contacts`) | partial (documentation only; implemented, disabled by flag) | [sr-xero-contact-create.md](sr-xero-contact-create.md) |
+| Xero contact deep link and new-quote link | partial (documentation only; contact link only, no new-quote URL found) | [sr-xero-contact-deeplink.md](sr-xero-contact-deeplink.md) |
 | Green-line vWork API and template identity | partial (documentation only) | [gl-vwork-api.md](gl-vwork-api.md) |
 | Green-line vWork template listing and group on creation | partial (documentation only) | [gl-vwork-template-list.md](gl-vwork-template-list.md) |
 | Green-line vWork job creation from accepted quotes, price-free templates and third-party ID | partial (implemented, disabled by flag; documentation only) | [gl-vwork-job-create.md](gl-vwork-job-create.md) |
