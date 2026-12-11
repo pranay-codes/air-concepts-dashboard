@@ -21,6 +21,7 @@ class ConfigurationNamesTest {
   private static final String[][] SETTINGS = {
     {"XERO_QUOTE_WORKFLOW_ENABLED", "dashboard.xero.quote-workflow-enabled", "false", "true"},
     {"XERO_ATTACHMENT_WRITE_ENABLED", "dashboard.xero.attachment-write-enabled", "true", "false"},
+    {"XERO_CONTACT_WRITE_ENABLED", "dashboard.xero.contact-write-enabled", "false", "true"},
     {"XERO_QUOTE_ACCEPT_MODE", "dashboard.xero.quote-accept-mode", "disabled", "mock"},
     {"WORKFLOW_SYNC_ENABLED", "dashboard.workflow.sync.enabled", "true", "false"},
     {"FORECAST_SYNC_ENABLED", "dashboard.forecast.sync.enabled", "true", "false"},

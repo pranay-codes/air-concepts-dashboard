@@ -259,6 +259,8 @@ Migration `20261126040000_gl_sync_one_minute.sql` replaces the automatic-sync in
 
 Migration `20261208010000_gl_vj06_manual_invoiced.sql` replaces the job invoice requirement and note kind checks to support manual invoiced marks. Review both constraint drops and their replacements before acknowledging a Live release; it does not delete rows.
 
+Migration `20261211020000_service_request_assessment.sql` replaces two check constraints with wider ones: the schedule entry status check (adds `COMPLETED`) and the work item attention codes check (adds `QUOTE_EXPIRED`). Existing rows satisfy both. Review both drops and their replacements before acknowledging a Live release; it does not delete or rewrite rows.
+
 ### 6.3 What to watch
 The job runs, in order: confirm the target is the Live instance, check the image came from Test, copy it to the Live repository and verify the digest, list pending migrations, stop on destructive statements, apply migrations and run the read-only schema tests, record the in-flight release, deploy the backend (waits for health), build and publish the frontend, smoke test (including a 401 for an unauthenticated call), record the release. A failed step stops the run; the host restores the previous backend by itself if the new one is not healthy.
 

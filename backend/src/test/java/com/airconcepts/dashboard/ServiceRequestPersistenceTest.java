@@ -283,6 +283,30 @@ class ServiceRequestPersistenceTest {
     assertThat(tx.execute(s -> service.get(DIRECTOR, id)).summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
   }
 
+  @Test void srInt05_oneUnresolvedContactCreationPerRequestAndPerName() {
+    UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+    create(A, first, "12 Contact Street");
+    create(A, second, "13 Contact Street");
+    var operations = new ServiceRequestOperationRepository(jdbc);
+    UUID tenant = UUID.randomUUID();
+    String name = "a".repeat(64);
+    UUID attempt = UUID.randomUUID();
+    operations.reserve(attempt, A, first, tenant, name, 1, STAFF, NOW);
+    assertThatThrownBy(() -> operations.reserve(UUID.randomUUID(), A, first, tenant, "b".repeat(64), 2, STAFF, NOW))
+        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    assertThatThrownBy(() -> operations.reserve(UUID.randomUUID(), A, second, tenant, name, 1, STAFF, NOW))
+        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    operations.unknown(attempt, "XERO_UNAVAILABLE", null);
+    assertThat(operations.active(first)).get().extracting(ServiceRequestOperationRepository.Operation::status).isEqualTo("UNKNOWN");
+    operations.succeed(attempt, UUID.randomUUID(), NOW);
+    assertThat(operations.active(first)).isEmpty();
+    assertThat(operations.attempts(first)).isEqualTo(1);
+    UUID failed = UUID.randomUUID();
+    operations.reserve(failed, A, second, tenant, name, 1, STAFF, NOW);
+    operations.fail(failed, "XERO_REJECTED", 400, NOW);
+    assertThat(operations.active(second)).isEmpty();
+  }
+
   @Test void srInt07_newTablesAreClosedToBrowserRolesAndEventsAreAppendOnly() {
     for (var table : List.of("service_requests", "service_request_counters", "service_request_events", "service_request_operations")) {
       assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid=cast(? as regclass)", Boolean.class,

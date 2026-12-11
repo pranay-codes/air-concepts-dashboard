@@ -42,6 +42,13 @@ public class XeroConfig {
     return gateway instanceof MockInvoiceGateway ? new MockXeroContactClient(xeroAccountingRestClient,clock,pacer)
         : new XeroContactClient(xeroAccountingRestClient, clock, pacer);
   }
+  /** Follows the contact reader: the mock profile never writes to Xero. Calls are refused unless the feature is enabled. */
+  @Bean XeroContactWriteClient xeroContactWriteClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer,
+      XeroContactClient contacts) {
+    return contacts instanceof MockXeroContactClient mock
+        ? new MockXeroContactWriteClient(xeroAccountingRestClient, clock, pacer, mock)
+        : new XeroContactWriteClient(xeroAccountingRestClient, clock, pacer);
+  }
   @Bean XeroForecastClient xeroForecastClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer) {
     return new XeroForecastClient(xeroAccountingRestClient, clock, pacer);
   }
@@ -53,8 +60,9 @@ public class XeroConfig {
       @Value("${XERO_CLIENT_SECRET:}") String secret, @Value("${XERO_REDIRECT_URI:}") String redirect,
       @Value("${XERO_FRONTEND_CALLBACK_URI:}") String frontendCallback,
       @Value("${dashboard.xero.quote-workflow-enabled:false}") boolean quoteWorkflow,
-      @Value("${dashboard.xero.attachment-write-enabled:true}") boolean attachmentWrite) {
-    return new XeroSettings(clientId, secret, redirect, frontendCallback, quoteWorkflow, attachmentWrite);
+      @Value("${dashboard.xero.attachment-write-enabled:true}") boolean attachmentWrite,
+      @Value("${dashboard.xero.contact-write-enabled:false}") boolean contactWrite) {
+    return new XeroSettings(clientId, secret, redirect, frontendCallback, quoteWorkflow, attachmentWrite, contactWrite);
   }
   @Bean XeroOAuthClient xeroOAuthClient(XeroSettings settings, Clock clock, ProviderAuditRecorder audit) {
     var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();

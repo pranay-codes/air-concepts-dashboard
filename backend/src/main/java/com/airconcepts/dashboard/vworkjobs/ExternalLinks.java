@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ExternalLinks {
   private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9_-]{1,120}");
+  private static final Pattern SHORT_CODE = Pattern.compile("!?[A-Za-z0-9_-]{1,32}");
   private final String vworkTemplate;
   public ExternalLinks(@Value("${dashboard.vwork.job-url-template:}") String vworkTemplate) {
     this.vworkTemplate = vworkTemplate == null || !vworkTemplate.startsWith("https://") || !vworkTemplate.contains("{id}") ? "" : vworkTemplate;
@@ -23,6 +24,14 @@ public class ExternalLinks {
   }
   public String xeroQuote(UUID quoteId) {
     return quoteId == null ? null : "https://go.xero.com/app/quotes/view/" + quoteId;
+  }
+  /**
+   * SR-FR-28: the documented contact link, which names the organisation by its short code so it cannot open another one.
+   * Null without a well-formed short code (docs/spikes/sr-xero-contact-deeplink.md).
+   */
+  public String xeroContact(String shortCode, UUID contactId) {
+    if (contactId == null || shortCode == null || !SHORT_CODE.matcher(shortCode).matches()) return null;
+    return "https://go.xero.com/app/" + shortCode + "/contacts/contact/" + contactId;
   }
   public String vworkJob(String vworkJobId) {
     if (vworkTemplate.isEmpty() || vworkJobId == null || !SAFE_ID.matcher(vworkJobId).matches()) return null;

@@ -8,6 +8,7 @@ import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
 import com.airconcepts.dashboard.web.ApiFailure;
+import com.airconcepts.dashboard.xero.XeroSettings;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,7 @@ public class ServiceRequestService {
   private final ExternalLinks links;
   private final Clock clock;
   private final JsonMapper json = JsonMapper.builder().build();
+  private boolean contactCreation;
 
   public ServiceRequestService(ServiceRequestRepository repo, ServiceRequestRefresher refresher, EntityService entities,
       ExternalLinks links, Clock clock) {
@@ -44,6 +47,9 @@ public class ServiceRequestService {
     this.links = links;
     this.clock = clock;
   }
+
+  @Autowired
+  void setXeroSettings(XeroSettings settings) { this.contactCreation = settings.contactWriteEnabled(); }
 
   // ---- reads
 
@@ -287,14 +293,15 @@ public class ServiceRequestService {
         "QUOTED".equals(q.stage()) && "SENT".equals(q.xeroStatus()) && q.expiry() != null && q.expiry().isBefore(today),
         q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null, links.xeroQuote(q.xeroQuoteId()))).toList();
     var contact = row.xeroContactId() == null ? null
-        : new ServiceRequestContact(row.xeroContactId(), row.contactName(), null);
+        : new ServiceRequestContact(row.xeroContactId(), row.contactName(), links.xeroContact(row.shortCode(), row.xeroContactId()));
     var history = row.xeroContactId() == null ? List.<ServiceRequestHistoryItem>of()
         : repo.history(row.entityId(), row.contactTenantId(), row.xeroContactId(), row.id());
     return new ServiceRequestDetail(summary(row, today), row.contactDetails(), row.notes(),
         ServiceRequestSource.valueOf(row.source()), row.equipmentNote(), row.preferredDate(), contact,
         row.closeReason() == null ? null : ServiceRequestCloseReason.valueOf(row.closeReason()), row.closingNote(), row.closedAt(),
         repo.appointments(row.entityId(), row.id()), quotes, repo.jobs(row.entityId(), row.id()), history,
-        new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(), false));
+        new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(),
+            contactCreation && manager && !row.closed() && row.xeroContactId() == null));
   }
 
   static ServiceRequestSummary summary(ServiceRequestRepository.Row row, LocalDate today) {

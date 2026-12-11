@@ -169,6 +169,7 @@ def test_the_first_live_push_needs_a_human_acknowledgement_for_the_constraint_dr
     # 20261126040000 replaces the automatic sync interval check; it also requires review.
     # 20261202010000 replaces work_items_stage_check with the Job Created stage set and remaps existing rows; it needs review too.
     # 20261208010000 replaces checks for manually invoiced jobs and notes; both drops require review.
+    # 20261211020000 widens the schedule entry status check and the work item attention codes check; both need review.
     assert {name for name, _, _ in flagged} == {
         "20261106050000_uc5_staff_and_dynamic_entities.sql",
         "20261111010000_uc4_generated_forecast_months.sql",
@@ -178,5 +179,6 @@ def test_the_first_live_push_needs_a_human_acknowledgement_for_the_constraint_dr
         "20261126040000_gl_sync_one_minute.sql",
         "20261202010000_gl_vwork_jobs.sql",
         "20261208010000_gl_vj06_manual_invoiced.sql",
+        "20261211020000_service_request_assessment.sql",
     }
     assert {reason for _, reason, _ in flagged} == {"ALTER TABLE ... DROP"}

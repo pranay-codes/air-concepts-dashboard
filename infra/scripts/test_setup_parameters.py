@@ -33,6 +33,7 @@ CHECKED = {
     "backend/audit/retention-days": ("30", "3651"),
     "backend/xero/quote-workflow-enabled": ("true", "yes-please"),
     "backend/xero/attachment-write-enabled": ("TRUE", "on"),
+    "backend/xero/contact-write-enabled": ("false", "maybe"),
     "backend/diagnostics/xero-enabled": ("true", "switched-on"),
     "backend/diagnostics/xero-include-bodies": ("False", "no-thanks"),
     "backend/diagnostics/xero-max-body-chars": ("4000", "many"),

@@ -40,6 +40,8 @@ dashboard:
     # Quote and attachment switches add optional scopes to the next Xero consent. Reconnect after changing one.
     quote-workflow-enabled: ${XERO_QUOTE_WORKFLOW_ENABLED:false}
     attachment-write-enabled: ${XERO_ATTACHMENT_WRITE_ENABLED:true}
+    # "Create in Xero" on a service request. Adds accounting.contacts to the next consent. Off until verified.
+    contact-write-enabled: ${XERO_CONTACT_WRITE_ENABLED:false}
     # Send the documented Idempotency-Key header on invoice creation only after a spike confirms it.
     invoice-idempotency-verified: ${XERO_INVOICE_IDEMPOTENCY_VERIFIED:false}
     quote-accept-mode: ${XERO_QUOTE_ACCEPT_MODE:disabled}
