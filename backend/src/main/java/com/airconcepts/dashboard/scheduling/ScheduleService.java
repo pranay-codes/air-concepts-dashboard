@@ -51,6 +51,13 @@ public class ScheduleService {
     var allowed=entities.list(user).stream().map(e->e.id()).collect(java.util.stream.Collectors.toSet());
     return repo.tasks(actor(user)).stream().filter(t->allowed.contains(t.entityId())).toList();
   }
+  /** My Work: every open appointment or work period assigned to the current user, in entities they may use. */
+  @Transactional(readOnly=true)
+  public List<ScheduleEntry> assigned(CurrentUser user) {
+    SchedulePolicy.active(user);
+    var allowed=entities.list(user).stream().map(e->e.id()).collect(java.util.stream.Collectors.toSet());
+    return repo.assigned(actor(user)).stream().filter(t->allowed.contains(t.entityId())).toList();
+  }
   @Transactional
   public ScheduleSave save(CurrentUser user,UUID id,ScheduleDraft incoming) {
     SchedulePolicy.active(user);

@@ -143,3 +143,4 @@ export const isTasks = (v: unknown): v is PreparationTask[] =>
         (x) => typeof x === "string",
       ),
   );
+export const isEntries = (v: unknown): v is ScheduleEntry[] => Array.isArray(v) && v.every(isEntry);

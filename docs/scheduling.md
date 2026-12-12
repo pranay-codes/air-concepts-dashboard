@@ -56,6 +56,7 @@ All endpoints are authenticated, enforce service-side permissions and return `Ca
 | `POST /api/v1/scheduling/{id}/quote` | Same-entity quote link/task completion |
 | `POST /api/v1/scheduling/{id}/cancel` | Commitment cancellation; no job/billing mutation |
 | `GET /api/v1/scheduling/preparation-tasks` | Current employee's outstanding My Work tasks |
+| `GET /api/v1/scheduling/assigned` | Open appointments and work periods the current employee is assigned to or responsible for (My Work "Scheduled for you"); they leave the list when completed or cancelled |
 | `GET /api/v1/scheduling/contacts?entityId=...&search=...` | Explicit read-only Xero contact search; requires `accounting.contacts.read` |
 | `POST /api/v1/scheduling/contacts/resolve` | Read selected contact by `{entityId,contactId}` and cache a verified local snapshot; no provider mutation |
 

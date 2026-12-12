@@ -4014,6 +4014,31 @@
         } ]
       }
     },
+    "/api/v1/scheduling/assigned" : {
+      "get" : {
+        "tags" : [ "scheduling-controller" ],
+        "summary" : "Read the open appointments and work periods assigned to the current user for My Work",
+        "operationId" : "getAssignedScheduleEntries",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleEntry"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "tags" : [ "me-controller" ],

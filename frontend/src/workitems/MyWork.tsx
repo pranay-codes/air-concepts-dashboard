@@ -13,6 +13,7 @@ import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { VworkJobWork } from "../vworkjobs/VworkJobWork";
+import { AssignedSchedule } from "../scheduling/AssignedSchedule";
 import { PreparationWork } from "../scheduling/PreparationWork";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatDate, formatFetchTime } from "../ui/format";
@@ -395,6 +396,16 @@ export function MyWork({
           error={requestWork.error}
           onRetry={requestWork.refresh}
           label="Retry service requests"
+        />
+      ) : null}
+      {onOpenSchedule ? (
+        <AssignedSchedule
+          api={api}
+          subject={profile.subject}
+          entityId={entityId}
+          onOpen={onOpenSchedule}
+          allowedEntities={authorised}
+          onAccessDenied={onAccessDenied}
         />
       ) : null}
       {onOpenSchedule ? (

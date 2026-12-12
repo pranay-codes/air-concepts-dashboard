@@ -222,7 +222,8 @@ async function serve(page: Page) {
       } else if (path.startsWith("service-requests/")) {
         if (method === "PUT") state.request = { ...body(), id: path.split("/")[1] };
         result = detail();
-      } else if (path === "scheduling/preparation-tasks") result = [];
+      } else if (path === "scheduling/preparation-tasks" || path === "scheduling/assigned")
+        result = [];
       else if (path === "scheduling/contacts") result = [];
       else if (path === "scheduling/choices") result = { items: [], page: 1, more: false };
       else if (path === "scheduling")

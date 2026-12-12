@@ -169,6 +169,15 @@ public class ScheduleRepository {
         where t.employee_id=? and t.status='OUTSTANDING' order by t.created_at,t.entry_id limit 501
         """,(r,n)->new PreparationTask(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("entity_name"),r.getString("customer_name"),r.getString("description"),instant(r,"starts_at")),actor);
   }
+  /** Open commitments (visits and work periods) the person is assigned to or responsible for, oldest first. Done or cancelled ones drop out. */
+  public List<ScheduleEntry> assigned(UUID actor) {
+    return jdbc.query(SELECT+"""
+        join public.xero_entity_connections c on c.entity_id=s.entity_id
+        where e.archived_at is null and s.status='SCHEDULED'
+          and (s.responsible_id=? or exists(select 1 from public.schedule_assignments mine where mine.entry_id=s.id and mine.employee_id=?))
+        order by s.starts_at,s.id limit 501
+        """,ROW,actor,actor);
+  }
   public void event(UUID id,UUID actor,String type,ScheduleEntry before,ScheduleEntry after,String ack) {
     jdbc.update("insert into public.schedule_events(entry_id,actor_id,event_type,before_value,after_value,acknowledged_conflicts) values (?,?,?,cast(? as jsonb),cast(? as jsonb),?)",id,actor,type,json.writeValueAsString(before==null?Map.of():before),json.writeValueAsString(after),ack);
   }
