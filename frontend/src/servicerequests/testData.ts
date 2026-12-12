@@ -99,6 +99,8 @@ export function fakeApi(overrides: Record<string, unknown> = {}) {
   };
   const api = {
     serviceRequests,
+    workItem: vi.fn().mockResolvedValue({ allowedActions: ["CREATE_JOB"] }),
+    listJobTemplates: vi.fn().mockResolvedValue({ templates: [{ id: "t1", name: "Service" }] }),
     searchScheduleContacts: vi.fn().mockResolvedValue([]),
     resolveScheduleContact: vi.fn().mockResolvedValue({}),
   };

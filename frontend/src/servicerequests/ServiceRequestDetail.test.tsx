@@ -400,3 +400,53 @@ test("SR-FR-25 lists the customer's other requests and opens one", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "SR-0000" }));
   expect(onOpenRequest).toHaveBeenCalledWith("r0");
 });
+
+test("SR-FR-07 opens the existing creation flow for the selected accepted quote", async () => {
+  const quote = {
+    id: "q1",
+    quoteNumber: "QU-0039",
+    xeroStatus: "ACCEPTED",
+    stage: "TO_SCHEDULE",
+    expiryDate: null,
+    expired: false,
+    followUpDate: null,
+    owner: null,
+    total: null,
+    currency: null,
+    xeroUrl: null,
+  };
+  const { raw } = show({
+    ...detail,
+    summary: { ...summary, status: "JOB_TO_CREATE", nextAction: "CREATE_JOB" },
+    quotes: [quote, { ...quote, id: "q2", quoteNumber: "QU-0040" }],
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Create vWork job for QU-0040" }));
+  await waitFor(() =>
+    expect(raw.listJobTemplates).toHaveBeenCalledWith("a", "q2", expect.any(AbortSignal)),
+  );
+  expect(await screen.findByRole("heading", { name: "Create vWork job" })).toBeInTheDocument();
+});
+
+test("SR-FR-07 does not offer creation when the quote action is not allowed", async () => {
+  const quote = {
+    id: "q1",
+    quoteNumber: "QU-0039",
+    xeroStatus: "ACCEPTED",
+    stage: "TO_SCHEDULE",
+    expiryDate: null,
+    expired: false,
+    followUpDate: null,
+    owner: null,
+    total: null,
+    currency: null,
+    xeroUrl: null,
+  };
+  const { raw } = show({
+    ...detail,
+    summary: { ...summary, status: "JOB_TO_CREATE", nextAction: "CREATE_JOB" },
+    quotes: [quote],
+  });
+  raw.workItem.mockResolvedValue({ allowedActions: [] });
+  await waitFor(() => expect(raw.workItem).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: /Create vWork job for/ })).not.toBeInTheDocument();
+});

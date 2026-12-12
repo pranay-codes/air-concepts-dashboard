@@ -3,6 +3,7 @@ import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
+import { CreateJobForm } from "../workitems/CreateJobForm";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
@@ -51,6 +52,15 @@ export function ServiceRequestDetail({
   onOpenRequest(id: string): void;
 } & RequestRecordHandlers) {
   const [dialog, setDialog] = useState<"edit" | "link" | "close" | null>(null);
+  const [jobQuote, setJobQuote] = useState<string | null>(null);
+  const [jobDirty, setJobDirty] = useState(false);
+  const changeJobDirty = useCallback(
+    (value: boolean) => {
+      setJobDirty(value);
+      onDirty(value);
+    },
+    [onDirty],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState(notice ?? "");
@@ -97,6 +107,34 @@ export function ServiceRequestDetail({
   const { summary, capabilities } = detail;
   const closed = summary.status === "CLOSED";
   const entityId = summary.entityId;
+  const entity = entities.find((entry) => entry.id === entityId);
+
+  if (jobQuote && entity) {
+    return (
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={jobQuote}
+        profile={profile}
+        onDirty={changeJobDirty}
+        onAccessDenied={onAccessDenied}
+        onCancel={() => {
+          if (jobDirty && !window.confirm("Discard unsaved job details?")) return;
+          onDirty(false);
+          setJobDirty(false);
+          setJobQuote(null);
+          resource.refresh();
+        }}
+        onCompleted={() => {
+          onDirty(false);
+          setJobDirty(false);
+          setJobQuote(null);
+          setMessage("vWork job created. It is now managed on the vWork jobs page.");
+          resource.refresh();
+        }}
+      />
+    );
+  }
 
   function done(text: string) {
     setDialog(null);
@@ -218,6 +256,24 @@ export function ServiceRequestDetail({
         }
         actions={
           <>
+            {summary.status === "JOB_TO_CREATE" && entity
+              ? detail.quotes
+                  .filter(
+                    (quote) => quote.xeroStatus === "ACCEPTED" && quote.stage === "TO_SCHEDULE",
+                  )
+                  .map((quote) => (
+                    <CreateQuoteJobAction
+                      key={quote.id}
+                      api={api}
+                      entityId={entityId}
+                      quoteId={quote.id}
+                      quoteNumber={quote.quoteNumber}
+                      profile={profile}
+                      onAccessDenied={onAccessDenied}
+                      onCreate={() => setJobQuote(quote.id)}
+                    />
+                  ))
+              : null}
             {!closed && capabilities.link ? (
               <>
                 <button type="button" className="primary" onClick={book}>
@@ -361,5 +417,53 @@ export function ServiceRequestDetail({
         />
       ) : null}
     </section>
+  );
+}
+
+function CreateQuoteJobAction({
+  api,
+  entityId,
+  quoteId,
+  quoteNumber,
+  profile,
+  onAccessDenied,
+  onCreate,
+}: {
+  api: DashboardApi;
+  entityId: string;
+  quoteId: string;
+  quoteNumber: string;
+  profile: Profile;
+  onAccessDenied(): void;
+  onCreate(): void;
+}) {
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        return await api.workItem(entityId, quoteId, signal);
+      } catch (error) {
+        if (!signal.aborted && isAccessFailure(error)) onAccessDenied();
+        throw error;
+      }
+    },
+    [api, entityId, quoteId, onAccessDenied],
+  );
+  const resource = useResource(
+    JSON.stringify(["request-quote-action", profile.subject, profile.role, entityId, quoteId]),
+    load,
+  );
+  if (resource.error)
+    return (
+      <Failure
+        error={resource.error}
+        onRetry={resource.refresh}
+        label={`Retry quote ${quoteNumber}`}
+      />
+    );
+  if (!resource.data?.allowedActions.includes("CREATE_JOB")) return null;
+  return (
+    <button type="button" className="primary" onClick={onCreate}>
+      Create vWork job for {quoteNumber}
+    </button>
   );
 }
