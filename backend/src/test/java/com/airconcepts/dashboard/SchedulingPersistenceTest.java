@@ -77,7 +77,7 @@ class SchedulingPersistenceTest {
     assertThat(service.assigned(assistant)).extracting(ScheduleEntry::id).contains(id);
     assertThat(service.assigned(STANDARD)).extracting(ScheduleEntry::id).contains(id);
     assertThat(service.assigned(uninvolved)).extracting(ScheduleEntry::id).doesNotContain(id);
-    tx.execute(s->service.cancel(STANDARD,id,0));
+    tx.execute(s->service.cancel(DIRECTOR,id,0));
     assertThat(service.assigned(assistant)).extracting(ScheduleEntry::id).doesNotContain(id);
   }
   @Test void ac10_concurrentCrossEntitySavesRequireFreshConflictAcknowledgement() throws Exception {
