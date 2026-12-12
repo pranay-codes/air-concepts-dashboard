@@ -566,6 +566,16 @@ export default function Scheduling({
                 ))}
               </select>
             </label>
+            <ScheduleSearch
+              key={entityFilter}
+              api={api}
+              entityId={entityFilter}
+              type="JOBS"
+              queue
+              entities={entities}
+              revision={queueRevision}
+              onChoose={(job) => create(day, employeeFilter || undefined, job)}
+            />
             <ScheduleRequestQueue
               key={`requests-${profile.subject}-${profile.role}-${accessKey}-${entityFilter}`}
               api={api}
@@ -580,16 +590,6 @@ export default function Scheduling({
                 });
                 setNotice("");
               }}
-            />
-            <ScheduleSearch
-              key={entityFilter}
-              api={api}
-              entityId={entityFilter}
-              type="JOBS"
-              queue
-              entities={entities}
-              revision={queueRevision}
-              onChoose={(job) => create(day, employeeFilter || undefined, job)}
             />
             <p className="supporting">
               For another work period on a scheduled job, choose New schedule → Operational job.
