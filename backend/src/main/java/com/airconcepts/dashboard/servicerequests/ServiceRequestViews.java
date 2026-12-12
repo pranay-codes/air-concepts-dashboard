@@ -22,7 +22,7 @@ public final class ServiceRequestViews {
   public enum ServiceRequestCloseReason { PAID, RESOLVED, NO_QUOTE_NEEDED, CUSTOMER_DECLINED, LOST, DUPLICATE, OTHER }
   public enum ServiceRequestSource { PHONE, EMAIL, WALK_IN, OTHER }
   public enum ServiceRequestRecordType { APPOINTMENT, QUOTE, JOB }
-  public enum ServiceRequestFilter { OPEN, NEEDS_ME, UNASSIGNED, OVERDUE, CLOSED, ALL }
+  public enum ServiceRequestFilter { OPEN, NEEDS_ME, UNASSIGNED, OVERDUE, CLOSED, ALL, UNSCHEDULED }
   /** WAITING is the time in the current status, so descending puts the longest wait first. */
   public enum ServiceRequestSort { WAITING, CUSTOMER, REFERENCE }
   public enum ServiceRequestSortDirection { ASC, DESC }

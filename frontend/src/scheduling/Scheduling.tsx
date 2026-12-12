@@ -22,6 +22,7 @@ import {
 import type { ScheduleChoice, ScheduleEntry } from "./contracts";
 import { ScheduleForm, type ScheduleSelection } from "./ScheduleForm";
 import { ScheduleSearch } from "./ScheduleSearch";
+import { ScheduleRequestQueue } from "./ScheduleRequestQueue";
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import type { RequestBooking } from "../servicerequests/navigation";
 import "./scheduling.css";
@@ -565,6 +566,21 @@ export default function Scheduling({
                 ))}
               </select>
             </label>
+            <ScheduleRequestQueue
+              key={`requests-${profile.subject}-${profile.role}-${accessKey}-${entityFilter}`}
+              api={api}
+              entityId={entityFilter}
+              revision={queueRevision}
+              onAccessDenied={onAccessDenied}
+              onChoose={(request) => {
+                setSelection({
+                  id: crypto.randomUUID(),
+                  day: addDays(businessDate(), 1),
+                  booking: request,
+                });
+                setNotice("");
+              }}
+            />
             <ScheduleSearch
               key={entityFilter}
               api={api}

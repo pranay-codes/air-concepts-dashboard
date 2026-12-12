@@ -5645,7 +5645,7 @@ export interface operations {
         parameters: {
             query?: {
                 entityId?: string;
-                filter?: "OPEN" | "NEEDS_ME" | "UNASSIGNED" | "OVERDUE" | "CLOSED" | "ALL";
+                filter?: "OPEN" | "NEEDS_ME" | "UNASSIGNED" | "OVERDUE" | "CLOSED" | "ALL" | "UNSCHEDULED";
                 status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
                 search?: string;
                 page?: number;

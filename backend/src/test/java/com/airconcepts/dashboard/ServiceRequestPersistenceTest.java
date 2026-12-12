@@ -126,6 +126,36 @@ class ServiceRequestPersistenceTest {
 
   static int number(ServiceRequestDetail detail) { return Integer.parseInt(detail.summary().reference().substring(3)); }
 
+  @Test void srFr12_unscheduledQueueExcludesScheduledRequestsQuotesAndJobs() {
+    UUID request = UUID.randomUUID();
+    create(A, request, "Queue eligibility street");
+    java.util.function.Supplier<List<UUID>> queue = () -> repo.list(List.of(A), ServiceRequestFilter.UNSCHEDULED, null,
+        "Queue eligibility", STAFF, LocalDate.of(2026, 12, 11), ServiceRequestSort.CUSTOMER,
+        ServiceRequestSortDirection.ASC, 51, 0).stream().map(ServiceRequestRepository.Row::id).toList();
+    assertThat(queue.get()).containsExactly(request);
+    UUID visit = UUID.randomUUID();
+    tx.executeWithoutResult(s -> {
+      jdbc.update("""
+          insert into public.schedule_entries(id,entity_id,kind,customer_name,contact_details,site_address,description,
+            starts_at,ends_at,responsible_id,created_by,request_hash,service_request_id)
+          values (?,?,'QUOTING','Customer','021','Street','Visit',now()+interval '1 day',now()+interval '2 days',?,?,?,?)
+          """, visit, A, STAFF, STAFF, "a".repeat(64), request);
+      jdbc.update("insert into public.schedule_assignments(entry_id,employee_id) values (?,?)", visit, STAFF);
+    });
+    assertThat(queue.get()).isEmpty();
+    jdbc.update("update public.schedule_entries set status='CANCELLED' where id=?", visit);
+    assertThat(queue.get()).containsExactly(request);
+    UUID q = quote(A, "DRAFT", "QUOTED", null, null);
+    jdbc.update("update public.work_items set service_request_id=? where id=?", request, q);
+    assertThat(queue.get()).isEmpty();
+    jdbc.update("update public.work_items set service_request_id=null where id=?", q);
+    UUID j = job(A, "queue-" + UUID.randomUUID());
+    jdbc.update("update public.vwork_jobs set service_request_id=? where id=?", request, j);
+    assertThat(queue.get()).isEmpty();
+    assertThat(repo.list(List.of(B), ServiceRequestFilter.UNSCHEDULED, null, "Queue eligibility", STAFF,
+        LocalDate.of(2026, 12, 11), ServiceRequestSort.CUSTOMER, ServiceRequestSortDirection.ASC, 51, 0)).isEmpty();
+  }
+
   @Test void srInt07_concurrentCreatesOfOneRequestMakeOneRow() throws Exception {
     UUID id = UUID.randomUUID();
     var executor = Executors.newFixedThreadPool(2);
