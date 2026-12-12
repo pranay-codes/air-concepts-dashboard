@@ -90,6 +90,15 @@ public class ServiceRequestRepository {
       case OVERDUE -> { where.append(" and r.status<>'CLOSED' and r.overdue_after<?"); args.add(Date.valueOf(today)); }
       case CLOSED -> where.append(" and r.status='CLOSED'");
       case ALL -> { }
+      case UNSCHEDULED -> where.append("""
+          and r.status<>'CLOSED'
+          and not exists (select 1 from public.schedule_entries s
+            where s.entity_id=r.entity_id and s.service_request_id=r.id and s.status<>'CANCELLED')
+          and not exists (select 1 from public.work_items w
+            where w.entity_id=r.entity_id and w.service_request_id=r.id)
+          and not exists (select 1 from public.vwork_jobs j
+            where j.entity_id=r.entity_id and j.service_request_id=r.id)
+          """);
     }
     if (status != null) { where.append(" and r.status=?"); args.add(status.name()); }
     if (!search.isEmpty()) {

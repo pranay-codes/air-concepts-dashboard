@@ -3547,7 +3547,7 @@
           "schema" : {
             "type" : "string",
             "default" : "OPEN",
-            "enum" : [ "OPEN", "NEEDS_ME", "UNASSIGNED", "OVERDUE", "CLOSED", "ALL" ]
+            "enum" : [ "OPEN", "NEEDS_ME", "UNASSIGNED", "OVERDUE", "CLOSED", "ALL", "UNSCHEDULED" ]
           }
         }, {
           "name" : "status",
