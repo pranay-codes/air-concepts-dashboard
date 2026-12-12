@@ -20,6 +20,24 @@ class XeroQuoteClientTest {
   private final XeroQuoteClient client = new XeroQuoteClient(builder.build(), clock, tenant -> {});
   private final UUID quoteId = UUID.randomUUID(), contactId = UUID.randomUUID();
 
+  @Test void srFr07_readsExplicitQuoteCreationHistoryInTheSelectedTenant() {
+    var scoped = new TenantAccess(access.entityId(), access.tenantId(), access.grantId(), "synthetic-token",
+        java.util.Set.of("accounting.invoices.read"));
+    server.expect(requestTo("https://api.xero.com/api.xro/2.0/Quotes/" + quoteId + "/History"))
+        .andExpect(header("xero-tenant-id", access.tenantId().toString()))
+        .andRespond(withSuccess("{\"HistoryRecords\":[{\"Changes\":\"Created\",\"DateUTC\":\"2026-12-12T10:00:00Z\"},{\"Changes\":\"Edited\",\"DateUTC\":\"2026-12-12T11:00:00Z\"}]}", MediaType.APPLICATION_JSON));
+    assertThat(client.creationEvents(scoped, quoteId)).containsExactly(Instant.parse("2026-12-12T10:00:00Z"));
+    server.verify();
+  }
+
+  @Test void srFr07_historyRateLimitDoesNotPretendCreationIsKnown() {
+    var scoped = new TenantAccess(access.entityId(), access.tenantId(), access.grantId(), "synthetic-token",
+        java.util.Set.of("accounting.invoices.read"));
+    server.expect(anything()).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "60"));
+    assertThatThrownBy(() -> client.creationEvents(scoped, quoteId)).isInstanceOfSatisfying(ProviderFailure.class,
+        failure -> assertThat(failure.code()).isEqualTo("XERO_RATE_LIMITED"));
+  }
+
   @Test void gl01_pageUsesDocumentedSingleStatusAndRetainsQuoteLines() {
     server.expect(requestTo("https://api.xero.com/api.xro/2.0/Quotes?page=2&Status=ACCEPTED"))
         .andExpect(header("xero-tenant-id", access.tenantId().toString()))

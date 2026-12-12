@@ -28,6 +28,20 @@ class QuoteSyncTest {
         null, null, modified, null, null, null, List.of());
   }
 
+  @Test void srFr07_syncRunsAutoLinkOnlyForMirroredQuotes() {
+    var quote = quote(XeroQuoteClient.Status.DRAFT);
+    QuoteSync.Source source = (ctx, status, page, since) -> new QuoteSync.Page(List.of(quote), QuoteSync.Continuation.COMPLETE);
+    var sync = new QuoteSync(mirror, source, (ctx, q) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND);
+    var linked = new AtomicInteger();
+    sync.setAutoLink((ctx, q) -> { assertThat(ctx.get().entityId()).isEqualTo(entity); assertThat(q.id()).isEqualTo(quote.id()); linked.incrementAndGet(); });
+    when(mirror.apply(any(), any(), any())).thenReturn(QuoteMirrorService.Outcome.CREATED);
+    sync.run(entity, () -> access, modified);
+    assertThat(linked).hasValue(1);
+    when(mirror.apply(any(), any(), any())).thenReturn(QuoteMirrorService.Outcome.STALE);
+    sync.run(entity, () -> access, modified);
+    assertThat(linked).hasValue(1);
+  }
+
   @Test void gl01_missingOrRevokedScopePreventsProviderReads() {
     var source = mock(QuoteSync.Source.class);
     var sync = new QuoteSync(mirror, source, (ctx, quote) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND);

@@ -596,7 +596,7 @@ export function ScheduleForm({
               <p role="status" className="schedule-sync-warning">
                 vWork: {entry.syncStatus}.{" "}
                 {entry.syncError === "VWORK_SCHEDULING_UNSUPPORTED"
-                  ? "Saved locally. vWork cannot yet represent independent work periods through a verified API. Ask an administrator to review dispatch; this entry has not been sent."
+                  ? "Saved in the dashboard only. Schedule this work period manually in vWork; it has not been sent."
                   : entry.syncError}
               </p>
             ) : null}

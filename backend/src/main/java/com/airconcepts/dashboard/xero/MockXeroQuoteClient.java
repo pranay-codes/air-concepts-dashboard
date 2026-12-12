@@ -23,6 +23,7 @@ public final class MockXeroQuoteClient extends XeroQuoteClient {
     int start=(int)Math.min(matches.size(),offset);
     return List.copyOf(matches.subList(start,Math.min(matches.size(),start+100)));
   }
+  @Override public List<Instant> creationEvents(TenantAccess access, UUID quoteId) { return List.of(); }
   @Override public synchronized Quote detail(TenantAccess access, UUID quoteId) {
     var quote=rows.getOrDefault(access.tenantId(),new LinkedHashMap<>()).get(quoteId);
     if (quote==null) throw new ApiFailure(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","The test quote is unavailable.");

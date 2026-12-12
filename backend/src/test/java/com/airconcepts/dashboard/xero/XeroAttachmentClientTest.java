@@ -76,7 +76,7 @@ class XeroAttachmentClientTest {
         java.util.Set.of(XeroScopes.ATTACHMENTS_WRITE));
     var bytes = "%PDF-1.7".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     server.expect(requestTo("https://api.xero.com/api.xro/2.0/Invoices/" + invoice
-        + "/Attachments/job-sheet-123.pdf?IncludeOnline=false"))
+        + "/Attachments/job-sheet-123.pdf?IncludeOnline=true"))
         .andExpect(method(HttpMethod.POST)).andExpect(header("xero-tenant-id", access.tenantId().toString()))
         .andExpect(content().contentType(MediaType.APPLICATION_PDF)).andExpect(content().bytes(bytes))
         .andRespond(withSuccess("""

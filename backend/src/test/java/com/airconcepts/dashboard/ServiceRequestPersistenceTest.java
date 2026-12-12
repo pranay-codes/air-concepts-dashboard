@@ -100,6 +100,50 @@ class ServiceRequestPersistenceTest {
         new ServiceRequestLinkAction(service.get(DIRECTOR, request).summary().version(), type, record)));
   }
 
+  @Test void srFr07_quoteAutoLinkChecksCreationTimeEntityAndManualUnlink() {
+    UUID request = UUID.randomUUID();
+    var detail = create(A, request, "98 Auto Link Road");
+    String ref = detail.summary().reference();
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    UUID visit = UUID.randomUUID();
+    Instant start = NOW.plusSeconds(86400L * 400);
+    tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+        "021 000", "98 Auto Link Road", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
+        -1, null, null, request)));
+    tx.execute(s -> scheduling.complete(STANDARD, visit, 0, "QUOTE_NEEDED", "Inspection needed", false));
+    UUID item = quote(A, "DRAFT", "QUOTED", null, null);
+    UUID quoteId = jdbc.queryForObject("select xero_quote_id from public.work_items where id=?", UUID.class, item);
+    jdbc.update("update public.work_items set xero_quote_reference=? where id=?", "Job " + ref, item);
+    UUID tenant = jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?", UUID.class, A);
+    UUID grant = jdbc.queryForObject("select grant_id from public.xero_entity_connections where entity_id=?", UUID.class, A);
+    var access = new com.airconcepts.dashboard.xero.TenantAccess(A, tenant, grant, "synthetic", Set.of("accounting.invoices.read"));
+    var provider = org.mockito.Mockito.mock(com.airconcepts.dashboard.xero.XeroQuoteClient.class);
+    var row = new com.airconcepts.dashboard.xero.XeroQuoteClient.Quote(quoteId, "QU-AUTO", "Job " + ref,
+        com.airconcepts.dashboard.xero.XeroQuoteClient.Status.DRAFT, null, null, null, null, NOW, null, null, null, List.of());
+    var created = jdbc.queryForObject("select created_at from public.service_requests where id=?", java.sql.Timestamp.class, request).toInstant();
+    var linking = new QuoteRequestAutoLink(jdbc, provider, repo, new ServiceRequestRefresher(repo, CLOCK), tx);
+    org.mockito.Mockito.when(provider.creationEvents(access, quoteId)).thenReturn(List.of(), List.of(created),
+        List.of(created.minusSeconds(1)), List.of(created.plusSeconds(1)));
+    UUID otherTenant = jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?", UUID.class, B);
+    UUID otherGrant = jdbc.queryForObject("select grant_id from public.xero_entity_connections where entity_id=?", UUID.class, B);
+    var otherAccess = new com.airconcepts.dashboard.xero.TenantAccess(B, otherTenant, otherGrant, "synthetic", Set.of("accounting.invoices.read"));
+    linking.link(() -> otherAccess, row);
+    org.mockito.Mockito.verifyNoInteractions(provider);
+    for (int i = 0; i < 3; i++) {
+      linking.link(() -> access, row);
+      assertThat(jdbc.queryForObject("select service_request_id from public.work_items where id=?", UUID.class, item)).isNull();
+    }
+    linking.link(() -> access, row);
+    assertThat(jdbc.queryForObject("select service_request_id from public.work_items where id=?", UUID.class, item)).isEqualTo(request);
+    assertThat(jdbc.queryForObject("select status from public.schedule_entries where id=?", String.class, visit)).isEqualTo("QUOTED");
+    assertThat(jdbc.queryForObject("select count(*) from public.schedule_events where entry_id=? and source='SYSTEM' and actor_id is null and event_type='QUOTE_LINKED'", Integer.class, visit)).isEqualTo(1);
+    assertThat(jdbc.queryForObject("select count(*) from public.service_request_events where request_id=? and source='SYSTEM' and event_type='LINKED'", Integer.class, request)).isEqualTo(1);
+    tx.execute(s -> service.unlink(DIRECTOR, request, new ServiceRequestLinkAction(service.get(DIRECTOR, request).summary().version(), ServiceRequestRecordType.QUOTE, item)));
+    linking.link(() -> access, row);
+    assertThat(jdbc.queryForObject("select service_request_id from public.work_items where id=?", UUID.class, item)).isNull();
+  }
+
   @Test void srFr03_srFr04_referencesArePerEntityAndRetriesDoNotConsumeThem() {
     UUID first = UUID.randomUUID();
     var a = create(A, first, "1 Reference Street");

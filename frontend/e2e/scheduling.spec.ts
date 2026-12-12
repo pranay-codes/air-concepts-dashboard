@@ -320,7 +320,11 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
   ).toBeVisible();
   expect(state.saves).toHaveLength(1);
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
-  await expect(page.getByText(/Saved locally.*this entry has not been sent/)).toBeVisible();
+  await expect(
+    page.getByText(
+      /Saved in the dashboard only.*Schedule this work period manually in vWork.*has not been sent/,
+    ),
+  ).toBeVisible();
 });
 
 async function nativeDrag(

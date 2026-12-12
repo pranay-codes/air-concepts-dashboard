@@ -72,7 +72,7 @@ public final class ServiceRequestDerivation {
         case "NOT_COMPLETED" -> {
           if ("COMPLETED".equals(job.vworkStatus())) {
             live.add(new Branch(Kind.JOB, READY_TO_INVOICE, CREATE_INVOICE, biller));
-          } else if (job.scheduled() || Set.of("ASSIGNED", "STARTED", "PAUSED").contains(job.vworkStatus())) {
+          } else if (job.scheduled() || Set.of("STARTED", "PAUSED").contains(job.vworkStatus())) {
             live.add(new Branch(Kind.JOB, JOB_SCHEDULED, COMPLETE_JOB, person(people, job.workerId(), serviceManager)));
           } else {
             live.add(new Branch(Kind.JOB, JOB_TO_SCHEDULE, SCHEDULE_JOB, serviceManager));

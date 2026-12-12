@@ -59,6 +59,25 @@ public class XeroQuoteClient {
       @JsonProperty("LineAmountTypes") String lineAmountTypes, @JsonProperty("LineItems") List<LineBody> lines,
       @JsonProperty("BrandingThemeID") UUID brandingThemeId) {}
 
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  private record HistoryEnvelope(@JsonProperty("HistoryRecords") List<History> records) {}
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  private record History(@JsonProperty("Changes") String changes, @JsonProperty("DateUTC") String date) {}
+
+  /** Return only explicit creation events; absent or ambiguous evidence is not a creation time. */
+  public List<Instant> creationEvents(TenantAccess access, UUID quoteId) {
+    XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
+    pacer.await(access.tenantId());
+    var body = XeroReadErrors.call(() -> api.get().uri("/api.xro/2.0/Quotes/{id}/History", quoteId)
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.accessToken())
+        .header("xero-tenant-id", access.tenantId().toString()).accept(MediaType.APPLICATION_JSON)
+        .retrieve().body(HistoryEnvelope.class), clock);
+    if (body == null || body.records() == null) throw XeroReadErrors.malformed("quote history missing");
+    return body.records().stream().filter(Objects::nonNull)
+        .filter(row -> "Created".equalsIgnoreCase(row.changes()))
+        .map(row -> instant(row.date(), "history DateUTC")).toList();
+  }
+
   private final RestClient api;
   private final Clock clock;
   private final XeroForecastClient.Pacer pacer;

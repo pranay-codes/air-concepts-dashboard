@@ -174,3 +174,18 @@ vWork scheduling sync, emails or any notification, Xero quote creation, photos o
 | AC-SR-13, 14 | `XeroContactScopeTest`, `XeroContactLinkTest` | unit |
 | AC-SR-15 | `ServiceRequestWorkloadTest`, `ServiceRequestWorkload.test.tsx` | unit |
 | Screens | `frontend/src/servicerequests/*.test.tsx`, `frontend/e2e/service-requests.spec.ts` | unit, e2e (synthetic API) |
+
+### Dashboard follow-up (human approval, 12 December 2026)
+
+- An assigned vWork job with no dashboard work period remains Job to schedule. Started or paused jobs remain Job scheduled.
+- Multiple work periods remain dashboard-owned. Until independent vWork periods are verified, the interface says the saved period must also be scheduled manually in vWork; it must not claim that it was sent.
+- New job-sheet PDF uploads request inclusion with the online Xero invoice. Existing attachments are not automatically changed.
+- Automatic quote matching requires the actual Xero quote creation time to be later than the request and a unique same-entity reference match. A quote date or update time is not a substitute; unverified or ambiguous records remain unlinked.
+- Keep existing vWork third-party ID behaviour for now (human decision, 12 December 2026). A service request can have multiple jobs, and vWork documents third-party job IDs as unique.
+- PayPal is controlled by the Xero invoice branding/payment settings. Configure the relevant theme in Xero; do not silently change shared organisation settings from the dashboard.
+
+### Automatic quote linking (human instruction, 12 December 2026)
+
+- During quote sync, match one complete service request reference, with or without its hyphen, to an open request in the quote's current entity and Xero organisation. Require exactly one explicit quote-creation history event strictly later than the request's creation timestamp; missing, ambiguous or older evidence never links.
+- Keep an explicitly unlinked quote unlinked. Recheck the connection and linked job before saving; do not move a job from another request or attach a deleted job. Link the sole awaiting assessment using a system audit event; never choose between several.
+- A history read failure fails the sync so it can be retried without advancing the cursor. Xero quote history creation-event availability remains to be verified in Test.

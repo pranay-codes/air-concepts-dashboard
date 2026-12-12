@@ -175,6 +175,7 @@ class ServiceRequestDerivationTest {
 
   @Test void srFr19_jobMovesFromScheduleThroughInvoicing() {
     assertThat(jobs(job("UNASSIGNED", "NOT_COMPLETED", null)).status()).isEqualTo(JOB_TO_SCHEDULE);
+    assertThat(jobs(job("ASSIGNED", "NOT_COMPLETED", null)).status()).isEqualTo(JOB_TO_SCHEDULE);
     var scheduled = jobs(new JobBranch("UNASSIGNED", false, "NOT_COMPLETED", null, null, true, TECH));
     assertThat(scheduled.status()).isEqualTo(JOB_SCHEDULED);
     assertThat(scheduled.actionOwnerId()).isEqualTo(TECH);

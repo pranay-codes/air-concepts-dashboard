@@ -376,10 +376,10 @@ public class ServiceRequestRepository {
     if (changed == 0) return;
     jdbc.update("update public.schedule_preparation_tasks set status='COMPLETED',closed_at=now() where entry_id=? and status='OUTSTANDING'", visit);
     jdbc.update("""
-        insert into public.schedule_events(entry_id,actor_id,event_type,before_value,after_value)
-        values (?,?,'QUOTE_LINKED',jsonb_build_object('status','AWAITING_QUOTE'),
+        insert into public.schedule_events(entry_id,actor_id,source,event_type,before_value,after_value)
+        values (?,?,?,'QUOTE_LINKED',jsonb_build_object('status','AWAITING_QUOTE'),
           jsonb_build_object('status','QUOTED','quoteItemId',cast(? as text)))
-        """, visit, actor, quote);
+        """, visit, actor, actor == null ? "SYSTEM" : "USER", quote);
   }
 
   /** Removing a quote restores the preparation task of visits that referred to that quote. */
