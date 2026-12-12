@@ -186,6 +186,9 @@ export class DashboardApi {
       { method: "POST", body: { version, quoteItemId, ...assessment } },
     );
   }
+  assignedSchedule(signal?: AbortSignal) {
+    return this.client.json("/api/v1/scheduling/assigned", s.isEntries, signal);
+  }
   preparationTasks(signal?: AbortSignal) {
     return this.client.json("/api/v1/scheduling/preparation-tasks", s.isTasks, signal);
   }

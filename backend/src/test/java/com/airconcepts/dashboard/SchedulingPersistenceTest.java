@@ -69,6 +69,17 @@ class SchedulingPersistenceTest {
     assertThat(service.get(STANDARD,id).status()).isEqualTo("QUOTED");
     assertThat(count("schedule_events",id)).isEqualTo(3);
   }
+  @Test void myWork_everyAssignedEmployeeSeesTheOpenAppointmentUntilItIsDone() {
+    UUID id=UUID.randomUUID();var assistant=new CurrentUser(OTHER.toString(),Role.STANDARD_USER);
+    var uninvolved=new CurrentUser(UUID.randomUUID().toString(),Role.STANDARD_USER);
+    // STAFF is responsible; OTHER is only an assigned employee, and must still see the visit.
+    assertThat(save(id,draft(A,NOW.plusSeconds(500000),List.of(STAFF,OTHER),STAFF,null,-1)).saved()).isTrue();
+    assertThat(service.assigned(assistant)).extracting(ScheduleEntry::id).contains(id);
+    assertThat(service.assigned(STANDARD)).extracting(ScheduleEntry::id).contains(id);
+    assertThat(service.assigned(uninvolved)).extracting(ScheduleEntry::id).doesNotContain(id);
+    tx.execute(s->service.cancel(DIRECTOR,id,0));
+    assertThat(service.assigned(assistant)).extracting(ScheduleEntry::id).doesNotContain(id);
+  }
   @Test void ac10_concurrentCrossEntitySavesRequireFreshConflictAcknowledgement() throws Exception {
     Instant start=NOW.plusSeconds(100000);UUID one=UUID.randomUUID(),two=UUID.randomUUID();
     var executor=Executors.newFixedThreadPool(2);

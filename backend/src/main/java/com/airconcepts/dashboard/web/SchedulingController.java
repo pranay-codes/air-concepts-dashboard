@@ -27,6 +27,8 @@ public class SchedulingController {
   public ResponseEntity<ScheduleChoices> choices(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) UUID entityId,@RequestParam String type,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="1") int page) { return ok(service.choices(current(jwt),entityId,type,search,page)); }
   @GetMapping("/preparation-tasks") @Operation(operationId="getQuotePreparationTasks",summary="Read the current user's outstanding quote preparation tasks for My Work")
   public ResponseEntity<List<PreparationTask>> tasks(@AuthenticationPrincipal Jwt jwt) { return ok(service.tasks(current(jwt))); }
+  @GetMapping("/assigned") @Operation(operationId="getAssignedScheduleEntries",summary="Read the open appointments and work periods assigned to the current user for My Work")
+  public ResponseEntity<List<ScheduleEntry>> assigned(@AuthenticationPrincipal Jwt jwt) { return ok(service.assigned(current(jwt))); }
   @GetMapping("/{id}") @Operation(operationId="getScheduleEntry",summary="Read a local schedule entry")
   public ResponseEntity<ScheduleEntry> entry(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { return ok(service.get(current(jwt),id)); }
   @PutMapping("/{id}") @Operation(operationId="saveScheduleEntry",summary="Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally")

@@ -87,6 +87,8 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
           postalAddress: "PO Box 123 Auckland",
           fetchedAt: new Date().toISOString(),
         };
+      else if (path.endsWith("scheduling/assigned"))
+        result = state.entries.filter((e) => e.status === "SCHEDULED");
       else if (path.endsWith("preparation-tasks"))
         result = state.entries
           .filter((e) => e.status === "AWAITING_QUOTE")
