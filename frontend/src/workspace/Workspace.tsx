@@ -232,7 +232,7 @@ export function Workspace({
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="brand">
           <strong>Air Concepts</strong>
-          <span>Financial admin</span>
+          <span>{roleNames[profile.role]}</span>
         </div>
         <button
           className="navigation-toggle"
