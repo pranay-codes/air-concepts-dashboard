@@ -29,7 +29,14 @@ public class ServiceRequestRepository {
   /** What derivation needs to know about one open request. */
   public record State(UUID id, UUID entityId, UUID ownerId, String status, String nextAction, UUID actionOwnerId,
       Set<String> attention, int otherQuotes, int otherJobs, Instant statusEnteredAt, LocalDate overdueAfter,
-      boolean autoCloseDisabled) {}
+      boolean autoCloseDisabled, UUID assigneeOverrideId, String assigneeOverrideStep) {
+    public State(UUID id, UUID entityId, UUID ownerId, String status, String nextAction, UUID actionOwnerId,
+        Set<String> attention, int otherQuotes, int otherJobs, Instant statusEnteredAt, LocalDate overdueAfter,
+        boolean autoCloseDisabled) {
+      this(id, entityId, ownerId, status, nextAction, actionOwnerId, attention, otherQuotes, otherJobs, statusEnteredAt,
+          overdueAfter, autoCloseDisabled, null, null);
+    }
+  }
 
   public record Team(UUID serviceManagerId, UUID financialAdminId, int overdueWorkingDays) {}
 
@@ -237,7 +244,7 @@ public class ServiceRequestRepository {
   public void close(UUID id, ServiceRequestCloseReason reason, String note, Instant at) {
     jdbc.update("""
         update public.service_requests set status='CLOSED',close_reason=?,closing_note=?,closed_at=?,status_entered_at=?,
-          next_action='NONE',action_owner_id=null,attention_codes='{}',other_quotes=0,other_jobs=0,overdue_after=null,
+          next_action='NONE',action_owner_id=null,assignee_override_id=null,assignee_override_step=null,attention_codes='{}',other_quotes=0,other_jobs=0,overdue_after=null,
           version=version+1,updated_at=now()
         where id=? and status<>'CLOSED'
         """, reason.name(), note, Timestamp.from(at), Timestamp.from(at), id);
@@ -246,7 +253,7 @@ public class ServiceRequestRepository {
   public int closeIfVersion(UUID id, ServiceRequestCloseReason reason, String note, Instant at, int version) {
     return jdbc.update("""
         update public.service_requests set status='CLOSED',close_reason=?,closing_note=?,closed_at=?,status_entered_at=?,
-          next_action='NONE',action_owner_id=null,attention_codes='{}',other_quotes=0,other_jobs=0,overdue_after=null,
+          next_action='NONE',action_owner_id=null,assignee_override_id=null,assignee_override_step=null,attention_codes='{}',other_quotes=0,other_jobs=0,overdue_after=null,
           version=version+1,updated_at=now()
         where id=? and status<>'CLOSED' and version=?
         """, reason.name(), note, Timestamp.from(at), Timestamp.from(at), id, version);
@@ -255,7 +262,7 @@ public class ServiceRequestRepository {
   public void reopen(UUID id, Instant at) {
     jdbc.update("""
         update public.service_requests set status='NEW',close_reason=null,closing_note=null,closed_at=null,
-          auto_close_disabled=true,status_entered_at=?,next_action='ARRANGE_ASSESSMENT',action_owner_id=owner_id,
+          auto_close_disabled=true,status_entered_at=?,next_action='ARRANGE_ASSESSMENT',action_owner_id=owner_id,assignee_override_id=null,assignee_override_step=null,
           version=version+1,updated_at=now()
         where id=? and status='CLOSED'
         """, Timestamp.from(at), id);
@@ -270,6 +277,20 @@ public class ServiceRequestRepository {
         where id=? and status<>'CLOSED'
         """, status, action, actionOwner, String.join(",", new TreeSet<>(attention)), otherQuotes, otherJobs,
         Timestamp.from(statusEnteredAt), sqlDate(overdueAfter), id);
+  }
+
+  /** Holds the assignee for the step the request is at; the recalculation drops it once the step moves on. */
+  public int setAssignee(UUID id, UUID assignee, String step, int version) {
+    return jdbc.update("""
+        update public.service_requests set assignee_override_id=?,assignee_override_step=?,action_owner_id=?,
+          version=version+1,updated_at=now()
+        where id=? and version=? and status<>'CLOSED'
+        """, assignee, step, assignee, id, version);
+  }
+
+  /** Derived, so like applyDerived it does not change the version. */
+  public void clearAssignee(UUID id) {
+    jdbc.update("update public.service_requests set assignee_override_id=null,assignee_override_step=null where id=?", id);
   }
 
   public void event(UUID entity, UUID request, UUID actor, String type, Map<String, ?> before, Map<String, ?> after) {
@@ -410,7 +431,7 @@ public class ServiceRequestRepository {
   private static final RowMapper<State> STATE = (r, n) -> new State(uuid(r, "id"), uuid(r, "entity_id"), uuid(r, "owner_id"),
       r.getString("status"), r.getString("next_action"), uuid(r, "action_owner_id"), codes(r, "attention_codes"),
       r.getInt("other_quotes"), r.getInt("other_jobs"), instant(r, "status_entered_at"), date(r, "overdue_after"),
-      r.getBoolean("auto_close_disabled"));
+      r.getBoolean("auto_close_disabled"), uuid(r, "assignee_override_id"), r.getString("assignee_override_step"));
 
   public List<UUID> entitiesOf(List<UUID> requests) {
     return jdbc.queryForList("select distinct entity_id from public.service_requests where id in (" + marks(requests.size()) + ")",

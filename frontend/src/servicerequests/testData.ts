@@ -7,6 +7,7 @@ export const entityB = { id: "b", displayName: "Commercial" };
 export const director = { subject: "me", role: "DIRECTOR" as const, displayName: "Me" };
 export const standard = { subject: "sam", role: "STANDARD_USER" as const, displayName: "Sam" };
 export const jay = { id: "jay", name: "Jay Example", active: true };
+export const sam = { id: "sam-staff", name: "Sam Sample", active: true };
 
 export const summary: RequestSummary = {
   id: "r1",
@@ -62,7 +63,7 @@ export const settings: RequestSettings = {
   contactCreationEnabled: false,
   canCreate: true,
   canManage: true,
-  staff: [jay],
+  staff: [jay, sam],
   serviceManagerId: "jay",
 };
 
@@ -88,6 +89,7 @@ export function fakeApi(overrides: Record<string, unknown> = {}) {
     settings: vi.fn().mockResolvedValue(settings),
     saveSettings: vi.fn().mockResolvedValue(settings),
     workload: vi.fn(),
+    assign: vi.fn().mockResolvedValue(detail),
     link: vi.fn().mockResolvedValue(detail),
     unlink: vi.fn().mockResolvedValue(detail),
     close: vi.fn().mockResolvedValue(detail),

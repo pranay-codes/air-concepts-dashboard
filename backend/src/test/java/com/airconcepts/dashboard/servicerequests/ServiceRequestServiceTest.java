@@ -285,6 +285,38 @@ class ServiceRequestServiceTest {
     verify(repo, times(1)).reopen(any(), any());
   }
 
+  @Test void srFr08_anyUserMayReassignWhoTheRequestIsWithUntilTheNextStep() {
+    UUID alex = UUID.randomUUID();
+    when(repo.activeStaff()).thenReturn(Set.of(sm, alex));
+    existing("AWAITING_QUOTE", 3);
+    when(repo.setAssignee(id, alex, "AWAITING_QUOTE:ARRANGE_ASSESSMENT", 3)).thenReturn(1);
+    service.assign(standard, id, new ServiceRequestAssign(3, alex));
+    verify(refresher).refresh(List.of(id));
+    verify(repo).setAssignee(id, alex, "AWAITING_QUOTE:ARRANGE_ASSESSMENT", 3);
+    verify(repo).event(eq(entity), eq(id), eq(actor(standard)), eq("ASSIGNEE_CHANGED"), any(), any());
+  }
+
+  @Test void srFr08_theAssigneeMustBeActiveStaff() {
+    existing("AWAITING_QUOTE", 3);
+    failsWith(HttpStatus.BAD_REQUEST, () -> service.assign(standard, id, new ServiceRequestAssign(3, UUID.randomUUID())));
+    verify(repo, never()).setAssignee(any(), any(), any(), anyInt());
+  }
+
+  @Test void srFr08_aStaleVersionOrClosedRequestCannotBeReassigned() {
+    existing("AWAITING_QUOTE", 3);
+    failsWith(HttpStatus.CONFLICT, () -> service.assign(standard, id, new ServiceRequestAssign(2, sm)));
+    existing("CLOSED", 3);
+    failsWith(HttpStatus.CONFLICT, () -> service.assign(standard, id, new ServiceRequestAssign(3, sm)));
+    verify(repo, never()).setAssignee(any(), any(), any(), anyInt());
+  }
+
+  @Test void srInt02_aRequestOfAnotherEntityCannotBeReassigned() {
+    existing("AWAITING_QUOTE", 3);
+    when(entities.get(any(), eq(entity))).thenThrow(new ApiFailure(HttpStatus.NOT_FOUND, "RECORD_UNAVAILABLE", "x"));
+    failsWith(HttpStatus.NOT_FOUND, () -> service.assign(standard, id, new ServiceRequestAssign(3, sm)));
+    verify(repo, never()).setAssignee(any(), any(), any(), anyInt());
+  }
+
   @Test void srInt07_standardUsersDoNotReceiveQuoteAmounts() {
     existing("QUOTE_OUT", 0);
     when(repo.quotes(entity, id)).thenReturn(List.of(new ServiceRequestRepository.Quote(UUID.randomUUID(), "QU-0001", "SENT",

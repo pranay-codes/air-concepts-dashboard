@@ -1176,6 +1176,47 @@
         } ]
       }
     },
+    "/api/v1/service-requests/{id}/assignee" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Change who the request is with",
+        "operationId" : "assignServiceRequest",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestAssign"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/scheduling/{id}/quote" : {
       "post" : {
         "tags" : [ "scheduling-controller" ],
@@ -6351,6 +6392,21 @@
           }
         },
         "required" : [ "note", "reason" ]
+      },
+      "ServiceRequestAssign" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "assigneeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "assigneeId" ]
       },
       "ScheduleAction" : {
         "type" : "object",

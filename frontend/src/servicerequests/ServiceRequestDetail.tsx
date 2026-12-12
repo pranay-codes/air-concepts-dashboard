@@ -9,6 +9,7 @@ import { formatFetchTime } from "../ui/format";
 import { PageHeader } from "../ui/PageHeader";
 import type { ContactResult, RecordType } from "./contracts";
 import type { RequestBooking } from "./navigation";
+import { AssigneePicker } from "./AssigneePicker";
 import { CloseRequestDialog, LinkRecordDialog } from "./RecordDialogs";
 import { RequestDetails } from "./RequestDetails";
 import { RequestRecords } from "./RequestRecords";
@@ -123,6 +124,12 @@ export function ServiceRequestDetail({
     run(async () => {
       await api.serviceRequests!.reopen(summary.id, summary.version);
       done("Request reopened.");
+    });
+
+  const assign = (assigneeId: string) =>
+    void run(async () => {
+      await api.serviceRequests!.assign(summary.id, summary.version, assigneeId);
+      done("Assignee changed.");
     });
 
   const unlink = (type: RecordType, recordId: string, label: string) => {
@@ -263,8 +270,20 @@ export function ServiceRequestDetail({
             <dd>{actionLabels[summary.nextAction]}</dd>
           </div>
           <div>
-            <dt>With</dt>
-            <dd>{who(summary)}</dd>
+            <dt>Assignee</dt>
+            <dd>
+              {closed ? (
+                who(summary)
+              ) : (
+                <AssigneePicker
+                  api={api}
+                  entityId={entityId}
+                  assignee={summary.actionOwner}
+                  disabled={busy}
+                  onChange={assign}
+                />
+              )}
+            </dd>
           </div>
           <div>
             <dt>Request owner</dt>

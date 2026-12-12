@@ -132,6 +132,13 @@ public class ServiceRequestController {
     return ok(requests.reopen(current(jwt), id, body));
   }
 
+  @PostMapping("/{id}/assignee")
+  @Operation(operationId = "assignServiceRequest", summary = "Change who the request is with")
+  public ResponseEntity<ServiceRequestDetail> assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+      @Valid @RequestBody ServiceRequestAssign body) {
+    return ok(requests.assign(current(jwt), id, body));
+  }
+
   @PostMapping("/{id}/links")
   @Operation(operationId = "linkServiceRequestRecord", summary = "Link a same-entity appointment, quote or job")
   public ResponseEntity<ServiceRequestDetail> link(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,

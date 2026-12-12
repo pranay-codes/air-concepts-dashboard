@@ -207,6 +207,23 @@ public class ServiceRequestService {
     return detail(user, require(user, id));
   }
 
+  /** Anyone who can see the request may hand it to another active person; the choice lasts until the next step. */
+  @Transactional
+  public ServiceRequestDetail assign(CurrentUser user, UUID id, ServiceRequestAssign body) {
+    require(user, id);
+    refresher.refresh(List.of(id));
+    var row = require(user, id);
+    open(row);
+    if (row.version() != body.version()) throw changed();
+    UUID current = row.actionOwner() == null ? null : row.actionOwner().id();
+    if (body.assigneeId().equals(current)) return detail(user, row);
+    if (!repo.activeStaff().contains(body.assigneeId())) throw invalid("Choose an active staff member as assignee.");
+    if (repo.setAssignee(id, body.assigneeId(), row.status() + ":" + row.nextAction(), body.version()) != 1) throw changed();
+    repo.event(row.entityId(), id, actor(user), "ASSIGNEE_CHANGED", Map.of("assigneeId", String.valueOf(current)),
+        Map.of("assigneeId", body.assigneeId().toString()));
+    return detail(user, require(user, id));
+  }
+
   @Transactional
   public ServiceRequestDetail link(CurrentUser user, UUID id, ServiceRequestLinkAction body) {
     var row = require(user, id);

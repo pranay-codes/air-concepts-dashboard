@@ -134,6 +134,9 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestReopen(@Min(0) int version) {}
 
+  /** Who the request is with. It holds until the request moves to its next step. */
+  public record ServiceRequestAssign(@Min(0) int version, @NotNull UUID assigneeId) {}
+
   /**
    * Which request a quote, job or appointment belongs to, for chips and My Work. externalId is the vWork job ID for a
    * job and otherwise repeats recordId. The request fields are null when the record is not on a request.
