@@ -18,6 +18,7 @@ public final class QuoteSync {
   public interface Source {
     Page page(TenantAccess access, XeroQuoteClient.Status status, int page, Instant modifiedSince);
   }
+  public interface AutoLink { void link(Supplier<TenantAccess> access, XeroQuoteClient.Quote quote); }
   public interface InvoiceLookup {
     QuoteMirrorService.InvoiceMatch find(TenantAccess access, XeroQuoteClient.Quote quote);
   }
@@ -27,6 +28,9 @@ public final class QuoteSync {
   private static final List<XeroQuoteClient.Status> STATUSES = List.of(XeroQuoteClient.Status.SENT, XeroQuoteClient.Status.DRAFT,
       XeroQuoteClient.Status.ACCEPTED, XeroQuoteClient.Status.DECLINED, XeroQuoteClient.Status.INVOICED,
       XeroQuoteClient.Status.DELETED);
+  private AutoLink autoLink = (access, quote) -> {};
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setAutoLink(AutoLink autoLink) { this.autoLink = autoLink; }
   private final QuoteMirrorService mirror;
   private final Source source;
   private final InvoiceLookup invoiceLookup;
@@ -66,6 +70,8 @@ public final class QuoteSync {
               throw failure("QUOTE_SYNC_INVOICE_CHECK_REQUIRED", "An invoice check is required before completing this sync.");
           }
           if (outcome == null) throw invalidPage();
+          if (outcome != QuoteMirrorService.Outcome.SKIPPED && outcome != QuoteMirrorService.Outcome.STALE)
+            autoLink.link(() -> checkAccess(entity, access.get(), original), quote);
           seen++;
           switch (outcome) {
             case CREATED -> created++;
