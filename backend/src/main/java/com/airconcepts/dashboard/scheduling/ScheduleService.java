@@ -73,6 +73,8 @@ public class ScheduleService {
       SchedulePolicy.edit(user,prior.startsAt(),prior.employeeIds(),d.startsAt(),d.employeeIds(),clock.instant(),serviceManager(user,d.entityId()));
     } else {
       SchedulePolicy.create(user,d.startsAt(),clock.instant(),serviceManager(user,d.entityId()));
+      // A new quoting appointment hangs off its service request, or else off a Xero contact (SR-FR-12).
+      if (d.kind().equals("QUOTING") && d.serviceRequestId()==null && d.xeroContactId()==null) invalid("Link a service request or a contact.");
       if (d.serviceRequestId()!=null) requests.requireLinkable(user,d.entityId(),d.serviceRequestId());
     }
     var retainedHistorical=prior!=null && SchedulePolicy.manager(user) && prior.startsAt().isBefore(clock.instant()) && d.startsAt().isBefore(clock.instant())?prior.employeeIds():List.<UUID>of();

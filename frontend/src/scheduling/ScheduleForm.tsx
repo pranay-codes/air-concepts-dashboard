@@ -35,6 +35,7 @@ import {
 } from "./scheduleFormModel";
 import { ScheduleSearch } from "./ScheduleSearch";
 import { ScheduleContactPicker } from "./ScheduleContactPicker";
+import { ScheduleRequestPicker } from "./ScheduleRequestPicker";
 import { ScheduleLookup } from "./ScheduleLookup";
 import { SchedulePeriods } from "./SchedulePeriods";
 import { ScheduleWorkers } from "./ScheduleWorkers";
@@ -57,6 +58,7 @@ export type ScheduleSelection = {
 
 const recorded = (value: string | undefined) =>
   !value || value === "Not recorded in local job" ? "" : value;
+const linkMessage = "Link a service request or a contact.";
 const statusName = (value: string) =>
   value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 
@@ -154,6 +156,10 @@ export function ScheduleForm({
       ? { id: source.xeroContactId, name: source.xeroContactName ?? "Linked contact" }
       : (booking?.contact ?? null),
   );
+  // The service request a new quoting appointment is for; it holds the customer, contact and site (SR-FR-12).
+  const [linkedRequest, setLinkedRequest] = useState<{ id: string; reference: string } | null>(
+    booking ? { id: booking.requestId, reference: booking.reference } : null,
+  );
   const [postalAddress, setPostalAddress] = useState("");
   const [contactBusy, setContactBusy] = useState(false);
   const [description, setDescription] = useState(entry?.description ?? booking?.description ?? "");
@@ -208,9 +214,11 @@ export function ScheduleForm({
   }, [error, conflict]);
   useEffect(() => {
     if (invalidAttempt)
-      form.current
-        ?.querySelector<HTMLElement>('input[aria-invalid="true"], textarea[aria-invalid="true"]')
-        ?.focus();
+      (
+        form.current?.querySelector<HTMLElement>(
+          'input[aria-invalid="true"], textarea[aria-invalid="true"]',
+        ) ?? form.current?.querySelector<HTMLElement>("[data-link-target] input")
+      )?.focus();
   }, [invalidAttempt]);
   useEffect(() => {
     if (busy) editor.current?.focus();
@@ -279,6 +287,7 @@ export function ScheduleForm({
       if (!description.trim()) found.description = "Enter the appointment description.";
       if (!contact.trim()) found.contact = "Enter the contact details.";
       if (!site.trim()) found.site = "Enter the site address.";
+      if (!entry && !linkedRequest && !linkedContact) found.link = linkMessage;
     } else if (!jobId) found.job = "Choose an existing operational job.";
     if (!assigned.length)
       found.employees = operational ? "Choose a worker." : "Choose at least one employee.";
@@ -311,6 +320,27 @@ export function ScheduleForm({
     setSite(details.streetAddress);
     setPostalAddress(details.postalAddress);
     if (!operational) setCustomer(details.name);
+    changed();
+  }
+  function chooseRequest(value: RequestBooking) {
+    if (value.entityId !== entityId) return;
+    setLinkedRequest({ id: value.requestId, reference: value.reference });
+    setLinkedContact(value.contact);
+    setCustomer(value.customerName);
+    setContact(value.contactDetails);
+    setSite(value.siteAddress);
+    setDescription(value.description);
+    setPostalAddress("");
+    changed();
+  }
+  function unlinkRequest() {
+    // What the request filled in goes with it; the details are re-entered through a contact or another request.
+    setLinkedRequest(null);
+    setLinkedContact(null);
+    setCustomer("");
+    setContact("");
+    setSite("");
+    setDescription("");
     changed();
   }
   function chooseJob(value: ScheduleChoice) {
@@ -399,7 +429,7 @@ export function ScheduleForm({
           acknowledgement:
             accepted && conflict?.periodId === period.id ? conflict.acknowledgement : null,
           xeroContactId: linkedContact?.id ?? null,
-          ...(booking ? { serviceRequestId: booking.requestId } : {}),
+          ...(!operational && linkedRequest ? { serviceRequestId: linkedRequest.id } : {}),
         };
         const result = await api.saveSchedule(period.id, body);
         if (!result.saved) {
@@ -448,11 +478,14 @@ export function ScheduleForm({
     : shownPeriods.length > 1
       ? `Save ${shownPeriods.length} work periods`
       : "Save schedule";
+  // With no service request, a new quoting appointment can only be linked through a contact.
+  const contactRequired = !entry && !operational;
   const contactPicker = entityId ? (
     <ScheduleContactPicker
       key={entityId}
       api={api}
       entityId={entityId}
+      label={contactRequired ? "Search Xero contacts" : undefined}
       selected={linkedContact}
       onChoose={chooseContact}
       onUnlink={() => {
@@ -473,6 +506,7 @@ export function ScheduleForm({
             maxLength={2000}
             rows={3}
             value={contact}
+            readOnly={!!linkedRequest}
             onChange={(e) => setContact(e.target.value)}
           />
         )}
@@ -485,6 +519,7 @@ export function ScheduleForm({
               maxLength={2000}
               rows={3}
               value={site}
+              readOnly={!!linkedRequest}
               onChange={(e) => setSite(e.target.value)}
             />
           )}
@@ -613,12 +648,16 @@ export function ScheduleForm({
                         onChange={(e) => {
                           setEntity(e.target.value);
                           setJob(null);
-                          if (linkedContact) {
+                          if (linkedContact || linkedRequest) {
+                            setLinkedRequest(null);
                             setLinkedContact(null);
                             setContact("");
                             setSite("");
                             setPostalAddress("");
-                            if (!operational) setCustomer("");
+                            if (!operational) {
+                              setCustomer("");
+                              setDescription("");
+                            }
                           }
                         }}
                       >
@@ -699,14 +738,55 @@ export function ScheduleForm({
                   ) : null
                 ) : (
                   <>
+                    {!entry && entityId ? (
+                      <section
+                        className="schedule-link"
+                        aria-label="Service request or contact"
+                        data-link-target
+                      >
+                        <ScheduleRequestPicker
+                          key={entityId}
+                          api={api}
+                          entityId={entityId}
+                          selected={linkedRequest}
+                          onChoose={chooseRequest}
+                          onUnlink={unlinkRequest}
+                          onAccessDenied={onAccessDenied}
+                          onResolving={setContactBusy}
+                        />
+                        {linkedRequest ? (
+                          <p className="supporting">
+                            The customer, contact and site come from the request
+                            {linkedContact ? ` and its Xero contact ${linkedContact.name}` : ""}.
+                            Add anything extra in the notes.
+                          </p>
+                        ) : (
+                          <>
+                            {api.serviceRequests ? (
+                              <p className="supporting">
+                                No service request? Link a contact instead.
+                              </p>
+                            ) : null}
+                            {contactPicker}
+                          </>
+                        )}
+                        {errors.link ? (
+                          <p className="schedule-field-error" id="schedule-link-error">
+                            {errors.link}
+                          </p>
+                        ) : null}
+                      </section>
+                    ) : (
+                      contactPicker
+                    )}
                     <div className="schedule-fields">
-                      {contactPicker}
                       <Field label="Customer name" error={errors.customer}>
                         {(props) => (
                           <input
                             {...props}
                             maxLength={500}
                             value={customer}
+                            readOnly={!!linkedRequest}
                             onChange={(e) => setCustomer(e.target.value)}
                           />
                         )}

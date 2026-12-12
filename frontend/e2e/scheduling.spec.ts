@@ -19,8 +19,14 @@ async function setPeriod(scope: Locator, date: string, start: string, end: strin
   await scope.getByLabel("Start time", { exact: true }).fill(start);
   await scope.getByLabel("End time", { exact: true }).fill(end);
 }
+// "(optional)" is dropped where a contact is the only way to link a new quoting appointment (SR-FR-12).
 const contactSearch = (scope: Page | Locator) =>
-  scope.getByRole("combobox", { name: "Search Xero contacts (optional)", exact: true });
+  scope.getByRole("combobox", { name: /^Search Xero contacts( \(optional\))?$/ });
+/** A new quoting appointment must link a service request or a contact before it can be saved. */
+async function linkContact(scope: Page | Locator) {
+  await contactSearch(scope).fill("Linked");
+  await scope.getByRole("option", { name: "Linked Xero customer", exact: true }).click();
+}
 async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
   await page.setViewportSize({ width, height: 900 });
   await greenLane(page, role);
@@ -274,6 +280,7 @@ test("FR-07 failed saves preserve the draft; modal cannot close during an in-fli
   });
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
+  await linkContact(dialog);
   await dialog.getByLabel("Customer name", { exact: true }).fill("Draft client");
   await dialog.getByLabel("Contact details", { exact: true }).fill("021 123");
   await dialog.getByLabel("Site address", { exact: true }).fill("Synthetic street");
@@ -557,6 +564,7 @@ test("FR-07 dropping a queue job on an occupied card still opens conflict review
 test("AC-03 quoting form saves once and keeps both assignments", async ({ page }) => {
   const state = await open(page);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await linkContact(page);
   await page.getByLabel("Customer name", { exact: true }).fill("New client");
   await page.getByLabel("Contact details", { exact: true }).fill("021 123");
   await page.getByLabel("Site address", { exact: true }).fill("Synthetic street");
@@ -724,6 +732,7 @@ test("AC-10 conflicts need explicit acknowledgement before the save succeeds", a
   const state = await open(page);
   state.requireConflictAck = true;
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await linkContact(page);
   await page.getByLabel("Customer name", { exact: true }).fill("Conflict client");
   await page.getByLabel("Contact details", { exact: true }).fill("021 123");
   await page.getByLabel("Site address", { exact: true }).fill("Synthetic street");
@@ -788,6 +797,7 @@ test("AC-12 AC-13 Standard user can create a future shared visit but cannot edit
   await expect(page.getByRole("button", { name: "Mark visit complete" })).toBeEnabled();
   await page.getByRole("button", { name: "Back to calendar" }).click();
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await linkContact(page);
   await page.getByLabel("Customer name", { exact: true }).fill("Future client");
   await page.getByLabel("Contact details", { exact: true }).fill("021 123");
   await page.getByLabel("Site address", { exact: true }).fill("Synthetic street");
