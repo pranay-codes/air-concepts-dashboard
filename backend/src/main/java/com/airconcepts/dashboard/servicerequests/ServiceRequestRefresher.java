@@ -1,6 +1,7 @@
 package com.airconcepts.dashboard.servicerequests;
 
 import com.airconcepts.dashboard.servicerequests.ServiceRequestViews.ServiceRequestCloseReason;
+import com.airconcepts.dashboard.servicerequests.ServiceRequestViews.ServiceRequestFlag;
 import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.time.WorkingDays;
 import java.time.Clock;
@@ -71,13 +72,24 @@ public class ServiceRequestRefresher {
       String status = result.status().name();
       String action = result.action().name();
       var attention = result.flags().stream().map(Enum::name).collect(Collectors.toSet());
+      // A chosen assignee replaces the workflow holder only for the step it was chosen on.
+      UUID holder = result.actionOwnerId();
+      if (state.assigneeOverrideId() != null) {
+        boolean holds = (status + ":" + action).equals(state.assigneeOverrideStep()) && active.contains(state.assigneeOverrideId());
+        if (holds) {
+          holder = state.assigneeOverrideId();
+          if (state.ownerId() != null && active.contains(state.ownerId())) attention.remove(ServiceRequestFlag.UNASSIGNED.name());
+        } else {
+          repo.clearAssignee(state.id());
+        }
+      }
       boolean moved = !status.equals(state.status());
       var entered = moved ? now : state.statusEnteredAt();
       var overdueAfter = workingDays.addWorkingDays(BusinessTime.dateOf(entered), team.overdueWorkingDays());
-      if (!moved && action.equals(state.nextAction()) && Objects.equals(result.actionOwnerId(), state.actionOwnerId())
+      if (!moved && action.equals(state.nextAction()) && Objects.equals(holder, state.actionOwnerId())
           && attention.equals(state.attention()) && result.otherQuotes() == state.otherQuotes()
           && result.otherJobs() == state.otherJobs() && overdueAfter.equals(state.overdueAfter())) continue;
-      repo.applyDerived(state.id(), status, action, result.actionOwnerId(), attention, result.otherQuotes(),
+      repo.applyDerived(state.id(), status, action, holder, attention, result.otherQuotes(),
           result.otherJobs(), entered, overdueAfter);
       if (moved) {
         repo.event(state.entityId(), state.id(), null, "STATUS_CHANGED", Map.of("status", state.status()), Map.of("status", status));

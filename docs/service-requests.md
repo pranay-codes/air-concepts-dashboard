@@ -72,6 +72,7 @@ All paths are under `/api/v1/service-requests`, authenticated, and return `Cache
 | `GET /{id}`, `PUT /{id}` | Read; create with `version=-1` and a client UUID, or edit with the current version |
 | `GET /{id}/timeline` | Merged history |
 | `POST /{id}/close`, `POST /{id}/reopen` | Manual closure and reopening |
+| `POST /{id}/assignee` | Change who the request is with (the Assignee). Any role that can see the request may do this; the choice holds until the request moves to its next step, then the workflow holder applies again |
 | `POST /{id}/links`, `POST /{id}/unlink` | Link or remove an appointment, quote or job |
 | `POST /{id}/xero-contact` | Create the Xero contact (flagged) |
 | `GET /choices`, `GET /duplicates`, `GET /record-link` | Linkable records, likely duplicates, the request holding a record |
@@ -85,6 +86,7 @@ All paths are under `/api/v1/service-requests`, authenticated, and return `Cache
 | `20261211010000_service_requests.sql` | New request, event and operation tables with RLS and service-role grants; nullable request links on existing tables |
 | `20261211020000_service_request_assessment.sql` | Visit outcome, findings and chargeable; overdue threshold; replaces two check constraints with wider ones (`COMPLETED` visit status, `QUOTE_EXPIRED` attention code) |
 | `20261211030000_service_request_xero_settings.sql` | Xero short code per entity connection |
+| `20261212010000_service_request_assignee.sql` | Nullable assignee override and the step it was set on; additive |
 
 All are forward-only. The constraint replacements need human approval before they run; see [the Live runbook](live-environment-runbook.md).
 

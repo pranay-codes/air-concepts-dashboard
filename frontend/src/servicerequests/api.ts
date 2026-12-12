@@ -82,6 +82,9 @@ export class ServiceRequestApi {
   workload(entityId: string | null, signal?: AbortSignal) {
     return this.client.json(`${base}/workload${query({ entityId })}`, c.isWorkload, signal);
   }
+  assign(id: string, version: number, assigneeId: string) {
+    return this.command(id, "assignee", { version, assigneeId });
+  }
   link(id: string, version: number, type: c.RecordType, recordId: string) {
     return this.command(id, "links", { version, type, recordId });
   }

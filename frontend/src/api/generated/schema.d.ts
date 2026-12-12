@@ -359,6 +359,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests/{id}/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change who the request is with */
+        post: operations["assignServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scheduling/{id}/quote": {
         parameters: {
             query?: never;
@@ -2224,6 +2241,12 @@ export interface components {
             reason: "PAID" | "RESOLVED" | "NO_QUOTE_NEEDED" | "CUSTOMER_DECLINED" | "LOST" | "DUPLICATE" | "OTHER";
             note: string;
             confirmUnfinishedWork?: boolean;
+        };
+        ServiceRequestAssign: {
+            /** Format: int32 */
+            version?: number;
+            /** Format: uuid */
+            assigneeId: string;
         };
         ScheduleAction: {
             /** Format: int32 */
@@ -4222,6 +4245,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ServiceRequestClose"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    assignServiceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestAssign"];
             };
         };
         responses: {

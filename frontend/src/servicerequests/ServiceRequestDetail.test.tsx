@@ -41,6 +41,30 @@ test("SR-FR-08 SR-FR-20 shows the status, the next action and who has it", async
   expect(screen.getAllByText("Jay Example").length).toBeGreaterThan(0);
 });
 
+test("SR-FR-08 lets anyone change the assignee from a picker of staff", async () => {
+  const { serviceRequests } = show();
+  await loaded();
+  expect(screen.queryByText("With")).not.toBeInTheDocument();
+  const picker = await screen.findByRole("combobox", { name: "Assignee" });
+  await waitFor(() => expect(picker).toBeEnabled());
+  expect(picker).toHaveValue("jay");
+  fireEvent.change(picker, { target: { value: "sam-staff" } });
+  await waitFor(() => expect(serviceRequests.assign).toHaveBeenCalledWith("r1", 3, "sam-staff"));
+  expect(await screen.findByText("Assignee changed.")).toBeInTheDocument();
+});
+
+test("SR-FR-08 shows a failed assignee change and keeps the page usable", async () => {
+  const { serviceRequests } = show(detail, {
+    assign: vi.fn().mockRejectedValue(new ApiError(409, "SERVICE_REQUEST_CHANGED")),
+  });
+  await loaded();
+  const picker = await screen.findByRole("combobox", { name: "Assignee" });
+  await waitFor(() => expect(picker).toBeEnabled());
+  fireEvent.change(picker, { target: { value: "sam-staff" } });
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(serviceRequests.assign).toHaveBeenCalledTimes(1);
+});
+
 test("SR-FR-12 books an assessment with the request details filled in", async () => {
   const { onBookVisit } = show();
   await loaded();

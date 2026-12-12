@@ -34,6 +34,11 @@
 .request-facts dd {
   margin: 0;
 }
+.request-facts .assignee-select {
+  max-width: 100%;
+  min-height: 2rem;
+  padding-block: 0.125rem;
+}
 .request-text {
   white-space: pre-line;
   overflow-wrap: anywhere;
