@@ -15,9 +15,12 @@ export function ScheduleContactPicker({
   onUnlink,
   onAccessDenied,
   onResolving,
+  label = "Search Xero contacts (optional)",
 }: {
   api: DashboardApi;
   entityId: string;
+  /** Drop "(optional)" where a contact is the only way to link a new appointment. */
+  label?: string;
   selected: { id: string; name: string } | null;
   onChoose(value: ScheduleContactDetails): void;
   onUnlink(): void;
@@ -96,7 +99,7 @@ export function ScheduleContactPicker({
         </p>
       ) : null}
       <ScheduleCombobox
-        label="Search Xero contacts (optional)"
+        label={label}
         placeholder="Type to fill contact details and address"
         disabled={resolving}
         value={query}

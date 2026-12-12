@@ -45,8 +45,47 @@ function show(selection: ScheduleSelection, profile: Profile = director) {
     scheduleCalendar: vi.fn().mockResolvedValue({ entries: [], employees: [], truncated: false }),
     scheduleAction: vi.fn().mockResolvedValue({}),
     saveSchedule: vi.fn().mockResolvedValue({ saved: true, entry, conflicts: [] }),
-    searchScheduleContacts: vi.fn().mockResolvedValue([]),
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "Bayside Club" }]),
+    resolveScheduleContact: vi.fn().mockResolvedValue({
+      id: "c1",
+      entityId: "a",
+      name: "Bayside Club",
+      contactDetails: "Jo · 027 111",
+      streetAddress: "5 Marine Parade",
+      postalAddress: "PO Box 9",
+      fetchedAt: "2026-12-12T00:00:00Z",
+    }),
     scheduleChoices: vi.fn().mockResolvedValue({ items: [], page: 1, more: false }),
+    serviceRequests: {
+      list: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: "r1",
+            entityId: "a",
+            entityName: "A",
+            reference: "SR-0001",
+            customerName: "Kiwi Cafe",
+            siteAddress: "1 Queen Street",
+            issueDescription: "Heat pump not cooling",
+          },
+        ],
+        page: 1,
+        more: false,
+        counts: {},
+      }),
+      get: vi.fn().mockResolvedValue({
+        summary: {
+          id: "r1",
+          entityId: "a",
+          reference: "SR-0001",
+          customerName: "Kiwi Cafe",
+          siteAddress: "1 Queen Street",
+          issueDescription: "Heat pump not cooling",
+        },
+        contactDetails: "Sam · 021 000 000",
+        contact: { id: "xc", name: "Kiwi Cafe Ltd", xeroUrl: null },
+      }),
+    },
   };
   render(
     <ScheduleForm
@@ -153,4 +192,96 @@ test("saving the schedule protects an unfinished visit outcome", () => {
   expect(confirm).toHaveBeenCalled();
   expect(api.saveSchedule).not.toHaveBeenCalled();
   confirm.mockRestore();
+});
+
+const fresh = { id: "new-visit", day: "2099-12-11", entityId: "a" };
+const save = () => fireEvent.click(screen.getByRole("button", { name: /^(Save|Create)/ }));
+async function pickRequest() {
+  fireEvent.change(screen.getByRole("combobox", { name: "Search service requests" }), {
+    target: { value: "Kiwi" },
+  });
+  fireEvent.click(await screen.findByRole("option", { name: /SR-0001/ }));
+  await screen.findByText("SR-0001", { selector: "strong" });
+}
+
+test("SR-FR-12 a new appointment is linked to an open service request first", async () => {
+  const api = show(fresh);
+  await pickRequest();
+  expect(api.serviceRequests.list).toHaveBeenCalledWith(
+    expect.objectContaining({ entityId: "a", filter: "OPEN" }),
+    expect.any(AbortSignal),
+  );
+  expect(screen.getByLabelText("Customer name")).toHaveValue("Kiwi Cafe");
+  expect(screen.getByLabelText("Customer name")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Contact details")).toHaveValue("Sam · 021 000 000");
+  expect(screen.getByLabelText("Contact details")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Site address")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Appointment description")).toHaveValue("Heat pump not cooling");
+  // The request holds the contact details, so there is no second contact link to make.
+  expect(screen.queryByRole("combobox", { name: /Search Xero contacts/ })).not.toBeInTheDocument();
+  save();
+  await waitFor(() => expect(api.saveSchedule).toHaveBeenCalled());
+  expect(api.saveSchedule.mock.calls[0]?.[1]).toMatchObject({
+    kind: "QUOTING",
+    serviceRequestId: "r1",
+    xeroContactId: "xc",
+    customerName: "Kiwi Cafe",
+    contactDetails: "Sam · 021 000 000",
+    siteAddress: "1 Queen Street",
+  });
+});
+
+test("SR-FR-12 removing the request link clears what it filled in", async () => {
+  show(fresh);
+  await pickRequest();
+  fireEvent.click(screen.getByRole("button", { name: "Remove request link" }));
+  expect(screen.getByLabelText("Customer name")).toHaveValue("");
+  expect(screen.getByLabelText("Customer name")).not.toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Contact details")).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Search service requests" })).toBeInTheDocument();
+});
+
+test("SR-FR-12 with no service request the appointment links a contact instead", async () => {
+  const api = show(fresh);
+  fireEvent.change(screen.getByRole("combobox", { name: "Search Xero contacts" }), {
+    target: { value: "Bayside" },
+  });
+  fireEvent.click(await screen.findByRole("option", { name: "Bayside Club" }));
+  await waitFor(() => expect(screen.getByLabelText("Customer name")).toHaveValue("Bayside Club"));
+  fireEvent.change(screen.getByLabelText("Appointment description"), {
+    target: { value: "Quote a new system" },
+  });
+  save();
+  await waitFor(() => expect(api.saveSchedule).toHaveBeenCalled());
+  const body = api.saveSchedule.mock.calls[0]?.[1] as Record<string, unknown>;
+  expect(body).toMatchObject({ xeroContactId: "c1", siteAddress: "5 Marine Parade" });
+  expect(body).not.toHaveProperty("serviceRequestId");
+});
+
+test("SR-FR-12 a new appointment with neither a request nor a contact is not saved", () => {
+  const api = show(fresh);
+  fireEvent.change(screen.getByLabelText("Customer name"), { target: { value: "Typed by hand" } });
+  fireEvent.change(screen.getByLabelText("Contact details"), { target: { value: "021 1" } });
+  fireEvent.change(screen.getByLabelText("Site address"), { target: { value: "Somewhere" } });
+  fireEvent.change(screen.getByLabelText("Appointment description"), { target: { value: "Look" } });
+  save();
+  expect(screen.getByText("Link a service request or a contact.")).toBeInTheDocument();
+  expect(api.saveSchedule).not.toHaveBeenCalled();
+});
+
+test("SR-FR-12 an existing appointment is not asked for a link again", () => {
+  const unlinked = { ...entry, serviceRequestId: null, serviceRequestReference: null };
+  const api = show({ id: "v1", entry: unlinked, day: "2099-12-11" });
+  expect(
+    screen.queryByRole("combobox", { name: "Search service requests" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+  expect(api.saveSchedule).toHaveBeenCalled();
+});
+
+test("SR-FR-12 an operational job does not offer service requests", () => {
+  show({ ...fresh, job: { id: "j1", entityId: "a", label: "104" } as never });
+  expect(
+    screen.queryByRole("combobox", { name: "Search service requests" }),
+  ).not.toBeInTheDocument();
 });

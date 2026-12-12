@@ -37,10 +37,20 @@ class SchedulingPersistenceTest {
     }
     for(var staff:List.of(STAFF,OTHER)) { jdbc.update("insert into auth.users(id) values (?)",staff); jdbc.update("insert into public.staff_users(id,email,display_name,role) values (?,?,?,'DIRECTOR')",staff,staff+"@example.invalid","Employee "+staff); }
     service=new ScheduleService(new ScheduleRepository(jdbc),new EntityService(new EntityRepository(jdbc)),Clock.fixed(NOW,ZoneOffset.UTC));
+    // A new quoting appointment must link a service request or a contact (SR-FR-12); each entity gets a cached contact.
+    var cache=new ScheduleContactRepository(jdbc);
+    for(var entity:List.of(A,B)) {
+      UUID tenant=jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?",UUID.class,entity);
+      UUID grant=jdbc.queryForObject("select grant_id from public.xero_entity_connections where entity_id=?",UUID.class,entity);
+      var access=new com.airconcepts.dashboard.xero.TenantAccess(entity,tenant,grant,"synthetic");
+      UUID contact=UUID.randomUUID();CONTACTS.put(entity,contact);
+      tx.executeWithoutResult(s->cache.remember(DIRECTOR,access,new ScheduleContactService.Details(contact,entity,"Linked customer","021 000","Auckland","",NOW)));
+    }
   }
   @AfterAll static void stop(){if(postgres!=null)postgres.stop();}
+  static final Map<UUID,UUID> CONTACTS=new HashMap<>();
   ScheduleDraft draft(UUID entity,Instant start,List<UUID> employees,UUID responsible,String ack,int version) {
-    return new ScheduleDraft(entity,"QUOTING",null,"Synthetic customer","021 000","Auckland","Quote visit","",start,start.plusSeconds(3600),employees,responsible,version,ack);
+    return new ScheduleDraft(entity,"QUOTING",null,"Synthetic customer","021 000","Auckland","Quote visit","",start,start.plusSeconds(3600),employees,responsible,version,ack,CONTACTS.get(entity));
   }
   ScheduleSave save(UUID id,ScheduleDraft d) { return tx.execute(s->service.save(DIRECTOR,id,d)); }
   int count(String table,UUID entry){return jdbc.queryForObject("select count(*) from public."+table+" where entry_id=?",Integer.class,entry);}
@@ -140,6 +150,12 @@ class SchedulingPersistenceTest {
       assertThatThrownBy(()->tx.execute(s->checked.save(DIRECTOR,id,draft(A,NOW.plusSeconds(7000000),List.of(STAFF),STAFF,null,-1)))).hasMessageContaining("connected");
       assertThat(jdbc.queryForObject("select count(*) from public.schedule_entries where id=?",Integer.class,id)).isZero();
     } finally {jdbc.update("update public.entities set archived_at=null where id=?",A);}
+  }
+  @Test void srFr12_aNewQuotingAppointmentWithNeitherRequestNorContactIsRejectedAndNothingIsStored() {
+    UUID id=UUID.randomUUID();
+    var d=new ScheduleDraft(A,"QUOTING",null,"Customer","021 000","Auckland","Visit","",NOW.plusSeconds(12000000),NOW.plusSeconds(12003600),List.of(STAFF),STAFF,-1,null);
+    assertThatThrownBy(()->save(id,d)).hasMessageContaining("Link a service request or a contact");
+    assertThat(jdbc.queryForObject("select count(*) from public.schedule_entries where id=?",Integer.class,id)).isZero();
   }
   @Test void scheduleContact_linksAreEntityTenantScopedAndDoNotOverwriteScheduleSnapshots() {
     UUID contact=UUID.randomUUID(),id=UUID.randomUUID();
