@@ -43,7 +43,7 @@ public class XeroAttachmentClient {
       throw new IllegalArgumentException("Invalid PDF attachment");
     if (pdf.length > 10_000_000)
       throw new ApiFailure(HttpStatus.PAYLOAD_TOO_LARGE, "JOB_SHEET_TOO_LARGE", "This job sheet exceeds the 10 MB upload limit.");
-    var request = api.post().uri("/api.xro/2.0/Invoices/{invoice}/Attachments/{name}?IncludeOnline=false", invoice, name)
+    var request = api.post().uri("/api.xro/2.0/Invoices/{invoice}/Attachments/{name}?IncludeOnline=true", invoice, name)
         .contentType(MediaType.APPLICATION_PDF).contentLength(pdf.length).accept(MediaType.APPLICATION_JSON).body(pdf);
     var result = XeroReadErrors.call(() -> headers(request, access).retrieve().body(Envelope.class), clock);
     if (result == null || result.attachments() == null || result.attachments().size() != 1)

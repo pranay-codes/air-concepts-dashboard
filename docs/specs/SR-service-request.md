@@ -174,3 +174,12 @@ vWork scheduling sync, emails or any notification, Xero quote creation, photos o
 | AC-SR-13, 14 | `XeroContactScopeTest`, `XeroContactLinkTest` | unit |
 | AC-SR-15 | `ServiceRequestWorkloadTest`, `ServiceRequestWorkload.test.tsx` | unit |
 | Screens | `frontend/src/servicerequests/*.test.tsx`, `frontend/e2e/service-requests.spec.ts` | unit, e2e (synthetic API) |
+
+### Dashboard follow-up (human approval, 12 December 2026)
+
+- An assigned vWork job with no dashboard work period remains Job to schedule. Started or paused jobs remain Job scheduled.
+- Multiple work periods remain dashboard-owned. Until independent vWork periods are verified, the interface says the saved period must also be scheduled manually in vWork; it must not claim that it was sent.
+- New job-sheet PDF uploads request inclusion with the online Xero invoice. Existing attachments are not automatically changed.
+- Automatic quote matching requires the actual Xero quote creation time to be later than the request and a unique same-entity reference match. A quote date or update time is not a substitute; unverified or ambiguous records remain unlinked.
+- Keep existing vWork third-party ID behaviour for now (human decision, 12 December 2026). A service request can have multiple jobs, and vWork documents third-party job IDs as unique.
+- PayPal is controlled by the Xero invoice branding/payment settings. Configure the relevant theme in Xero; do not silently change shared organisation settings from the dashboard.
