@@ -118,6 +118,20 @@ public class ServiceRequestController {
     return ok(requests.timeline(current(jwt), id));
   }
 
+  @GetMapping("/{id}/deletion")
+  @Operation(operationId = "checkServiceRequestDeletion", summary = "Whether a request can be deleted, and why not")
+  public ResponseEntity<ServiceRequestDeletion> deletion(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return ok(requests.deletion(current(jwt), id));
+  }
+
+  @DeleteMapping("/{id}")
+  @Operation(operationId = "deleteServiceRequest", summary = "Hide a request that has no linked work, keeping its history")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam int version) {
+    requests.delete(current(jwt), id, version);
+    return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+  }
+
   @PostMapping("/{id}/close")
   @Operation(operationId = "closeServiceRequest", summary = "Close with a reason and note")
   public ResponseEntity<ServiceRequestDetail> close(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,

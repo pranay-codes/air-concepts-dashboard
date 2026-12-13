@@ -382,4 +382,99 @@ class ServiceRequestServiceTest {
     assertThat(summary.flags()).containsExactly(ServiceRequestFlag.UNASSIGNED, ServiceRequestFlag.OVERDUE);
     assertThat(summary.daysInStatus()).isEqualTo(10);
   }
+
+  // ---- DEF-010 deletion
+
+  static final ServiceRequestRepository.Usage UNUSED = new ServiceRequestRepository.Usage(0, 0, 0, 0, false, false);
+
+  void deletable(int version, ServiceRequestRepository.Usage usage) {
+    existing("NEW", version);
+    when(repo.lifecycle(id)).thenReturn(Optional.of(new ServiceRequestRepository.Lifecycle(entity, "SR-0001", version, false)));
+    when(repo.usage(entity, id)).thenReturn(usage);
+    when(repo.softDelete(eq(id), any(), any(), eq(version))).thenReturn(1);
+  }
+
+  @Test void def010_aDirectorOrFinancialAdminDeletesAnUnusedRequestAndItIsAudited() {
+    for (var user : List.of(director, finance)) {
+      deletable(3, UNUSED);
+      service.delete(user, id, 3);
+      verify(repo).softDelete(id, actor(user), CLOCK.instant(), 3);
+      verify(repo).event(eq(entity), eq(id), eq(actor(user)), eq("DELETED"), eq(Map.of("reference", "SR-0001")), eq(Map.of()));
+    }
+  }
+
+  @Test void def010_theCheckAndTheDeleteHappenUnderTheSchedulingLock() {
+    deletable(3, UNUSED);
+    service.delete(director, id, 3);
+    var order = inOrder(repo);
+    order.verify(repo).lockScheduling();
+    order.verify(repo).usage(entity, id);
+    order.verify(repo).softDelete(eq(id), any(), any(), eq(3));
+  }
+
+  @Test void def010_aStandardUserCannotDeleteOrCheckEvenAsServiceManager() {
+    deletable(3, UNUSED);
+    when(repo.isServiceManager(entity, actor(standard))).thenReturn(true);
+    assertThatThrownBy(() -> service.delete(standard, id, 3)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.deletion(standard, id)).isInstanceOf(AccessDeniedException.class);
+    verify(repo, never()).softDelete(any(), any(), any(), anyInt());
+    assertThat(service.get(standard, id).capabilities().delete()).isFalse();
+    assertThat(service.get(director, id).capabilities().delete()).isTrue();
+  }
+
+  @Test void def010_anotherEntitysRequestCannotBeDeleted() {
+    deletable(3, UNUSED);
+    when(entities.get(any(), eq(entity))).thenThrow(new AccessDeniedException("Entity unavailable."));
+    assertThatThrownBy(() -> service.delete(director, id, 3)).isInstanceOf(AccessDeniedException.class);
+    verify(repo, never()).softDelete(any(), any(), any(), anyInt());
+  }
+
+  @Test void def010_everyKindOfLinkedRecordBlocksDeletionWithItsReason() {
+    var cases = Map.of(
+        new ServiceRequestRepository.Usage(1, 0, 0, 0, false, false), "1 appointment or work period is linked.",
+        new ServiceRequestRepository.Usage(0, 2, 0, 0, false, false), "2 Xero quotes are linked.",
+        new ServiceRequestRepository.Usage(0, 0, 1, 0, false, false), "1 vWork job is linked.",
+        new ServiceRequestRepository.Usage(0, 0, 0, 1, false, false), "1 Xero invoice is linked.",
+        new ServiceRequestRepository.Usage(0, 0, 0, 0, true, false), "A draft quote for it is still being created or confirmed in Xero.",
+        new ServiceRequestRepository.Usage(0, 0, 0, 0, false, true), "Creating its customer in Xero has not been confirmed.");
+    cases.forEach((usage, reason) -> {
+      deletable(3, usage);
+      var check = service.deletion(director, id);
+      assertThat(check.deletable()).isFalse();
+      assertThat(check.blockers()).containsExactly(reason);
+      assertThatThrownBy(() -> service.delete(director, id, 3)).isInstanceOfSatisfying(ApiFailure.class, e -> {
+        assertThat(e.code()).isEqualTo("SERVICE_REQUEST_NOT_DELETABLE");
+        assertThat(e.getMessage()).contains(reason);
+      });
+    });
+    verify(repo, never()).softDelete(any(), any(), any(), anyInt());
+  }
+
+  @Test void def010_theCheckReportsAnUnusedRequestAsDeletable() {
+    deletable(3, UNUSED);
+    assertThat(service.deletion(director, id))
+        .isEqualTo(new ServiceRequestDeletion("SR-0001", 3, true, List.of()));
+  }
+
+  @Test void def010_aStaleVersionIsRefused() {
+    deletable(4, UNUSED);
+    failsWith(HttpStatus.CONFLICT, () -> service.delete(director, id, 3));
+    verify(repo, never()).softDelete(any(), any(), any(), anyInt());
+  }
+
+  @Test void def010_repeatingADeleteChangesNothing() {
+    when(repo.lifecycle(id)).thenReturn(Optional.of(new ServiceRequestRepository.Lifecycle(entity, "SR-0001", 4, true)));
+    service.delete(director, id, 3);
+    verify(repo, never()).softDelete(any(), any(), any(), anyInt());
+    verify(repo, never()).event(any(), any(), any(), any(), any(), any());
+  }
+
+  @Test void def010_aDeletedRequestIsUnavailableAndItsIdCannotBeReused() {
+    when(repo.find(id)).thenReturn(Optional.empty());
+    when(repo.lifecycle(id)).thenReturn(Optional.of(new ServiceRequestRepository.Lifecycle(entity, "SR-0001", 4, true)));
+    failsWith(HttpStatus.NOT_FOUND, () -> service.get(director, id));
+    failsWith(HttpStatus.NOT_FOUND, () -> service.deletion(director, id));
+    failsWith(HttpStatus.CONFLICT, () -> service.save(director, id, draft(null, -1)));
+    verify(repo, never()).insert(any(), any(), any(), any(), any(), any(), any());
+  }
 }

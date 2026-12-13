@@ -98,6 +98,10 @@ public class ServiceRequestContactService {
     UUID operation = UUID.randomUUID();
     try {
       tx.executeWithoutResult(s -> {
+        // DEF-010: deleting takes the same lock, so the request cannot vanish between this check and the reservation.
+        repo.lockScheduling();
+        if (repo.find(id).isEmpty())
+          throw new ApiFailure(HttpStatus.NOT_FOUND, "RECORD_UNAVAILABLE", "Service request unavailable.");
         active.ifPresent(earlier -> operations.fail(earlier.id(), "NOT_FOUND_IN_XERO", null, clock.instant()));
         int attempt = Math.max(operations.attempts(id), active.map(ServiceRequestOperationRepository.Operation::attempt).orElse(0)) + 1;
         if (attempt > 20) throw conflict("XERO_CONTACT_ATTEMPT_LIMIT", "Too many attempts. Create the contact in Xero, then link it.");

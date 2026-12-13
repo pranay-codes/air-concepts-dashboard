@@ -571,4 +571,84 @@ class ServiceRequestPersistenceTest {
     assertThat(jdbc.queryForObject("select has_table_privilege('service_role','public.service_request_events','UPDATE')", Boolean.class))
         .isFalse();
   }
+
+  private static int version(UUID request) {
+    return jdbc.queryForObject("select version from public.service_requests where id=?", Integer.class, request);
+  }
+
+  private static void delete(UUID request) {
+    int version = version(request);
+    tx.executeWithoutResult(s -> service.delete(DIRECTOR, request, version));
+  }
+
+  private static List<UUID> listed(ServiceRequestFilter filter) {
+    return tx.execute(s -> service.list(DIRECTOR, A, filter, null, "", 1, ServiceRequestSort.WAITING,
+        ServiceRequestSortDirection.DESC)).items().stream().map(ServiceRequestSummary::id).toList();
+  }
+
+  @Test void def010_aDeletedRequestLeavesEveryViewAndKeepsItsHistory() {
+    UUID request = UUID.randomUUID();
+    String reference = create(A, request, "10 Delete Road").summary().reference();
+    int open = tx.execute(s -> service.list(DIRECTOR, A, ServiceRequestFilter.OPEN, null, "", 1,
+        ServiceRequestSort.WAITING, ServiceRequestSortDirection.DESC)).counts().open();
+
+    delete(request);
+    delete(request);
+
+    for (var filter : ServiceRequestFilter.values()) assertThat(listed(filter)).doesNotContain(request);
+    assertThat(tx.execute(s -> service.list(DIRECTOR, A, ServiceRequestFilter.OPEN, null, "", 1,
+        ServiceRequestSort.WAITING, ServiceRequestSortDirection.DESC)).counts().open()).isEqualTo(open - 1);
+    assertThat(repo.find(request)).isEmpty();
+    assertThat(repo.duplicates(A, "10 Delete Road", null, null)).isEmpty();
+    var workload = new ServiceRequestWorkloadRepository(jdbc);
+    assertThat(workload.items(List.of(A), 1000)).extracting(ServiceRequestWorkloadRepository.Item::id).doesNotContain(request);
+    assertThat(jdbc.queryForObject("select reference from public.service_requests where id=? and deleted_by=?",
+        String.class, request, STAFF)).isEqualTo(reference);
+    assertThat(jdbc.queryForObject("select count(*) from public.service_request_events where request_id=? and event_type='DELETED'",
+        Integer.class, request)).isEqualTo(1);
+  }
+
+  @Test void def010_linkedRecordsBlockDeletionAndAreLeftAlone() {
+    UUID request = UUID.randomUUID();
+    create(A, request, "11 Delete Road");
+    UUID item = quote(A, "SENT", "QUOTED", null, null);
+    link(request, ServiceRequestRecordType.QUOTE, item);
+
+    assertThat(tx.execute(s -> service.deletion(DIRECTOR, request)).blockers()).containsExactly("1 Xero quote is linked.");
+    assertThatThrownBy(() -> delete(request)).hasMessageContaining("cannot be deleted");
+    assertThat(repo.find(request)).isPresent();
+    assertThat(jdbc.queryForObject("select service_request_id from public.work_items where id=?", UUID.class, item))
+        .isEqualTo(request);
+
+    UUID jobbed = UUID.randomUUID();
+    create(A, jobbed, "12 Delete Road");
+    UUID job = job(A, "def010-job");
+    jdbc.update("update public.vwork_jobs set invoice_number='INV-DEF010' where id=?", job);
+    link(jobbed, ServiceRequestRecordType.JOB, job);
+    assertThat(tx.execute(s -> service.deletion(DIRECTOR, jobbed)).blockers())
+        .containsExactly("1 vWork job is linked.", "1 Xero invoice is linked.");
+  }
+
+  @Test void def010_aCancelledVisitDoesNotBlockAndStopsPointingAtTheRequest() {
+    UUID request = UUID.randomUUID(), visit = UUID.randomUUID();
+    create(A, request, "13 Delete Road");
+    var schedules = new ScheduleRepository(jdbc);
+    var scheduling = new ScheduleService(schedules, new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    Instant start = NOW.plusSeconds(86400L * 700);
+    tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+        "021 000", "13 Delete Road", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
+        -1, null, null, request)));
+    assertThat(tx.execute(s -> service.deletion(DIRECTOR, request)).deletable()).isFalse();
+    tx.execute(s -> scheduling.cancel(DIRECTOR, visit, 0));
+
+    delete(request);
+
+    assertThat(schedules.find(visit)).get().satisfies(entry -> {
+      assertThat(entry.serviceRequestId()).isNull();
+      assertThat(entry.serviceRequestReference()).isNull();
+    });
+    assertThat(jdbc.queryForObject("select service_request_id from public.schedule_entries where id=?", UUID.class, visit))
+        .isEqualTo(request);
+  }
 }
