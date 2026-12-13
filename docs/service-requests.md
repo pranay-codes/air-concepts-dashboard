@@ -28,7 +28,7 @@ A request is overdue after a number of working days (Monday to Friday, default 3
 
 | Where | What |
 |---|---|
-| Requests | List with filters (open, needs me, unassigned, overdue, closed), search and status; create, edit, link, close and reopen |
+| Requests | List with filters (open, needs me, unassigned, overdue, closed), search and status; create, edit, link, close, reopen and delete |
 | Request detail | Next action and person, appointments with outcome and findings, quotes, jobs and invoices, timeline, the customer's other requests |
 | My Work | Requests waiting on the signed-in user |
 | Scheduling | Visit outcome, findings and "chargeable" when completing a visit on a request; a link back to the request |
@@ -40,7 +40,15 @@ The person shown for each kind of task in the workload is: a request's next-acti
 
 ## Permissions
 
-The backend checks role and entity on every call. The full table is in the spec pack. In short: everyone can view; Director and Financial Admin create; they and the entity's Service Manager edit and link; only Director and Financial Admin unlink, close, reopen or create a Xero contact; closing with unfinished work needs a Director to confirm; settings and workload are Director only. Standard Users do not receive money amounts.
+The backend checks role and entity on every call. The full table is in the spec pack. In short: everyone can view; Director and Financial Admin create; they and the entity's Service Manager edit and link; only Director and Financial Admin unlink, close, reopen, delete or create a Xero contact; closing with unfinished work needs a Director to confirm; settings and workload are Director only. Standard Users do not receive money amounts.
+
+## Deleting a request
+
+DEF-010: a Director or Financial Admin can delete a request from the list or its page. The confirmation dialog first asks the server whether it can be deleted.
+
+It cannot be deleted while it has an appointment or work period that is not cancelled, a Xero quote, a vWork job or a Xero invoice, or while a draft quote or Xero contact creation is unconfirmed. The dialog lists the reasons; close the request instead, or remove the links first.
+
+Deletion is soft: `deleted_at` and `deleted_by` are set and a `DELETED` event is recorded. The request leaves lists, counts, search, the workload view and its pages; cancelled appointments stop showing its reference. No linked record, Xero data or vWork data changes. Its reference number is not reused, and there is no restore screen.
 
 ## Xero
 
@@ -88,6 +96,7 @@ All paths are under `/api/v1/service-requests`, authenticated, and return `Cache
 | `GET /{id}`, `PUT /{id}` | Read; create with `version=-1` and a client UUID, or edit with the current version |
 | `GET /{id}/timeline` | Merged history |
 | `POST /{id}/close`, `POST /{id}/reopen` | Manual closure and reopening |
+| `GET /{id}/deletion`, `DELETE /{id}?version=N` | Whether a request can be deleted and why not; soft delete (204) |
 | `POST /{id}/assignee` | Change who the request is with (the Assignee). Any role that can see the request may do this; the choice holds until the request moves to its next step, then the workflow holder applies again |
 | `POST /{id}/links`, `POST /{id}/unlink` | Link or remove an appointment, quote or job |
 | `POST /{id}/xero-contact` | Create the Xero contact (flagged) |
@@ -103,12 +112,13 @@ All paths are under `/api/v1/service-requests`, authenticated, and return `Cache
 | `20261211020000_service_request_assessment.sql` | Visit outcome, findings and chargeable; overdue threshold; replaces two check constraints with wider ones (`COMPLETED` visit status, `QUOTE_EXPIRED` attention code) |
 | `20261211030000_service_request_xero_settings.sql` | Xero short code per entity connection |
 | `20261212010000_service_request_assignee.sql` | Nullable assignee override and the step it was set on; additive |
+| `20261214010000_service_request_soft_delete.sql` | Nullable `deleted_at` and `deleted_by`; additive |
 
 All are forward-only. The constraint replacements need human approval before they run; see [the Live runbook](live-environment-runbook.md).
 
 ## Rollback
 
-Redeploy the previous API and frontend and leave the schema in place; the new columns are nullable or defaulted. One caveat: once a visit has been completed without needing a quote, its status is `COMPLETED`, which the previous release does not know. Check for such rows before rolling back the application, and fix forward if any exist. Never delete request or event history.
+Redeploy the previous API and frontend and leave the schema in place; the new columns are nullable or defaulted. One caveat: once a visit has been completed without needing a quote, its status is `COMPLETED`, which the previous release does not know. Check for such rows before rolling back the application, and fix forward if any exist. Never delete request or event history. A release from before DEF-010 ignores `deleted_at`, so deleted requests reappear if the application is rolled back.
 
 ## Not verified
 
@@ -125,6 +135,7 @@ Redeploy the previous API and frontend and leave the schema in place; the new co
 | SR-FR-05, 06, 07 linking and inheritance | `ServiceRequestServiceTest`, `ServiceRequestScheduleHooksTest`, `ServiceRequestPersistenceTest` (CI) |
 | SR-FR-08, 20 derived status and next action | `ServiceRequestDerivationTest`, `ServiceRequestRefresherTest`, `ServiceRequestWork.test.tsx` |
 | SR-FR-09 close and reopen | `ServiceRequestServiceTest`, `ServiceRequestDetail.test.tsx` |
+| DEF-010 delete | `ServiceRequestServiceTest`, `ServiceRequestDeletionEndpointTest`, `ServiceRequestPersistenceTest` (CI), `ServiceRequestDetail.test.tsx`, `ServiceRequests.test.tsx`, `service-requests.spec.ts` |
 | SR-FR-10 unlinked records unchanged | `ScheduleAssessmentTest` and the existing suites |
 | SR-FR-11 duplicate warning | `ServiceRequests.test.tsx` |
 | SR-FR-12 to 16 assessment | `ScheduleAssessmentTest`, `ScheduleForm.request.test.tsx` |
