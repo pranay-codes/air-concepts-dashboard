@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- For a service-request quoting appointment marked Quote needed, show all available vWork templates and let the user select the template for the job automatically created after quote acceptance (human clarification, 13 December 2026).
 - Standard users see Xero quote numbers without a clickable Xero link (human decision, 13 December 2026).
 - When scheduling a vWork job, send only the planned start and duration of the job's first work period to vWork; workers are assigned in vWork by hand (human decision, 13 December 2026).
 - Create the vWork job automatically after a sync sees a service-request quote accepted. Use the job type chosen at "Quote needed", else the entity default template; with neither, leave it for the manual button (human decision, 13 December 2026).

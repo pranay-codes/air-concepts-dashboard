@@ -186,25 +186,36 @@ export function ScheduleForm({
   const [description, setDescription] = useState(entry?.description ?? booking?.description ?? "");
   const [assessment, setAssessment] = useState(emptyAssessment);
   // DEF-005: the entity's vWork templates, offered as the job type for a visit that needs a quote.
-  const [jobTypes, setJobTypes] = useState<ScheduleVworkTemplate[] | null>(null);
+  const [loadedJobTypes, setJobTypes] = useState<ScheduleVworkTemplate[] | null>(null);
+  const [jobTypesOwner, setJobTypesOwner] = useState<string | null>(null);
+  const [jobTypesFailed, setJobTypesFailed] = useState(false);
+  const [jobTypesAttempt, setJobTypesAttempt] = useState(0);
   const jobTypesFor =
     entry?.serviceRequestId && entry.kind === "QUOTING" && entry.status === "SCHEDULED"
       ? entry.entityId
       : null;
+  const jobTypes = jobTypesOwner === jobTypesFor ? loadedJobTypes : null;
   useEffect(() => {
     if (!jobTypesFor) return;
     const controller = new AbortController();
     Promise.resolve()
       .then(() => api.scheduleVworkTemplates(jobTypesFor, controller.signal))
       .then((templates) => {
-        if (!controller.signal.aborted) setJobTypes(templates);
+        if (!controller.signal.aborted) {
+          setJobTypesOwner(jobTypesFor);
+          setJobTypesFailed(false);
+          setJobTypes(templates);
+        }
       })
-      // Without the list the visit completes as before; the job can still be created by hand.
       .catch(() => {
-        if (!controller.signal.aborted) setJobTypes([]);
+        if (!controller.signal.aborted) {
+          setJobTypesOwner(jobTypesFor);
+          setJobTypes(null);
+          setJobTypesFailed(true);
+        }
       });
     return () => controller.abort();
-  }, [api, jobTypesFor]);
+  }, [api, jobTypesFor, jobTypesAttempt]);
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [periods, setPeriods] = useState(() => {
     const startsAt = selection.startsAt ?? entry?.startsAt ?? wallInstant(`${selection.day}T08:00`);
@@ -400,6 +411,22 @@ export function ScheduleForm({
       const problem = assessmentProblem(assessment);
       if (problem) {
         setError(problem);
+        return;
+      }
+      if (
+        assessment.outcome === "QUOTE_NEEDED" &&
+        jobTypes?.length &&
+        !chosenTemplate(assessment, jobTypes)
+      ) {
+        setError("Choose a vWork job type before completing the visit.");
+        return;
+      }
+      if (
+        assessment.outcome === "QUOTE_NEEDED" &&
+        jobTypes === null &&
+        !(jobTypesOwner === jobTypesFor && jobTypesFailed)
+      ) {
+        setError("Wait for the vWork templates to finish loading.");
         return;
       }
     }
@@ -965,6 +992,12 @@ export function ScheduleForm({
                       <VisitOutcome
                         value={assessment}
                         templates={jobTypes}
+                        templatesFailed={jobTypesOwner === jobTypesFor && jobTypesFailed}
+                        onRetryTemplates={() => {
+                          setJobTypes(null);
+                          setJobTypesFailed(false);
+                          setJobTypesAttempt((attempt) => attempt + 1);
+                        }}
                         disabled={frozen || edited}
                         onChange={(value) => {
                           setAssessment(value);

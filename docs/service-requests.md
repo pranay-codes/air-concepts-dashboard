@@ -48,7 +48,7 @@ The backend checks role and entity on every call. The full table is in the spec 
 
 Xero documents no link that starts a new quote, so quotes are created and sent in Xero by hand.
 
-DEF-005 (13 December 2026): a visit completed as "Quote needed" can record a vWork job type, chosen from the entity's assigned templates and defaulting to the entity default.
+DEF-005 (13 December 2026): a visit completed as "Quote needed" records a vWork job type selected from all available vWork templates. After the linked quote is accepted, automatic creation uses that choice; older visits with no recorded choice retain the entity-default fallback.
 
 After each sync, an accepted quote that meets all of these conditions gets its vWork job automatically:
 - it is linked to a request;

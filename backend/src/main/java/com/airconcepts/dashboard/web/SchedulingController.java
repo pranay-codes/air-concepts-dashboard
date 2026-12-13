@@ -45,7 +45,16 @@ public class SchedulingController {
   @PutMapping("/{id}") @Operation(operationId="saveScheduleEntry",summary="Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally")
   public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { var user=current(jwt); var saved=service.save(user,id,body); return ok(saved.saved()?new ScheduleSave(true,pushed(user,saved.entry()),saved.conflicts(),saved.acknowledgement()):saved); }
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
-  public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { var user=current(jwt); return ok(view(user,service.complete(user,id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()),body.vworkTemplateRef()))); }
+  public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) {
+    var user=current(jwt);
+    if (body.vworkTemplateRef()!=null && !body.vworkTemplateRef().isBlank()) {
+      var entry=service.get(user,id);
+      var templates=service.vworkTemplates(user,entry.entityId(),this::providerTemplates);
+      if (templates.stream().noneMatch(t->t.id().equals(body.vworkTemplateRef().strip())))
+        throw new ApiFailure(HttpStatus.BAD_REQUEST,"SCHEDULE_INVALID","Choose an available vWork job type.");
+    }
+    return ok(view(user,service.complete(user,id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()),body.vworkTemplateRef())));
+  }
   @PostMapping("/{id}/quote") @Operation(operationId="linkAppointmentQuote",summary="Link a current same-entity quote and complete the preparation task")
   public ResponseEntity<ScheduleEntry> quote(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { var user=current(jwt); return ok(view(user,service.linkQuote(user,id,body.version(),body.quoteItemId()))); }
   @PostMapping("/{id}/cancel") @Operation(operationId="cancelScheduleEntry",summary="Cancel the commitment and task; retain the operational job and history")
@@ -53,6 +62,17 @@ public class SchedulingController {
   @GetMapping("/vwork-templates") @Operation(operationId="listScheduleVworkTemplates",summary="List the entity's vWork templates offered as the job type when a visit needs a quote")
   public ResponseEntity<List<ScheduleVworkTemplate>> vworkTemplates(@AuthenticationPrincipal Jwt jwt,@RequestParam UUID entityId) {
     var user=current(jwt);
-    return ok(service.vworkTemplates(user,entityId,()->{ var access=vwork.syncAccess(); return access.provider().templates(access.credential()); }));
+    return ok(service.vworkTemplates(user,entityId,this::providerTemplates));
+  }
+  private List<com.airconcepts.dashboard.vwork.VworkClient.Template> providerTemplates() {
+    var access=vwork.syncAccess();
+    try { return access.provider().templates(access.credential()); }
+    catch (com.airconcepts.dashboard.vwork.VworkFailure failure) {
+      vwork.recordRateLimit(access,failure);
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY,"VWORK_TEMPLATES_UNAVAILABLE","vWork templates could not be read. Try again later.");
+    }
+    catch (RuntimeException failure) {
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY,"VWORK_TEMPLATES_UNAVAILABLE","vWork templates could not be read. Try again later.");
+    }
   }
 }

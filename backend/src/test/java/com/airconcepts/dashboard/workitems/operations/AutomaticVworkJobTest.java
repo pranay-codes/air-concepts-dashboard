@@ -69,10 +69,18 @@ class AutomaticVworkJobTest {
 
   @Test void def005_templateChoice() {
     assertThat(AutomaticVworkJob.template(templates, "202")).isEqualTo("202");
-    // A type no longer assigned to the entity falls back to the default.
-    assertThat(AutomaticVworkJob.template(templates, "999")).isEqualTo("101");
+    // A chosen provider template is preserved even without an entity assignment.
+    assertThat(AutomaticVworkJob.template(templates, "999")).isEqualTo("999");
     assertThat(AutomaticVworkJob.template(templates, null)).isEqualTo("101");
     assertThat(AutomaticVworkJob.template(List.of(new Template("202", false)), null)).isNull();
+  }
+
+  @Test void def005_aSelectedProviderTemplateDoesNotRequireAnEntityAssignment() {
+    found = List.of(candidate(item, "303", "Motor failed", "Use side gate"));
+    when(jobs.available()).thenReturn(true);
+    when(drafts.systemDraft(entity, item)).thenReturn(draft(item, "Mary", "021"));
+    automatic.synced(entity);
+    assertThat(submitted().templateId()).isEqualTo("303");
   }
 
   @Test void def005_withNoTemplateTheItemIsLeftForTheManualAction() {
