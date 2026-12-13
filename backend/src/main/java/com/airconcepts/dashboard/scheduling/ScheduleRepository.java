@@ -21,7 +21,7 @@ public class ScheduleRepository {
       left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
       left join public.work_items w on w.id=s.quote_item_id and w.entity_id=s.entity_id
       left join public.schedule_xero_contacts contact on contact.entity_id=s.entity_id and contact.tenant_id=s.contact_tenant_id and contact.contact_id=s.xero_contact_id
-      left join public.service_requests sr on sr.id=s.service_request_id and sr.entity_id=s.entity_id
+      left join public.service_requests sr on sr.id=s.service_request_id and sr.entity_id=s.entity_id and sr.deleted_at is null
       """;
   private static Instant instant(ResultSet r, String name) throws SQLException {
     var value = r.getTimestamp(name); return value == null ? null : value.toInstant();
@@ -31,7 +31,8 @@ public class ScheduleRepository {
       Objects.requireNonNullElse(r.getString("job_customer_name"),r.getString("customer_name")),r.getString("contact_details"),r.getString("site_address"),Objects.requireNonNullElse(r.getString("job_description"),r.getString("description")),r.getString("notes"),
       instant(r,"starts_at"),instant(r,"ends_at"),List.of((UUID[])r.getArray("employees").getArray()),r.getObject("responsible_id",UUID.class),
       r.getString("status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class),r.getString("job_status"),r.getObject("xero_contact_id",UUID.class),r.getString("xero_contact_name"),
-      r.getObject("service_request_id",UUID.class),r.getString("service_request_reference"),r.getString("outcome"),r.getString("findings"),r.getBoolean("chargeable"),r.getString("vwork_template_ref"));
+      // A deleted request has no reference here, so its cancelled appointments stop pointing at it.
+      r.getString("service_request_reference")==null?null:r.getObject("service_request_id",UUID.class),r.getString("service_request_reference"),r.getString("outcome"),r.getString("findings"),r.getBoolean("chargeable"),r.getString("vwork_template_ref"));
 
   /** Serialises overlapping cross-entity writes, including conflict preview+save and workflow changes. */
   public void lock() { jdbc.execute("select pg_advisory_xact_lock(150017)"); }

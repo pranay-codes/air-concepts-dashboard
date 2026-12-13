@@ -47,7 +47,8 @@ export interface paths {
         /** Create with version -1 or update with the current version */
         put: operations["saveServiceRequest"];
         post?: never;
-        delete?: never;
+        /** Hide a request that has no linked work, keeping its history */
+        delete: operations["deleteServiceRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1245,6 +1246,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests/{id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a request can be deleted, and why not */
+        get: operations["checkServiceRequestDeletion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-requests/workload": {
         parameters: {
             query?: never;
@@ -1840,6 +1858,7 @@ export interface components {
             close?: boolean;
             reopen?: boolean;
             createContact?: boolean;
+            delete?: boolean;
         };
         ServiceRequestContact: {
             /** Format: uuid */
@@ -3015,6 +3034,13 @@ export interface components {
             actorName?: string;
             recordLabel?: string;
         };
+        ServiceRequestDeletion: {
+            reference?: string;
+            /** Format: int32 */
+            version?: number;
+            deletable?: boolean;
+            blockers?: string[];
+        };
         ServiceRequestPersonWorkload: {
             person?: components["schemas"]["ServiceRequestPerson"];
             /** Format: int32 */
@@ -3659,6 +3685,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServiceRequestDetail"];
                 };
+            };
+        };
+    };
+    deleteServiceRequest: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5781,6 +5829,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceRequestTimeline"];
+                };
+            };
+        };
+    };
+    checkServiceRequestDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDeletion"];
                 };
             };
         };

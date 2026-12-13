@@ -190,6 +190,36 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ]
+      },
+      "delete" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Hide a request that has no linked work, keeping its history",
+        "operationId" : "deleteServiceRequest",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "version",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
       }
     },
     "/api/v1/service-requests/settings" : {
@@ -3682,6 +3712,37 @@
         } ]
       }
     },
+    "/api/v1/service-requests/{id}/deletion" : {
+      "get" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Whether a request can be deleted, and why not",
+        "operationId" : "checkServiceRequestDeletion",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDeletion"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/service-requests/workload" : {
       "get" : {
         "tags" : [ "service-request-controller" ],
@@ -5308,6 +5369,9 @@
             "type" : "boolean"
           },
           "createContact" : {
+            "type" : "boolean"
+          },
+          "delete" : {
             "type" : "boolean"
           }
         }
@@ -8493,6 +8557,27 @@
           },
           "recordLabel" : {
             "type" : "string"
+          }
+        }
+      },
+      "ServiceRequestDeletion" : {
+        "type" : "object",
+        "properties" : {
+          "reference" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "deletable" : {
+            "type" : "boolean"
+          },
+          "blockers" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },

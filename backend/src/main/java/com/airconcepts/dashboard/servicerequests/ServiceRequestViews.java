@@ -105,7 +105,10 @@ public final class ServiceRequestViews {
       Instant createdAt) {}
 
   public record ServiceRequestCapabilities(boolean edit, boolean link, boolean unlink, boolean close, boolean reopen,
-      boolean createContact) {}
+      boolean createContact, boolean delete) {}
+
+  /** DEF-010: blockers are sentences for the person; empty when the request can be deleted. */
+  public record ServiceRequestDeletion(String reference, int version, boolean deletable, List<String> blockers) {}
 
   public record ServiceRequestDetail(ServiceRequestSummary summary, String contactDetails, String notes,
       ServiceRequestSource source, String equipmentNote, LocalDate preferredDate, ServiceRequestContact contact,

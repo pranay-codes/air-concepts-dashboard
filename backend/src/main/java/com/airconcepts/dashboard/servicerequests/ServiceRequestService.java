@@ -145,6 +145,7 @@ public class ServiceRequestService {
     String hash = hash(json.writeValueAsString(draft));
     repo.lockCreate(id);
     var earlier = repo.find(id);
+    if (earlier.isEmpty() && repo.lifecycle(id).isPresent()) throw changed();
     if (earlier.isPresent()) {
       if (!repo.sameCreate(id, actor(user), hash)) throw changed();
       return detail(user, earlier.get());
@@ -206,6 +207,48 @@ public class ServiceRequestService {
     refresher.refresh(List.of(id));
     return detail(user, require(user, id));
   }
+
+  /** DEF-010: whether the request can be deleted, and if not, why. Changes nothing. */
+  @Transactional(readOnly = true)
+  public ServiceRequestDeletion deletion(CurrentUser user, UUID id) {
+    var row = require(user, id);
+    ServiceRequestPolicy.manage(user);
+    var blockers = blockers(repo.usage(row.entityId(), id));
+    return new ServiceRequestDeletion(row.reference(), row.version(), blockers.isEmpty(), blockers);
+  }
+
+  /**
+   * DEF-010: hides the request. No linked record or provider data is touched. The scheduling lock is the one linking and
+   * booking take, so no record can be attached between the check and the delete. Repeating a delete changes nothing.
+   */
+  @Transactional
+  public void delete(CurrentUser user, UUID id, int version) {
+    ServiceRequestPolicy.manage(user);
+    repo.lockScheduling();
+    var current = repo.lifecycle(id).orElseThrow(ServiceRequestService::requestUnavailable);
+    entities.get(user, current.entityId());
+    if (current.deleted()) return;
+    if (current.version() != version) throw changed();
+    var blockers = blockers(repo.usage(current.entityId(), id));
+    if (!blockers.isEmpty())
+      throw conflict("SERVICE_REQUEST_NOT_DELETABLE", "This request cannot be deleted. " + String.join(" ", blockers));
+    if (repo.softDelete(id, actor(user), clock.instant(), version) != 1) throw changed();
+    repo.event(current.entityId(), id, actor(user), "DELETED", Map.of("reference", current.reference()), Map.of());
+  }
+
+  private static List<String> blockers(ServiceRequestRepository.Usage usage) {
+    var reasons = new ArrayList<String>();
+    if (usage.appointments() > 0)
+      reasons.add(count(usage.appointments(), "appointment or work period is", "appointments or work periods are") + " linked.");
+    if (usage.quotes() > 0) reasons.add(count(usage.quotes(), "Xero quote is", "Xero quotes are") + " linked.");
+    if (usage.jobs() > 0) reasons.add(count(usage.jobs(), "vWork job is", "vWork jobs are") + " linked.");
+    if (usage.invoices() > 0) reasons.add(count(usage.invoices(), "Xero invoice is", "Xero invoices are") + " linked.");
+    if (usage.draftQuotePending()) reasons.add("A draft quote for it is still being created or confirmed in Xero.");
+    if (usage.contactPending()) reasons.add("Creating its customer in Xero has not been confirmed.");
+    return List.copyOf(reasons);
+  }
+
+  private static String count(int number, String one, String many) { return number + " " + (number == 1 ? one : many); }
 
   /** Anyone who can see the request may hand it to another active person; the choice lasts until the next step. */
   @Transactional
@@ -329,7 +372,7 @@ public class ServiceRequestService {
         row.closeReason() == null ? null : ServiceRequestCloseReason.valueOf(row.closeReason()), row.closingNote(), row.closedAt(),
         repo.appointments(row.entityId(), row.id()), quotes, repo.jobs(row.entityId(), row.id()), history,
         new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(),
-            contactCreation && manager && !row.closed() && row.xeroContactId() == null), row.contactFields());
+            contactCreation && manager && !row.closed() && row.xeroContactId() == null, manager), row.contactFields());
   }
 
   static ServiceRequestSummary summary(ServiceRequestRepository.Row row, LocalDate today) {

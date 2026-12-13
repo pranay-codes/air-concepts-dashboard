@@ -25,7 +25,7 @@ public final class ServiceRequestPolicy {
       throw new AccessDeniedException("Only a Director, Financial Admin or this entity's Service Manager can change this request.");
   }
 
-  /** Unlink, close, reopen and create a Xero contact. */
+  /** Unlink, close, reopen, delete and create a Xero contact. */
   public static void manage(CurrentUser user) { user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN); }
 
   public static void closeUnfinished(CurrentUser user, boolean confirmed) {

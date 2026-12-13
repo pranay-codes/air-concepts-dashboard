@@ -46,6 +46,12 @@ public class ServiceRequestRepository {
 
   public record Counts(int open, int needsMe, int unassigned, int overdue) {}
 
+  /** A request's entity and version, whether or not it has been deleted. */
+  public record Lifecycle(UUID entityId, String reference, int version, boolean deleted) {}
+
+  /** Records that stop a request being deleted. */
+  public record Usage(int appointments, int quotes, int jobs, int invoices, boolean draftQuotePending, boolean contactPending) {}
+
   public record Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
       ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId) {}
 
@@ -81,7 +87,45 @@ public class ServiceRequestRepository {
       new ServiceRequestContactFields(r.getString("contact_name"), r.getString("contact_email"), r.getString("contact_phone"),
           r.getString("contact_mobile")));
 
-  public Optional<Row> find(UUID id) { return jdbc.query(SELECT + " where r.id=?", ROW, id).stream().findFirst(); }
+  /** Empty for a deleted request, so it behaves like a missing one everywhere. */
+  public Optional<Row> find(UUID id) {
+    return jdbc.query(SELECT + " where r.id=? and r.deleted_at is null", ROW, id).stream().findFirst();
+  }
+
+  // ---- deletion
+
+  public Optional<Lifecycle> lifecycle(UUID id) {
+    return jdbc.query("select entity_id,reference,version,deleted_at from public.service_requests where id=?",
+        (r, n) -> new Lifecycle(uuid(r, "entity_id"), r.getString("reference"), r.getInt("version"),
+            r.getTimestamp("deleted_at") != null), id).stream().findFirst();
+  }
+
+  /** Cancelled appointments hold no work, so they do not count. Invoices are held on the linked jobs. */
+  public Usage usage(UUID entity, UUID request) {
+    return jdbc.queryForObject("""
+        with t as (select cast(? as uuid) entity_id,cast(? as uuid) request_id)
+        select
+          (select count(*) from public.schedule_entries s where s.entity_id=t.entity_id and s.service_request_id=t.request_id
+            and s.status<>'CANCELLED') appointments,
+          (select count(*) from public.work_items w where w.entity_id=t.entity_id and w.service_request_id=t.request_id) quotes,
+          (select count(*) from public.vwork_jobs j where j.entity_id=t.entity_id and j.service_request_id=t.request_id) jobs,
+          (select count(*) from public.vwork_jobs j where j.entity_id=t.entity_id and j.service_request_id=t.request_id
+            and (j.xero_invoice_id is not null or j.invoice_number is not null)) invoices,
+          exists(select 1 from public.schedule_draft_quote_operations o where o.entity_id=t.entity_id
+            and o.request_id=t.request_id and o.status in ('QUEUED','PENDING','CONFIRMED','UNKNOWN')) draft_quote,
+          exists(select 1 from public.service_request_operations p where p.entity_id=t.entity_id
+            and p.request_id=t.request_id and p.status in ('PENDING','UNKNOWN')) contact
+        from t
+        """, (r, n) -> new Usage(r.getInt("appointments"), r.getInt("quotes"), r.getInt("jobs"), r.getInt("invoices"),
+        r.getBoolean("draft_quote"), r.getBoolean("contact")), entity, request);
+  }
+
+  public int softDelete(UUID id, UUID actor, Instant at, int version) {
+    return jdbc.update("""
+        update public.service_requests set deleted_at=?,deleted_by=?,version=version+1,updated_at=now()
+        where id=? and version=? and deleted_at is null
+        """, Timestamp.from(at), actor, id, version);
+  }
 
   // ---- lists
 
@@ -89,7 +133,7 @@ public class ServiceRequestRepository {
       UUID actor, LocalDate today, ServiceRequestSort sort, ServiceRequestSortDirection direction, int limit,
       int offset) {
     var args = new ArrayList<Object>(entities);
-    var where = new StringBuilder(" where r.entity_id in (" + marks(entities.size()) + ")");
+    var where = new StringBuilder(" where r.deleted_at is null and r.entity_id in (" + marks(entities.size()) + ")");
     switch (filter) {
       case OPEN -> where.append(" and r.status<>'CLOSED'");
       case NEEDS_ME -> { where.append(" and r.status<>'CLOSED' and r.action_owner_id=?"); args.add(actor); }
@@ -138,7 +182,7 @@ public class ServiceRequestRepository {
         select count(*) open_count,count(*) filter (where action_owner_id=?) needs_me,
           count(*) filter (where 'UNASSIGNED'=any(attention_codes)) unassigned,
           count(*) filter (where overdue_after<?) overdue
-        from public.service_requests where status<>'CLOSED' and entity_id in (
+        from public.service_requests where deleted_at is null and status<>'CLOSED' and entity_id in (
         """ + marks(entities.size()) + ")",
         (r, n) -> new Counts(r.getInt("open_count"), r.getInt("needs_me"), r.getInt("unassigned"), r.getInt("overdue")),
         args.toArray());
@@ -155,7 +199,7 @@ public class ServiceRequestRepository {
       args.addAll(coordinated);
     }
     args.add(limit);
-    return jdbc.query(SELECT + " where r.status<>'CLOSED' and r.entity_id in (" + marks(entities.size())
+    return jdbc.query(SELECT + " where r.deleted_at is null and r.status<>'CLOSED' and r.entity_id in (" + marks(entities.size())
         + ") and (r.action_owner_id=?" + coordinating + ") order by r.status_entered_at,r.id limit ?", ROW, args.toArray());
   }
 
@@ -458,13 +502,13 @@ public class ServiceRequestRepository {
 
   /** Open requests locked for recalculation. */
   public List<State> lockOpen(List<UUID> requests) {
-    return jdbc.query("select * from public.service_requests where status<>'CLOSED' and id in (" + marks(requests.size())
+    return jdbc.query("select * from public.service_requests where deleted_at is null and status<>'CLOSED' and id in (" + marks(requests.size())
         + ") order by id for update", STATE, requests.toArray());
   }
 
   /** As lockOpen for whole entities; rows another transaction is changing are left for it to recalculate. */
   public List<State> lockOpenIn(List<UUID> entities) {
-    return jdbc.query("select * from public.service_requests where status<>'CLOSED' and entity_id in (" + marks(entities.size())
+    return jdbc.query("select * from public.service_requests where deleted_at is null and status<>'CLOSED' and entity_id in (" + marks(entities.size())
         + ") order by id for update skip locked", STATE, entities.toArray());
   }
 
@@ -580,7 +624,7 @@ public class ServiceRequestRepository {
   public List<ServiceRequestHistoryItem> history(UUID entity, UUID tenant, UUID contact, UUID exclude) {
     return jdbc.query("""
         select id,reference,issue_description,status,created_at from public.service_requests
-        where entity_id=? and contact_tenant_id=? and xero_contact_id=? and id<>? order by created_at desc,id limit 20
+        where deleted_at is null and entity_id=? and contact_tenant_id=? and xero_contact_id=? and id<>? order by created_at desc,id limit 20
         """, (r, n) -> new ServiceRequestHistoryItem(uuid(r, "id"), r.getString("reference"), r.getString("issue_description"),
         ServiceRequestStatus.valueOf(r.getString("status")), instant(r, "created_at")), entity, tenant, contact, exclude);
   }
@@ -588,7 +632,7 @@ public class ServiceRequestRepository {
   public List<ServiceRequestDuplicate> duplicates(UUID entity, String site, UUID contact, UUID exclude) {
     return jdbc.query("""
         select id,reference,customer_name,site_address,status from public.service_requests
-        where entity_id=? and status<>'CLOSED' and (cast(? as uuid) is null or id<>?)
+        where deleted_at is null and entity_id=? and status<>'CLOSED' and (cast(? as uuid) is null or id<>?)
           and ((cast(? as uuid) is not null and xero_contact_id=?)
             or (? <> '' and lower(btrim(site_address))=lower(?)))
         order by created_at desc,id limit 10
@@ -716,7 +760,7 @@ public class ServiceRequestRepository {
       case JOB -> "select x.id record_id,x.vwork_job_id external_id,x.service_request_id from public.vwork_jobs x where x.entity_id=? and (x.id::text=? or x.vwork_job_id=?)";
     };
     return jdbc.query("select t.record_id,t.external_id,r.id request_id,r.reference,r.customer_name from (" + from
-        + ") t left join public.service_requests r on r.id=t.service_request_id limit 1",
+        + ") t left join public.service_requests r on r.id=t.service_request_id and r.deleted_at is null limit 1",
         (r, n) -> new ServiceRequestRecordLink(uuid(r, "record_id"), r.getString("external_id"), type, uuid(r, "request_id"),
             r.getString("reference"), r.getString("customer_name"), false),
         entity, id, id).stream().findFirst();

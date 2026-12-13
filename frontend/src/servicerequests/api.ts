@@ -82,6 +82,12 @@ export class ServiceRequestApi {
   workload(entityId: string | null, signal?: AbortSignal) {
     return this.client.json(`${base}/workload${query({ entityId })}`, c.isWorkload, signal);
   }
+  deletion(id: string, signal?: AbortSignal) {
+    return this.client.json(`${one(id)}/deletion`, c.isDeletion, signal);
+  }
+  remove(id: string, version: number) {
+    return this.client.noContent(`${one(id)}?version=${version}`, undefined, { method: "DELETE" });
+  }
   assign(id: string, version: number, assigneeId: string) {
     return this.command(id, "assignee", { version, assigneeId });
   }

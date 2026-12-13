@@ -32,7 +32,7 @@ public class ServiceRequestWorkloadRepository {
             r.action_owner_id owner_id,r.status_entered_at since,r.overdue_after due_day,null::int grace_days,
             r.id request_id,r.reference request_reference,null::text external_id
           from public.service_requests r join public.entities e on e.id=r.entity_id and e.archived_at is null
-          where r.entity_id in (%1$s) and r.status<>'CLOSED'
+          where r.entity_id in (%1$s) and r.status<>'CLOSED' and r.deleted_at is null
           union all
           select 'QUOTE_FOLLOW_UP',w.id,w.entity_id,e.display_name,w.quote_number,w.customer_name,
             case when w.stage='TO_SCHEDULE' then 'CREATE_JOB'
@@ -91,7 +91,7 @@ public class ServiceRequestWorkloadRepository {
 
   public Map<ServiceRequestStatus, Integer> statusCounts(List<UUID> entities) {
     var counts = new EnumMap<ServiceRequestStatus, Integer>(ServiceRequestStatus.class);
-    jdbc.query("select status,count(*) total from public.service_requests where status<>'CLOSED' and entity_id in ("
+    jdbc.query("select status,count(*) total from public.service_requests where deleted_at is null and status<>'CLOSED' and entity_id in ("
         + ServiceRequestRepository.marks(entities.size()) + ") group by status",
         r -> { counts.put(ServiceRequestStatus.valueOf(r.getString("status")), r.getInt("total")); }, entities.toArray());
     return counts;
