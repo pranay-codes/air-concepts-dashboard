@@ -368,12 +368,30 @@ public class ServiceRequestRepository {
         """, UUID.class, entity, request);
     if (visits.size() != 1) return;
     UUID visit = visits.getFirst();
+    // A synced unrelated quote may belong to this request, but must not settle a visit with a confirmed draft under review.
+    if (actor==null && Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_draft_quote_operations where entry_id=? and status='CONFIRMED')",Boolean.class,visit))) return;
+    if (Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_draft_quote_operations where entry_id=? and (status='PENDING' or (status='CONFIRMED' and (error_code is null or error_code in ('QUOTE_LINK_RETRY','QUOTE_LINK_BUDGET_PAUSED')))))",Boolean.class,visit)))
+      throw new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.CONFLICT,"DRAFT_QUOTE_IN_PROGRESS",
+          "The draft quote is being created. Wait for the result before linking another quote.");
+    if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+        select not exists(select 1 from public.schedule_draft_quote_operations o where o.entry_id=? and o.status='CONFIRMED' and (o.error_code is distinct from 'QUOTE_LINK_REVIEW_REQUIRED' or cast(? as uuid) is null)
+          and not exists(select 1 from public.work_items w where w.id=? and w.entity_id=o.entity_id and w.xero_tenant_id=o.tenant_id and w.xero_quote_id=o.external_id))
+        """,Boolean.class,visit,actor,quote)))
+      throw new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.CONFLICT,"DRAFT_QUOTE_MISMATCH",
+          "Link the confirmed draft created for this appointment.");
     int changed = jdbc.update("""
         update public.schedule_entries set status='QUOTED',quote_item_id=?,version=version+1,updated_at=now()
         where id=? and status='AWAITING_QUOTE'
           and not exists (select 1 from public.schedule_entries where entity_id=? and quote_item_id=?)
         """, quote, visit, entity, quote);
     if (changed == 0) return;
+    jdbc.update("update public.schedule_draft_quote_operations set status='FAILED',error_code='MANUAL_ACTION',updated_at=now() where entry_id=? and status='QUEUED'",visit);
+    jdbc.update("""
+        update public.schedule_draft_quote_operations o set status='LINKED',error_code=null,updated_at=now()
+        where o.entry_id=? and o.status='CONFIRMED' and exists
+          (select 1 from public.work_items w where w.id=? and w.entity_id=o.entity_id and w.xero_tenant_id=o.tenant_id and w.xero_quote_id=o.external_id)
+        """,visit,quote);
+    if (actor!=null) jdbc.update("update public.schedule_draft_quote_operations set status='RESOLVED',error_code='MANUAL_REPLACEMENT',updated_at=now() where entry_id=? and status='CONFIRMED' and error_code='QUOTE_LINK_REVIEW_REQUIRED'",visit);
     jdbc.update("update public.schedule_preparation_tasks set status='COMPLETED',closed_at=now() where entry_id=? and status='OUTSTANDING'", visit);
     jdbc.update("""
         insert into public.schedule_events(entry_id,actor_id,source,event_type,before_value,after_value)

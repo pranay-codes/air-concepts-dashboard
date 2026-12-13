@@ -120,6 +120,13 @@ export function ScheduleRequestQueue({
             <button
               type="button"
               disabled={choosing}
+              draggable={!choosing}
+              onDragStart={(event) =>
+                event.dataTransfer.setData(
+                  "application/x-schedule-request",
+                  JSON.stringify({ id: row.id, entityId: row.entityId }),
+                )
+              }
               onClick={() => void choose(row.id, row.entityId)}
             >
               <strong>{row.customerName}</strong>
@@ -127,7 +134,7 @@ export function ScheduleRequestQueue({
                 {row.reference} · {row.entityName}
               </span>
               <span>{row.siteAddress}</span>
-              <small>Select to schedule an assessment</small>
+              <small>Drag to schedule · or select to schedule an assessment</small>
             </button>
           </li>
         ))}

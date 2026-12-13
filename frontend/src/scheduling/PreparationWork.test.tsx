@@ -52,3 +52,30 @@ it("AC-02 purges quote preparation tasks when an entity is no longer authorised"
   );
   expect(await screen.findByRole("button", { name: /Allowed client/ })).toBeInTheDocument();
 });
+
+it("DEF-003 warns that an uncertain Xero outcome needs checking before another quote", async () => {
+  const api = {
+    preparationTasks: vi.fn().mockResolvedValue([
+      {
+        entryId: "one",
+        entityId: "a",
+        entityName: "A",
+        customerName: "Customer",
+        description: "Visit",
+        startsAt: "2026-12-01T00:00Z",
+        draftQuoteStatus: "UNKNOWN",
+      },
+    ]),
+  };
+  render(
+    <PreparationWork
+      api={api as unknown as DashboardApi}
+      subject="me"
+      entityId="a"
+      allowedEntities={["a"]}
+      onAccessDenied={vi.fn()}
+      onOpen={vi.fn()}
+    />,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(/did not confirm.*check Xero/i);
+});

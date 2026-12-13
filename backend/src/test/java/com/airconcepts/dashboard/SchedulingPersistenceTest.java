@@ -91,7 +91,7 @@ class SchedulingPersistenceTest {
       assertThat(save(blockedId,draft(entity,start,List.of(STAFF),STAFF,blocked.acknowledgement(),-1)).saved()).isTrue();
     } finally {executor.shutdownNow();}
   }
-  @Test void ac06_08_09_20_jobPeriodsKeepOneWorkerAndNeverChangeBilling() {
+  @Test void ac06_08_09_20_jobPeriodsSupportIndependentWorkersAndNeverChangeBilling() {
     UUID job=UUID.randomUUID();jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,customer_name,description,vwork_status,fetched_at) values (?,?,?,'Customer','Service','ASSIGNED',now())",job,A,"job-"+job);
     var ids=new ArrayList<UUID>();
     for(int day=0;day<3;day++) {
@@ -104,8 +104,9 @@ class SchedulingPersistenceTest {
       assertThat(saved.description()).isEqualTo("Service");
     }
     var choices=service.choices(DIRECTOR,A,"JOBS","job-"+job,1);assertThat(choices.items().getFirst().schedulingStatus()).isEqualTo("Scheduled");
-    var other=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",NOW.plusSeconds(900000),NOW.plusSeconds(903600),List.of(OTHER),null,-1,null);
-    assertThatThrownBy(()->save(UUID.randomUUID(),other)).hasMessageContaining("same worker");
+    var other=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",NOW.plusSeconds(900000),NOW.plusSeconds(903600),List.of(STAFF,OTHER),null,-1,null);
+    UUID otherId=UUID.randomUUID(); ids.add(otherId);
+    assertThat(save(otherId,other).entry().employeeIds()).containsExactlyInAnyOrder(STAFF,OTHER);
     for(var id:ids)tx.execute(s->service.cancel(DIRECTOR,id,0));
     assertThat(service.choices(DIRECTOR,A,"JOBS","job-"+job,1).items().getFirst().schedulingStatus()).isEqualTo("Unscheduled");
     assertThat(jdbc.queryForObject("select invoicing_status from public.vwork_jobs where id=?",String.class,job)).isEqualTo("NOT_COMPLETED");

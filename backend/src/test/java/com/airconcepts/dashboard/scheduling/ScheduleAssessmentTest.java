@@ -67,6 +67,8 @@ class ScheduleAssessmentTest {
     verify(repo).assessment(id, "QUOTE_NEEDED", "Compressor failed", false);
     verify(repo).workflow(id, "AWAITING_QUOTE", null, 0);
     verify(repo).createTask(id, worker);
+    verify(repo).queueDraftQuote(id, entity, request);
+    verify(repo).assignFinanceTask(id, entity);
     verify(hooks).changed(request);
   }
 
@@ -78,6 +80,7 @@ class ScheduleAssessmentTest {
       verify(repo).assessment(id, outcome, "Reset the unit", true);
       verify(repo).workflow(id, "COMPLETED", null, 0);
       verify(repo, never()).createTask(any(), any());
+      verify(repo, never()).queueDraftQuote(any(), any(), any());
     }
   }
 
@@ -86,6 +89,7 @@ class ScheduleAssessmentTest {
     service.complete(director, id, 0, "RESOLVED_ON_SITE", "Reset the unit", false);
     verify(repo, never()).workflow(any(), any(), any(), anyInt());
     verify(repo, never()).createTask(any(), any());
+    verify(repo, never()).queueDraftQuote(any(), any(), any());
     assertThatThrownBy(() -> service.complete(director, id, 0, "QUOTE_NEEDED", "x", false)).hasMessageContaining("changed");
   }
 
@@ -94,6 +98,7 @@ class ScheduleAssessmentTest {
     service.complete(director, id, 0);
     verify(repo).workflow(id, "AWAITING_QUOTE", null, 0);
     verify(repo).createTask(id, worker);
+    verify(repo, never()).queueDraftQuote(any(), any(), any());
     verify(repo, never()).assessment(any(), any(), any(), anyBoolean());
     verifyNoInteractions(hooks);
   }
@@ -102,8 +107,16 @@ class ScheduleAssessmentTest {
     var quote = UUID.randomUUID();
     stored(entry("AWAITING_QUOTE", request, "QUOTE_NEEDED"));
     when(repo.validQuote(entity, quote)).thenReturn(true);
+    when(repo.confirmedDraftMatches(id,quote)).thenReturn(true);
     service.linkQuote(director, id, 0, quote);
     verify(hooks).quoteLinked(director, entity, request, quote);
+  }
+
+  @Test void def003_manualLinkCannotRaceAnInFlightDraft() {
+    stored(entry("AWAITING_QUOTE", request, "QUOTE_NEEDED"));
+    when(repo.draftQuoteInFlight(id)).thenReturn(true);
+    assertThatThrownBy(() -> service.linkQuote(director,id,0,UUID.randomUUID())).hasMessageContaining("being created");
+    verify(repo,never()).workflow(any(),any(),any(),anyInt());
   }
 
   @Test void srFr09_aCompletedVisitCannotBeCancelled() {
