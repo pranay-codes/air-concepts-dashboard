@@ -711,9 +711,7 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   expect(state.entries.find((e) => e.jobId === OP_JOB)?.customerName).toBe("Operations client");
 });
 
-test("FR-04 operational periods retain independent worker assignments", async ({
-  page,
-}) => {
+test("FR-04 operational periods retain independent worker assignments", async ({ page }) => {
   const state = await open(page);
   await page.getByRole("button", { name: /Operations client.*#104/ }).click();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
