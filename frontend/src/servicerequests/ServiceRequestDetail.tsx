@@ -11,6 +11,7 @@ import { PageHeader } from "../ui/PageHeader";
 import type { ContactResult, RecordType } from "./contracts";
 import type { RequestBooking } from "./navigation";
 import { AssigneePicker } from "./AssigneePicker";
+import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { CloseRequestDialog, LinkRecordDialog } from "./RecordDialogs";
 import { RequestDetails } from "./RequestDetails";
 import { RequestRecords } from "./RequestRecords";
@@ -32,6 +33,7 @@ export function ServiceRequestDetail({
   requestId,
   notice,
   onBack,
+  onDeleted,
   onDirty,
   onAccessDenied,
   onOpenRequest,
@@ -47,11 +49,12 @@ export function ServiceRequestDetail({
   /** A confirmation to show on arrival, such as after creating the request. */
   notice?: string;
   onBack(): void;
+  onDeleted(reference: string): void;
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   onOpenRequest(id: string): void;
 } & RequestRecordHandlers) {
-  const [dialog, setDialog] = useState<"edit" | "link" | "close" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "link" | "close" | "delete" | null>(null);
   const [jobQuote, setJobQuote] = useState<string | null>(null);
   const [jobDirty, setJobDirty] = useState(false);
   const changeJobDirty = useCallback(
@@ -299,6 +302,11 @@ export function ServiceRequestDetail({
                 Reopen request
               </button>
             ) : null}
+            {capabilities.delete ? (
+              <button type="button" className="danger" onClick={() => setDialog("delete")}>
+                Delete request
+              </button>
+            ) : null}
           </>
         }
       />
@@ -413,6 +421,15 @@ export function ServiceRequestDetail({
           request={detail}
           onClose={() => setDialog(null)}
           onClosed={() => done("Request closed.")}
+          onAccessDenied={onAccessDenied}
+        />
+      ) : null}
+      {dialog === "delete" ? (
+        <DeleteRequestDialog
+          api={api}
+          request={summary}
+          onClose={() => setDialog(null)}
+          onDeleted={onDeleted}
           onAccessDenied={onAccessDenied}
         />
       ) : null}

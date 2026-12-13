@@ -150,6 +150,7 @@ const messages = {
   SERVICE_REQUEST_INVALID: "Check the request details and try again.",
   SERVICE_REQUEST_LINKED_THROUGH:
     "This record follows its quote or job. Remove that record instead.",
+  SERVICE_REQUEST_NOT_DELETABLE: "This request now has linked records, so it cannot be deleted.",
   SERVICE_REQUEST_RECORD_UNUSABLE:
     "That record is cancelled, deleted or from a different Xero organisation.",
   SERVICE_REQUEST_UNFINISHED_WORK:

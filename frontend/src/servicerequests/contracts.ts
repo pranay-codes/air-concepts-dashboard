@@ -113,6 +113,13 @@ export type RequestCapabilities = {
   close: boolean;
   reopen: boolean;
   createContact: boolean;
+  delete: boolean;
+};
+export type RequestDeletion = {
+  reference: string;
+  version: number;
+  deletable: boolean;
+  blockers: string[];
 };
 export type RequestDetail = {
   summary: RequestSummary;
@@ -236,6 +243,13 @@ export const isDetail = (v: unknown): v is RequestDetail =>
   list(v.jobs, (j) => strings(j.id, j.vworkJobId)) &&
   list(v.customerHistory, (h) => strings(h.id, h.reference)) &&
   isRecord(v.capabilities);
+export const isDeletion = (v: unknown): v is RequestDeletion =>
+  isRecord(v) &&
+  strings(v.reference) &&
+  typeof v.version === "number" &&
+  typeof v.deletable === "boolean" &&
+  Array.isArray(v.blockers) &&
+  strings(...(v.blockers as unknown[]));
 export const isTimeline = (v: unknown): v is Timeline =>
   isRecord(v) && list(v.items, (e) => strings(e.at, e.recordType, e.eventType));
 export const isDuplicates = (v: unknown): v is Duplicate[] =>

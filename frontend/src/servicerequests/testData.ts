@@ -53,6 +53,7 @@ export const detail: RequestDetail = {
     close: true,
     reopen: false,
     createContact: false,
+    delete: true,
   },
 };
 
@@ -95,6 +96,10 @@ export function fakeApi(overrides: Record<string, unknown> = {}) {
     close: vi.fn().mockResolvedValue(detail),
     reopen: vi.fn().mockResolvedValue(detail),
     createContact: vi.fn(),
+    deletion: vi
+      .fn()
+      .mockResolvedValue({ reference: "SR-0001", version: 3, deletable: true, blockers: [] }),
+    remove: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
   const api = {

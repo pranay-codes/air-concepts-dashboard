@@ -426,3 +426,44 @@ test("SR-UX-11 warns before the tab is closed with typed details", async () => {
   fill("Customer name", "Kiwi Cafe");
   expect(leave()).toBe(true);
 });
+
+test("DEF-010 deletes from the list and updates the rows and counts without a reload", async () => {
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce(page([summary]))
+    .mockResolvedValue(page([]));
+  const { api, serviceRequests } = fakeApi({ list });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete SR-0001" }));
+  const dialog = await screen.findByRole("dialog", { name: "Delete SR-0001" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Delete request" }));
+  expect(await screen.findByText("SR-0001 deleted.")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Open SR-0001" })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: /^Open 0/ })).toBeInTheDocument();
+  expect(serviceRequests.remove).toHaveBeenCalledWith("r1", 3);
+});
+
+test("DEF-010 deleting from the request page returns to the refreshed list", async () => {
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce(page([summary]))
+    .mockResolvedValue(page([]));
+  const { api } = fakeApi({ list });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "Open SR-0001" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete request" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Delete request" }));
+  expect(await screen.findByText("SR-0001 deleted.")).toBeInTheDocument();
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("button", { name: "Open SR-0001" })).not.toBeInTheDocument();
+});
+
+test("DEF-010 a Standard User is not offered delete in the list", async () => {
+  const { api } = fakeApi();
+  show(api, standard);
+  await screen.findByRole("button", { name: "Open SR-0001" });
+  expect(screen.queryByRole("button", { name: "Delete SR-0001" })).not.toBeInTheDocument();
+});

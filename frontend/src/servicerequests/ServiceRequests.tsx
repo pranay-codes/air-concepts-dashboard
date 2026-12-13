@@ -15,6 +15,7 @@ import type {
   RequestSummary,
   SortDirection,
 } from "./contracts";
+import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { ServiceRequestDetail, type RequestRecordHandlers } from "./ServiceRequestDetail";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { actionLabels, flagLabels, otherWork, statusLabels, waitingText, who } from "./text";
@@ -86,6 +87,8 @@ export function ServiceRequests({
   const [open, setOpen] = useState<string | null>(target ?? null);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ id: string; reference: string } | null>(null);
+  const [deleting, setDeleting] = useState<RequestSummary | null>(null);
+  const [deleted, setDeleted] = useState("");
   const [filter, setFilter] = useState<RequestFilter>("OPEN");
   const [status, setStatus] = useState<RequestStatus | "">("");
   const [text, setText] = useState("");
@@ -141,6 +144,8 @@ export function ServiceRequests({
   useRefreshOnSync(resource.revalidate, entityId);
   const compact = useMediaQuery("(width < 48rem)");
   const canCreate = profile.role !== "STANDARD_USER" && entities.length > 0;
+  // The server enforces this; a Standard User is simply not offered it.
+  const canDelete = profile.role !== "STANDARD_USER";
   const data = resource.data;
 
   // The tile counts stay put while another filter loads, so the tiles do not jump.
@@ -162,7 +167,14 @@ export function ServiceRequests({
     returnTo.current = null;
   }, [open, resource.status]);
 
+  // The deleted row, and whatever opened its dialog, are gone, so focus moves to the confirmation.
+  const confirmation = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (deleted && !open) confirmation.current?.focus();
+  }, [deleted, open]);
+
   function show(id: string) {
+    setDeleted("");
     setCreated(null);
     setOpen(id);
   }
@@ -179,6 +191,13 @@ export function ServiceRequests({
         onBack={() => {
           returnTo.current = open;
           setCreated(null);
+          setOpen(null);
+        }}
+        onDeleted={(reference) => {
+          returnTo.current = null;
+          setCreated(null);
+          setLastCounts(null);
+          setDeleted(reference);
           setOpen(null);
         }}
         onOpenRequest={show}
@@ -247,6 +266,20 @@ export function ServiceRequests({
         {actionLabels[request.nextAction]}
       </button>
     );
+  const deleteButton = (request: RequestSummary) =>
+    canDelete ? (
+      <button
+        type="button"
+        className="text-button request-delete"
+        aria-label={`Delete ${request.reference}`}
+        onClick={() => {
+          setDeleted("");
+          setDeleting(request);
+        }}
+      >
+        Delete
+      </button>
+    ) : null;
   const holder = (request: RequestSummary) =>
     request.status !== "CLOSED" && request.actionOwner?.id === profile.subject ? (
       <span className="badge information">You</span>
@@ -358,6 +391,11 @@ export function ServiceRequests({
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry requests" />
       ) : null}
+      {deleted ? (
+        <div ref={confirmation} tabIndex={-1}>
+          <Notice tone="success">{deleted} deleted.</Notice>
+        </div>
+      ) : null}
       <p className="work-count" aria-live="polite">
         {countText}
       </p>
@@ -406,6 +444,7 @@ export function ServiceRequests({
                       ) : null}
                     </dl>
                     {nextAction(request, "mywork-action")}
+                    {deleteButton(request)}
                   </article>
                 </li>
               ))}
@@ -427,6 +466,11 @@ export function ServiceRequests({
                     <th scope="col">Next action</th>
                     <th scope="col">With</th>
                     {heading("In status", "WAITING")}
+                    {canDelete ? (
+                      <th scope="col">
+                        <span className="visually-hidden">Actions</span>
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -453,6 +497,7 @@ export function ServiceRequests({
                       </td>
                       <td>{holder(request)}</td>
                       <td>{waitingText(request.daysInStatus)}</td>
+                      {canDelete ? <td>{deleteButton(request)}</td> : null}
                     </tr>
                   ))}
                 </tbody>
@@ -483,6 +528,22 @@ export function ServiceRequests({
             ›
           </button>
         </nav>
+      ) : null}
+      {deleting ? (
+        <DeleteRequestDialog
+          api={api}
+          request={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(reference) => {
+            setDeleting(null);
+            setCreated(null);
+            setDeleted(reference);
+            // Removing the only row of a later page would leave it empty.
+            if (page > 1 && data?.items.length === 1) setPage(page - 1);
+            else resource.refresh();
+          }}
+          onAccessDenied={onAccessDenied}
+        />
       ) : null}
       {creating ? (
         <ServiceRequestForm

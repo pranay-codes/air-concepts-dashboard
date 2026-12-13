@@ -9,6 +9,7 @@ function show(value: RequestDetail = detail, overrides: Record<string, unknown> 
   const fake = fakeApi({ get: vi.fn().mockResolvedValue(value), ...overrides });
   const handlers = {
     onBack: vi.fn(),
+    onDeleted: vi.fn(),
     onOpenQuote: vi.fn(),
     onOpenVworkJob: vi.fn(),
     onOpenSchedule: vi.fn(),
@@ -280,6 +281,7 @@ test("SR-INT-07 offers only what the server allows", async () => {
       close: false,
       reopen: false,
       createContact: false,
+      delete: false,
     },
   });
   await loaded();
@@ -449,4 +451,64 @@ test("SR-FR-07 does not offer creation when the quote action is not allowed", as
   raw.workItem.mockResolvedValue({ allowedActions: [] });
   await waitFor(() => expect(raw.workItem).toHaveBeenCalled());
   expect(screen.queryByRole("button", { name: /Create vWork job for/ })).not.toBeInTheDocument();
+});
+
+test("DEF-010 confirms before deleting, then reports the deletion", async () => {
+  const { serviceRequests, onDeleted } = show();
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Delete request" }));
+  const dialog = await screen.findByRole("dialog", { name: "Delete SR-0001" });
+  const confirm = await within(dialog).findByRole("button", { name: "Delete request" });
+  expect(serviceRequests.remove).not.toHaveBeenCalled();
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(onDeleted).toHaveBeenCalledWith("SR-0001"));
+  expect(serviceRequests.remove).toHaveBeenCalledWith("r1", 3);
+});
+
+test("DEF-010 cancelling the confirmation deletes nothing", async () => {
+  const { serviceRequests, onDeleted } = show();
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Delete request" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(serviceRequests.remove).not.toHaveBeenCalled();
+  expect(onDeleted).not.toHaveBeenCalled();
+});
+
+test("DEF-010 explains why a request cannot be deleted and offers no delete", async () => {
+  const { serviceRequests } = show(detail, {
+    deletion: vi.fn().mockResolvedValue({
+      reference: "SR-0001",
+      version: 3,
+      deletable: false,
+      blockers: ["1 Xero quote is linked."],
+    }),
+  });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Delete request" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("1 Xero quote is linked.")).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Delete request" })).not.toBeInTheDocument();
+  expect(serviceRequests.remove).not.toHaveBeenCalled();
+});
+
+test("DEF-010 keeps the dialog open with the error when the server refuses", async () => {
+  const { serviceRequests, onDeleted } = show(detail, {
+    remove: vi.fn().mockRejectedValue(new ApiError(409, "SERVICE_REQUEST_CHANGED")),
+  });
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Delete request" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Delete request" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("This request changed");
+  await waitFor(() => expect(serviceRequests.deletion).toHaveBeenCalledTimes(2));
+  expect(onDeleted).not.toHaveBeenCalled();
+});
+
+test("DEF-010 offers no delete without the permission", async () => {
+  show({ ...detail, capabilities: { ...detail.capabilities, delete: false } });
+  await loaded();
+  expect(screen.queryByRole("button", { name: "Delete request" })).not.toBeInTheDocument();
 });

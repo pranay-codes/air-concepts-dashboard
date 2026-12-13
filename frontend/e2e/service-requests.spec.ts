@@ -84,6 +84,7 @@ async function serve(page: Page) {
       close: true,
       reopen: false,
       createContact: false,
+      delete: true,
     },
   });
 
@@ -219,6 +220,11 @@ async function serve(page: Page) {
           ];
         }
         result = detail();
+      } else if (path.endsWith("/deletion")) {
+        result = { reference: "SR-0001", version: 0, deletable: true, blockers: [] };
+      } else if (path.startsWith("service-requests/") && method === "DELETE") {
+        state.request = null;
+        return route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": "*" } });
       } else if (path.startsWith("service-requests/")) {
         if (method === "PUT") state.request = { ...body(), id: path.split("/")[1] };
         result = detail();
@@ -413,6 +419,27 @@ for (const width of [320, 390, 768, 1024]) {
     await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
     await checkLayout(page, `workload ${width}`);
     await shot(page, `w${width}-workload`);
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`DEF-010 a request is deleted after confirmation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serve(page);
+    await signIn(page, "mywork");
+    const form = await createRequest(page);
+    await form.getByRole("button", { name: "Create request" }).click();
+    await page.getByRole("button", { name: "← Back to requests" }).click();
+    await checkLayout(page, `list ${width}`);
+    await shot(page, `w${width}-delete-list`);
+    await page.getByRole("button", { name: "Delete SR-0001" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete SR-0001" });
+    await expect(dialog.getByRole("button", { name: "Delete request" })).toBeVisible();
+    await checkLayout(page, `delete dialog ${width}`);
+    await shot(page, `w${width}-delete-dialog`);
+    await dialog.getByRole("button", { name: "Delete request" }).click();
+    await expect(page.getByText("SR-0001 deleted.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open SR-0001" })).toHaveCount(0);
   });
 }
 
