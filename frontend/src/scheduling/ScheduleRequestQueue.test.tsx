@@ -47,3 +47,24 @@ it("SR-FR-12 rejects a request returned from a different entity", async () => {
   await screen.findByRole("alert");
   expect(onChoose).not.toHaveBeenCalled();
 });
+
+it("DEF-001 exposes a draggable request without losing its accessible booking action", async () => {
+  const { api } = fakeApi();
+  render(
+    <ScheduleRequestQueue
+      api={api}
+      entityId="a"
+      revision={0}
+      onChoose={vi.fn()}
+      onAccessDenied={vi.fn()}
+    />,
+  );
+  const button = await screen.findByRole("button", { name: /Kiwi Cafe/ });
+  expect(button).toHaveAttribute("draggable", "true");
+  const setData = vi.fn();
+  fireEvent.dragStart(button, { dataTransfer: { setData } });
+  expect(setData).toHaveBeenCalledWith(
+    "application/x-schedule-request",
+    JSON.stringify({ id: "r1", entityId: "a" }),
+  );
+});

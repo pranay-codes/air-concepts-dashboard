@@ -256,6 +256,19 @@ it("FR-04 saves each work period once for the same job and worker", async () => 
     expect(body).toMatchObject({ jobId: "job", employeeIds: ["me"], version: -1 });
 });
 
+it("DEF-002 assigns several workers to an operational work period", async () => {
+  const api = { saveSchedule: vi.fn().mockResolvedValue(saved) };
+  create(api, { selection: { job } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Jay" }));
+  save();
+  await waitFor(() =>
+    expect(api.saveSchedule).toHaveBeenCalledWith(
+      "new-entry",
+      expect.objectContaining({ employeeIds: ["me", "jay"] }),
+    ),
+  );
+});
+
 it("FR-04 removes an added work period", () => {
   create({}, { selection: { job } });
   fireEvent.click(screen.getByRole("button", { name: "Add work period" }));
@@ -300,7 +313,7 @@ it("FR-07 a conflict on a later period does not resubmit the saved one", async (
   fireEvent.click(await screen.findByRole("checkbox", { name: /I acknowledge these conflicts/ }));
   expect(onPartialSave).toHaveBeenCalled();
   expect(screen.getByRole("group", { name: "Work period 1" })).toBeDisabled();
-  expect(screen.getByRole("radio", { name: "Jay" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Jay" })).toBeDisabled();
   save();
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   expect(api.saveSchedule).toHaveBeenCalledTimes(3);
@@ -358,7 +371,7 @@ it("FR-04 defaults to the worker already used by the job", () => {
       knownEntries: [{ ...fixture(), kind: "OPERATIONAL", jobId: "job", employeeIds: ["jay"] }],
     },
   );
-  expect(screen.getByRole("radio", { name: "Jay" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Jay" })).toBeChecked();
 });
 
 it("FR-05 keeps quoting assignments when the activity type is switched and back", () => {

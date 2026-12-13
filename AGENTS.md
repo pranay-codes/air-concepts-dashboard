@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Operational job work periods have independent worker assignments; each period may have multiple workers (human clarification, 13 December 2026).
 - For automatic quote-to-request linking, implement directly using documented Xero behaviour and mocks without a separate routine spike approval pause (human instruction, 12 December 2026).
 - Keep the existing vWork job third-party ID behaviour for now; a service request may have multiple jobs (human decision, 12 December 2026).
 - On Scheduling, show service requests awaiting their first appointment only when they have no linked quote, vWork job or invoice; once scheduled, prepare a quote, then create and schedule the vWork job after acceptance (human clarification, 12 December 2026).

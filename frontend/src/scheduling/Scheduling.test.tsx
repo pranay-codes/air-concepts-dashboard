@@ -4,6 +4,7 @@ import Scheduling from "./Scheduling";
 import type { DashboardApi } from "../api/dashboard";
 import { businessDate, wallInstant } from "./calendarModel";
 import type { ScheduleEntry } from "./contracts";
+import { fakeApi } from "../servicerequests/testData";
 
 function workspace(entries: ScheduleEntry[] = []) {
   const api = {
@@ -114,4 +115,39 @@ it("FR-06 collapses the jobs panel without losing the calendar", async () => {
   fireEvent.click(screen.getByRole("button", { name: /Jobs panel/ }));
   expect(screen.queryByRole("heading", { name: "Unscheduled jobs" })).not.toBeInTheDocument();
   expect(screen.getByRole("table", { name: "Weekly employee commitments" })).toBeInTheDocument();
+});
+
+it("DEF-001 dropping an unscheduled request opens a linked assessment at the chosen slot", async () => {
+  const { api: requestApi } = fakeApi();
+  const api = {
+    ...requestApi,
+    scheduleCalendar: vi.fn().mockResolvedValue({
+      entries: [],
+      employees: [{ id: "me", name: "Alex", active: true }],
+      truncated: false,
+    }),
+    scheduleChoices: vi.fn().mockResolvedValue({ items: [], page: 1, more: false }),
+  };
+  render(
+    <Scheduling
+      api={api as unknown as DashboardApi}
+      profile={{ subject: "me", role: "DIRECTOR", displayName: "Alex" }}
+      entities={[{ id: "a", displayName: "A" }]}
+      onDirty={vi.fn()}
+      onAccessDenied={vi.fn()}
+      onOpenJob={vi.fn()}
+    />,
+  );
+  await screen.findByRole("button", { name: /Kiwi Cafe/ });
+  const slot = screen.getAllByRole("button", { name: /Add schedule Alex/ })[0]!;
+  fireEvent.drop(slot.parentElement!, {
+    dataTransfer: {
+      getData: (type: string) =>
+        type === "application/x-schedule-request"
+          ? JSON.stringify({ id: "r1", entityId: "a" })
+          : "",
+    },
+  });
+  expect(await screen.findByText(/For service request SR-/)).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Alex" })).toBeChecked();
 });

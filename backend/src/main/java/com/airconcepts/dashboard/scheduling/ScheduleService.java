@@ -88,9 +88,7 @@ public class ScheduleService {
     if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active employees. Existing inactive employees may be retained only on historical entries.");
     if(d.xeroContactId()!=null)repo.contactTenant(d.entityId(),d.xeroContactId());
     if (d.kind().equals("OPERATIONAL")) {
-      if (d.employeeIds().size()!=1) invalid("An operational job has exactly one worker.");
       if (prior==null?repo.job(d.entityId(),d.jobId()).isEmpty():!repo.existingJob(d.entityId(),d.jobId())) invalid("Choose an existing active vWork job for this entity.");
-      if (!repo.sameJobWorker(d.jobId(),id,d.employeeIds().getFirst())) invalid("Every work period for this job must use the same worker.");
     }
     var conflicts=repo.conflicts(id,d.startsAt(),d.endsAt(),d.employeeIds());
     String acknowledgement=conflicts.isEmpty()?null:hash(json.writeValueAsString(conflicts));

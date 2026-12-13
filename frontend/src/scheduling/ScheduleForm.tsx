@@ -237,11 +237,9 @@ export function ScheduleForm({
   const pendingPeriods = shownPeriods.filter((period) => !savedIds.includes(period.id));
   // Once a period exists the remaining ones must share its entity, job and worker.
   const locked = savedIds.length > 0;
-  // Operational jobs use one worker; the wider quoting selection is kept in case the type changes back.
-  const assigned = operational ? employeeIds.slice(0, 1) : employeeIds;
+  const assigned = employeeIds;
   const responsibleId = assigned.includes(responsible) ? responsible : (assigned[0] ?? "");
   const jobId = entry?.jobId ?? job?.id;
-  const existingWorker = operational && !entry && jobId ? workerOfJob(jobId) : undefined;
 
   const resolved = pendingPeriods
     .map(tryResolvePeriod)
@@ -289,8 +287,7 @@ export function ScheduleForm({
       if (!site.trim()) found.site = "Enter the site address.";
       if (!entry && !linkedRequest && !linkedContact) found.link = linkMessage;
     } else if (!jobId) found.job = "Choose an existing operational job.";
-    if (!assigned.length)
-      found.employees = operational ? "Choose a worker." : "Choose at least one employee.";
+    if (!assigned.length) found.employees = "Choose at least one employee.";
     for (const period of pendingPeriods) {
       try {
         const { startsAt } = resolvePeriod(period);
@@ -840,20 +837,17 @@ export function ScheduleForm({
                 <ScheduleWorkers
                   employees={employees}
                   selected={assigned}
-                  single={operational}
+                  single={false}
                   disabled={locked || (!!entry && profile.role === "STANDARD_USER")}
                   overlaps={overlaps}
                   error={errors.employees}
                   onChange={setEmployees}
                 />
-                {existingWorker ? (
+                {operational && multiplePeriods ? (
                   <p className="supporting">
-                    Other work periods for this job use{" "}
-                    {employees.find((p) => p.id === existingWorker)?.name ?? "another worker"}.
-                    Every period must use the same worker.
+                    These employees are assigned to each work period created here. To use different
+                    employees, create another work period separately.
                   </p>
-                ) : operational ? (
-                  <p className="supporting">One worker is used for every work period of a job.</p>
                 ) : null}
                 {commitments.error ? (
                   <p className="supporting">

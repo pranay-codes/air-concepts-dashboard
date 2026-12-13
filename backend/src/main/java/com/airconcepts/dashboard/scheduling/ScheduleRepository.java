@@ -43,9 +43,6 @@ public class ScheduleRepository {
       throw new com.airconcepts.dashboard.web.ApiFailure(org.springframework.http.HttpStatus.CONFLICT,"SCHEDULE_INVALID","Choose a connected, active entity.");
   }
   public Optional<ScheduleEntry> find(UUID id) { return jdbc.query(SELECT+" where s.id=?",ROW,id).stream().findFirst(); }
-  public boolean sameJobWorker(UUID job,UUID exclude,UUID worker) {
-    return Boolean.TRUE.equals(jdbc.queryForObject("select not exists(select 1 from public.schedule_entries s join public.schedule_assignments a on a.entry_id=s.id where s.job_id=? and s.id<>? and s.status<>'CANCELLED' and a.employee_id<>?)",Boolean.class,job,exclude,worker));
-  }
   public List<ScheduleEntry> calendar(Instant from, Instant to) {
     return jdbc.query(SELECT+" join public.xero_entity_connections c on c.entity_id=s.entity_id where e.archived_at is null and s.starts_at<? and s.ends_at>? order by s.starts_at,s.id limit 2001",ROW,Timestamp.from(to),Timestamp.from(from));
   }

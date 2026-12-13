@@ -68,11 +68,13 @@ export default function Scheduling({
   const [jobsOpen, setJobsOpen] = useState(true);
   const [queueRevision, setQueueRevision] = useState(0);
   const newButton = useRef<HTMLButtonElement>(null);
+  const requestDrop = useRef<AbortController | null>(null);
   const range = calendarRange(day, view);
   const accessKey = entities
     .map((e) => e.id)
     .sort()
     .join(",");
+  useEffect(() => () => requestDrop.current?.abort(), [entityFilter, accessKey]);
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -164,6 +166,7 @@ export default function Scheduling({
     setNotice("");
   }
   function open(entry: ScheduleEntry) {
+    requestDrop.current?.abort();
     setSelection({ id: entry.id, entry, day: localInput(entry.startsAt).slice(0, 10) });
     setNotice("");
   }
@@ -174,6 +177,7 @@ export default function Scheduling({
     hour = 8,
     exactStart?: string,
   ) {
+    requestDrop.current?.abort();
     const startsAt = exactStart ?? wallInstant(`${date}T${String(hour).padStart(2, "0")}:00`);
     setSelection({
       id: crypto.randomUUID(),
@@ -194,6 +198,68 @@ export default function Scheduling({
     exactStart?: string,
   ) {
     event.preventDefault();
+    const requestPayload = event.dataTransfer.getData("application/x-schedule-request");
+    if (requestPayload) {
+      if (selection) {
+        setNotice("Finish or close the current schedule before scheduling a request.");
+        return;
+      }
+      try {
+        const value: unknown = JSON.parse(requestPayload);
+        if (
+          !isRecord(value) ||
+          typeof value.id !== "string" ||
+          typeof value.entityId !== "string" ||
+          !entities.some((entity) => entity.id === value.entityId) ||
+          (entityFilter && entityFilter !== value.entityId) ||
+          !api.serviceRequests
+        )
+          return;
+        if (dirty && !window.confirm("Discard unsaved scheduling changes?")) return;
+        requestDrop.current?.abort();
+        const controller = new AbortController();
+        requestDrop.current = controller;
+        const expectedEntity = value.entityId;
+        const startsAt = exactStart ?? wallInstant(`${date}T${String(hour).padStart(2, "0")}:00`);
+        void api.serviceRequests
+          .get(value.id, controller.signal)
+          .then((detail) => {
+            if (controller.signal.aborted) return;
+            const s = detail.summary;
+            if (s.entityId !== expectedEntity) throw new Error("Entity changed");
+            setSelection({
+              id: crypto.randomUUID(),
+              day: date,
+              employeeId: employee,
+              startsAt,
+              endsAt: new Date(Date.parse(startsAt) + 3600000).toISOString(),
+              booking: {
+                requestId: s.id,
+                reference: s.reference,
+                entityId: s.entityId,
+                customerName: s.customerName,
+                contactDetails: detail.contactDetails,
+                siteAddress: s.siteAddress,
+                description: s.issueDescription,
+                contact: detail.contact
+                  ? { id: detail.contact.id, name: detail.contact.name ?? s.customerName }
+                  : null,
+              },
+            });
+            setPageDirty(false);
+            setNotice("");
+          })
+          .catch((error: unknown) => {
+            if (!controller.signal.aborted) {
+              setTargetError(error);
+              if (isAccessFailure(error)) onAccessDenied();
+            }
+          });
+      } catch {
+        setNotice("Could not schedule that request. Select it from the list to try again.");
+      }
+      return;
+    }
     const resizeId = event.dataTransfer.getData("application/x-schedule-resize");
     const id = resizeId || event.dataTransfer.getData("application/x-schedule-entry");
     if (id) {
@@ -583,6 +649,7 @@ export default function Scheduling({
               revision={queueRevision}
               onAccessDenied={onAccessDenied}
               onChoose={(request) => {
+                requestDrop.current?.abort();
                 setSelection({
                   id: crypto.randomUUID(),
                   day: addDays(businessDate(), 1),
