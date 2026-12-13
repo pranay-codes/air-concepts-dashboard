@@ -1,0 +1,9 @@
+# DEF-003: Draft quote after an assessment
+
+An authorised user completing a service-request assessment with outcome `QUOTE_NEEDED` records the findings and queues exactly one draft-quote operation for that appointment. Other outcomes and appointments without a service request retain their existing behaviour. The request's linked Xero contact and service-request reference are used; line items are empty. A Financial Admin completes and sends the quote in Xero.
+
+The operation is reserved transactionally before any external call and uses the entity's server-side Xero connection. A confirmed draft is mirrored, linked to the exact appointment and request, and assigned to the configured active Financial Admin, or the only active Financial Admin where there is exactly one. If no unambiguous Financial Admin or current linked Xero contact is available, do not write to Xero; retain the preparation task and show the issue.
+
+The inspection remains complete if creation fails. An uncertain write is never automatically repeated; staff must check Xero before making or linking another quote. A confirmed quote ID is retained before local linking; failed reads or local linking may be retried without another provider write. If the tenant, contact, quote or request no longer matches, stop linking and show that review is needed. A manually linked quote or cancelled visit cancels an operation that is still queued; an in-flight write blocks that action until its outcome is known.
+
+Acceptance: repeated completion or worker execution must not create duplicate operations; a quote must never be written to another entity's tenant; only a provider-confirmed quote is linked; unrelated outcomes create no operation; failure and unknown states remain visible with a safe manual recovery path. Tests use synthetic data and mocks; the human will verify empty-draft creation in Xero during UAT.

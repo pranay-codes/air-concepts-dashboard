@@ -64,7 +64,8 @@ public final class ScheduleViews {
   }
   public record ScheduleChoice(UUID id, UUID entityId, String label, String customerName, String description, String schedulingStatus) {}
   public record ScheduleChoices(List<ScheduleChoice> items, int page, boolean more) {}
-  public record PreparationTask(UUID entryId, UUID entityId, String entityName, String customerName, String description, Instant startsAt) {}
+  public record PreparationTask(UUID entryId, UUID entityId, String entityName, String customerName, String description,
+      Instant startsAt, String draftQuoteStatus, String draftQuoteError, String requestReference, String draftQuoteNumber) {}
   /** outcome, findings and chargeable apply to completing a visit; the outcome is required for a visit on a request. */
   public record ScheduleAction(@Min(0) int version, UUID quoteItemId, @Size(max=40) String outcome,
       @Size(max=4000) String findings, Boolean chargeable, @Size(max=32) String vworkTemplateRef) {

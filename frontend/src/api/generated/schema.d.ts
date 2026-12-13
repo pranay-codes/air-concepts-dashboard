@@ -3131,6 +3131,10 @@ export interface components {
             description?: string;
             /** Format: date-time */
             startsAt?: string;
+            draftQuoteStatus?: string;
+            draftQuoteError?: string;
+            requestReference?: string;
+            draftQuoteNumber?: string;
         };
         ScheduleContactOption: {
             /** Format: uuid */

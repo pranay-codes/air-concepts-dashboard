@@ -1,5 +1,7 @@
 # Spec pack: SR — Service request workflow
 
+DEF-003 amendment: for a service-request visit with outcome Quote needed, automatic draft creation supersedes the manual-creation rule SR-INT-03. See [DEF-003](DEF-003-auto-draft-quote.md); the user will verify provider behaviour during UAT.
+
 - Status: approved (the human supplied the decisions and approved the implementation plan on 11 December 2026)
 - Approved by / date: Pranay Narotam, 11 December 2026
 - Notion page URL: not used (requirements supplied directly by the human in the session)

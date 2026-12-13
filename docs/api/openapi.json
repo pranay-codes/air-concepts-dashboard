@@ -8807,6 +8807,18 @@
           "startsAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "draftQuoteStatus" : {
+            "type" : "string"
+          },
+          "draftQuoteError" : {
+            "type" : "string"
+          },
+          "requestReference" : {
+            "type" : "string"
+          },
+          "draftQuoteNumber" : {
+            "type" : "string"
           }
         }
       },

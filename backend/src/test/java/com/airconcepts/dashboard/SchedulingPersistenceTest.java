@@ -111,6 +111,8 @@ class SchedulingPersistenceTest {
     assertThat(repo.find(first).orElseThrow().syncStatus()).isEqualTo("SYNCED");
     tx.execute(s->service.cancel(DIRECTOR,first,0));
     assertThat(repo.pushTarget(job).orElseThrow().entryId()).isEqualTo(later);
+    // Leave no pushed state behind for tests that read every schedule row.
+    jdbc.update("update public.schedule_entries set sync_status='PENDING',sync_error=null,last_synced_at=null where job_id=?",job);
   }
   @Test void def005_theJobTypeIsStoredOnlyForAQuoteNeededVisit() {
     UUID id=UUID.randomUUID();Instant start=NOW.plusSeconds(2500000);
@@ -120,7 +122,7 @@ class SchedulingPersistenceTest {
     assertThat(new ScheduleRepository(jdbc).find(id).orElseThrow().vworkTemplateRef()).isEqualTo("12");
     assertThatThrownBy(()->jdbc.update("update public.schedule_entries set vwork_template_ref='abc' where id=?",id)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
   }
-  @Test void ac06_08_09_20_jobPeriodsKeepOneWorkerAndNeverChangeBilling() {
+  @Test void ac06_08_09_20_jobPeriodsSupportIndependentWorkersAndNeverChangeBilling() {
     UUID job=UUID.randomUUID();jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,customer_name,description,vwork_status,fetched_at) values (?,?,?,'Customer','Service','ASSIGNED',now())",job,A,"job-"+job);
     var ids=new ArrayList<UUID>();
     for(int day=0;day<3;day++) {
@@ -135,8 +137,9 @@ class SchedulingPersistenceTest {
       assertThat(saved.description()).isEqualTo("Service");
     }
     var choices=service.choices(DIRECTOR,A,"JOBS","job-"+job,1);assertThat(choices.items().getFirst().schedulingStatus()).isEqualTo("Scheduled");
-    var other=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",NOW.plusSeconds(900000),NOW.plusSeconds(903600),List.of(OTHER),null,-1,null);
-    assertThatThrownBy(()->save(UUID.randomUUID(),other)).hasMessageContaining("same worker");
+    var other=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",NOW.plusSeconds(900000),NOW.plusSeconds(903600),List.of(STAFF,OTHER),null,-1,null);
+    UUID otherId=UUID.randomUUID(); ids.add(otherId);
+    assertThat(save(otherId,other).entry().employeeIds()).containsExactlyInAnyOrder(STAFF,OTHER);
     for(var id:ids)tx.execute(s->service.cancel(DIRECTOR,id,0));
     assertThat(service.choices(DIRECTOR,A,"JOBS","job-"+job,1).items().getFirst().schedulingStatus()).isEqualTo("Unscheduled");
     assertThat(jdbc.queryForObject("select invoicing_status from public.vwork_jobs where id=?",String.class,job)).isEqualTo("NOT_COMPLETED");

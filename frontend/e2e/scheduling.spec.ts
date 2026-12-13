@@ -309,7 +309,7 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
     page.getByRole("button", { name: /Add schedule Alex Example/ }).last(),
   );
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
-  await expect(dialog.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
   await expect(dialog.getByText("Operational service", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -679,7 +679,7 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
 test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", async ({ page }) => {
   const state = await open(page);
   await page.getByRole("button", { name: /Operations client.*#104/ }).click();
-  await expect(page.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
   await page.getByText("Contact and site details (optional)", { exact: true }).click();
   await contactSearch(page).fill("Linked");
   await page.getByRole("option", { name: "Linked Xero customer", exact: true }).click();
@@ -711,9 +711,7 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   expect(state.entries.find((e) => e.jobId === OP_JOB)?.customerName).toBe("Operations client");
 });
 
-test("FR-04 multiple work periods keep the existing job and its single worker", async ({
-  page,
-}) => {
+test("FR-04 operational periods retain independent worker assignments", async ({ page }) => {
   const state = await open(page);
   await page.getByRole("button", { name: /Operations client.*#104/ }).click();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
@@ -725,12 +723,14 @@ test("FR-04 multiple work periods keep the existing job and its single worker", 
   await dialog.getByRole("option", { name: /104 · Operations client.*· Scheduled/ }).click();
   const tomorrow = addDays(businessDate(), 1);
   await setPeriod(dialog, tomorrow, "08:00", "09:00");
+  await dialog.getByRole("checkbox", { name: "Jay Example", exact: true }).check();
   await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const periods = state.entries.filter((entry) => entry.jobId === OP_JOB);
   expect(periods).toHaveLength(2);
   expect(periods[0]!.id).not.toBe(periods[1]!.id);
-  for (const period of periods) expect(period.employeeIds).toEqual([STAFF_A]);
+  expect(periods[0]!.employeeIds).toEqual([STAFF_A]);
+  expect(periods[1]!.employeeIds).toEqual([STAFF_A, OTHER]);
   expect(state.saves).toHaveLength(2);
 });
 
@@ -757,11 +757,11 @@ test("AC-11 successful native drag persists the whole shared entry", async ({ pa
   const state = await open(page);
   const before = state.entries[0]!.startsAt;
   await page.setViewportSize({ width: 1440, height: 1200 });
-  await nativeDrag(
-    page,
-    page.locator(".schedule-event").first(),
-    page.getByRole("button", { name: /Add schedule Jay Example/ }).last(),
-  );
+  // The last day of the displayed week is today on Sundays. Choose a different day on every weekday.
+  const slots = page.getByRole("button", { name: /Add schedule Jay Example/ });
+  const target =
+    new Date(`${businessDate()}T12:00:00Z`).getUTCDay() === 1 ? slots.last() : slots.first();
+  await nativeDrag(page, page.locator(".schedule-event").first(), target);
   await expect(page.getByRole("heading", { name: "Schedule details" })).toBeVisible();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
@@ -814,6 +814,9 @@ test("AC-12 AC-13 Standard user can create a future shared visit but cannot edit
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.saves[0]?.employeeIds).toEqual([STAFF_A, OTHER]);
+  // Tomorrow is in the next displayed week when today is Sunday.
+  if (new Date(`${businessDate()}T12:00:00Z`).getUTCDay() === 0)
+    await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.locator(".schedule-event").filter({ hasText: "Future client" }).first().click();
   await expect(page.getByRole("button", { name: "Save schedule", exact: true })).toHaveCount(0);
 });
@@ -840,7 +843,7 @@ test("FR-04 FR-07 several work periods are planned in one form and a further one
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
   await dialog.getByRole("button", { name: "Add another work period", exact: true }).click();
   const next = page.getByRole("dialog", { name: "New schedule", exact: true });
-  await expect(next.getByRole("radio", { name: "Alex Example", exact: true })).toBeChecked();
+  await expect(next.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
   await expect(next.getByRole("textbox", { name: "Site address (optional)" })).toHaveValue(
     "3 Plant Road",
   );
