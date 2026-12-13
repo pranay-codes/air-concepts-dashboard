@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
@@ -38,6 +38,19 @@ export function PreparationWork({
     resource.data?.filter(
       (t) => allowedEntities.includes(t.entityId) && (!entityId || t.entityId === entityId),
     ) ?? [];
+  const pending = tasks.some(
+    (task) =>
+      task.draftQuoteStatus === "QUEUED" ||
+      task.draftQuoteStatus === "PENDING" ||
+      (task.draftQuoteStatus === "CONFIRMED" &&
+        (!task.draftQuoteError ||
+          ["QUOTE_LINK_RETRY", "QUOTE_LINK_BUDGET_PAUSED"].includes(task.draftQuoteError))),
+  );
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(resource.revalidate, 20000);
+    return () => clearInterval(timer);
+  }, [pending, resource.revalidate]);
   return (
     <section className="card">
       <h2>Quotes to prepare</h2>
@@ -60,6 +73,45 @@ export function PreparationWork({
               Prepare quote · {task.customerName} · {task.entityName} ·{" "}
               {dateLabel(localInput(task.startsAt).slice(0, 10))}
             </button>
+            {task.draftQuoteStatus === "QUEUED" || task.draftQuoteStatus === "PENDING" ? (
+              <p role="status">
+                {task.draftQuoteError === "XERO_DAILY_BUDGET_RESERVED"
+                  ? "Draft creation is paused to preserve Xero's request allowance. The dashboard will retry."
+                  : "Creating the draft quote in Xero. Please wait before linking a quote."}
+              </p>
+            ) : task.draftQuoteStatus === "UNKNOWN" ? (
+              <p role="alert">
+                Xero did not confirm whether the draft was created. Check Xero
+                {task.requestReference ? ` for ${task.requestReference}` : ""} before creating or
+                linking a quote.
+              </p>
+            ) : task.draftQuoteStatus === "FAILED" ? (
+              <p role="alert">
+                {task.draftQuoteError === "FINANCIAL_ADMIN_NOT_CONFIGURED"
+                  ? "The draft could not be created because a Financial Admin is not configured for this entity. Ask a Director to set the finance owner, then prepare and link the quote in Xero."
+                  : task.draftQuoteError === "XERO_QUOTE_REJECTED"
+                    ? "Xero rejected the empty draft quote. Create and link the quote in Xero."
+                    : task.draftQuoteError === "XERO_RATE_LIMITED"
+                      ? "Xero limited the request. Wait before preparing and linking the quote in Xero."
+                      : "The draft could not be created. Check the customer contact and Xero connection, then prepare and link the quote in Xero."}
+              </p>
+            ) : task.draftQuoteStatus === "CONFIRMED" &&
+              ["QUOTE_LINK_RETRY", "QUOTE_LINK_BUDGET_PAUSED"].includes(
+                task.draftQuoteError ?? "",
+              ) ? (
+              <p role="status">
+                Xero confirmed the draft, but linking is delayed. The dashboard will retry linking.
+              </p>
+            ) : task.draftQuoteStatus === "CONFIRMED" && task.draftQuoteError ? (
+              <p role="alert">
+                Xero created {task.draftQuoteNumber ? `draft ${task.draftQuoteNumber}` : "a draft"},
+                but it could not be linked automatically. Review it in Xero, run Sync Workflows if
+                needed, and link it to this visit. If you link a different quote, the created draft
+                remains in Xero until you deal with it there.
+              </p>
+            ) : task.draftQuoteStatus === "CONFIRMED" ? (
+              <p role="status">Xero confirmed the draft. Linking it to the visit…</p>
+            ) : null}
           </li>
         ))}
       </ul>

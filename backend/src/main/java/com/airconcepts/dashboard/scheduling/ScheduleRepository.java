@@ -129,7 +129,7 @@ public class ScheduleRepository {
         """,d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),Timestamp.from(d.startsAt()),Timestamp.from(d.endsAt()),d.responsibleId(),d.xeroContactId(),contactTenant,id,version);
     jdbc.update("delete from public.schedule_assignments where entry_id=?",id);
     assignments(id,d.employeeIds());
-    jdbc.update("update public.schedule_preparation_tasks set employee_id=? where entry_id=? and status='OUTSTANDING'",d.responsibleId(),id);
+    jdbc.update("update public.schedule_preparation_tasks set employee_id=? where entry_id=? and status='OUTSTANDING' and not exists (select 1 from public.schedule_draft_quote_operations where entry_id=? and status in ('QUEUED','PENDING','CONFIRMED','UNKNOWN'))",d.responsibleId(),id,id);
   }
   private void assignments(UUID id,List<UUID> employees) {
     jdbc.batchUpdate("insert into public.schedule_assignments(entry_id,employee_id) values (?,?)",employees.stream().map(e->new Object[]{id,e}).toList());
@@ -157,14 +157,58 @@ public class ScheduleRepository {
   public void createTask(UUID id,UUID owner) {
     jdbc.update("insert into public.schedule_preparation_tasks(entry_id,employee_id,status) values (?,?,'OUTSTANDING') on conflict(entry_id) do nothing",id,owner);
   }
+  public void assignFinanceTask(UUID id, UUID entity) {
+    jdbc.update("""
+        update public.schedule_preparation_tasks set employee_id=coalesce(
+          (select g.default_owner_id from public.green_line_entity_settings g join public.staff_users u on u.id=g.default_owner_id
+            where g.entity_id=? and u.active and u.role='FINANCIAL_ADMIN'),
+          (select min(id::text)::uuid from public.staff_users where active and role='FINANCIAL_ADMIN' having count(*)=1),
+          employee_id) where entry_id=? and status='OUTSTANDING'
+        """,entity,id);
+  }
+  public void queueDraftQuote(UUID entry,UUID entity,UUID request) {
+    jdbc.update("insert into public.schedule_draft_quote_operations(entry_id,entity_id,request_id,operation_id,status) values (?,?,?,?,'QUEUED') on conflict(entry_id) do nothing",
+        entry,entity,request,UUID.randomUUID());
+  }
+  public boolean draftQuoteInFlight(UUID entry) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_draft_quote_operations where entry_id=? and (status='PENDING' or (status='CONFIRMED' and (error_code is null or error_code in ('QUOTE_LINK_RETRY','QUOTE_LINK_BUDGET_PAUSED')))))",Boolean.class,entry));
+  }
+  public boolean confirmedDraftMatches(UUID entry,UUID item) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("""
+        select not exists(select 1 from public.schedule_draft_quote_operations o where o.entry_id=? and o.status='CONFIRMED' and o.error_code is distinct from 'QUOTE_LINK_REVIEW_REQUIRED'
+          and not exists(select 1 from public.work_items w where w.id=? and w.entity_id=o.entity_id and w.xero_tenant_id=o.tenant_id and w.xero_quote_id=o.external_id))
+        """,Boolean.class,entry,item));
+  }
+  public boolean hasConfirmedDraft(UUID entry) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_draft_quote_operations where entry_id=? and status='CONFIRMED' and error_code is distinct from 'QUOTE_LINK_REVIEW_REQUIRED')",Boolean.class,entry));
+  }
+  public void markConfirmedDraftLinked(UUID entry,UUID item) {
+    jdbc.update("""
+        update public.schedule_draft_quote_operations o set status='LINKED',error_code=null,updated_at=now()
+        where o.entry_id=? and o.status='CONFIRMED' and exists
+          (select 1 from public.work_items w where w.id=? and w.entity_id=o.entity_id and w.xero_tenant_id=o.tenant_id and w.xero_quote_id=o.external_id)
+        """,entry,item);
+    jdbc.update("update public.schedule_draft_quote_operations set status='RESOLVED',error_code='MANUAL_REPLACEMENT',updated_at=now() where entry_id=? and status='CONFIRMED' and error_code='QUOTE_LINK_REVIEW_REQUIRED'",entry);
+  }
+  public void resolveConfirmedDraftCancellation(UUID entry) {
+    jdbc.update("update public.schedule_draft_quote_operations set status='RESOLVED',error_code='MANUAL_CANCELLATION',updated_at=now() where entry_id=? and status='CONFIRMED' and error_code='QUOTE_LINK_REVIEW_REQUIRED'",entry);
+  }
+  public void cancelQueuedDraftQuote(UUID entry) {
+    jdbc.update("update public.schedule_draft_quote_operations set status='FAILED',error_code='MANUAL_ACTION',updated_at=now() where entry_id=? and status='QUEUED'",entry);
+  }
   public void closeTask(UUID id,String status) { jdbc.update("update public.schedule_preparation_tasks set status=?,closed_at=now() where entry_id=? and status='OUTSTANDING'",status,id); }
   public List<PreparationTask> tasks(UUID actor) {
     return jdbc.query("""
-        select s.*,e.display_name entity_name from public.schedule_preparation_tasks t join public.schedule_entries s on s.id=t.entry_id
+        select s.*,e.display_name entity_name,o.status draft_quote_status,o.error_code draft_quote_error,
+          r.reference request_reference,w.quote_number draft_quote_number
+        from public.schedule_preparation_tasks t join public.schedule_entries s on s.id=t.entry_id
         join public.entities e on e.id=s.entity_id and e.archived_at is null
         join public.xero_entity_connections c on c.entity_id=s.entity_id
+        left join public.schedule_draft_quote_operations o on o.entry_id=s.id
+        left join public.service_requests r on r.id=s.service_request_id and r.entity_id=s.entity_id
+        left join public.work_items w on w.entity_id=o.entity_id and w.xero_tenant_id=o.tenant_id and w.xero_quote_id=o.external_id
         where t.employee_id=? and t.status='OUTSTANDING' order by t.created_at,t.entry_id limit 501
-        """,(r,n)->new PreparationTask(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("entity_name"),r.getString("customer_name"),r.getString("description"),instant(r,"starts_at")),actor);
+        """,(r,n)->new PreparationTask(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("entity_name"),r.getString("customer_name"),r.getString("description"),instant(r,"starts_at"),r.getString("draft_quote_status"),r.getString("draft_quote_error"),r.getString("request_reference"),r.getString("draft_quote_number")),actor);
   }
   /** Open commitments (visits and work periods) the person is assigned to or responsible for, oldest first. Done or cancelled ones drop out. */
   public List<ScheduleEntry> assigned(UUID actor) {

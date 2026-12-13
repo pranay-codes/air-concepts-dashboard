@@ -2,6 +2,8 @@ Air Concepts — Scheduling Requirements
 
 Implementation amendment — 13 December 2026: each operational work period has its own employee assignments and may have multiple workers; different periods may have different workers. This supersedes the 10 December single-worker restriction. Quoting appointments retain multiple employees and one responsible employee. The FR-09 supported-representation/data-integrity gate remains applicable: dashboard allocation does not imply successful vWork dispatch.
 
+DEF-003 amendment — a service-request assessment with outcome Quote needed queues automatic Xero draft creation as specified in [DEF-003](DEF-003-auto-draft-quote.md). This supersedes the manual-creation portions of FR-02/FR-03 for that outcome; the existing manual path remains the recovery route.
+
 Contact-link amendment — 10 December 2026: a scheduled item may optionally link an existing Xero contact from the same entity to supply its address and contact details. Selecting a contact populates the available name, phone/email details and physical address. The site address remains editable and distinct from the contact's postal address. Applies to quoting appointments and operational scheduling entries; operational job identity/customer/description and billing remain unchanged. Persist the verified contact reference and copied schedule values locally. Changing entity clears the selection; unlinking retains the editable copied values. Do not write to Xero or vWork, overwrite saved schedule values during background refresh, or require a live provider request to open existing schedules.
 Status: Agreed functional scope; technical integration feasibility to be validated
 Purpose: Requirements baseline for implementation in the existing Air Concepts dashboard

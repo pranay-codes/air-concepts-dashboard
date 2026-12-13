@@ -100,6 +100,83 @@ class ServiceRequestPersistenceTest {
         new ServiceRequestLinkAction(service.get(DIRECTOR, request).summary().version(), type, record)));
   }
 
+  @Test void def003_confirmedDraftLinksTheExactAssessmentAndAssignsFinance() {
+    tx.executeWithoutResult(transaction -> {
+      jdbc.update("update public.staff_users set role='FINANCIAL_ADMIN' where id=?",STAFF);
+      jdbc.update("update public.green_line_entity_settings set enabled=true,default_owner_id=? where entity_id=?",STAFF,A);
+      UUID request=UUID.randomUUID(),visit=UUID.randomUUID(),contact=UUID.randomUUID();
+      var created=service.save(DIRECTOR,request,draft(A,"99 Synthetic Road"));
+      UUID tenant=jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?",UUID.class,A);
+      jdbc.update("insert into public.schedule_xero_contacts(entity_id,tenant_id,contact_id,name,contact_details,street_address,postal_address,fetched_at) values (?,?,?,'Synthetic','021','Site','',now())",A,tenant,contact);
+      jdbc.update("update public.service_requests set xero_contact_id=?,contact_tenant_id=? where id=?",contact,tenant,request);
+      var scheduling=new ScheduleService(new ScheduleRepository(jdbc),new EntityService(new EntityRepository(jdbc)),CLOCK,
+          new ServiceRequestScheduleHooks(repo,new ServiceRequestRefresher(repo,CLOCK)));
+      Instant start=NOW.plusSeconds(86400L*500);
+      scheduling.save(DIRECTOR,visit,new ScheduleViews.ScheduleDraft(A,"QUOTING",null,"Synthetic customer","021","Site","Visit","",
+          start,start.plusSeconds(3600),List.of(MANAGER),MANAGER,-1,null,null,request));
+      scheduling.complete(DIRECTOR,visit,0,"QUOTE_NEEDED","Inspection",false);
+      scheduling.complete(DIRECTOR,visit,0,"QUOTE_NEEDED","Inspection",false);
+      assertThat(jdbc.queryForObject("select count(*) from public.schedule_draft_quote_operations where entry_id=?",Integer.class,visit)).isEqualTo(1);
+      assertThat(jdbc.queryForObject("select employee_id from public.schedule_preparation_tasks where entry_id=?",UUID.class,visit)).isEqualTo(STAFF);
+      assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid='public.schedule_draft_quote_operations'::regclass",Boolean.class)).isTrue();
+      assertThat(jdbc.queryForObject("select has_table_privilege('authenticated','public.schedule_draft_quote_operations','SELECT')",Boolean.class)).isFalse();
+      jdbc.update("update public.schedule_draft_quote_operations set created_at='2000-01-01T00:00:00Z' where entry_id=?",visit);
+      var operations=new DraftQuoteOperationRepository(jdbc);
+      var operation=operations.claim().orElseThrow();
+      assertThat(operation.entryId()).isEqualTo(visit);
+      assertThat(operations.stillEligible(operation,tenant)).isTrue();
+      assertThat(operations.stillEligible(operation,UUID.randomUUID())).isFalse();
+      assertThat(operations.setTenant(operation,tenant)).isTrue();
+      UUID providerQuote=UUID.randomUUID(),item=UUID.randomUUID();
+      operations.confirmed(operation,providerQuote);
+      var pendingLink=operations.confirmed().stream().filter(o->o.entryId().equals(visit)).findFirst().orElseThrow();
+      for (int i=0;i<5;i++) operations.linkRetry(pendingLink);
+      assertThat(jdbc.queryForObject("select error_code from public.schedule_draft_quote_operations where entry_id=?",String.class,visit)).isEqualTo("QUOTE_LINK_REVIEW_REQUIRED");
+      assertThat(jdbc.queryForObject("select link_attempts from public.schedule_draft_quote_operations where entry_id=?",Integer.class,visit)).isEqualTo(5);
+      assertThat(operations.confirmed()).noneMatch(o->o.entryId().equals(visit));
+      jdbc.update("update public.schedule_draft_quote_operations set error_code=null,link_attempts=0,next_attempt_at=now() where entry_id=?",visit);
+      jdbc.update("""
+          insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,xero_quote_status,stage,customer_name)
+          values (?,?,?,?,?,'DRAFT','QUOTED','Synthetic customer')
+          """,item,A,tenant,providerQuote,"QU-DEF003");
+      var confirmed=operations.confirmed().stream().filter(o->o.entryId().equals(visit)).findFirst().orElseThrow();
+      assertThat(confirmed.reference()).isEqualTo(created.summary().reference());
+      UUID changedContact=UUID.randomUUID();
+      jdbc.update("insert into public.schedule_xero_contacts(entity_id,tenant_id,contact_id,name,contact_details,street_address,postal_address,fetched_at) values (?,?,?,'Other','021','Site','',now())",A,tenant,changedContact);
+      jdbc.update("update public.service_requests set xero_contact_id=? where id=?",changedContact,request);
+      assertThat(operations.link(confirmed)).isFalse();
+      jdbc.update("update public.service_requests set xero_contact_id=? where id=?",contact,request);
+      assertThat(operations.link(confirmed)).isTrue();
+      assertThat(jdbc.queryForObject("select status from public.schedule_draft_quote_operations where entry_id=?",String.class,visit)).isEqualTo("LINKED");
+      assertThat(jdbc.queryForObject("select quote_item_id from public.schedule_entries where id=?",UUID.class,visit)).isEqualTo(item);
+      assertThat(jdbc.queryForObject("select service_request_id from public.work_items where id=?",UUID.class,item)).isEqualTo(request);
+      assertThat(jdbc.queryForObject("select owner_id from public.work_items where id=?",UUID.class,item)).isEqualTo(STAFF);
+      assertThat(jdbc.queryForObject("select status from public.schedule_preparation_tasks where entry_id=?",String.class,visit)).isEqualTo("COMPLETED");
+      transaction.setRollbackOnly();
+    });
+  }
+
+  @Test void def003_quoteAlreadyOnAnotherVisitDoesNotCancelTheQueuedDraft() {
+    tx.executeWithoutResult(transaction -> {
+      UUID request=UUID.randomUUID(),first=UUID.randomUUID(),second=UUID.randomUUID();
+      service.save(DIRECTOR,request,draft(A,"99 Synthetic Road"));
+      var scheduling=new ScheduleService(new ScheduleRepository(jdbc),new EntityService(new EntityRepository(jdbc)),CLOCK,
+          new ServiceRequestScheduleHooks(repo,new ServiceRequestRefresher(repo,CLOCK)));
+      Instant start=NOW.plusSeconds(86400L*600);
+      for (var pair:List.of(Map.entry(first,start),Map.entry(second,start.plusSeconds(7200))))
+        scheduling.save(DIRECTOR,pair.getKey(),new ScheduleViews.ScheduleDraft(A,"QUOTING",null,"Synthetic customer","021","Site","Visit","",
+            pair.getValue(),pair.getValue().plusSeconds(3600),List.of(MANAGER),MANAGER,-1,null,null,request));
+      UUID item=quote(A,"DRAFT","QUOTED",null,null);
+      jdbc.update("update public.schedule_entries set status='QUOTED',quote_item_id=? where id=?",item,first);
+      scheduling.complete(DIRECTOR,second,0,"QUOTE_NEEDED","Inspection",false);
+      repo.lockScheduling();
+      repo.matchOnlyAwaitingVisit(A,request,item,STAFF);
+      assertThat(jdbc.queryForObject("select status from public.schedule_entries where id=?",String.class,second)).isEqualTo("AWAITING_QUOTE");
+      assertThat(jdbc.queryForObject("select status from public.schedule_draft_quote_operations where entry_id=?",String.class,second)).isEqualTo("QUEUED");
+      transaction.setRollbackOnly();
+    });
+  }
+
   @Test void srFr07_quoteAutoLinkChecksCreationTimeEntityAndManualUnlink() {
     UUID request = UUID.randomUUID();
     var detail = create(A, request, "98 Auto Link Road");

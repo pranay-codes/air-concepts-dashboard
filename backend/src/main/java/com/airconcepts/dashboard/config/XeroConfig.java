@@ -38,6 +38,12 @@ public class XeroConfig {
     return gateway instanceof MockInvoiceGateway ? new MockXeroQuoteClient(xeroAccountingRestClient,clock,pacer)
         : new XeroQuoteClient(xeroAccountingRestClient, clock, pacer);
   }
+  @Bean XeroDraftQuoteClient xeroDraftQuoteClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer,
+      XeroQuoteClient quotes) {
+    return quotes instanceof MockXeroQuoteClient mock
+        ? new MockXeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer,mock)
+        : new XeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer);
+  }
   @Bean XeroContactClient xeroContactClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer, InvoiceGateway gateway) {
     return gateway instanceof MockInvoiceGateway ? new MockXeroContactClient(xeroAccountingRestClient,clock,pacer)
         : new XeroContactClient(xeroAccountingRestClient, clock, pacer);

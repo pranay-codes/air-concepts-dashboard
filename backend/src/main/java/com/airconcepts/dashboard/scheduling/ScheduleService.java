@@ -121,17 +121,25 @@ public class ScheduleService {
     boolean quote=outcome==null || outcome.equals("QUOTE_NEEDED");
     var after=repo.workflow(id,quote?"AWAITING_QUOTE":"COMPLETED",null,version);
     if (quote) repo.createTask(id,before.responsibleId());
+    if (quote && before.serviceRequestId()!=null) {
+      repo.queueDraftQuote(id,before.entityId(),before.serviceRequestId());
+      repo.assignFinanceTask(id,before.entityId());
+    }
     repo.event(id,actor(user),"COMPLETED",before,after,null); changedRequest(after); return after;
   }
   @Transactional
   public ScheduleEntry linkQuote(CurrentUser user,UUID id,int version,UUID quote) {
     repo.lock(); var before=accessible(user,id); workflow(user,before);
     repo.lockContext(before.entityId());
+    if (repo.draftQuoteInFlight(id)) throw new ApiFailure(HttpStatus.CONFLICT,"DRAFT_QUOTE_IN_PROGRESS","The draft quote is being created. Wait for the result before linking another quote.");
+    repo.cancelQueuedDraftQuote(id);
     if (quote==null || !repo.validQuote(before.entityId(),quote)) invalid("Choose an existing quote from the same entity and current Xero connection.");
+    if (!repo.confirmedDraftMatches(id,quote)) throw new ApiFailure(HttpStatus.CONFLICT,"DRAFT_QUOTE_MISMATCH","Link the confirmed draft created for this appointment.");
     if (before.status().equals("QUOTED") && quote.equals(before.quoteItemId())) return before;
     if (!before.status().equals("AWAITING_QUOTE")) invalid("Complete the appointment before linking a quote. Quote corrections require review.");
     if (before.version()!=version) changed();
     var after=repo.workflow(id,"QUOTED",quote,version);
+    repo.markConfirmedDraftLinked(id,quote);
     repo.closeTask(id,"COMPLETED"); repo.event(id,actor(user),"QUOTE_LINKED",before,after,null);
     if (before.serviceRequestId()!=null) requests.quoteLinked(user,before.entityId(),before.serviceRequestId(),quote);
     return after;
@@ -140,6 +148,10 @@ public class ScheduleService {
   public ScheduleEntry cancel(CurrentUser user,UUID id,int version) {
     repo.lock(); var before=accessible(user,id);
     repo.lockContext(before.entityId());
+    if (repo.draftQuoteInFlight(id)) throw new ApiFailure(HttpStatus.CONFLICT,"DRAFT_QUOTE_IN_PROGRESS","The draft quote is being created. Wait for the result before cancelling this appointment.");
+    if (repo.hasConfirmedDraft(id)) throw new ApiFailure(HttpStatus.CONFLICT,"DRAFT_QUOTE_REVIEW_REQUIRED","A Xero draft was created. Link and review it before changing this appointment.");
+    repo.resolveConfirmedDraftCancellation(id);
+    repo.cancelQueuedDraftQuote(id);
     SchedulePolicy.edit(user,before.startsAt(),before.employeeIds(),before.startsAt(),before.employeeIds(),clock.instant(),serviceManager(user,before.entityId()));
     if (before.status().equals("CANCELLED")) return before;
     if (before.status().equals("COMPLETED")) invalid("A completed visit cannot be cancelled. Its findings are retained.");
