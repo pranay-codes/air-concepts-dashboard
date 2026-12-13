@@ -17,26 +17,42 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name="bearerAuth")
 @RequestMapping(value="/api/v1/scheduling",produces=MediaType.APPLICATION_JSON_VALUE)
 public class SchedulingController {
-  private final CurrentUserResolver users; private final ScheduleService service;
-  public SchedulingController(CurrentUserResolver users,ScheduleService service) { this.users=users; this.service=service; }
+  private final CurrentUserResolver users; private final ScheduleService service; private final VworkSchedulePush push;
+  private final com.airconcepts.dashboard.vwork.VworkConnectionService vwork;
+  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork) {
+    this.users=users; this.service=service; this.push=push; this.vwork=vwork;
+  }
+  /** DEF-004: a Standard User is never given the Xero quote ID. */
+  private static ScheduleEntry view(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) { return entry==null?null:entry.forRole(user.role()); }
+  /** DEF-006: after the save has committed, send the job's first work period to vWork, then return the entry's current state. */
+  private ScheduleEntry pushed(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) {
+    if (entry==null || !"OPERATIONAL".equals(entry.kind())) return view(user,entry);
+    push.push(entry.id(),UUID.fromString(user.subject()));
+    return view(user,service.get(user,entry.id()));
+  }
   private com.airconcepts.dashboard.security.CurrentUser current(Jwt jwt) { var user=users.from(jwt); SchedulePolicy.active(user); return user; }
   private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
   @GetMapping @Operation(operationId="getScheduleCalendar",summary="Read the local unified calendar; Auckland date boundaries, maximum 42 days")
-  public ResponseEntity<ScheduleCalendar> calendar(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate from,@RequestParam LocalDate to) { return ok(service.calendar(current(jwt),from,to)); }
+  public ResponseEntity<ScheduleCalendar> calendar(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate from,@RequestParam LocalDate to) { var user=current(jwt); var c=service.calendar(user,from,to); return ok(new ScheduleCalendar(c.entries().stream().map(e->view(user,e)).toList(),c.employees(),c.truncated(),c.serviceManagerEntityIds())); }
   @GetMapping("/choices") @Operation(operationId="getScheduleChoices",summary="Search local active jobs or same-entity quotes, 50 per page")
   public ResponseEntity<ScheduleChoices> choices(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) UUID entityId,@RequestParam String type,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="1") int page) { return ok(service.choices(current(jwt),entityId,type,search,page)); }
   @GetMapping("/preparation-tasks") @Operation(operationId="getQuotePreparationTasks",summary="Read the current user's outstanding quote preparation tasks for My Work")
   public ResponseEntity<List<PreparationTask>> tasks(@AuthenticationPrincipal Jwt jwt) { return ok(service.tasks(current(jwt))); }
   @GetMapping("/assigned") @Operation(operationId="getAssignedScheduleEntries",summary="Read the open appointments and work periods assigned to the current user for My Work")
-  public ResponseEntity<List<ScheduleEntry>> assigned(@AuthenticationPrincipal Jwt jwt) { return ok(service.assigned(current(jwt))); }
+  public ResponseEntity<List<ScheduleEntry>> assigned(@AuthenticationPrincipal Jwt jwt) { var user=current(jwt); return ok(service.assigned(user).stream().map(e->view(user,e)).toList()); }
   @GetMapping("/{id}") @Operation(operationId="getScheduleEntry",summary="Read a local schedule entry")
-  public ResponseEntity<ScheduleEntry> entry(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { return ok(service.get(current(jwt),id)); }
+  public ResponseEntity<ScheduleEntry> entry(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { var user=current(jwt); return ok(view(user,service.get(user,id))); }
   @PutMapping("/{id}") @Operation(operationId="saveScheduleEntry",summary="Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally")
-  public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { return ok(service.save(current(jwt),id,body)); }
+  public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { var user=current(jwt); var saved=service.save(user,id,body); return ok(saved.saved()?new ScheduleSave(true,pushed(user,saved.entry()),saved.conflicts(),saved.acknowledgement()):saved); }
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
-  public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { return ok(service.complete(current(jwt),id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()))); }
+  public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { var user=current(jwt); return ok(view(user,service.complete(user,id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()),body.vworkTemplateRef()))); }
   @PostMapping("/{id}/quote") @Operation(operationId="linkAppointmentQuote",summary="Link a current same-entity quote and complete the preparation task")
-  public ResponseEntity<ScheduleEntry> quote(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { return ok(service.linkQuote(current(jwt),id,body.version(),body.quoteItemId())); }
+  public ResponseEntity<ScheduleEntry> quote(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { var user=current(jwt); return ok(view(user,service.linkQuote(user,id,body.version(),body.quoteItemId()))); }
   @PostMapping("/{id}/cancel") @Operation(operationId="cancelScheduleEntry",summary="Cancel the commitment and task; retain the operational job and history")
-  public ResponseEntity<ScheduleEntry> cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { return ok(service.cancel(current(jwt),id,body.version())); }
+  public ResponseEntity<ScheduleEntry> cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { var user=current(jwt); return ok(pushed(user,service.cancel(user,id,body.version()))); }
+  @GetMapping("/vwork-templates") @Operation(operationId="listScheduleVworkTemplates",summary="List the entity's vWork templates offered as the job type when a visit needs a quote")
+  public ResponseEntity<List<ScheduleVworkTemplate>> vworkTemplates(@AuthenticationPrincipal Jwt jwt,@RequestParam UUID entityId) {
+    var user=current(jwt);
+    return ok(service.vworkTemplates(user,entityId,()->{ var access=vwork.syncAccess(); return access.provider().templates(access.credential()); }));
+  }
 }

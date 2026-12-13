@@ -1,6 +1,9 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Standard users see Xero quote numbers without a clickable Xero link (human decision, 13 December 2026).
+- When scheduling a vWork job, send only the planned start and duration of the job's first work period to vWork; workers are assigned in vWork by hand (human decision, 13 December 2026).
+- Create the vWork job automatically after a sync sees a service-request quote accepted. Use the job type chosen at "Quote needed", else the entity default template; with neither, leave it for the manual button (human decision, 13 December 2026).
 - Operational job work periods have independent worker assignments; each period may have multiple workers (human clarification, 13 December 2026).
 - For automatic quote-to-request linking, implement directly using documented Xero behaviour and mocks without a separate routine spike approval pause (human instruction, 12 December 2026).
 - Keep the existing vWork job third-party ID behaviour for now; a service request may have multiple jobs (human decision, 12 December 2026).

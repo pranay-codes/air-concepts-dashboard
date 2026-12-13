@@ -51,6 +51,28 @@ public class CreateJobService {
     String vworkReference = context == null || context.quoteNumber() == null || context.quoteNumber().isBlank()
         ? request.reference() : context.quoteNumber();
     request = request.withReference(vworkReference);
+    return create(user, entity, item, version, request, previous);
+  }
+
+  /**
+   * DEF-005: the system's single automatic attempt for an accepted quote. The caller supplies a draft built from authorised
+   * Xero reads; every other check, the reservation and the duplicate lookup are the same as the manual action.
+   */
+  public Result submitAutomatically(UUID entity, UUID item, int version, VworkClient.NewJob request) {
+    validate(request, version);
+    return create(null, entity, item, version, request, null);
+  }
+
+  /** Whether job creation is allowed at all: the same switch the manual and automatic paths both enforce. */
+  public boolean available() {
+    try {
+      var access = connections.syncAccess();
+      return access.provider() instanceof MockVworkClient ? access.searchVerified() : jobCreationEnabled;
+    } catch (RuntimeException unavailable) { return false; }
+  }
+
+  /** The user is null when the system acts. */
+  private Result create(CurrentUser user, UUID entity, UUID item, int version, VworkClient.NewJob request, UUID previous) {
     var access = connections.syncAccess();
     boolean allowed = access.provider() instanceof MockVworkClient ? access.searchVerified() : jobCreationEnabled;
     if (!allowed)

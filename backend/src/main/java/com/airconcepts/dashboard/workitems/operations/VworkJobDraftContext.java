@@ -49,6 +49,20 @@ public class VworkJobDraftContext {
         .stream().findFirst().orElseThrow(VworkJobDraftContext::unavailable);
     return new Context(quote.id(), quote.number(), quote.reference(), item.version(), templates.read(entity));
   }
+  /** DEF-005: the system's view of an item eligible for its automatic first job attempt; no person is acting. */
+  @Transactional
+  public Context loadSystem(UUID entity, UUID itemId) {
+    templates.lockAssignments();
+    var item = items.lockItem(entity, itemId).orElseThrow(VworkJobDraftContext::unavailable);
+    var relation = operations.context(entity, itemId);
+    if (item.stage() != WorkItemStage.TO_SCHEDULE || relation.jobId() != null) throw changed();
+    if (operations.latest(entity, itemId, ExternalOperationRepository.Kind.VWORK_CREATE_JOB).isPresent())
+      throw new ApiFailure(HttpStatus.CONFLICT, "OPERATION_ALREADY_EXISTS", "Review the existing job operation first.");
+    var quote = jdbc.query("select xero_quote_id,quote_number,job_id from public.work_items where entity_id=? and id=?",
+        (r,n) -> new Quote(r.getObject("xero_quote_id", UUID.class), r.getString("quote_number"), r.getString("job_id")), entity, itemId)
+        .stream().findFirst().orElseThrow(VworkJobDraftContext::unavailable);
+    return new Context(quote.id(), quote.number(), quote.reference(), item.version(), templates.read(entity));
+  }
   private static ApiFailure unavailable() { return new ApiFailure(HttpStatus.NOT_FOUND, "WORK_ITEM_NOT_FOUND", "This work item is unavailable."); }
   private static ApiFailure changed() { return new ApiFailure(HttpStatus.CONFLICT, "STAGE_ACTION_NOT_ALLOWED", "A job cannot be created for this item."); }
 }

@@ -57,8 +57,18 @@ public class GreenLineSyncService {
     this.vwork = vwork; this.vworkConnections = vworkConnections; this.invoiceStatuses = invoiceStatuses;
   }
 
-  @Autowired(required = false)
   public void setAfterSync(AfterSync afterSync) { this.afterSync = afterSync; }
+  /** Every follow-up, in @Order order; one failing never stops the others (DEF-005 adds automatic vWork jobs). */
+  @Autowired(required = false)
+  public void setAfterSyncs(java.util.List<AfterSync> all) {
+    var ordered = java.util.List.copyOf(all);
+    this.afterSync = entity -> {
+      for (var next : ordered) {
+        try { next.synced(entity); }
+        catch (RuntimeException failure) { LoggerFactory.getLogger(GreenLineSyncService.class).warn("Follow-up after a sync failed"); }
+      }
+    };
+  }
 
   /** What each step of one sync reported; a null failure means the step succeeded. */
   public record Outcome(UUID xeroRun, ApiFailure quotes, ApiFailure vwork, ApiFailure invoiceStatuses) {

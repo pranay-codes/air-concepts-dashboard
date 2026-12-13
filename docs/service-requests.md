@@ -48,6 +48,22 @@ The backend checks role and entity on every call. The full table is in the spec 
 
 Xero documents no link that starts a new quote, so quotes are created and sent in Xero by hand.
 
+DEF-005 (13 December 2026): a visit completed as "Quote needed" can record a vWork job type, chosen from the entity's assigned templates and defaulting to the entity default.
+
+After each sync, an accepted quote that meets all of these conditions gets its vWork job automatically:
+- it is linked to a request;
+- it has no job;
+- it has had no job attempt.
+
+The job is built as follows:
+- It uses the visit's job type, or the entity default.
+- Its details come from the Xero quote and contact. Missing contact name and phone are filled from the request, and the site is the visit's.
+- Its notes carry the visit's findings and appointment notes, cut to the job's note limit.
+
+The system makes one attempt per quote. Any item it cannot create stays with the manual Create vWork job action. This includes a quote with no template or incomplete details, a disabled creation switch, or a failed attempt.
+
+DEF-004: Standard Users see a quote's number but no "View in Xero" link, because they have no Xero quote access.
+
 ### Creating a contact (off by default)
 
 `XERO_CONTACT_WRITE_ENABLED=false` hides **Create in Xero** and keeps `accounting.contacts` out of the consent request. When enabled, a Director must reconnect Xero to grant the scope.
@@ -121,7 +137,8 @@ Redeploy the previous API and frontend and leave the schema in place; the new co
 | SR-FR-27, SR-INT-05, 06 contact creation | `ServiceRequestContactServiceTest`, `XeroContactWriteClientTest`, `XeroContactScopeTest` |
 | SR-FR-28 Xero link | `XeroContactLinkTest`, `ServiceRequestDetail.test.tsx` |
 | SR-FR-30 automatic closure | `ServiceRequestDerivationTest`, `ServiceRequestPaymentWatchTest`, `VworkInvoicePaymentWatchTest` |
-| SR-INT-01 no vWork writes; SR-INT-03 quotes by hand | By design: no such client call exists |
+| SR-INT-01 no vWork writes, superseded by DEF-005 (automatic job for an accepted quote); SR-INT-03 quotes by hand | `AutomaticVworkJobTest`, `OperationReservationServiceTest` |
+| DEF-004 no Xero quote link for Standard Users | `ServiceRequestServiceTest`, `ScheduleJobTypeTest`, `ScheduleForm.request.test.tsx` |
 | SR-INT-02, 07 entity, role, idempotency | `ServiceRequestServiceTest`, `ServiceRequestPolicyTest`, `ServiceRequestPersistenceTest` (CI) |
 | SR-INT-04 local reads | `ServiceRequestRefresherTest` |
 | Whole flow, reflow, keyboard | `frontend/e2e/service-requests.spec.ts` (Chromium, synthetic API) |

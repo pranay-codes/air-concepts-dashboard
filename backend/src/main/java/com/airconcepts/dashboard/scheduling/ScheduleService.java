@@ -96,7 +96,6 @@ public class ScheduleService {
     if (prior==null) repo.insert(id,d,actor(user),fingerprint); else repo.update(id,d,prior.version());
     var after=repo.find(id).orElseThrow();
     repo.event(id,actor(user),prior==null?"CREATED":"UPDATED",prior,after,acknowledgement);
-    if (after.kind().equals("OPERATIONAL")) repo.event(id,actor(user),"SYNC_FAILED",prior,after,null);
     changedRequest(after);
     return new ScheduleSave(true,after,conflicts,acknowledgement);
   }
@@ -105,6 +104,11 @@ public class ScheduleService {
   /** SR-FR-13..16. Without an outcome, which only a visit outside a service request allows, a quote is expected. */
   @Transactional
   public ScheduleEntry complete(CurrentUser user,UUID id,int version,String outcome,String findings,boolean chargeable) {
+    return complete(user,id,version,outcome,findings,chargeable,null);
+  }
+  /** DEF-005: with "Quote needed", the vWork job type (an entity template) to create the job from once the quote is accepted. */
+  @Transactional
+  public ScheduleEntry complete(CurrentUser user,UUID id,int version,String outcome,String findings,boolean chargeable,String vworkTemplateRef) {
     repo.lock(); var before=accessible(user,id); workflow(user,before);
     repo.lockContext(before.entityId());
     if (Set.of("AWAITING_QUOTE","QUOTED","COMPLETED").contains(before.status())) {
@@ -117,7 +121,12 @@ public class ScheduleService {
     if (outcome!=null && !OUTCOMES.contains(outcome)) invalid("Choose a listed visit outcome.");
     String found=text(findings,4000,false);
     if (outcome!=null && Set.of("QUOTE_NEEDED","RESOLVED_ON_SITE").contains(outcome) && found.isEmpty()) invalid("Record what you found on the visit.");
-    if (outcome!=null || chargeable || !found.isEmpty()) repo.assessment(id,outcome,found,chargeable);
+    String template=vworkTemplateRef==null||vworkTemplateRef.isBlank()?null:vworkTemplateRef.strip();
+    if (template!=null && !"QUOTE_NEEDED".equals(outcome)) invalid("Choose a vWork job type only when a quote is needed.");
+    if (template!=null && repo.templates(before.entityId()).stream().noneMatch(t->t.templateRef().equals(template)))
+      invalid("Choose a vWork job type assigned to this entity.");
+    if (template!=null) repo.assessment(id,outcome,found,chargeable,template);
+    else if (outcome!=null || chargeable || !found.isEmpty()) repo.assessment(id,outcome,found,chargeable);
     boolean quote=outcome==null || outcome.equals("QUOTE_NEEDED");
     var after=repo.workflow(id,quote?"AWAITING_QUOTE":"COMPLETED",null,version);
     if (quote) repo.createTask(id,before.responsibleId());
@@ -126,6 +135,18 @@ public class ScheduleService {
       repo.assignFinanceTask(id,before.entityId());
     }
     repo.event(id,actor(user),"COMPLETED",before,after,null); changedRequest(after); return after;
+  }
+  /**
+   * DEF-005: the vWork templates assigned to an entity, named from the vWork template list when it can be read. Deliberately
+   * not transactional: the provider is read outside any transaction.
+   */
+  public List<ScheduleVworkTemplate> vworkTemplates(CurrentUser user,UUID entity,java.util.function.Supplier<List<com.airconcepts.dashboard.vwork.VworkClient.Template>> provider) {
+    access(user,entity);
+    var assigned=repo.templates(entity);
+    if (assigned.isEmpty()) return List.of();
+    java.util.Map<String,String> names=new java.util.HashMap<>();
+    try { for (var t:provider.get()) names.put(t.id(),t.name()); } catch (RuntimeException unavailable) { /* fall back to template numbers */ }
+    return assigned.stream().map(t->new ScheduleVworkTemplate(t.templateRef(),names.getOrDefault(t.templateRef(),"Template "+t.templateRef()),t.isDefault())).toList();
   }
   @Transactional
   public ScheduleEntry linkQuote(CurrentUser user,UUID id,int version,UUID quote) {

@@ -25,7 +25,14 @@ public class OperationReservationService {
   @Transactional
   public Reservation reserve(CurrentUser user, UUID entity, UUID itemId, int version,
       ExternalOperationRepository.Kind kind, String lookup, String fingerprint) {
+    if (user == null) throw new AccessDeniedException("Active user access is required.");
     return reserveAttempt(user,entity,itemId,version,kind,null,lookup,fingerprint);
+  }
+
+  /** DEF-005: the automatic first attempt at creating a vWork job, made by the system after a sync (no actor). */
+  @Transactional
+  public Reservation reserveSystem(UUID entity, UUID itemId, int version, String lookup, String fingerprint) {
+    return reserveAttempt(null,entity,itemId,version,ExternalOperationRepository.Kind.VWORK_CREATE_JOB,null,lookup,fingerprint);
   }
 
   @Transactional
@@ -33,6 +40,7 @@ public class OperationReservationService {
       ExternalOperationRepository.Kind kind, UUID previous, String lookup, String fingerprint) {
     boolean retryable = kind == ExternalOperationRepository.Kind.VWORK_CREATE_JOB
         || kind == ExternalOperationRepository.Kind.XERO_ACCEPT_QUOTE;
+    if (user == null) throw new AccessDeniedException("Active user access is required.");
     if (previous == null || !retryable)
       throw failure(HttpStatus.BAD_REQUEST,"OPERATION_INVALID","Choose an operation to retry.");
     return reserveAttempt(user,entity,itemId,version,kind,previous,lookup,fingerprint);
@@ -44,15 +52,21 @@ public class OperationReservationService {
         || !lookup.equals(lookup.strip()) || lookup.chars().anyMatch(Character::isISOControl)
         || fingerprint == null || !fingerprint.matches("[0-9a-f]{64}"))
       throw failure(HttpStatus.BAD_REQUEST, "OPERATION_INVALID", "The operation details are invalid.");
-    UUID actor;
-    try { actor = UUID.fromString(user.subject()); }
-    catch (IllegalArgumentException | NullPointerException invalid) { throw new AccessDeniedException("Active user access is required."); }
-    Role role = items.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
+    UUID actor = null;
+    Role role = null;
+    if (user != null) {
+      try { actor = UUID.fromString(user.subject()); }
+      catch (IllegalArgumentException | NullPointerException invalid) { throw new AccessDeniedException("Active user access is required."); }
+      role = items.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
+    } else if (kind != ExternalOperationRepository.Kind.VWORK_CREATE_JOB || previous != null) {
+      // DEF-005: the system may only make the first job-creation attempt; every retry stays a person's decision.
+      throw new AccessDeniedException("Active user access is required.");
+    }
     var item = items.lockItem(entity, itemId).orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "WORK_ITEM_NOT_FOUND", "This work item is unavailable."));
     if (item.version() != version) throw failure(HttpStatus.CONFLICT, "WORK_ITEM_CHANGED", "This work item changed. Refresh and try again.");
     var context = operations.context(entity, itemId);
     if (kind == ExternalOperationRepository.Kind.VWORK_CREATE_JOB) {
-      if (role != Role.DIRECTOR && !actor.equals(context.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
+      if (user != null && role != Role.DIRECTOR && !actor.equals(context.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
       if (item.stage() != WorkItemStage.TO_SCHEDULE || context.jobId() != null) throw stage();
     } else if (kind == ExternalOperationRepository.Kind.XERO_ACCEPT_QUOTE) {
       if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");

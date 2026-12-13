@@ -23,7 +23,17 @@ public final class ScheduleViews {
       String externalJobId, String customerName, String contactDetails, String siteAddress, String description,
       String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
       String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId, String jobStatus, UUID xeroContactId,String xeroContactName,
-      UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable) {
+      UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable,
+      String vworkTemplateRef) {
+    public ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId,
+        String externalJobId, String customerName, String contactDetails, String siteAddress, String description,
+        String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
+        String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId, String jobStatus, UUID xeroContactId,String xeroContactName,
+        UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable) {
+      this(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,
+          employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,xeroQuoteId,
+          jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,null);
+    }
     public ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId, String externalJobId, String customerName,
         String contactDetails, String siteAddress, String description, String notes, Instant startsAt, Instant endsAt,
         List<UUID> employeeIds, UUID responsibleId, String status, UUID quoteItemId, String syncStatus, String syncError,
@@ -32,6 +42,13 @@ public final class ScheduleViews {
       this(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,
           employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,xeroQuoteId,
           jobStatus,xeroContactId,xeroContactName,null,null,null,"",false);
+    }
+    /** DEF-004: a Standard User sees the quote number but not the Xero quote ID that would open it in Xero. */
+    public ScheduleEntry forRole(com.airconcepts.dashboard.security.Role role) {
+      if (role != com.airconcepts.dashboard.security.Role.STANDARD_USER || xeroQuoteId == null) return this;
+      return new ScheduleEntry(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,
+          startsAt,endsAt,employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,
+          null,jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef);
     }
   }
   public record ScheduleConflict(UUID entryId, UUID employeeId, String employeeName, String activity,
@@ -51,7 +68,12 @@ public final class ScheduleViews {
       Instant startsAt, String draftQuoteStatus, String draftQuoteError, String requestReference, String draftQuoteNumber) {}
   /** outcome, findings and chargeable apply to completing a visit; the outcome is required for a visit on a request. */
   public record ScheduleAction(@Min(0) int version, UUID quoteItemId, @Size(max=40) String outcome,
-      @Size(max=4000) String findings, Boolean chargeable) {
-    public ScheduleAction(int version, UUID quoteItemId) { this(version,quoteItemId,null,null,null); }
+      @Size(max=4000) String findings, Boolean chargeable, @Size(max=32) String vworkTemplateRef) {
+    public ScheduleAction(int version, UUID quoteItemId) { this(version,quoteItemId,null,null,null,null); }
+    public ScheduleAction(int version, UUID quoteItemId, String outcome, String findings, Boolean chargeable) {
+      this(version,quoteItemId,outcome,findings,chargeable,null);
+    }
   }
+  /** DEF-005: a vWork template assigned to the entity, offered as the job type when a visit needs a quote. */
+  public record ScheduleVworkTemplate(String id, String name, boolean isDefault) {}
 }

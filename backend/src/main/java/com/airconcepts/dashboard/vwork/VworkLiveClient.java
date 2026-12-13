@@ -563,6 +563,38 @@ public final class VworkLiveClient implements VworkClient {
     if (!jobId.equals(parseJob(document(response)).id())) throw malformed();
   }
 
+  /**
+   * DEF-006: the documented job update (`PUT /v5/jobs/{id}.xml`, only the changed fields). planned_start_at is ISO 8601 with the
+   * Pacific/Auckland offset and planned_duration is in seconds. No worker is sent, so assignment stays with the dispatcher
+   * (docs/spikes/scheduling-vwork-planned-start.md; unverified against the account).
+   */
+  @Override public void updatePlannedTime(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds) {
+    Objects.requireNonNull(credential, "credential");
+    if (jobId == null || !jobId.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid vWork job ID");
+    if (plannedStart == null || durationSeconds <= 0 || durationSeconds > 366L * 24 * 3600)
+      throw new IllegalArgumentException("Invalid planned time");
+    URI uri = URI.create(BASE + "/" + jobId + ".xml?api_key=" + encode(credential.value()));
+    Response response;
+    try {
+      response = transport.send("PUT", uri, plannedTimeXml(plannedStart, durationSeconds).getBytes(StandardCharsets.UTF_8),
+          Map.of("Accept-Encoding", "gzip", "Accept", "application/xml", "Content-Type", "application/xml; charset=utf-8"));
+    }
+    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
+    catch (Exception failure) { throw unavailable(); }
+    if (response == null) throw unavailable();
+    if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
+    if (!jobId.equals(parseJob(document(response)).id())) throw malformed();
+  }
+
+  static String plannedTimeXml(Instant plannedStart, long durationSeconds) {
+    String start = plannedStart.atZone(ZoneId.of("Pacific/Auckland")).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+        .toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+    var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<job>");
+    element(xml, "planned_start_at", start);
+    element(xml, "planned_duration", Long.toString(durationSeconds));
+    return xml.append("</job>").toString();
+  }
+
   /** Documented as a time with an offset; GMT applies when none is given. */
   private static Instant time(String value) {
     if (value == null) return null;

@@ -25,6 +25,10 @@ public class ExternalLinks {
   public String xeroQuote(UUID quoteId) {
     return quoteId == null ? null : "https://go.xero.com/app/quotes/view/" + quoteId;
   }
+  /** DEF-004: Standard users have no Xero quote access, so they are shown the quote number without a link. */
+  public String xeroQuote(UUID quoteId, com.airconcepts.dashboard.security.Role role) {
+    return role == com.airconcepts.dashboard.security.Role.STANDARD_USER ? null : xeroQuote(quoteId);
+  }
   /**
    * SR-FR-28: the documented contact link, which names the organisation by its short code so it cannot open another one.
    * Null without a well-formed short code (docs/spikes/sr-xero-contact-deeplink.md).

@@ -11,6 +11,7 @@ import type {
   ScheduleEmployee,
   ScheduleEntry,
   ScheduleContactDetails,
+  ScheduleVworkTemplate,
 } from "./contracts";
 import {
   canEdit,
@@ -22,7 +23,7 @@ import {
 } from "./calendarModel";
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
 import { outcomeLabels } from "../servicerequests/text";
-import { assessmentProblem, emptyAssessment, VisitOutcome } from "./VisitOutcome";
+import { assessmentProblem, chosenTemplate, emptyAssessment, VisitOutcome } from "./VisitOutcome";
 import {
   commitmentRanges,
   durationLabel,
@@ -91,6 +92,26 @@ function Field({
       ) : null}
     </div>
   );
+}
+
+/** DEF-006: what happened when the job's first work period was sent to vWork. */
+export function syncMessage(status: string, error: string | null): string {
+  if (status === "SYNCED") return "vWork: planned start and duration updated on the job.";
+  if (status === "PENDING") return "vWork: sending the planned start to the job.";
+  switch (error) {
+    case "VWORK_LATER_PERIOD_NOT_SENT":
+      return "vWork: only the job's first work period is sent to vWork. Add this later period in vWork if it is needed there.";
+    case "VWORK_JOB_CLOSED":
+      return "vWork: not sent, because the job is completed or deleted in vWork.";
+    case "VWORK_JOB_OWNERSHIP_CHANGED":
+      return "vWork: not sent, because the job no longer belongs to this entity's vWork group. Check the job in vWork.";
+    case "VWORK_SCHEDULE_REJECTED":
+      return "vWork: the job's planned start was not updated; vWork rejected the change. Check the job in vWork.";
+    case "VWORK_SCHEDULING_UNSUPPORTED":
+      return "vWork: saved in the dashboard only. Schedule this work period manually in vWork; it has not been sent.";
+    default:
+      return "vWork: the job's planned start was not updated because vWork could not be reached. Save the period again to retry, or update it in vWork.";
+  }
 }
 
 export function ScheduleForm({
@@ -164,6 +185,26 @@ export function ScheduleForm({
   const [contactBusy, setContactBusy] = useState(false);
   const [description, setDescription] = useState(entry?.description ?? booking?.description ?? "");
   const [assessment, setAssessment] = useState(emptyAssessment);
+  // DEF-005: the entity's vWork templates, offered as the job type for a visit that needs a quote.
+  const [jobTypes, setJobTypes] = useState<ScheduleVworkTemplate[] | null>(null);
+  const jobTypesFor =
+    entry?.serviceRequestId && entry.kind === "QUOTING" && entry.status === "SCHEDULED"
+      ? entry.entityId
+      : null;
+  useEffect(() => {
+    if (!jobTypesFor) return;
+    const controller = new AbortController();
+    Promise.resolve()
+      .then(() => api.scheduleVworkTemplates(jobTypesFor, controller.signal))
+      .then((templates) => {
+        if (!controller.signal.aborted) setJobTypes(templates);
+      })
+      // Without the list the visit completes as before; the job can still be created by hand.
+      .catch(() => {
+        if (!controller.signal.aborted) setJobTypes([]);
+      });
+    return () => controller.abort();
+  }, [api, jobTypesFor]);
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [periods, setPeriods] = useState(() => {
     const startsAt = selection.startsAt ?? entry?.startsAt ?? wallInstant(`${selection.day}T08:00`);
@@ -376,6 +417,7 @@ export function ScheduleForm({
         await api.scheduleAction(entry.id, name, entry.version, quote, {
           ...assessment,
           findings: assessment.findings.trim(),
+          vworkTemplateRef: chosenTemplate(assessment, jobTypes),
         });
       else await api.scheduleAction(entry.id, name, entry.version, quote);
       onDirty(false);
@@ -590,11 +632,11 @@ export function ScheduleForm({
               </p>
             ) : null}
             {entry?.syncStatus ? (
-              <p role="status" className="schedule-sync-warning">
-                vWork: {entry.syncStatus}.{" "}
-                {entry.syncError === "VWORK_SCHEDULING_UNSUPPORTED"
-                  ? "Saved in the dashboard only. Schedule this work period manually in vWork; it has not been sent."
-                  : entry.syncError}
+              <p
+                role="status"
+                className={entry.syncStatus === "SYNCED" ? "supporting" : "schedule-sync-warning"}
+              >
+                {syncMessage(entry.syncStatus, entry.syncError)}
               </p>
             ) : null}
             {error ? (
@@ -613,7 +655,7 @@ export function ScheduleForm({
                 Schedule times and assignments are read-only for your role or this terminal record.
               </p>
             ) : null}
-            {entry?.xeroQuoteId ? (
+            {entry?.xeroQuoteId && profile.role !== "STANDARD_USER" ? (
               <p>
                 <a
                   href={`https://go.xero.com/app/quotes/view/${encodeURIComponent(entry.xeroQuoteId)}`}
@@ -623,6 +665,9 @@ export function ScheduleForm({
                   Open linked Xero quote {entry.quoteNumber}
                 </a>
               </p>
+            ) : entry?.quoteNumber ? (
+              // DEF-004: Standard Users have no Xero quote access, so the number is shown without a link.
+              <p>Linked quote {entry.quoteNumber}</p>
             ) : null}
 
             <fieldset
@@ -919,6 +964,7 @@ export function ScheduleForm({
                     {entry.serviceRequestId ? (
                       <VisitOutcome
                         value={assessment}
+                        templates={jobTypes}
                         disabled={frozen || edited}
                         onChange={(value) => {
                           setAssessment(value);
