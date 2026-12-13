@@ -106,6 +106,23 @@ public final class MockVworkClient implements VworkClient {
     put(new Job(c.id(), c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(),
         c.groupIds(), notes, c.customerName(), c.description()));
   }
+  private final Map<String, Long> plannedDurations = new HashMap<>();
+  private VworkFailure planFailure;
+  private int planCalls;
+  /** Test hook: the next planned-time update fails. */
+  public synchronized void failNextPlannedTime(VworkFailure failure) { planFailure = failure; }
+  public synchronized int plannedTimeCalls() { return planCalls; }
+  public synchronized Long plannedDuration(String id) { return plannedDurations.get(id); }
+  @Override public synchronized void updatePlannedTime(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds) {
+    Objects.requireNonNull(credential, "credential");
+    planCalls++;
+    var c = get(jobId);
+    if (plannedStart == null || durationSeconds <= 0) throw failure("VWORK_INVALID_REQUEST", "Check the planned time.", 422);
+    if (planFailure != null) { var failure = planFailure; planFailure = null; throw failure; }
+    plannedDurations.put(jobId, durationSeconds);
+    put(new Job(jobId, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), plannedStart, c.completedAt(),
+        c.groupIds(), c.notes(), c.customerName(), c.description()));
+  }
   public synchronized void assignGroups(String id, Set<String> groupIds) {
     var c = get(id);
     put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(), groupIds, c.notes(), c.customerName(), c.description()));

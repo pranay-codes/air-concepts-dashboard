@@ -186,6 +186,14 @@ export class DashboardApi {
       { method: "POST", body: { version, quoteItemId, ...assessment } },
     );
   }
+  /** DEF-005: the entity's vWork templates, offered as the job type when a visit needs a quote. */
+  scheduleVworkTemplates(entityId: string, signal?: AbortSignal) {
+    return this.client.json(
+      `/api/v1/scheduling/vwork-templates?${new URLSearchParams({ entityId })}`,
+      s.isVworkTemplates,
+      signal,
+    );
+  }
   assignedSchedule(signal?: AbortSignal) {
     return this.client.json("/api/v1/scheduling/assigned", s.isEntries, signal);
   }

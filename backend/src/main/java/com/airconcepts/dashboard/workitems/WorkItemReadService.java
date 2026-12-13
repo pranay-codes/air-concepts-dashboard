@@ -144,7 +144,7 @@ public class WorkItemReadService {
               && rs.getBoolean("latest") && rs.getInt("attempt") < 20 && !loaded.blockingOperation()
               && data.summary().stage() == WorkItemStage.TO_SCHEDULE && data.vwork().jobId() == null);
     }, entity, id);
-    var detailLinks = new Links(links.xeroQuote(data.summary().xeroQuoteId()), null, links.vworkJob(data.vwork().jobId()));
+    var detailLinks = new Links(links.xeroQuote(data.summary().xeroQuoteId(), user.role()), null, links.vworkJob(data.vwork().jobId()));
     return new Detail(data.summary(), data.notes(), data.closingNote(), data.vwork(),
         detailLinks, List.copyOf(events), List.copyOf(operations), Set.copyOf(allowed));
   }

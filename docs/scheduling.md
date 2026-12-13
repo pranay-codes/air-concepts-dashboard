@@ -52,7 +52,8 @@ All endpoints are authenticated, enforce service-side permissions and return `Ca
 | `GET /api/v1/scheduling/{id}` | Entry details |
 | `PUT /api/v1/scheduling/{id}` | Create (`version=-1`) or edit; exact conflict acknowledgement |
 | `GET /api/v1/scheduling/choices?type=JOBS|UNSCHEDULED|QUOTES&entityId=...&search=...&page=1` | Local search; quotes require an entity, job queues can span all connected entities |
-| `POST /api/v1/scheduling/{id}/complete` | Atomic visit completion/task creation; a visit on a service request also takes `outcome`, `findings` and `chargeable` |
+| `POST /api/v1/scheduling/{id}/complete` | Atomic visit completion/task creation; a visit on a service request also takes `outcome`, `findings` and `chargeable`, and with `QUOTE_NEEDED` an optional `vworkTemplateRef` (an entity template) for the automatic vWork job (DEF-005) |
+| `GET /api/v1/scheduling/vwork-templates?entityId=...` | The entity's assigned vWork templates, named from vWork when it can be read, offered as the job type (DEF-005) |
 | `POST /api/v1/scheduling/{id}/quote` | Same-entity quote link/task completion |
 | `POST /api/v1/scheduling/{id}/cancel` | Commitment cancellation; no job/billing mutation |
 | `GET /api/v1/scheduling/preparation-tasks` | Current employee's outstanding My Work tasks |
@@ -64,7 +65,12 @@ All endpoints are authenticated, enforce service-side permissions and return `Ca
 
 **Operational outbound synchronisation and scheduling imports are blocked by provider feasibility, not implemented.** See [the provider spike](spikes/scheduling-vwork.md). The official API exposes one current worker/planned start/duration; no supported independent visits collection was established. Multi-worker linked-job creation is expressly unsupported. Broadcast allocation is not simultaneous allocation. The single-worker amendment removes the multi-worker requirement, but not the multiple-period representation problem.
 
-Operational entries persist with `FAILED` / `VWORK_SCHEDULING_UNSUPPORTED` and a visible explanation. They never claim Synced and are not replayed automatically. There is no retry button that repeats an unsupported write. Existing per-entity vWork polling, manual refresh, webhook processing, invoice automation and note retries remain intact. No competing scheduling poller or new environment flags were added. FR-09 immediate outbound updates, 30-minute schedule reconciliation, external conflict resolution and provider deletion/import handling require a verified adapter/account contract before they can be enabled safely.
+**DEF-006 (13 December 2026): first work period planned start.**
+- After an operational work period is saved or cancelled, the API sends the planned start and duration of the job's earliest active period to the vWork job. It uses the documented job update and sends no worker ([spike note](spikes/scheduling-vwork-planned-start.md)).
+- A new period is `PENDING` until the push finishes. The first period then shows `SYNCED`, or `FAILED` with `VWORK_SCHEDULE_REJECTED`, `VWORK_UNAVAILABLE`, `VWORK_JOB_CLOSED` or `VWORK_JOB_OWNERSHIP_CHANGED`. Later periods show `FAILED` / `VWORK_LATER_PERIOD_NOT_SENT`.
+- The result is recorded without changing the entry's version. A failure never undoes the dashboard save; saving the period again retries.
+- Assign the worker, and add any later periods, in vWork by hand.
+- Entries saved before this change keep `VWORK_SCHEDULING_UNSUPPORTED` until they are saved again. Existing per-entity vWork polling, manual refresh, webhook processing, invoice automation and note retries remain intact. No competing scheduling poller or new environment flags were added. FR-09 immediate outbound updates, 30-minute schedule reconciliation, external conflict resolution and provider deletion/import handling require a verified adapter/account contract before they can be enabled safely.
 
 The current local job mirror has worker names/start but no stable worker IDs, visit IDs, duration or site/contact fields. Never infer global worker identity from a display name. Existing customer names/descriptions are reused from job/quote mirrors. Site/contact fields can be entered manually or copied from an explicitly linked Xero contact, independently of the job mirror; missing optional operational details remain unrecorded. Accurate legacy import requires verified stable worker/visit mapping and a review of child-job billing/completion semantics. Deployment performs no historical import, provider write or invoice action. The local model retains all existing job records without claiming they have been imported into the calendar.
 

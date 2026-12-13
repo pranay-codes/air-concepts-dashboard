@@ -21,6 +21,7 @@ export type ScheduleEntry = Omit<
   | "outcome"
   | "findings"
   | "chargeable"
+  | "vworkTemplateRef"
 > & {
   jobId: string | null;
   externalJobId: string | null;
@@ -40,6 +41,7 @@ export type ScheduleEntry = Omit<
   outcome?: string | null;
   findings?: string | null;
   chargeable?: boolean;
+  vworkTemplateRef?: string | null;
 };
 export type ScheduleDraft = Omit<
   components["schemas"]["ScheduleDraft"],
@@ -52,7 +54,24 @@ export type ScheduleDraft = Omit<
   serviceRequestId?: string | null;
 };
 /** SR-FR-13..16: what a visit on a service request found. */
-export type VisitAssessment = { outcome: string; findings: string; chargeable: boolean };
+export type VisitAssessment = {
+  outcome: string;
+  findings: string;
+  chargeable: boolean;
+  /** DEF-005: with "Quote needed", the vWork job type the job is created from once the quote is accepted. */
+  vworkTemplateRef?: string;
+};
+/** DEF-005: a vWork template assigned to the entity, offered as the job type. */
+export type ScheduleVworkTemplate = { id: string; name: string; isDefault: boolean };
+export const isVworkTemplates = (v: unknown): v is ScheduleVworkTemplate[] =>
+  Array.isArray(v) &&
+  v.every(
+    (t) =>
+      isRecord(t) &&
+      typeof t.id === "string" &&
+      typeof t.name === "string" &&
+      typeof t.isDefault === "boolean",
+  );
 export type ScheduleContactOption = Required<components["schemas"]["ScheduleContactOption"]>;
 export type ScheduleContactDetails = Required<components["schemas"]["ScheduleContactDetails"]>;
 export const isContactOptions = (v: unknown): v is ScheduleContactOption[] =>

@@ -120,4 +120,30 @@ class OperationReservationServiceTest {
     verify(operations, never()).bumpVersion(any(), any(), anyInt());
     verify(operations, never()).auditRequested(any(), any(), any(), any(), any());
   }
+
+  @Test void def005_theSystemMayReserveOnlyTheFirstJobAttemptWithNoActor() {
+    var result = service.reserveSystem(entity, item, 7, "QU-0040", hash);
+    verify(items, never()).lockActor(any());
+    verify(operations).insert(result.id(), entity, item, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, 1, "QU-0040", hash, null);
+    verify(operations).auditRequested(entity, item, null, result.id(), ExternalOperationRepository.Kind.VWORK_CREATE_JOB);
+  }
+
+  @Test void def005_theSystemAttemptKeepsTheStageAndOneAttemptChecks() {
+    when(operations.latest(entity, item, ExternalOperationRepository.Kind.VWORK_CREATE_JOB))
+        .thenReturn(Optional.of(new ExternalOperationRepository.Existing(OperationState.Status.FAILED, 1)));
+    assertThatThrownBy(() -> service.reserveSystem(entity, item, 7, "QU-0040", hash))
+        .isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.code()).isEqualTo("OPERATION_ALREADY_EXISTS"));
+    when(operations.latest(entity, item, ExternalOperationRepository.Kind.VWORK_CREATE_JOB)).thenReturn(Optional.empty());
+    when(items.lockItem(entity, item)).thenReturn(Optional.of(new WorkItemRepository.Item(item, entity, WorkItemStage.QUOTED, actor, null, null, 7)));
+    assertThatThrownBy(() -> service.reserveSystem(entity, item, 7, "QU-0040", hash)).isInstanceOf(ApiFailure.class);
+    verify(operations, never()).insert(any(), any(), any(), any(), anyInt(), any(), any(), any());
+  }
+
+  @Test void def005_aPersonsReservationAndRetryStillNeedAUser() {
+    assertThatThrownBy(() -> service.reserve(null, entity, item, 7, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, "J-1", hash))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.retry(null, entity, item, 7, ExternalOperationRepository.Kind.VWORK_CREATE_JOB, UUID.randomUUID(), "J-1", hash))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(operations, never()).insert(any(), any(), any(), any(), anyInt(), any(), any(), any());
+  }
 }

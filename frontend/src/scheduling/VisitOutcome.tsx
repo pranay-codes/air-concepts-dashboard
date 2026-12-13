@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { VisitAssessment } from "./contracts";
+import type { ScheduleVworkTemplate, VisitAssessment } from "./contracts";
 import { outcomeLabels } from "../servicerequests/text";
 import "../servicerequests/serviceRequests.css";
 
@@ -13,16 +13,31 @@ export function assessmentProblem(value: VisitAssessment): string | null {
   return null;
 }
 
+/** DEF-005: the job type to send, only with "Quote needed": the person's choice, else the entity default. */
+export function chosenTemplate(
+  value: VisitAssessment,
+  templates: ScheduleVworkTemplate[] | null | undefined,
+): string | undefined {
+  if (value.outcome !== "QUOTE_NEEDED" || !templates?.length) return undefined;
+  if (value.vworkTemplateRef && templates.some((t) => t.id === value.vworkTemplateRef))
+    return value.vworkTemplateRef;
+  return templates.find((t) => t.isDefault)?.id;
+}
+
 export function VisitOutcome({
   value,
   disabled,
+  templates,
   onChange,
 }: {
   value: VisitAssessment;
   disabled: boolean;
+  /** The entity's vWork templates; empty or missing hides the job type. */
+  templates?: ScheduleVworkTemplate[] | null;
   onChange(value: VisitAssessment): void;
 }) {
   const id = useId();
+  const jobType = chosenTemplate(value, templates);
   return (
     <fieldset
       className="request-outcome"
@@ -55,6 +70,31 @@ export function VisitOutcome({
           onChange={(event) => onChange({ ...value, findings: event.target.value })}
         />
       </div>
+      {value.outcome === "QUOTE_NEEDED" && templates?.length ? (
+        <div className="request-field">
+          <label htmlFor={`${id}-job-type`}>vWork job type</label>
+          <select
+            id={`${id}-job-type`}
+            value={jobType ?? ""}
+            aria-describedby={`${id}-job-type-help`}
+            onChange={(event) =>
+              onChange({ ...value, vworkTemplateRef: event.target.value || undefined })
+            }
+          >
+            {jobType ? null : <option value="">Choose a job type</option>}
+            {templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+                {template.isDefault ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+          <p id={`${id}-job-type-help`} className="supporting">
+            When the quote is accepted, the vWork job is created from this template with these
+            findings and the appointment notes.
+          </p>
+        </div>
+      ) : null}
       <label>
         <input
           type="checkbox"

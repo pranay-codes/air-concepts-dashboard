@@ -91,6 +91,35 @@ class SchedulingPersistenceTest {
       assertThat(save(blockedId,draft(entity,start,List.of(STAFF),STAFF,blocked.acknowledgement(),-1)).saved()).isTrue();
     } finally {executor.shutdownNow();}
   }
+  @Test void def006_onlyTheEarliestActivePeriodIsSentAndItsResultKeepsTheVersion() {
+    UUID job=UUID.randomUUID();jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,customer_name,description,vwork_status,fetched_at) values (?,?,?,'Customer','Service','ASSIGNED',now())",job,A,"def6-"+job);
+    UUID first=UUID.randomUUID(),later=UUID.randomUUID();Instant start=NOW.plusSeconds(1500000);
+    save(later,new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",start.plusSeconds(86400),start.plusSeconds(90000),List.of(STAFF),null,-1,null));
+    save(first,new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",start,start.plusSeconds(7200),List.of(STAFF),null,-1,null));
+    var repo=new ScheduleRepository(jdbc);
+    var target=repo.pushTarget(job).orElseThrow();
+    assertThat(target.entryId()).isEqualTo(first);
+    assertThat(target.vworkJobId()).isEqualTo("def6-"+job);
+    assertThat(target.jobClosed()).isFalse();
+    tx.executeWithoutResult(s->repo.syncResult(job,target,"SYNCED",null));
+    var sent=repo.find(first).orElseThrow();var notSent=repo.find(later).orElseThrow();
+    assertThat(sent.syncStatus()).isEqualTo("SYNCED");assertThat(sent.lastSyncedAt()).isNotNull();assertThat(sent.version()).isZero();
+    assertThat(notSent.syncStatus()).isEqualTo("FAILED");assertThat(notSent.syncError()).isEqualTo("VWORK_LATER_PERIOD_NOT_SENT");
+    // A result for a time that has since changed is not recorded against the period.
+    jdbc.update("update public.schedule_entries set starts_at=starts_at+interval '1 hour',ends_at=ends_at+interval '1 hour' where id=?",first);
+    tx.executeWithoutResult(s->repo.syncResult(job,target,"FAILED","VWORK_UNAVAILABLE"));
+    assertThat(repo.find(first).orElseThrow().syncStatus()).isEqualTo("SYNCED");
+    tx.execute(s->service.cancel(DIRECTOR,first,0));
+    assertThat(repo.pushTarget(job).orElseThrow().entryId()).isEqualTo(later);
+  }
+  @Test void def005_theJobTypeIsStoredOnlyForAQuoteNeededVisit() {
+    UUID id=UUID.randomUUID();Instant start=NOW.plusSeconds(2500000);
+    save(id,draft(A,start,List.of(STAFF),STAFF,null,-1));
+    assertThatThrownBy(()->jdbc.update("update public.schedule_entries set vwork_template_ref='12' where id=?",id)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    jdbc.update("update public.schedule_entries set outcome='QUOTE_NEEDED',findings='x',vwork_template_ref='12' where id=?",id);
+    assertThat(new ScheduleRepository(jdbc).find(id).orElseThrow().vworkTemplateRef()).isEqualTo("12");
+    assertThatThrownBy(()->jdbc.update("update public.schedule_entries set vwork_template_ref='abc' where id=?",id)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+  }
   @Test void ac06_08_09_20_jobPeriodsKeepOneWorkerAndNeverChangeBilling() {
     UUID job=UUID.randomUUID();jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,customer_name,description,vwork_status,fetched_at) values (?,?,?,'Customer','Service','ASSIGNED',now())",job,A,"job-"+job);
     var ids=new ArrayList<UUID>();
@@ -98,7 +127,9 @@ class SchedulingPersistenceTest {
       UUID id=UUID.randomUUID();ids.add(id);Instant start=NOW.plusSeconds(200000+day*86400);
       var d=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",start,start.plusSeconds(3600),List.of(STAFF),null,-1,null);
       var saved=save(id,d).entry();
-      assertThat(saved.syncError()).isEqualTo("VWORK_SCHEDULING_UNSUPPORTED");
+      // DEF-006: a saved work period waits for the vWork push instead of being marked unsupported.
+      assertThat(saved.syncStatus()).isEqualTo("PENDING");
+      assertThat(saved.syncError()).isNull();
       assertThat(saved.jobStatus()).isEqualTo("ASSIGNED");
       assertThat(saved.customerName()).isEqualTo("Customer");
       assertThat(saved.description()).isEqualTo("Service");

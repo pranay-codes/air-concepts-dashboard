@@ -328,6 +328,18 @@ class ServiceRequestServiceTest {
     assertThat(service.get(finance, id).quotes().get(0).total()).isEqualTo("100.00");
   }
 
+  @Test void def004_standardUsersSeeTheQuoteNumberButNoXeroLink() {
+    existing("QUOTE_OUT", 0);
+    var xeroQuote = UUID.randomUUID();
+    when(repo.quotes(entity, id)).thenReturn(List.of(new ServiceRequestRepository.Quote(UUID.randomUUID(), "QU-0040", "ACCEPTED",
+        "TO_SCHEDULE", LocalDate.of(2026, 12, 26), null, null, "100.00", "NZD", xeroQuote)));
+    var hidden = service.get(standard, id).quotes().get(0);
+    assertThat(hidden.quoteNumber()).isEqualTo("QU-0040");
+    assertThat(hidden.xeroUrl()).isNull();
+    assertThat(service.get(finance, id).quotes().get(0).xeroUrl()).isEqualTo("https://go.xero.com/app/quotes/view/" + xeroQuote);
+    assertThat(service.get(director, id).quotes().get(0).xeroUrl()).isEqualTo("https://go.xero.com/app/quotes/view/" + xeroQuote);
+  }
+
   @Test void srFr08_capabilitiesFollowTheRoleAndStatus() {
     existing("NEW", 0);
     var view = service.get(standard, id).capabilities();

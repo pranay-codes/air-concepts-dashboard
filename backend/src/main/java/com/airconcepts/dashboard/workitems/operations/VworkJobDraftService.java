@@ -35,20 +35,28 @@ public class VworkJobDraftService {
     this.contexts=contexts; this.connections=connections; this.quotes=quotes; this.contacts=contacts;
   }
   public Draft draft(CurrentUser user, UUID entity, UUID item) {
-    var context = contexts.load(user, entity, item);
-    var access = connections.authorisedAccess(user, entity);
+    return build(entity, item, () -> contexts.load(user, entity, item), () -> connections.authorisedAccess(user, entity));
+  }
+  /** DEF-005: the same price-free draft for the system's automatic job, read with the entity's own Xero connection. */
+  public Draft systemDraft(UUID entity, UUID item) {
+    return build(entity, item, () -> contexts.loadSystem(entity, item), () -> connections.systemAccess(entity));
+  }
+  private Draft build(UUID entity, UUID item, java.util.function.Supplier<VworkJobDraftContext.Context> load,
+      java.util.function.Supplier<TenantAccess> authorise) {
+    var context = load.get();
+    var access = authorise.get();
     XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
     var quote = quotes.detail(access, context.quoteId());
     if (quote.status() != XeroQuoteClient.Status.ACCEPTED) throw changed();
     XeroContactClient.Contact contact = null;
     if (quote.contactId() != null) {
-      var current = sameAccess(access, connections.authorisedAccess(user, entity));
+      var current = sameAccess(access, authorise.get());
       XeroScopes.require(current.grantedScopes(), XeroScopes.CONTACTS_READ);
       contact = contacts.detail(current, quote.contactId());
     }
-    var finalAccess = sameAccess(access, connections.authorisedAccess(user, entity));
+    var finalAccess = sameAccess(access, authorise.get());
     if (quote.contactId() != null) XeroScopes.require(finalAccess.grantedScopes(), XeroScopes.CONTACTS_READ);
-    if (!context.equals(contexts.load(user, entity, item))) throw changed();
+    if (!context.equals(load.get())) throw changed();
     var scope = quote.lines() == null ? List.<VworkClient.ScopeLine>of() : quote.lines().stream()
         .filter(Objects::nonNull).map(line -> new VworkClient.ScopeLine(line.description(),
             line.quantity() == null ? null : line.quantity().stripTrailingZeros().toPlainString())).toList();

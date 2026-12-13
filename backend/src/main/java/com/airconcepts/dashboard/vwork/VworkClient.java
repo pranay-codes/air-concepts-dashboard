@@ -101,4 +101,11 @@ public interface VworkClient {
   default void addNote(VworkCredential credential, String jobId, String body) {
     throw new UnsupportedOperationException("This vWork provider cannot add notes");
   }
+  /**
+   * DEF-006: sets an existing job's planned start and planned duration (seconds) with the documented job update, without
+   * sending a worker (docs/spikes/scheduling-vwork-planned-start.md).
+   */
+  default void updatePlannedTime(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds) {
+    throw new UnsupportedOperationException("This vWork provider cannot update planned times");
+  }
 }

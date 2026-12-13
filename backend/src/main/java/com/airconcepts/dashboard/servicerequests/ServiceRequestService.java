@@ -319,7 +319,7 @@ public class ServiceRequestService {
     var quotes = repo.quotes(row.entityId(), row.id()).stream().map(q -> new ServiceRequestQuote(q.id(), q.quoteNumber(),
         q.xeroStatus(), q.stage(), q.expiry(),
         "QUOTED".equals(q.stage()) && "SENT".equals(q.xeroStatus()) && q.expiry() != null && q.expiry().isBefore(today),
-        q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null, links.xeroQuote(q.xeroQuoteId()))).toList();
+        q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null, links.xeroQuote(q.xeroQuoteId(), user.role()))).toList();
     var contact = row.xeroContactId() == null ? null
         : new ServiceRequestContact(row.xeroContactId(), row.contactName(), links.xeroContact(row.shortCode(), row.xeroContactId()));
     var history = row.xeroContactId() == null ? List.<ServiceRequestHistoryItem>of()

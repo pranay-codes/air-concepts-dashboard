@@ -1347,6 +1347,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scheduling/vwork-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the entity's vWork templates offered as the job type when a visit needs a quote */
+        get: operations["listScheduleVworkTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scheduling/preparation-tasks": {
         parameters: {
             query?: never;
@@ -2031,6 +2048,7 @@ export interface components {
             outcome?: string;
             findings?: string;
             chargeable?: boolean;
+            vworkTemplateRef?: string;
         };
         ScheduleSave: {
             saved?: boolean;
@@ -2256,6 +2274,7 @@ export interface components {
             outcome?: string;
             findings?: string;
             chargeable?: boolean;
+            vworkTemplateRef?: string;
         };
         Resolve: {
             /** Format: uuid */
@@ -3096,6 +3115,11 @@ export interface components {
             id?: string;
             name?: string;
             active?: boolean;
+        };
+        ScheduleVworkTemplate: {
+            id?: string;
+            name?: string;
+            isDefault?: boolean;
         };
         PreparationTask: {
             /** Format: uuid */
@@ -5893,6 +5917,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleCalendar"];
+                };
+            };
+        };
+    };
+    listScheduleVworkTemplates: {
+        parameters: {
+            query: {
+                entityId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleVworkTemplate"][];
                 };
             };
         };

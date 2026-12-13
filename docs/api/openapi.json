@@ -3934,6 +3934,40 @@
         } ]
       }
     },
+    "/api/v1/scheduling/vwork-templates" : {
+      "get" : {
+        "tags" : [ "scheduling-controller" ],
+        "summary" : "List the entity's vWork templates offered as the job type when a visit needs a quote",
+        "operationId" : "listScheduleVworkTemplates",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleVworkTemplate"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/scheduling/preparation-tasks" : {
       "get" : {
         "tags" : [ "scheduling-controller" ],
@@ -5829,6 +5863,9 @@
           },
           "chargeable" : {
             "type" : "boolean"
+          },
+          "vworkTemplateRef" : {
+            "type" : "string"
           }
         }
       },
@@ -6432,6 +6469,11 @@
           },
           "chargeable" : {
             "type" : "boolean"
+          },
+          "vworkTemplateRef" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
           }
         }
       },
@@ -8724,6 +8766,20 @@
             "type" : "string"
           },
           "active" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ScheduleVworkTemplate" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "isDefault" : {
             "type" : "boolean"
           }
         }

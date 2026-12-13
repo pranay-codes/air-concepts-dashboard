@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import type { Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import type { ScheduleEntry } from "./contracts";
-import { ScheduleForm, type ScheduleSelection } from "./ScheduleForm";
+import { ScheduleForm, syncMessage, type ScheduleSelection } from "./ScheduleForm";
 import { canEdit } from "./calendarModel";
 
 const entry: ScheduleEntry = {
@@ -39,9 +39,14 @@ const entry: ScheduleEntry = {
 };
 
 const director: Profile = { subject: "me", role: "DIRECTOR", displayName: "Me" };
+const templates = [
+  { id: "101", name: "Install", isDefault: true },
+  { id: "202", name: "Repair", isDefault: false },
+];
 
-function show(selection: ScheduleSelection, profile: Profile = director) {
+function show(selection: ScheduleSelection, profile: Profile = director, jobTypes = templates) {
   const api = {
+    scheduleVworkTemplates: vi.fn().mockResolvedValue(jobTypes),
     scheduleCalendar: vi.fn().mockResolvedValue({ entries: [], employees: [], truncated: false }),
     scheduleAction: vi.fn().mockResolvedValue({}),
     saveSchedule: vi.fn().mockResolvedValue({ saved: true, entry, conflicts: [] }),
@@ -284,4 +289,75 @@ test("SR-FR-12 an operational job does not offer service requests", () => {
   expect(
     screen.queryByRole("combobox", { name: "Search service requests" }),
   ).not.toBeInTheDocument();
+});
+
+test("DEF-005 a visit that needs a quote chooses the vWork job type, defaulting to the entity default", async () => {
+  const api = show(existing);
+  expect(screen.queryByLabelText("vWork job type")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  const select = await screen.findByLabelText("vWork job type");
+  expect(api.scheduleVworkTemplates).toHaveBeenCalledWith("a", expect.any(AbortSignal));
+  expect(select).toHaveValue("101");
+  expect(screen.getByRole("option", { name: "Install (default)" })).toBeInTheDocument();
+  fireEvent.change(select, { target: { value: "202" } });
+  fireEvent.change(screen.getByLabelText("What did you find?"), {
+    target: { value: "Outside unit motor isn't working" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  await waitFor(() =>
+    expect(api.scheduleAction).toHaveBeenCalledWith("v1", "complete", 1, undefined, {
+      outcome: "QUOTE_NEEDED",
+      findings: "Outside unit motor isn't working",
+      chargeable: false,
+      vworkTemplateRef: "202",
+    }),
+  );
+});
+
+test("DEF-005 the default job type is sent when the person does not change it", async () => {
+  const api = show(existing);
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  await screen.findByLabelText("vWork job type");
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
+  expect(api.scheduleAction.mock.calls[0]?.[4]).toMatchObject({ vworkTemplateRef: "101" });
+});
+
+test("DEF-005 other outcomes, or an entity without templates, send no job type", async () => {
+  const api = show(existing, director, []);
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  await waitFor(() => expect(api.scheduleVworkTemplates).toHaveBeenCalled());
+  expect(screen.queryByLabelText("vWork job type")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Fuse" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
+  expect(api.scheduleAction.mock.calls[0]?.[4]?.vworkTemplateRef).toBeUndefined();
+});
+
+test("DEF-004 a Standard User sees the linked quote number without a Xero link", () => {
+  const quoted = { ...entry, status: "QUOTED", quoteNumber: "QU-0040", xeroQuoteId: "q1" };
+  const standard: Profile = { subject: "me", role: "STANDARD_USER", displayName: "Me" };
+  show({ id: "v1", entry: quoted, day: "2099-12-11" }, standard);
+  expect(screen.getByText("Linked quote QU-0040")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Xero quote/ })).not.toBeInTheDocument();
+});
+
+test("DEF-004 a Director still gets the Xero quote link", () => {
+  const quoted = { ...entry, status: "QUOTED", quoteNumber: "QU-0040", xeroQuoteId: "q1" };
+  show({ id: "v1", entry: quoted, day: "2099-12-11" });
+  expect(screen.getByRole("link", { name: "Open linked Xero quote QU-0040" })).toHaveAttribute(
+    "href",
+    "https://go.xero.com/app/quotes/view/q1",
+  );
+});
+
+test("DEF-006 the vWork result of a work period is explained", () => {
+  expect(syncMessage("SYNCED", null)).toMatch(/planned start and duration updated/);
+  expect(syncMessage("FAILED", "VWORK_LATER_PERIOD_NOT_SENT")).toMatch(
+    /only the job's first work period/,
+  );
+  expect(syncMessage("FAILED", "VWORK_UNAVAILABLE")).toMatch(/could not be reached/);
+  expect(syncMessage("FAILED", "VWORK_SCHEDULE_REJECTED")).toMatch(/rejected/);
 });

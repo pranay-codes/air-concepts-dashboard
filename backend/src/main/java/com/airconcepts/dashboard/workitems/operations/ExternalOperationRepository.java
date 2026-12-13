@@ -58,8 +58,8 @@ public class ExternalOperationRepository {
     };
     jdbc.update("""
         insert into public.work_item_events(entity_id,work_item_id,actor_id,source,event_type,after)
-        values (?,?,?,'USER',?,jsonb_build_object('operationId',cast(? as uuid),'kind',cast(? as text)))
-        """, entity, item, actor, event, operation, kind.name());
+        values (?,?,?,?,?,jsonb_build_object('operationId',cast(? as uuid),'kind',cast(? as text)))
+        """, entity, item, actor, actor == null ? "SYSTEM" : "USER", event, operation, kind.name());
   }
 
   public Optional<Locked> lockOperation(UUID entity, UUID item, UUID operation) {

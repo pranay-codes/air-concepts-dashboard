@@ -137,7 +137,8 @@ public class VworkJobQueries {
     UUID workItem = rs.getObject("work_item_id", UUID.class);
     var quote = workItem == null ? null : new VworkJobViews.Quote(workItem, rs.getObject("xero_quote_id", UUID.class),
         rs.getString("quote_number"), rs.getString("xero_quote_status"), rs.getString("work_stage"),
-        links.xeroQuote(rs.getObject("xero_quote_id", UUID.class)));
+        // DEF-004: a Standard User (masked) sees the quote number without a Xero link.
+        masked ? null : links.xeroQuote(rs.getObject("xero_quote_id", UUID.class)));
     UUID invoiceId = rs.getObject("xero_invoice_id", UUID.class);
     var invoice = invoiceId == null ? null : new VworkJobViews.Invoice(invoiceId, rs.getString("invoice_number"), rs.getString("invoice_status"),
         rs.getObject("invoice_sent", Boolean.class), masked ? null : plain(rs, "invoice_total"), masked ? null : plain(rs, "invoice_amount_due"),
