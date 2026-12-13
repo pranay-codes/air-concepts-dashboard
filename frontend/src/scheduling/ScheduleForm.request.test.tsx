@@ -291,13 +291,13 @@ test("SR-FR-12 an operational job does not offer service requests", () => {
   ).not.toBeInTheDocument();
 });
 
-test("DEF-005 a visit that needs a quote chooses the vWork job type, defaulting to the entity default", async () => {
+test("DEF-005 a visit that needs a quote chooses the vWork job type", async () => {
   const api = show(existing);
   expect(screen.queryByLabelText("vWork job type")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
   const select = await screen.findByLabelText("vWork job type");
   expect(api.scheduleVworkTemplates).toHaveBeenCalledWith("a", expect.any(AbortSignal));
-  expect(select).toHaveValue("101");
+  expect(select).toHaveValue("");
   expect(screen.getByRole("option", { name: "Install (default)" })).toBeInTheDocument();
   fireEvent.change(select, { target: { value: "202" } });
   fireEvent.change(screen.getByLabelText("What did you find?"), {
@@ -314,21 +314,56 @@ test("DEF-005 a visit that needs a quote chooses the vWork job type, defaulting 
   );
 });
 
-test("DEF-005 the default job type is sent when the person does not change it", async () => {
+test("DEF-005 the selected default job type is sent", async () => {
   const api = show(existing);
   fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
-  await screen.findByLabelText("vWork job type");
+  fireEvent.change(await screen.findByLabelText("vWork job type"), { target: { value: "101" } });
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
   fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
   await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
   expect(api.scheduleAction.mock.calls[0]?.[4]).toMatchObject({ vworkTemplateRef: "101" });
 });
 
+test("DEF-005 a standard user must select a template before completing a quote visit", async () => {
+  const api = show(existing, { subject: "me", role: "STANDARD_USER", displayName: "Me" });
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  await screen.findByRole("option", { name: "Repair" });
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  expect(
+    screen.getByText("Choose a vWork job type before completing the visit."),
+  ).toBeInTheDocument();
+  expect(api.scheduleAction).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("vWork job type"), { target: { value: "202" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
+  expect(api.scheduleAction.mock.calls[0]?.[4]).toMatchObject({ vworkTemplateRef: "202" });
+});
+
+test("DEF-005 template lookup failure is visible and can be retried", async () => {
+  const api = show(existing);
+  api.scheduleVworkTemplates.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("option", { name: "Repair" })).toBeInTheDocument();
+});
+
+test("DEF-005 a visit can complete with a manual recovery warning when templates cannot load", async () => {
+  const api = show(existing);
+  api.scheduleVworkTemplates.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  await screen.findByText(/job may need to be created manually/);
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
+  expect(api.scheduleAction.mock.calls[0]?.[4]?.vworkTemplateRef).toBeUndefined();
+});
+
 test("DEF-005 other outcomes, or an entity without templates, send no job type", async () => {
   const api = show(existing, director, []);
   fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
   await waitFor(() => expect(api.scheduleVworkTemplates).toHaveBeenCalled());
-  expect(screen.queryByLabelText("vWork job type")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("vWork job type")).toBeDisabled();
   fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Fuse" } });
   fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));

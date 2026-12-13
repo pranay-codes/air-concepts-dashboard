@@ -52,8 +52,8 @@ All endpoints are authenticated, enforce service-side permissions and return `Ca
 | `GET /api/v1/scheduling/{id}` | Entry details |
 | `PUT /api/v1/scheduling/{id}` | Create (`version=-1`) or edit; exact conflict acknowledgement |
 | `GET /api/v1/scheduling/choices?type=JOBS|UNSCHEDULED|QUOTES&entityId=...&search=...&page=1` | Local search; quotes require an entity, job queues can span all connected entities |
-| `POST /api/v1/scheduling/{id}/complete` | Atomic visit completion/task creation; a visit on a service request also takes `outcome`, `findings` and `chargeable`, and with `QUOTE_NEEDED` an optional `vworkTemplateRef` (an entity template) for the automatic vWork job (DEF-005) |
-| `GET /api/v1/scheduling/vwork-templates?entityId=...` | The entity's assigned vWork templates, named from vWork when it can be read, offered as the job type (DEF-005) |
+| `POST /api/v1/scheduling/{id}/complete` | Atomic visit completion/task creation; a visit on a service request also takes `outcome`, `findings` and `chargeable`, and with `QUOTE_NEEDED` the selected `vworkTemplateRef` for the automatic vWork job (DEF-005). The API validates a supplied template against vWork. |
+| `GET /api/v1/scheduling/vwork-templates?entityId=...` | All available vWork templates, with the entity default marked when configured (DEF-005). Provider failures are reported rather than treated as an empty list. |
 | `POST /api/v1/scheduling/{id}/quote` | Same-entity quote link/task completion |
 | `POST /api/v1/scheduling/{id}/cancel` | Commitment cancellation; no job/billing mutation |
 | `GET /api/v1/scheduling/preparation-tasks` | Current employee's outstanding My Work tasks |

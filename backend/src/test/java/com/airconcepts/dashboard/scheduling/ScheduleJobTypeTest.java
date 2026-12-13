@@ -53,9 +53,9 @@ class ScheduleJobTypeTest {
     verify(repo, never()).workflow(any(), any(), any(), anyInt());
   }
 
-  @Test void def005_aTemplateNotAssignedToTheEntityIsRejected() {
-    assertThatThrownBy(() -> service.complete(director, id, 0, "QUOTE_NEEDED", "Motor failed", false, "999"))
-        .hasMessageContaining("assigned to this entity");
+  @Test void def005_anInvalidTemplateIdentifierIsRejected() {
+    assertThatThrownBy(() -> service.complete(director, id, 0, "QUOTE_NEEDED", "Motor failed", false, "not-a-template"))
+        .hasMessageContaining("available vWork job type");
     verify(repo, never()).assessment(any(), any(), any(), anyBoolean(), any());
     verify(repo, never()).workflow(any(), any(), any(), anyInt());
   }
@@ -65,12 +65,20 @@ class ScheduleJobTypeTest {
     verify(repo).assessment(id, "QUOTE_NEEDED", "Motor failed", false);
   }
 
-  @Test void def005_theTemplatesOfferedAreTheEntitysAssignedOnesNamedFromVwork() {
+  @Test void def005_providerFailureDoesNotPretendTheTemplateListIsAvailable() {
     var listed = service.vworkTemplates(director, entity,
         () -> List.of(new VworkClient.Template("101", "Install"), new VworkClient.Template("303", "Other entity")));
-    assertThat(listed).containsExactly(new ScheduleVworkTemplate("101", "Install", true), new ScheduleVworkTemplate("202", "Template 202", false));
-    var offline = service.vworkTemplates(director, entity, () -> { throw new IllegalStateException("vWork down"); });
-    assertThat(offline).extracting(ScheduleVworkTemplate::name).containsExactly("Template 101", "Template 202");
+    assertThat(listed).containsExactly(new ScheduleVworkTemplate("101", "Install", true), new ScheduleVworkTemplate("303", "Other entity", false));
+    assertThatThrownBy(() -> service.vworkTemplates(director, entity, () -> { throw new IllegalStateException("vWork down"); }))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test void def005_allProviderTemplatesAreOfferedToAnAuthorisedStandardUser() {
+    var standard = new CurrentUser(worker.toString(), Role.STANDARD_USER);
+    var listed = service.vworkTemplates(standard, entity,
+        () -> List.of(new VworkClient.Template("101", "Install"), new VworkClient.Template("303", "Repair")));
+    assertThat(listed).containsExactly(new ScheduleVworkTemplate("101", "Install", true),
+        new ScheduleVworkTemplate("303", "Repair", false));
   }
 
   @Test void def005_templatesForAnEntityTheUserCannotAccessAreRefused() {

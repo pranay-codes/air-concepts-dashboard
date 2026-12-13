@@ -123,8 +123,7 @@ public class ScheduleService {
     if (outcome!=null && Set.of("QUOTE_NEEDED","RESOLVED_ON_SITE").contains(outcome) && found.isEmpty()) invalid("Record what you found on the visit.");
     String template=vworkTemplateRef==null||vworkTemplateRef.isBlank()?null:vworkTemplateRef.strip();
     if (template!=null && !"QUOTE_NEEDED".equals(outcome)) invalid("Choose a vWork job type only when a quote is needed.");
-    if (template!=null && repo.templates(before.entityId()).stream().noneMatch(t->t.templateRef().equals(template)))
-      invalid("Choose a vWork job type assigned to this entity.");
+    if (template!=null && !template.matches("[0-9]{1,32}")) invalid("Choose an available vWork job type.");
     if (template!=null) repo.assessment(id,outcome,found,chargeable,template);
     else if (outcome!=null || chargeable || !found.isEmpty()) repo.assessment(id,outcome,found,chargeable);
     boolean quote=outcome==null || outcome.equals("QUOTE_NEEDED");
@@ -137,16 +136,15 @@ public class ScheduleService {
     repo.event(id,actor(user),"COMPLETED",before,after,null); changedRequest(after); return after;
   }
   /**
-   * DEF-005: the vWork templates assigned to an entity, named from the vWork template list when it can be read. Deliberately
+   * DEF-005: all available vWork templates, with the entity default marked when configured. Deliberately
    * not transactional: the provider is read outside any transaction.
    */
   public List<ScheduleVworkTemplate> vworkTemplates(CurrentUser user,UUID entity,java.util.function.Supplier<List<com.airconcepts.dashboard.vwork.VworkClient.Template>> provider) {
     access(user,entity);
     var assigned=repo.templates(entity);
-    if (assigned.isEmpty()) return List.of();
-    java.util.Map<String,String> names=new java.util.HashMap<>();
-    try { for (var t:provider.get()) names.put(t.id(),t.name()); } catch (RuntimeException unavailable) { /* fall back to template numbers */ }
-    return assigned.stream().map(t->new ScheduleVworkTemplate(t.templateRef(),names.getOrDefault(t.templateRef(),"Template "+t.templateRef()),t.isDefault())).toList();
+    var defaults=assigned.stream().filter(com.airconcepts.dashboard.vwork.VworkTemplatesRepository.Template::isDefault)
+        .map(com.airconcepts.dashboard.vwork.VworkTemplatesRepository.Template::templateRef).collect(java.util.stream.Collectors.toSet());
+    return provider.get().stream().map(t->new ScheduleVworkTemplate(t.id(),t.name(),defaults.contains(t.id()))).toList();
   }
   @Transactional
   public ScheduleEntry linkQuote(CurrentUser user,UUID id,int version,UUID quote) {

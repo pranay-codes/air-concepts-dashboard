@@ -92,9 +92,9 @@ public class AutomaticVworkJob implements AfterSync {
     return Optional.of(withNotes(request, notes(candidate)));
   }
 
-  /** The visit's choice when it is still assigned to the entity, else the entity default. */
+  /** Preserve the visit's choice; the create service checks it still exists at the provider. */
   static String template(List<VworkTemplatesRepository.Template> assigned, String chosen) {
-    if (chosen != null && assigned.stream().anyMatch(t -> t.templateRef().equals(chosen))) return chosen;
+    if (chosen != null && !chosen.isBlank()) return chosen;
     return assigned.stream().filter(VworkTemplatesRepository.Template::isDefault).map(VworkTemplatesRepository.Template::templateRef)
         .findFirst().orElse(null);
   }
