@@ -169,8 +169,9 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
             description: "Operational service",
             externalJobId: "104",
             jobStatus: "ASSIGNED",
-            syncStatus: "FAILED",
-            syncError: "VWORK_SCHEDULING_UNSUPPORTED",
+            // DEF-006: the first work period's planned start is sent to the vWork job.
+            syncStatus: "SYNCED",
+            syncError: null,
           });
         state.entries = state.entries.filter((e) => e.id !== entry.id).concat(entry);
         result = { saved: true, entry, conflicts: [], acknowledgement: null };
@@ -316,14 +317,12 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
   await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toHaveCount(0);
   await expect(
-    page.locator(".schedule-event").filter({ hasText: "vWork failed" }).first(),
+    page.locator(".schedule-event").filter({ hasText: "vWork synced" }).first(),
   ).toBeVisible();
   expect(state.saves).toHaveLength(1);
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
   await expect(
-    page.getByText(
-      /Saved in the dashboard only.*Schedule this work period manually in vWork.*has not been sent/,
-    ),
+    page.getByText("vWork: planned start and duration updated on the job.", { exact: true }),
   ).toBeVisible();
 });
 
