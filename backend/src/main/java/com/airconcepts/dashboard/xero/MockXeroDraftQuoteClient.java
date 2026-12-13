@@ -15,7 +15,7 @@ public final class MockXeroDraftQuoteClient extends XeroDraftQuoteClient {
   @Override public UUID create(TenantAccess access, UUID contact, String reference, UUID operation) {
     XeroScopes.require(access.grantedScopes(),XeroScopes.INVOICES_WRITE);
     quotes.seed(access.tenantId(),new XeroQuoteClient.Quote(operation,"QU-"+operation.toString().substring(0,8),reference,
-        XeroQuoteClient.Status.DRAFT,contact,"Synthetic customer",LocalDate.now(clock),null,clock.instant(),BigDecimal.ZERO,
+        XeroQuoteClient.Status.DRAFT,contact,"Synthetic customer",com.airconcepts.dashboard.time.BusinessTime.today(clock),null,clock.instant(),BigDecimal.ZERO,
         "NZD",null,List.of()));
     return operation;
   }

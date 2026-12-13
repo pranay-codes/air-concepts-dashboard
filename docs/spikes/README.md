@@ -37,4 +37,4 @@ Scheduling worker/period API feasibility: [scheduling-vwork.md](scheduling-vwork
 | UC4 S4: writing `ExpectedPaymentDate` back to Xero — scope, endpoint, idempotency | partial (deferred, not in first delivery) | [uc4-xero-expected-date-writeback.md](uc4-xero-expected-date-writeback.md) |
 | UC4 S5: Apache POI populates, preserves and evaluates the client's forecast template | confirmed | [uc4-poi-template.md](uc4-poi-template.md) |
 | UC4 S6: Xero rate limits for a daily full-outstanding sync across N organisations | partial | [uc4-xero-rate-limits.md](uc4-xero-rate-limits.md) |
-| DEF-003: create a draft quote with no line items | partial (provider UAT outstanding) | [def-003-xero-draft-quote.md](def-003-xero-draft-quote.md) |
+| DEF-003: create a draft quote with no line items | partial (empty draft rejected by Xero on Test; corrected payload awaits UAT) | [def-003-xero-draft-quote.md](def-003-xero-draft-quote.md) |
