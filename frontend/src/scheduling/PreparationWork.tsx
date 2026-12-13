@@ -90,7 +90,7 @@ export function PreparationWork({
                 {task.draftQuoteError === "FINANCIAL_ADMIN_NOT_CONFIGURED"
                   ? "The draft could not be created because a Financial Admin is not configured for this entity. Ask a Director to set the finance owner, then prepare and link the quote in Xero."
                   : task.draftQuoteError === "XERO_QUOTE_REJECTED"
-                    ? "Xero rejected the empty draft quote. Create and link the quote in Xero."
+                    ? "Xero rejected the draft quote, so no quote was created. Create and link the quote in Xero."
                     : task.draftQuoteError === "XERO_RATE_LIMITED"
                       ? "Xero limited the request. Wait before preparing and linking the quote in Xero."
                       : "The draft could not be created. Check the customer contact and Xero connection, then prepare and link the quote in Xero."}
