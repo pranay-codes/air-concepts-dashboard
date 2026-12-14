@@ -686,7 +686,7 @@ export function ScheduleForm({
             {entry?.xeroQuoteId && profile.role !== "STANDARD_USER" ? (
               <p>
                 <a
-                  href={`https://go.xero.com/app/quotes/view/${encodeURIComponent(entry.xeroQuoteId)}`}
+                  href={`https://go.xero.com/app/quotes/edit/${encodeURIComponent(entry.xeroQuoteId)}`}
                   target="_blank"
                   rel="noreferrer"
                 >

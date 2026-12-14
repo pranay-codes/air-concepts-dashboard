@@ -97,7 +97,13 @@ public final class ServiceRequestViews {
       boolean expired, LocalDate followUpDate, ServiceRequestPerson owner, String total, String currency, String xeroUrl) {}
 
   public record ServiceRequestJob(UUID id, String vworkJobId, String reference, String vworkStatus, String invoicingStatus,
-      boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus) {}
+      boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus, String invoiceUrl) {
+
+    ServiceRequestJob withInvoiceUrl(String url) {
+      return new ServiceRequestJob(id, vworkJobId, reference, vworkStatus, invoicingStatus, scheduled, workerName,
+          invoiceNumber, invoiceStatus, url);
+    }
+  }
 
   public record ServiceRequestContact(UUID id, String name, String xeroUrl) {}
 

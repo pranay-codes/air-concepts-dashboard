@@ -70,7 +70,9 @@ The job is built as follows:
 
 The system makes one attempt per quote. Any item it cannot create stays with the manual Create vWork job action. This includes a quote with no template or incomplete details, a disabled creation switch, or a failed attempt.
 
-DEF-004: Standard Users see a quote's number but no "View in Xero" link, because they have no Xero quote access.
+DEF-004: Standard Users see a quote's number but no "Edit in Xero" link, because they have no Xero quote access.
+
+DEF-011, DEF-012: a request's quotes and invoices show **Edit in Xero** to a Director or Financial Admin. The edit address is unverified; see [the spike note](spikes/def-011-012-xero-edit-deeplinks.md).
 
 ### Creating a contact (off by default)
 

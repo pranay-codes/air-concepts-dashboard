@@ -128,6 +128,7 @@ test("SR-FR-05 SR-FR-17 SR-FR-19 lists linked records with the visit findings, a
         workerName: "Jay Example",
         invoiceNumber: "INV-7",
         invoiceStatus: "DRAFT",
+        invoiceUrl: null,
       },
     ],
   });
@@ -511,4 +512,54 @@ test("DEF-010 offers no delete without the permission", async () => {
   show({ ...detail, capabilities: { ...detail.capabilities, delete: false } });
   await loaded();
   expect(screen.queryByRole("button", { name: "Delete request" })).not.toBeInTheDocument();
+});
+
+const linkedQuote = {
+  id: "q1",
+  quoteNumber: "QU-0023",
+  xeroStatus: "SENT",
+  stage: "QUOTE_SENT",
+  expiryDate: null,
+  expired: false,
+  followUpDate: null,
+  owner: null,
+  total: "1200.00",
+  currency: "NZD",
+  xeroUrl: "https://go.xero.com/app/quotes/edit/x1",
+};
+const invoicedJob = {
+  id: "j1",
+  vworkJobId: "8001",
+  reference: "104",
+  vworkStatus: "completed",
+  invoicingStatus: "INVOICE_CREATED",
+  scheduled: true,
+  workerName: "Jay Example",
+  invoiceNumber: "INV-7",
+  invoiceStatus: "DRAFT",
+  invoiceUrl: "https://go.xero.com/app/invoicing/edit/i1",
+};
+
+test("DEF-012 the quote on a request opens in Xero for editing", async () => {
+  show({ ...detail, quotes: [linkedQuote] });
+  await loaded();
+  const link = screen.getByRole("link", { name: /Edit in Xero.*quote QU-0023/ });
+  expect(link).toHaveAttribute("href", linkedQuote.xeroUrl);
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(screen.queryByRole("link", { name: /View in Xero/ })).not.toBeInTheDocument();
+});
+
+test("DEF-011 the invoice on a request links to Xero when the server gives a link", async () => {
+  show({ ...detail, jobs: [invoicedJob] });
+  await loaded();
+  const link = screen.getByRole("link", { name: /Edit in Xero.*invoice INV-7/ });
+  expect(link).toHaveAttribute("href", invoicedJob.invoiceUrl);
+  expect(link).toHaveAttribute("target", "_blank");
+});
+
+test("DEF-011 shows the invoice number without a link when the server gives none", async () => {
+  show({ ...detail, jobs: [{ ...invoicedJob, invoiceUrl: null }] });
+  await loaded();
+  expect(screen.getByText(/INV-7/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Xero/ })).not.toBeInTheDocument();
 });

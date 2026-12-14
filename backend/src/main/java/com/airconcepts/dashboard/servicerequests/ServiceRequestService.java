@@ -359,10 +359,14 @@ public class ServiceRequestService {
     var today = today();
     boolean manager = ServiceRequestPolicy.manager(user);
     boolean edit = !row.closed() && (manager || serviceManager(user, row.entityId()));
+    var shortCode = repo.shortCode(row.entityId());
+    var invoiceIds = repo.currentInvoiceIds(row.entityId(), row.id());
+    var jobs = repo.jobs(row.entityId(), row.id()).stream()
+        .map(j -> j.withInvoiceUrl(links.xeroInvoice(shortCode, invoiceIds.get(j.id()), user.role()))).toList();
     var quotes = repo.quotes(row.entityId(), row.id()).stream().map(q -> new ServiceRequestQuote(q.id(), q.quoteNumber(),
         q.xeroStatus(), q.stage(), q.expiry(),
         "QUOTED".equals(q.stage()) && "SENT".equals(q.xeroStatus()) && q.expiry() != null && q.expiry().isBefore(today),
-        q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null, links.xeroQuote(q.xeroQuoteId(), user.role()))).toList();
+        q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null, links.xeroQuote(shortCode, q.xeroQuoteId(), user.role()))).toList();
     var contact = row.xeroContactId() == null ? null
         : new ServiceRequestContact(row.xeroContactId(), row.contactName(), links.xeroContact(row.shortCode(), row.xeroContactId()));
     var history = row.xeroContactId() == null ? List.<ServiceRequestHistoryItem>of()
@@ -370,7 +374,7 @@ public class ServiceRequestService {
     return new ServiceRequestDetail(summary(row, today), row.contactDetails(), row.notes(),
         ServiceRequestSource.valueOf(row.source()), row.equipmentNote(), row.preferredDate(), contact,
         row.closeReason() == null ? null : ServiceRequestCloseReason.valueOf(row.closeReason()), row.closingNote(), row.closedAt(),
-        repo.appointments(row.entityId(), row.id()), quotes, repo.jobs(row.entityId(), row.id()), history,
+        repo.appointments(row.entityId(), row.id()), quotes, jobs, history,
         new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(),
             contactCreation && manager && !row.closed() && row.xeroContactId() == null, manager), row.contactFields());
   }

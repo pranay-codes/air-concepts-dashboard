@@ -1,13 +1,15 @@
 package com.airconcepts.dashboard.vworkjobs;
 
+import com.airconcepts.dashboard.security.Role;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Deep links to the provider records. The Xero formats follow the deep-link pattern used by Xero's own developer tooling and
- * open in the user's current Xero organisation (the organisation short code is not stored); the vWork job URL comes from a
+ * Deep links to the provider records. Quote and invoice links open Xero's edit page (DEF-011, DEF-012); the path is inferred
+ * from Xero's published view links and is unverified (docs/spikes/def-011-012-xero-edit-deeplinks.md). Without an organisation
+ * short code they open in the user's current Xero organisation; the vWork job URL comes from a
  * template, because vWork documents no job URL format. Configuration defaults it to the web app's job page (DEF-007).
  */
 @Component
@@ -19,15 +21,27 @@ public class ExternalLinks {
     this.vworkTemplate = vworkTemplate == null || !vworkTemplate.startsWith("https://") || !vworkTemplate.contains("{id}") ? "" : vworkTemplate;
   }
   public static ExternalLinks withoutVwork() { return new ExternalLinks(""); }
-  public String xeroInvoice(UUID invoiceId) {
-    return invoiceId == null ? null : "https://go.xero.com/app/invoicing/view/" + invoiceId;
-  }
   public String xeroQuote(UUID quoteId) {
-    return quoteId == null ? null : "https://go.xero.com/app/quotes/view/" + quoteId;
+    return xeroEdit(null, "quotes", quoteId);
   }
   /** DEF-004: Standard users have no Xero quote access, so they are shown the quote number without a link. */
-  public String xeroQuote(UUID quoteId, com.airconcepts.dashboard.security.Role role) {
-    return role == com.airconcepts.dashboard.security.Role.STANDARD_USER ? null : xeroQuote(quoteId);
+  public String xeroQuote(UUID quoteId, Role role) {
+    return xeroQuote(null, quoteId, role);
+  }
+  public String xeroQuote(String shortCode, UUID quoteId, Role role) {
+    return role == Role.STANDARD_USER ? null : xeroEdit(shortCode, "quotes", quoteId);
+  }
+  /** DEF-011: only a Director or Financial Admin is offered the link to edit an invoice. */
+  public String xeroInvoice(UUID invoiceId, Role role) {
+    return xeroInvoice(null, invoiceId, role);
+  }
+  public String xeroInvoice(String shortCode, UUID invoiceId, Role role) {
+    return role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN ? xeroEdit(shortCode, "invoicing", invoiceId) : null;
+  }
+  private static String xeroEdit(String shortCode, String area, UUID id) {
+    if (id == null) return null;
+    String organisation = shortCode != null && SHORT_CODE.matcher(shortCode).matches() ? shortCode + "/" : "";
+    return "https://go.xero.com/app/" + organisation + area + "/edit/" + id;
   }
   /**
    * SR-FR-28: the documented contact link, which names the organisation by its short code so it cannot open another one.

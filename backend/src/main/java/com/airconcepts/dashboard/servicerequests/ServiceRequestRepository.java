@@ -619,7 +619,21 @@ public class ServiceRequestRepository {
         + JOB_COLUMNS + JOB_FROM + " where j.entity_id=? and j.service_request_id=? order by j.created_at,j.id",
         (r, n) -> new ServiceRequestJob(uuid(r, "id"), r.getString("vwork_job_id"), r.getString("reference"),
             r.getString("vwork_status"), r.getString("invoicing_status"), r.getBoolean("scheduled"), r.getString("worker_name"),
-            r.getString("invoice_number"), r.getString("paid_status")), entity, request);
+            r.getString("invoice_number"), r.getString("paid_status"), null), entity, request);
+  }
+
+  /**
+   * DEF-011: the Xero invoice of each of the request's jobs, by job ID. Only invoices of the organisation the entity is
+   * connected to now are returned (SR-INT-02).
+   */
+  public Map<UUID, UUID> currentInvoiceIds(UUID entity, UUID request) {
+    var result = new HashMap<UUID, UUID>();
+    jdbc.query("""
+        select j.id,j.xero_invoice_id from public.vwork_jobs j
+        join public.xero_entity_connections c on c.entity_id=j.entity_id and c.tenant_id=j.invoice_tenant_id
+        where j.entity_id=? and j.service_request_id=? and j.xero_invoice_id is not null
+        """, r -> { result.put(uuid(r, "id"), uuid(r, "xero_invoice_id")); }, entity, request);
+    return result;
   }
 
   /** Other requests for the same Xero contact in the same entity (SR-FR-25). */

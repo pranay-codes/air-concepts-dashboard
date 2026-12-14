@@ -97,6 +97,8 @@ export type LinkedJob = {
   workerName: string | null;
   invoiceNumber: string | null;
   invoiceStatus: string | null;
+  /** Given only to a Director or Financial Admin (DEF-011). */
+  invoiceUrl: string | null;
 };
 export type RequestContact = { id: string; name: string | null; xeroUrl: string | null };
 export type HistoryItem = {
