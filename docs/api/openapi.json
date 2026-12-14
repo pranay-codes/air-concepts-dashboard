@@ -5900,6 +5900,9 @@
           },
           "vworkTemplateRef" : {
             "type" : "string"
+          },
+          "jobReference" : {
+            "type" : "string"
           }
         }
       },

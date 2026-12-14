@@ -19,7 +19,7 @@ import {
   conflictingEntryIds,
   type CalendarView,
 } from "./calendarModel";
-import type { ScheduleChoice, ScheduleEntry } from "./contracts";
+import { jobLabel, type ScheduleChoice, type ScheduleEntry } from "./contracts";
 import { ScheduleForm, type ScheduleSelection } from "./ScheduleForm";
 import { ScheduleSearch } from "./ScheduleSearch";
 import { ScheduleRequestQueue } from "./ScheduleRequestQueue";
@@ -152,7 +152,7 @@ export default function Scheduling({
       job: {
         id: entry.jobId,
         entityId: entry.entityId,
-        label: entry.externalJobId,
+        label: jobLabel(entry) ?? entry.externalJobId,
         customerName: entry.customerName,
         description: entry.description,
         schedulingStatus: "Scheduled",
@@ -333,7 +333,7 @@ export default function Scheduling({
           <strong>
             {entry.kind === "QUOTING" ? "Quoting" : "Job"} ·{" "}
             {entry.externalJobId
-              ? `${entry.externalJobId} · ${entry.customerName}`
+              ? `${jobLabel(entry)} · ${entry.customerName}`
               : entry.customerName}
           </strong>
           <span className="schedule-event-time">

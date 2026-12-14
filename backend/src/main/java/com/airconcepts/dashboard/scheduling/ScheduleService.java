@@ -173,7 +173,7 @@ public class ScheduleService {
     repo.cancelQueuedDraftQuote(id);
     SchedulePolicy.edit(user,before.startsAt(),before.employeeIds(),before.startsAt(),before.employeeIds(),clock.instant(),serviceManager(user,before.entityId()));
     if (before.status().equals("CANCELLED")) return before;
-    if (before.status().equals("COMPLETED")) invalid("A completed visit cannot be cancelled. Its findings are retained.");
+    if (before.status().equals("COMPLETED")) invalid(before.kind().equals("OPERATIONAL")?"This work period's vWork job is completed, so it cannot be cancelled.":"A completed visit cannot be cancelled. Its findings are retained.");
     if (before.status().equals("QUOTED")) invalid("A quoted appointment cannot be cancelled. Its linked quote is retained.");
     if (before.version()!=version) changed();
     var after=repo.workflow(id,"CANCELLED",null,version);

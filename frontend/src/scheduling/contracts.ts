@@ -22,6 +22,7 @@ export type ScheduleEntry = Omit<
   | "findings"
   | "chargeable"
   | "vworkTemplateRef"
+  | "jobReference"
 > & {
   jobId: string | null;
   externalJobId: string | null;
@@ -42,7 +43,11 @@ export type ScheduleEntry = Omit<
   findings?: string | null;
   chargeable?: boolean;
   vworkTemplateRef?: string | null;
+  /** DEF-008: the job's vWork third-party ID, shown in place of its vWork ID when it has one. */
+  jobReference?: string | null;
 };
+/** DEF-008: what a person calls the job: its third-party ID, else its vWork job ID. */
+export const jobLabel = (entry: ScheduleEntry) => entry.jobReference || entry.externalJobId;
 export type ScheduleDraft = Omit<
   components["schemas"]["ScheduleDraft"],
   "jobId" | "responsibleId" | "acknowledgement" | "xeroContactId" | "serviceRequestId"
