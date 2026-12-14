@@ -55,7 +55,7 @@ public class MyWorkService {
         left join public.staff_users owner on owner.id=w.owner_id
         where w.dashboard_removed_at is null and w.dashboard_archived_at is null
           and w.stage in ('QUOTED','TO_SCHEDULE') and (cast(? as uuid) is null or w.entity_id=?)
-          and (w.owner_id=? or (w.service_request_id is null and (?=s.default_owner_id or ?=s.service_manager_id or ? in ('DIRECTOR','FINANCIAL_ADMIN')))
+          and (w.owner_id=? or (w.owner_id is null and w.service_request_id is null and (?=s.default_owner_id or ?=s.service_manager_id or ? in ('DIRECTOR','FINANCIAL_ADMIN')))
             or (cardinality(w.attention_codes)>0 and
             (?='DIRECTOR' or (w.owner_id is null and (?=s.default_owner_id or ?=s.service_manager_id)))))
         order by case when w.owner_id=? then 0 when cardinality(w.attention_codes)>0 then 1 else 2 end,w.stage_entered_at,w.id limit 501
@@ -85,9 +85,9 @@ public class MyWorkService {
     if (item.stage() == WorkItemStage.CLOSED || item.stage() == WorkItemStage.JOB_CREATED) return Bucket.IGNORE;
     boolean owner = actor.equals(item.owner());
     if (!item.attention().isEmpty())
-      return owner || role == Role.DIRECTOR || (item.unlinked() && (item.designated() || role == Role.FINANCIAL_ADMIN))
+      return owner || role == Role.DIRECTOR || (item.owner() == null && item.unlinked() && (item.designated() || role == Role.FINANCIAL_ADMIN))
           || (item.owner() == null && item.designated()) ? Bucket.ATTENTION : Bucket.IGNORE;
-    if (!owner && item.unlinked() && (item.designated() || role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN)) return Bucket.NEEDS_ACTION;
+    if (item.owner() == null && item.unlinked() && (item.designated() || role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN)) return Bucket.NEEDS_ACTION;
     if (!owner) return Bucket.IGNORE;
     boolean action = switch (item.stage()) {
       case QUOTED -> item.followUp() == null || !item.followUp().isAfter(today);

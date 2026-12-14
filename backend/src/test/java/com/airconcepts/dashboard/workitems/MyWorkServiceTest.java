@@ -9,16 +9,16 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class MyWorkServiceTest {
-  @Test void quoteUer01_designatedManagerSeesAnUnlinkedQuoteOwnedBySomeoneElse() {
+  @Test void quoteUer01_designatedManagerSeesAnUnownedUnlinkedQuote() {
     var actor = UUID.randomUUID();
-    var unlinked = new MyWorkService.Candidate(null, WorkItemStage.QUOTED, UUID.randomUUID(),
+    var unlinked = new MyWorkService.Candidate(null, WorkItemStage.QUOTED, null,
         LocalDate.now(), Set.of(), true, true);
     assertThat(MyWorkService.classify(unlinked, actor, Role.STANDARD_USER, LocalDate.now()))
         .isEqualTo(MyWorkService.Bucket.NEEDS_ACTION);
   }
   @Test void quoteUer01_attentionRemainsVisibleForAnUnlinkedQuote() {
     var actor = UUID.randomUUID();
-    var unlinked = new MyWorkService.Candidate(null, WorkItemStage.QUOTED, UUID.randomUUID(),
+    var unlinked = new MyWorkService.Candidate(null, WorkItemStage.QUOTED, null,
         LocalDate.now(), Set.of("OPERATION_UNKNOWN"), true, true);
     assertThat(MyWorkService.classify(unlinked, actor, Role.STANDARD_USER, LocalDate.now()))
         .isEqualTo(MyWorkService.Bucket.ATTENTION);

@@ -64,6 +64,8 @@ dashboard:
     from: ${MAIL_FROM:}
     dashboard-url: ${DASHBOARD_URL:}
   workflow:
+    quote-retention:
+      enabled: true
     sync:
       enabled: ${WORKFLOW_SYNC_ENABLED:true}
   forecast:
