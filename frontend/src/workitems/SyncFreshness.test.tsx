@@ -213,3 +213,70 @@ describe("UI-ALIGN-02 sync status in the page header", () => {
     expect(screen.queryByText(/latest Xero sync did not complete/)).toBeNull();
   });
 });
+
+describe("DEF-014 compact sync status", () => {
+  const show = (status: object, dashboardUpdatedAt: Date | null = null) => {
+    const { api } = testApi(() => ({ entityId: entity.id, ...status }));
+    render(
+      <SyncFreshness
+        api={api}
+        header={header}
+        entity={entity}
+        profile={profile}
+        dashboardUpdatedAt={dashboardUpdatedAt}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+  };
+  const summary = async () => {
+    await screen.findByRole("group", { name: "Xero data" });
+    return document.querySelector<HTMLElement>(".sync-status summary")!;
+  };
+  const older = { ...run, finishedAt: "2026-11-18T00:01:00Z" };
+
+  it("is closed by default and gives the older of the two times on one line", async () => {
+    show(
+      { xero: { latest: run, lastSuccess: run }, vwork: { latest: older, lastSuccess: older } },
+      new Date("2026-11-20T02:00:00Z"),
+    );
+    const line = await summary();
+    expect(line.closest("details")).not.toHaveAttribute("open");
+    expect(line).toHaveTextContent(/^Data as at 18 Nov 2026/);
+    expect(line.querySelector(".badge")).toBeNull();
+    expect(line).not.toHaveTextContent(/Latest sync|Dashboard updated/);
+    const details = line.closest("details")!;
+    expect(details).toHaveTextContent("Dashboard updated");
+    expect(details).toHaveTextContent("Latest sync: succeeded");
+  });
+
+  it("names a failed system on the closed line and keeps the warning outside it", async () => {
+    show({ xero: { latest: run, lastSuccess: run }, vwork: { latest: failure, lastSuccess: run } });
+    const line = await summary();
+    expect(line).toHaveTextContent("vWork: Sync failed");
+    expect(line).not.toHaveTextContent("Xero:");
+    expect(warning("vWork").closest("details")).toBeNull();
+  });
+
+  it("claims no time while a system has never synced", async () => {
+    show({ xero: { latest: run, lastSuccess: run }, vwork: {} });
+    const line = await summary();
+    expect(line).toHaveTextContent(/^Sync time unknown/);
+    expect(line).toHaveTextContent("vWork: Not synced");
+  });
+
+  it("still says when the dashboard was read if the sync status is unavailable", async () => {
+    const { api } = testApi(() => new Response("{}", { status: 500 }));
+    render(
+      <SyncFreshness
+        api={api}
+        header={header}
+        entity={entity}
+        profile={profile}
+        dashboardUpdatedAt={new Date("2026-11-20T02:00:00Z")}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("Sync status is unavailable. Try again.")).toBeInTheDocument();
+    expect(screen.getByText(/Dashboard updated 20 Nov 2026/)).toBeInTheDocument();
+  });
+});

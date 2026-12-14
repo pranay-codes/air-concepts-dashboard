@@ -367,7 +367,8 @@ export function MyWork({
           api={api}
           entity={entity}
           profile={profile}
-          header={header}
+          header={{ ...header, meta: undefined }}
+          dashboardUpdatedAt={data ? resource.loadedAt : null}
           onAccessDenied={onAccessDenied}
         />
       ) : (

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, GreenLineSyncStatus, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -13,20 +13,24 @@ import { syncView } from "./myWorkModel";
 type SystemStatus = GreenLineSyncStatus["xero"];
 
 /**
- * The page header of a work screen together with the selected entity's Xero and vWork freshness: "data as at" lines in the
- * header, warnings and technical details below it (UI-ALIGN-02). Syncing itself is the header's Sync Workflows action.
+ * The page header of a work screen together with the selected entity's Xero and vWork freshness (UI-ALIGN-02). DEF-014:
+ * the header keeps one line, with a badge for a system that needs attention; the times and run history open from it.
+ * A failed sync is still warned about below the header. Syncing itself is the header's Sync Workflows action.
  */
 export function SyncFreshness({
   api,
   entity,
   profile,
   header,
+  dashboardUpdatedAt,
   onAccessDenied,
 }: {
   api: DashboardApi;
   entity: Entity;
   profile: Profile;
   header: PageHeaderProps;
+  /** When the page last read the dashboard, which is not the same as a Xero or vWork sync. */
+  dashboardUpdatedAt?: Date | null;
   onAccessDenied(): void;
 }) {
   const key = `${profile.subject}:${profile.role}:${entity.id}`;
@@ -49,6 +53,9 @@ export function SyncFreshness({
         { name: "vWork", system: status.data.vwork },
       ]
     : [];
+  const updated = dashboardUpdatedAt ? (
+    <p className="page-sync-line">Dashboard updated {formatFetchTime(dashboardUpdatedAt)}</p>
+  ) : null;
   return (
     <>
       <PageHeader
@@ -61,9 +68,7 @@ export function SyncFreshness({
                   Loading sync status…
                 </p>
               ) : null}
-              {systems.map(({ name, system }) => (
-                <SystemLine key={name} name={name} system={system} />
-              ))}
+              {systems.length ? <SyncStatus systems={systems}>{updated}</SyncStatus> : updated}
             </section>
             {header.meta}
           </>
@@ -87,41 +92,76 @@ export function SyncFreshness({
             </Notice>
           </div>
         ))}
-      {status.data ? (
-        <details className="sync-details">
-          <summary>Sync details</summary>
-          {systems.map(({ name, system }) => (
-            <TechnicalDetails key={name} name={name} system={system} />
-          ))}
-        </details>
-      ) : null}
     </>
   );
 }
 
-/** One system's freshness. A badge appears only when there is something to notice. */
-function SystemLine({ name, system }: { name: string; system: SystemStatus }) {
-  const view = syncView(system);
+/**
+ * The closed line gives the older of the two sync times, so it never claims data is newer than either system's, and names
+ * a system only when there is something to notice. Opening it shows each system's times and latest runs.
+ */
+function SyncStatus({
+  systems,
+  children,
+}: {
+  systems: { name: string; system: SystemStatus }[];
+  children: ReactNode;
+}) {
+  const views = systems.map(({ name, system }) => ({ name, system, view: syncView(system) }));
+  const times = views.flatMap(({ view }) => (view.lastSynced ? [view.lastSynced] : []));
+  const oldest =
+    times.length === views.length
+      ? times.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
+      : null;
   return (
-    <div role="group" aria-label={`${name} data`} className="page-sync-line">
-      {view.lastSynced ? (
+    <details className="sync-status">
+      <summary>
         <span>
-          {name} data as at{" "}
-          <time dateTime={view.lastSynced}>{formatFetchTime(view.lastSynced)}</time>
+          {oldest ? (
+            <>
+              Data as at <time dateTime={oldest}>{formatFetchTime(oldest)}</time>
+            </>
+          ) : (
+            "Sync time unknown"
+          )}
         </span>
-      ) : (
-        <span>{name} sync time unknown</span>
-      )}
-      {view.label === "Synced" ? null : <span className={`badge ${view.tone}`}>{view.label}</span>}
-    </div>
+        {views.map(({ name, view }) =>
+          view.label === "Synced" ? null : (
+            <span key={name} className={`badge ${view.tone}`}>
+              {name}: {view.label}
+            </span>
+          ),
+        )}
+      </summary>
+      <div className="sync-status-panel">
+        {views.map(({ name, system }) => (
+          <SystemDetails key={name} name={name} system={system} />
+        ))}
+        {children}
+      </div>
+    </details>
   );
 }
 
-function TechnicalDetails({ name, system }: { name: string; system: SystemStatus }) {
+function SystemDetails({ name, system }: { name: string; system: SystemStatus }) {
+  const view = syncView(system);
   const latest = system.latest;
   return (
-    <div>
-      <h3>{name}</h3>
+    <div role="group" aria-label={`${name} data`}>
+      <h2>{name}</h2>
+      <p className="page-sync-line">
+        {view.lastSynced ? (
+          <span>
+            {name} data as at{" "}
+            <time dateTime={view.lastSynced}>{formatFetchTime(view.lastSynced)}</time>
+          </span>
+        ) : (
+          <span>{name} sync time unknown</span>
+        )}
+        {view.label === "Synced" ? null : (
+          <span className={`badge ${view.tone}`}>{view.label}</span>
+        )}
+      </p>
       <ul>
         {latest ? (
           <li>

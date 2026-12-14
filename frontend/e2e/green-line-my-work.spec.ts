@@ -7,9 +7,12 @@ for (const width of [390, 1440]) {
     const state = await greenLane(page, "STANDARD_USER");
     await signIn(page, "mywork");
     await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toBeVisible();
-    await expect(
-      page.getByRole("group", { name: "Xero data" }).getByText("Not synced", { exact: true }),
-    ).toBeVisible();
+    // DEF-014: the header shows one line; each system's times open from it.
+    const xero = page.getByRole("group", { name: "Xero data" });
+    await expect(page.getByText("Xero: Not synced")).toBeVisible();
+    await expect(xero).toBeHidden();
+    await page.getByText("Sync time unknown", { exact: true }).click();
+    await expect(xero.getByText("Not synced", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Sync Workflows" }).click();
     await expect
       .poll(() =>
