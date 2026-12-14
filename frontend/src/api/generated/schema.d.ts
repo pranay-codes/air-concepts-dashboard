@@ -2052,6 +2052,7 @@ export interface components {
             findings?: string;
             chargeable?: boolean;
             vworkTemplateRef?: string;
+            jobReference?: string;
         };
         ScheduleSave: {
             saved?: boolean;

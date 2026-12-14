@@ -306,7 +306,7 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
   const state = await open(page);
   await nativeDrag(
     page,
-    page.getByRole("button", { name: /Operations client.*#104/ }),
+    page.getByRole("button", { name: /Operations client.*104 ·/ }),
     page.getByRole("button", { name: /Add schedule Alex Example/ }).last(),
   );
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
@@ -315,7 +315,7 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
   await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
-  await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Operations client.*104 ·/ })).toHaveCount(0);
   await expect(
     page.locator(".schedule-event").filter({ hasText: "vWork synced" }).first(),
   ).toBeVisible();
@@ -498,7 +498,7 @@ test("FR-06 refresh updates the jobs queue and search alone does not dirty a new
     jobId: OP_JOB,
   });
   await page.getByRole("button", { name: "Refresh calendar", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Operations client.*104 ·/ })).toHaveCount(0);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   await contactSearch(page).fill("Lookup only");
   await expect(page.getByRole("option", { name: "Linked Xero customer" })).toBeVisible();
@@ -550,7 +550,7 @@ test("FR-07 dropping a queue job on an occupied card still opens conflict review
   state.requireConflictAck = true;
   await nativeDrag(
     page,
-    page.getByRole("button", { name: /Operations client.*#104/ }),
+    page.getByRole("button", { name: /Operations client.*104 ·/ }),
     page.locator(".schedule-event").first(),
   );
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
@@ -677,7 +677,7 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
 
 test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", async ({ page }) => {
   const state = await open(page);
-  await page.getByRole("button", { name: /Operations client.*#104/ }).click();
+  await page.getByRole("button", { name: /Operations client.*104 ·/ }).click();
   await expect(page.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
   await page.getByText("Contact and site details (optional)", { exact: true }).click();
   await contactSearch(page).fill("Linked");
@@ -697,7 +697,7 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Cancel commitment", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Operations client.*#104/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Operations client.*104 ·/ })).toBeVisible();
   expect(state.saves).toHaveLength(2);
   for (const save of state.saves) {
     expect(save.jobId).toBe(OP_JOB);
@@ -712,7 +712,7 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
 
 test("FR-04 operational periods retain independent worker assignments", async ({ page }) => {
   const state = await open(page);
-  await page.getByRole("button", { name: /Operations client.*#104/ }).click();
+  await page.getByRole("button", { name: /Operations client.*104 ·/ }).click();
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
@@ -824,7 +824,7 @@ test("FR-04 FR-07 several work periods are planned in one form and a further one
   page,
 }) => {
   const state = await open(page);
-  await page.getByRole("button", { name: /Operations client.*#104/ }).click();
+  await page.getByRole("button", { name: /Operations client.*104 ·/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "4 h", exact: true }).click();
   await dialog.getByRole("button", { name: "Add work period", exact: true }).click();

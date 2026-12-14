@@ -87,7 +87,7 @@ export function ScheduleSearch({
                   <>
                     <strong>{row.customerName || "Customer not recorded"}</strong>
                     <span>
-                      #{row.label} ·{" "}
+                      {row.label} ·{" "}
                       {entities.find((e) => e.id === row.entityId)?.displayName ?? "Entity"}
                     </span>
                     <span>{row.description}</span>

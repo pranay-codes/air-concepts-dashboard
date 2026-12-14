@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Deep links to the provider records. The Xero formats follow the deep-link pattern used by Xero's own developer tooling and
- * open in the user's current Xero organisation (the organisation short code is not stored); the vWork job URL is only built
- * when an administrator supplies the template, because vWork documents no job URL format.
+ * open in the user's current Xero organisation (the organisation short code is not stored); the vWork job URL comes from a
+ * template, because vWork documents no job URL format. Configuration defaults it to the web app's job page (DEF-007).
  */
 @Component
 public class ExternalLinks {

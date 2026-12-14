@@ -1,5 +1,6 @@
 package com.airconcepts.dashboard.servicerequests;
 
+import com.airconcepts.dashboard.scheduling.ScheduleRepository;
 import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
 
 import java.sql.Date;
@@ -588,13 +589,14 @@ public class ServiceRequestRepository {
   // ---- linked record detail
 
   public List<ServiceRequestAppointment> appointments(UUID entity, UUID request) {
-    return jdbc.query("""
-        select s.*,u.id person_id,u.display_name person_name,u.active person_active,
+    return jdbc.query("select " + ScheduleRepository.EFFECTIVE_STATUS + " effective_status," + """
+        s.*,u.id person_id,u.display_name person_name,u.active person_active,
           array(select su.display_name from public.schedule_assignments a join public.staff_users su on su.id=a.employee_id
             where a.entry_id=s.id order by su.display_name) employee_names
         from public.schedule_entries s left join public.staff_users u on u.id=s.responsible_id
+        left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
         where s.entity_id=? and s.service_request_id=? order by s.starts_at,s.id
-        """, (r, n) -> new ServiceRequestAppointment(uuid(r, "id"), r.getString("kind"), r.getString("status"),
+        """, (r, n) -> new ServiceRequestAppointment(uuid(r, "id"), r.getString("kind"), r.getString("effective_status"),
         instant(r, "starts_at"), instant(r, "ends_at"), person(r, "person_id", "person_name", "person_active"),
         List.of((String[]) r.getArray("employee_names").getArray()), r.getString("outcome"), r.getString("findings"),
         r.getBoolean("chargeable"), uuid(r, "quote_item_id"), uuid(r, "job_id"), r.getString("sync_status")), entity, request);

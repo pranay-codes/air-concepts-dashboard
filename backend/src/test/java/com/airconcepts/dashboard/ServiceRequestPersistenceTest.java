@@ -651,4 +651,21 @@ class ServiceRequestPersistenceTest {
     assertThat(jdbc.queryForObject("select service_request_id from public.schedule_entries where id=?", UUID.class, visit))
         .isEqualTo(request);
   }
+  @Test void def009_theRequestShowsAWorkPeriodCompletedOnceItsVworkJobIs() {
+    UUID request = UUID.randomUUID(), period = UUID.randomUUID();
+    create(A, request, "9 Completion Street");
+    UUID job = job(A, "def9-" + request);
+    link(request, ServiceRequestRecordType.JOB, job);
+    tx.executeWithoutResult(s -> {
+      jdbc.update("""
+          insert into public.schedule_entries(id,entity_id,kind,job_id,customer_name,contact_details,site_address,description,notes,
+            starts_at,ends_at,sync_status,created_by,request_hash,service_request_id)
+          values (?,?,'OPERATIONAL',?,'Customer','021','Auckland','Repair','',now(),now()+interval '1 hour','PENDING',?,repeat('0',64),?)
+          """, period, A, job, STAFF, request);
+      jdbc.update("insert into public.schedule_assignments(entry_id,employee_id) values (?,?)", period, STAFF);
+    });
+    assertThat(service.get(DIRECTOR, request).appointments().getFirst().status()).isEqualTo("SCHEDULED");
+    jdbc.update("update public.vwork_jobs set vwork_status='COMPLETED',invoicing_status='READY_TO_INVOICE' where id=?", job);
+    assertThat(service.get(DIRECTOR, request).appointments().getFirst().status()).isEqualTo("COMPLETED");
+  }
 }

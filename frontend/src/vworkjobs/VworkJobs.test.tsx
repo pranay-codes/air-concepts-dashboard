@@ -820,3 +820,27 @@ describe("GL-VJ-DL job detail layout", () => {
     expect(screen.queryByRole("button", { name: "Create draft invoice" })).not.toBeInTheDocument();
   });
 });
+
+describe("DEF-007 open a job in vWork", () => {
+  const show = async (overrides: object) => {
+    const open = job("1", overrides);
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-jobs/1") ? detail(open) : (ok(url) ?? page([open])),
+    );
+    render(view(api, "FINANCIAL_ADMIN", { target: "1" }));
+    await screen.findByRole("heading", { name: "vWork notes" });
+  };
+
+  it("links the job page to the job in vWork, in a new tab", async () => {
+    await show({ vworkUrl: "https://go.vworkapp.com/html_client/jobs/53573969" });
+    const link = screen.getByRole("link", { name: "Open in vWork" });
+    expect(link).toHaveAttribute("href", "https://go.vworkapp.com/html_client/jobs/53573969");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("shows no link when the server provides none", async () => {
+    await show({});
+    expect(screen.queryByRole("link", { name: "Open in vWork" })).not.toBeInTheDocument();
+  });
+});

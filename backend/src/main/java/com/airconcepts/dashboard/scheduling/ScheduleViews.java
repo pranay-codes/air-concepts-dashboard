@@ -24,7 +24,7 @@ public final class ScheduleViews {
       String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
       String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId, String jobStatus, UUID xeroContactId,String xeroContactName,
       UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable,
-      String vworkTemplateRef) {
+      String vworkTemplateRef, String jobReference) {
     public ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId,
         String externalJobId, String customerName, String contactDetails, String siteAddress, String description,
         String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
@@ -32,7 +32,7 @@ public final class ScheduleViews {
         UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable) {
       this(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,
           employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,xeroQuoteId,
-          jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,null);
+          jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,null,null);
     }
     public ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId, String externalJobId, String customerName,
         String contactDetails, String siteAddress, String description, String notes, Instant startsAt, Instant endsAt,
@@ -48,7 +48,7 @@ public final class ScheduleViews {
       if (role != com.airconcepts.dashboard.security.Role.STANDARD_USER || xeroQuoteId == null) return this;
       return new ScheduleEntry(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,
           startsAt,endsAt,employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,
-          null,jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef);
+          null,jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef,jobReference);
     }
   }
   public record ScheduleConflict(UUID entryId, UUID employeeId, String employeeName, String activity,

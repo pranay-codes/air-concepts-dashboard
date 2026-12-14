@@ -13,6 +13,7 @@ import type {
   ScheduleContactDetails,
   ScheduleVworkTemplate,
 } from "./contracts";
+import { jobLabel } from "./contracts";
 import {
   canEdit,
   dateLabel,
@@ -762,7 +763,7 @@ export function ScheduleForm({
                       <dl>
                         <div>
                           <dt>vWork job</dt>
-                          <dd>{entry?.externalJobId ?? job?.label ?? "Not recorded"}</dd>
+                          <dd>{(entry ? jobLabel(entry) : job?.label) ?? "Not recorded"}</dd>
                         </div>
                         <div>
                           <dt>Customer</dt>
@@ -1035,7 +1036,7 @@ export function ScheduleForm({
                   type="button"
                   onClick={() => onOpenJob(entry.entityId, entry.externalJobId!)}
                 >
-                  Open vWork job {entry.externalJobId}
+                  Open vWork job {jobLabel(entry)}
                 </button>
                 {onAddPeriod &&
                 entry.jobId &&

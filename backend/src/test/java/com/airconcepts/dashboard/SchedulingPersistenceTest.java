@@ -225,4 +225,41 @@ class SchedulingPersistenceTest {
     } finally {jdbc.update("update public.xero_entity_connections set tenant_id=? where entity_id=?",tenant,A);}
     assertThat(jdbc.queryForObject("select has_table_privilege('authenticated','public.schedule_xero_contacts','SELECT')",Boolean.class)).isFalse();
   }
+  @Test void def008_jobsAreLabelledAndSearchedByThirdPartyIdWithTheVworkIdAsFallback() {
+    UUID named=UUID.randomUUID(),unnamed=UUID.randomUUID();
+    jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,reference,customer_name,vwork_status,fetched_at) values (?,?,?,?,'Customer','ASSIGNED',now())",named,A,"def8a-"+named,"QU-"+named);
+    jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,reference,customer_name,vwork_status,fetched_at) values (?,?,?,' ','Customer','ASSIGNED',now())",unnamed,A,"def8b-"+unnamed);
+    for(var type:List.of("JOBS","UNSCHEDULED")) {
+      for(var search:List.of("QU-"+named,"def8a-"+named))
+        assertThat(service.choices(DIRECTOR,A,type,search,1).items()).extracting(ScheduleChoice::label).containsExactly("QU-"+named);
+      assertThat(service.choices(DIRECTOR,A,type,"def8b-"+unnamed,1).items()).extracting(ScheduleChoice::label).containsExactly("def8b-"+unnamed);
+    }
+    Instant start=NOW.plusSeconds(13000000);
+    var saved=save(UUID.randomUUID(),new ScheduleDraft(A,"OPERATIONAL",named,null,null,null,null,"",start,start.plusSeconds(3600),List.of(STAFF),null,-1,null)).entry();
+    assertThat(saved.jobReference()).isEqualTo("QU-"+named);
+    assertThat(saved.externalJobId()).isEqualTo("def8a-"+named);
+  }
+  @Test void def009_aWorkPeriodShowsCompletedWhileItsVworkJobIsCompleted() {
+    UUID job=UUID.randomUUID(),id=UUID.randomUUID();var worker=new CurrentUser(OTHER.toString(),Role.STANDARD_USER);
+    jdbc.update("insert into public.vwork_jobs(id,entity_id,vwork_job_id,customer_name,vwork_status,fetched_at) values (?,?,?,'Customer','ASSIGNED',now())",job,A,"def9-"+job);
+    Instant start=NOW.plusSeconds(14000000);
+    save(id,new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",start,start.plusSeconds(3600),List.of(OTHER),null,-1,null));
+    assertThat(service.get(DIRECTOR,id).status()).isEqualTo("SCHEDULED");
+    assertThat(service.assigned(worker)).extracting(ScheduleEntry::id).contains(id);
+
+    jdbc.update("update public.vwork_jobs set vwork_status='COMPLETED' where id=?",job);
+    assertThat(service.get(DIRECTOR,id).status()).isEqualTo("COMPLETED");
+    assertThat(service.assigned(worker)).extracting(ScheduleEntry::id).doesNotContain(id);
+    assertThatThrownBy(()->tx.execute(s->service.cancel(DIRECTOR,id,0))).hasMessageContaining("vWork job is completed");
+    var moved=new ScheduleDraft(A,"OPERATIONAL",job,null,null,null,null,"",start.plusSeconds(3600),start.plusSeconds(7200),List.of(OTHER),null,0,null);
+    assertThatThrownBy(()->save(id,moved)).hasMessageContaining("Terminal entries");
+    // Derived from the job, so nothing is written and a job reopened in vWork is scheduled again.
+    assertThat(jdbc.queryForObject("select status from public.schedule_entries where id=?",String.class,id)).isEqualTo("SCHEDULED");
+    jdbc.update("update public.vwork_jobs set vwork_status='STARTED' where id=?",job);
+    assertThat(service.get(DIRECTOR,id).status()).isEqualTo("SCHEDULED");
+    // A cancelled period stays cancelled when the job completes.
+    tx.execute(s->service.cancel(DIRECTOR,id,0));
+    jdbc.update("update public.vwork_jobs set vwork_status='COMPLETED' where id=?",job);
+    assertThat(service.get(DIRECTOR,id).status()).isEqualTo("CANCELLED");
+  }
 }
