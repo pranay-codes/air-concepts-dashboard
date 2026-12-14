@@ -1893,6 +1893,7 @@ export interface components {
             workerName?: string;
             invoiceNumber?: string;
             invoiceStatus?: string;
+            invoiceUrl?: string;
         };
         ServiceRequestPerson: {
             /** Format: uuid */

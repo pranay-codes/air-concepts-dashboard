@@ -90,9 +90,8 @@ public class VworkJobQueries {
     var pageArgs = new ArrayList<>(args);
     pageArgs.add(query.pageSize());
     pageArgs.add((query.page() - 1) * query.pageSize());
-    boolean masked = user.role() == Role.STANDARD_USER;
     var items = jdbc.query(BASE + where + " order by " + column + (query.direction() == Direction.ASC ? " asc" : " desc")
-        + " nulls last,j.id limit ? offset ?", (rs, n) -> job(rs, masked), pageArgs.toArray());
+        + " nulls last,j.id limit ? offset ?", (rs, n) -> job(rs, user.role()), pageArgs.toArray());
     return new VworkJobViews.Page(items, query.page(), query.pageSize(), Math.max(1, (count + query.pageSize() - 1) / query.pageSize()),
         count, clock.instant());
   }
@@ -101,7 +100,7 @@ public class VworkJobQueries {
   public VworkJobViews.Detail detail(CurrentUser user, UUID entity, String vworkJobId) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     boolean masked = user.role() == Role.STANDARD_USER;
-    var jobs = jdbc.query(BASE + " where j.entity_id=? and j.vwork_job_id=?", (rs, n) -> job(rs, masked), entity, vworkJobId);
+    var jobs = jdbc.query(BASE + " where j.entity_id=? and j.vwork_job_id=?", (rs, n) -> job(rs, user.role()), entity, vworkJobId);
     if (jobs.isEmpty()) throw new ApiFailure(HttpStatus.NOT_FOUND, "VWORK_JOB_NOT_FOUND", "This vWork job is unavailable.");
     var job = jobs.getFirst();
     var events = jdbc.query("""
@@ -130,20 +129,22 @@ public class VworkJobQueries {
         where (cast(? as uuid) is null or j.entity_id=?) and j.invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW')
           and (j.owner_id=? or (?='DIRECTOR' and (j.owner_id is null or j.invoicing_status='NEEDS_REVIEW')))
         order by j.completed_at nulls last,j.id limit 201
-        """, (rs, n) -> job(rs, false), entity, entity, actor, user.role().name());
+        """, (rs, n) -> job(rs, user.role()), entity, entity, actor, user.role().name());
   }
 
-  private VworkJobViews.Job job(ResultSet rs, boolean masked) throws SQLException {
+  private VworkJobViews.Job job(ResultSet rs, Role role) throws SQLException {
+    boolean masked = role == Role.STANDARD_USER;
     UUID workItem = rs.getObject("work_item_id", UUID.class);
     var quote = workItem == null ? null : new VworkJobViews.Quote(workItem, rs.getObject("xero_quote_id", UUID.class),
         rs.getString("quote_number"), rs.getString("xero_quote_status"), rs.getString("work_stage"),
         // DEF-004: a Standard User (masked) sees the quote number without a Xero link.
-        masked ? null : links.xeroQuote(rs.getObject("xero_quote_id", UUID.class)));
+        links.xeroQuote(rs.getObject("xero_quote_id", UUID.class), role));
     UUID invoiceId = rs.getObject("xero_invoice_id", UUID.class);
     var invoice = invoiceId == null ? null : new VworkJobViews.Invoice(invoiceId, rs.getString("invoice_number"), rs.getString("invoice_status"),
         rs.getObject("invoice_sent", Boolean.class), masked ? null : plain(rs, "invoice_total"), masked ? null : plain(rs, "invoice_amount_due"),
         rs.getObject("invoice_date", LocalDate.class), rs.getObject("invoice_due_date", LocalDate.class), rs.getString("invoice_reference"),
-        rs.getString("invoice_origin"), links.xeroInvoice(invoiceId), instant(rs, "last_invoice_check_at"));
+        rs.getString("invoice_origin"), links.xeroInvoice(invoiceId, role),
+        instant(rs, "last_invoice_check_at"));
     UUID noteId = rs.getObject("note_id", UUID.class);
     var note = noteId == null ? null : new VworkJobViews.Note(noteId, rs.getString("note_kind"), rs.getString("note_status"),
         rs.getInt("note_attempts"), rs.getString("note_body"), rs.getString("note_error"), instant(rs, "note_posted_at"),

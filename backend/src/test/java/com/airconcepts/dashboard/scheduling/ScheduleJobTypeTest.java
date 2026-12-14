@@ -97,7 +97,7 @@ class ScheduleJobTypeTest {
     assertThat(entry.forRole(Role.DIRECTOR).xeroQuoteId()).isEqualTo(quote);
     var links = ExternalLinks.withoutVwork();
     assertThat(links.xeroQuote(quote, Role.STANDARD_USER)).isNull();
-    assertThat(links.xeroQuote(quote, Role.FINANCIAL_ADMIN)).isEqualTo("https://go.xero.com/app/quotes/view/" + quote);
-    assertThat(links.xeroQuote(quote, Role.DIRECTOR)).isEqualTo("https://go.xero.com/app/quotes/view/" + quote);
+    assertThat(links.xeroQuote(quote, Role.FINANCIAL_ADMIN)).isEqualTo("https://go.xero.com/app/quotes/edit/" + quote);
+    assertThat(links.xeroQuote(quote, Role.DIRECTOR)).isEqualTo("https://go.xero.com/app/quotes/edit/" + quote);
   }
 }

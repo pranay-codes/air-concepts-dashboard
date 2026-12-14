@@ -5483,6 +5483,9 @@
           },
           "invoiceStatus" : {
             "type" : "string"
+          },
+          "invoiceUrl" : {
+            "type" : "string"
           }
         }
       },

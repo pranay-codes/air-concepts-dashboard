@@ -382,6 +382,22 @@ class ServiceRequestPersistenceTest {
     assertThat(result.summary().flags()).contains(ServiceRequestFlag.INVOICE_NEEDS_REVIEW);
   }
 
+  @Test void def011_onlyTheConnectedOrganisationsInvoicesGetALink() {
+    UUID request = UUID.randomUUID();
+    create(A, request, "18 Invoice Link Street");
+    UUID current = job(A, "sr-" + UUID.randomUUID());
+    UUID stale = job(A, "sr-" + UUID.randomUUID());
+    link(request, ServiceRequestRecordType.JOB, current);
+    link(request, ServiceRequestRecordType.JOB, stale);
+    UUID invoice = UUID.randomUUID();
+    UUID tenant = jdbc.queryForObject("select tenant_id from public.xero_entity_connections where entity_id=?", UUID.class, A);
+    String invoiced = "update public.vwork_jobs set invoicing_status='INVOICE_CREATED',xero_invoice_id=?,invoice_tenant_id=? where id=?";
+    jdbc.update(invoiced, invoice, tenant, current);
+    jdbc.update(invoiced, UUID.randomUUID(), UUID.randomUUID(), stale);
+    assertThat(repo.currentInvoiceIds(A, request)).containsExactly(Map.entry(current, invoice));
+    assertThat(repo.currentInvoiceIds(B, request)).isEmpty();
+  }
+
   @Test void srFr10_srFr18_anExpiredQuoteIsMarkedOnlyWhenItIsOnARequest() {
     UUID id = UUID.randomUUID();
     create(A, id, "7 Expiry Street");

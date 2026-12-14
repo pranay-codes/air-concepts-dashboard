@@ -1,5 +1,6 @@
 package com.airconcepts.dashboard.vworkjobs;
 
+import com.airconcepts.dashboard.security.Role;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
@@ -54,9 +55,21 @@ class VworkJobsSupportTest {
   @Test void glvj07_linksAreOnlyBuiltFromSafeValues() {
     var invoice = UUID.randomUUID();
     var links = new ExternalLinks("https://vwork.example.invalid/jobs/{id}");
-    assertThat(links.xeroInvoice(invoice)).isEqualTo("https://go.xero.com/app/invoicing/view/" + invoice);
-    assertThat(links.xeroQuote(invoice)).isEqualTo("https://go.xero.com/app/quotes/view/" + invoice);
-    assertThat(links.xeroInvoice(null)).isNull();
+    // DEF-011, DEF-012: links open the edit page, and only a Director or Financial Admin may edit an invoice.
+    for (var role : new Role[] {Role.DIRECTOR, Role.FINANCIAL_ADMIN}) {
+      assertThat(links.xeroInvoice(invoice, role)).isEqualTo("https://go.xero.com/app/invoicing/edit/" + invoice);
+      assertThat(links.xeroInvoice("!abc12", invoice, role))
+          .isEqualTo("https://go.xero.com/app/!abc12/invoicing/edit/" + invoice);
+      assertThat(links.xeroQuote("!abc12", invoice, role))
+          .isEqualTo("https://go.xero.com/app/!abc12/quotes/edit/" + invoice);
+    }
+    assertThat(links.xeroInvoice(invoice, Role.STANDARD_USER)).isNull();
+    assertThat(links.xeroInvoice("!abc12", invoice, Role.STANDARD_USER)).isNull();
+    assertThat(links.xeroInvoice(invoice, null)).isNull();
+    assertThat(links.xeroInvoice("../evil.example", invoice, Role.DIRECTOR))
+        .isEqualTo("https://go.xero.com/app/invoicing/edit/" + invoice);
+    assertThat(links.xeroQuote(invoice)).isEqualTo("https://go.xero.com/app/quotes/edit/" + invoice);
+    assertThat(links.xeroInvoice(null, Role.DIRECTOR)).isNull();
     assertThat(links.vworkJob("8621412")).isEqualTo("https://vwork.example.invalid/jobs/8621412");
     assertThat(links.vworkJob("5/../../x")).isNull();
     assertThat(links.vworkJob(null)).isNull();

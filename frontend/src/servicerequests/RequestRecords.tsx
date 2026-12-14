@@ -112,7 +112,8 @@ export function RequestRecords({
                 {quote.xeroUrl ? (
                   <p>
                     <a href={quote.xeroUrl} target="_blank" rel="noreferrer">
-                      View in Xero<span className="visually-hidden"> (new tab)</span>
+                      Edit in Xero
+                      <span className="visually-hidden"> (quote {quote.quoteNumber}, new tab)</span>
                     </a>
                   </p>
                 ) : null}
@@ -159,6 +160,17 @@ export function RequestRecords({
                         ? sentence(job.invoicingStatus)
                         : "No invoice yet"}
                   </p>
+                  {job.invoiceUrl ? (
+                    <p>
+                      <a href={job.invoiceUrl} target="_blank" rel="noreferrer">
+                        Edit in Xero
+                        <span className="visually-hidden">
+                          {" "}
+                          (invoice {job.invoiceNumber ?? `for job ${name}`}, new tab)
+                        </span>
+                      </a>
+                    </p>
+                  ) : null}
                 </li>
               );
             })}

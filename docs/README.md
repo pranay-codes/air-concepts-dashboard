@@ -16,7 +16,7 @@ and unchanged.
 - The combined run is held in memory on the API host. After an API restart the page reports the result as unknown; run it
   again. The per-system run history is stored as before, and a run left open by the restart blocks a new one for up to 30
   minutes.
-- A failed step is listed with its reason. Quote and vWork details are under **Sync details** on Service jobs and My Work;
+- A failed step is listed with its reason. Quote and vWork details open from the sync status line at the top of Quotes and My Work;
   forecast details are under Forecast History.
 
 ## INF-002 infrastructure

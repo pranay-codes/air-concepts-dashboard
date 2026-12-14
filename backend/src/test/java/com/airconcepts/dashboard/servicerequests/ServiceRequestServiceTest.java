@@ -336,8 +336,28 @@ class ServiceRequestServiceTest {
     var hidden = service.get(standard, id).quotes().get(0);
     assertThat(hidden.quoteNumber()).isEqualTo("QU-0040");
     assertThat(hidden.xeroUrl()).isNull();
-    assertThat(service.get(finance, id).quotes().get(0).xeroUrl()).isEqualTo("https://go.xero.com/app/quotes/view/" + xeroQuote);
-    assertThat(service.get(director, id).quotes().get(0).xeroUrl()).isEqualTo("https://go.xero.com/app/quotes/view/" + xeroQuote);
+    assertThat(service.get(finance, id).quotes().get(0).xeroUrl()).isEqualTo("https://go.xero.com/app/quotes/edit/" + xeroQuote);
+    assertThat(service.get(director, id).quotes().get(0).xeroUrl()).isEqualTo("https://go.xero.com/app/quotes/edit/" + xeroQuote);
+  }
+
+  @Test void def011_onlyDirectorsAndFinancialAdminsGetTheInvoiceEditLink() {
+    existing("INVOICE_DRAFT", 0);
+    var job = UUID.randomUUID();
+    var uninvoiced = UUID.randomUUID();
+    var invoice = UUID.randomUUID();
+    when(repo.jobs(entity, id)).thenReturn(List.of(
+        new ServiceRequestJob(job, "8001", "104", "completed", "INVOICE_CREATED", true, "Jay", "INV-7", "DRAFT", null),
+        new ServiceRequestJob(uninvoiced, "8002", "105", "open", "NOT_COMPLETED", false, null, null, null, null)));
+    when(repo.currentInvoiceIds(entity, id)).thenReturn(Map.of(job, invoice));
+    when(repo.shortCode(entity)).thenReturn("!abc12");
+    for (var user : List.of(director, finance)) {
+      var jobs = service.get(user, id).jobs();
+      assertThat(jobs.get(0).invoiceUrl()).isEqualTo("https://go.xero.com/app/!abc12/invoicing/edit/" + invoice);
+      assertThat(jobs.get(1).invoiceUrl()).isNull();
+    }
+    var hidden = service.get(standard, id).jobs().get(0);
+    assertThat(hidden.invoiceNumber()).isEqualTo("INV-7");
+    assertThat(hidden.invoiceUrl()).isNull();
   }
 
   @Test void srFr08_capabilitiesFollowTheRoleAndStatus() {

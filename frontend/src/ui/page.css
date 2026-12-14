@@ -53,9 +53,6 @@
   font-size: var(--font-small);
   color: var(--secondary);
 }
-.page-sync .badge {
-  padding-block: 0;
-}
 .page-alert {
   margin-bottom: var(--space-2);
 }
@@ -65,24 +62,51 @@
 .page-alert button {
   margin-top: var(--space-2);
 }
-.sync-details {
-  margin-bottom: var(--space-2);
+/* DEF-014: one line in the header; the times and run history open beneath it. */
+.sync-status {
   font-size: var(--font-small);
+  color: var(--secondary);
 }
-.sync-details summary {
-  min-height: 1.5rem;
+.sync-status summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   width: fit-content;
+  min-height: 1.5rem;
   cursor: pointer;
+}
+.sync-status summary::before {
+  content: "▸";
   color: var(--accent);
 }
-.sync-details h3 {
-  margin: var(--space-2) 0 var(--space-1);
+.sync-status[open] summary::before {
+  content: "▾";
+}
+.sync-status summary .badge {
+  padding-block: 0;
+}
+.sync-status-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+.sync-status-panel > p {
+  flex-basis: 100%;
+}
+.sync-status-panel h2 {
+  margin: 0;
   font-size: var(--font-small);
 }
-.sync-details ul {
+.sync-status-panel ul {
   margin: 0;
   padding-left: var(--space-4);
-  color: var(--secondary);
+}
+@media (pointer: coarse), (max-width: 40rem) {
+  .sync-status summary {
+    min-height: 2.75rem;
+  }
 }
 
 /* Compact toolbar */

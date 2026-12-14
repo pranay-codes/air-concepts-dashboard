@@ -384,7 +384,7 @@ test("DEF-004 a Director still gets the Xero quote link", () => {
   show({ id: "v1", entry: quoted, day: "2099-12-11" });
   expect(screen.getByRole("link", { name: "Open linked Xero quote QU-0040" })).toHaveAttribute(
     "href",
-    "https://go.xero.com/app/quotes/view/q1",
+    "https://go.xero.com/app/quotes/edit/q1",
   );
 });
 

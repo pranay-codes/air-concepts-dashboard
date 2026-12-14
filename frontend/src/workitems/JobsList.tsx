@@ -5,7 +5,7 @@ import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { useAction } from "../api/useAction";
 import { Failure, Loading, Notice } from "../ui/Feedback";
-import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
+import { formatDate, formatMoney } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import type { WorkItem, WorkItemQuery } from "./contracts";
 import { JobDetail } from "./JobDetail";
@@ -483,10 +483,8 @@ export function JobsList({
               <strong>{entity.displayName}</strong> · Quotes and jobs
             </>
           ),
-          meta: resource.loadedAt ? (
-            <p className="page-sync-line">Dashboard updated {formatFetchTime(resource.loadedAt)}</p>
-          ) : null,
         }}
+        dashboardUpdatedAt={resource.loadedAt}
       />
       <div className="work-toolbar">
         <div className="work-field">
