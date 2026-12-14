@@ -124,7 +124,7 @@ public class VworkMirrorRepository {
     return jdbc.update("""
         update public.work_items set job_id=coalesce(job_id,?),vwork_job_id=?,vwork_status=?,technician_name=?,scheduled_start=?,completed_at=?,
           vwork_search_state='FOUND',stage=?,owner_id=?,attention_codes=string_to_array(?,','),stage_entered_at=?,late_after=null,
-          updated_at=now(),version=version+1
+          dashboard_archived_at=null,dashboard_removed_at=null,updated_at=now(),version=version+1
         where entity_id=? and id=? and version=? and vwork_job_id is null
         """, job.reference(), job.id(), job.status().name(), job.workerName(), timestamp(job.plannedStart()), timestamp(job.completedAt()),
         next.stage().name(), next.ownerId(), String.join(",", next.attention().stream().sorted().toList()), Timestamp.from(now),

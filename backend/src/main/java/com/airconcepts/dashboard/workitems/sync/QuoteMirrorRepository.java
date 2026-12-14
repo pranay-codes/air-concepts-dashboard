@@ -2,6 +2,7 @@ package com.airconcepts.dashboard.workitems.sync;
 
 import com.airconcepts.dashboard.workitems.StageMachine;
 import com.airconcepts.dashboard.workitems.WorkItemStage;
+import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.xero.XeroQuoteClient;
 import java.sql.Timestamp;
 import java.time.*;
@@ -97,12 +98,20 @@ public class QuoteMirrorRepository {
         update public.work_items set quote_number=?,job_id=?,xero_quote_reference=?,xero_quote_status=?,xero_contact_id=?,
           customer_name=?,quote_total=?,quote_currency=?,quote_date=?,quote_expiry_date=?,xero_quote_updated_at=?,
           stage=?,close_reason=?,closing_note=?,owner_id=?,attention_codes=string_to_array(?,','),
+          dashboard_removed_at=case when ? in ('ACCEPTED','INVOICED') or (? = 'SENT' and (cast(? as date) is null
+            or cast(? as date) + (select quote_retention_days from public.green_line_entity_settings where entity_id=?) > ?))
+            then null else dashboard_removed_at end,
+          dashboard_archived_at=case when ? in ('ACCEPTED','INVOICED') or (? = 'SENT' and
+            (cast(? as date) is null or cast(? as date)>=?))
+            then null else dashboard_archived_at end,
           stage_entered_at=case when ? then ? else stage_entered_at end,
           late_after=case when ? then ? else late_after end,updated_at=now(),version=version+1
         where entity_id=? and id=? and version=?
         """, q.number(), jobId(q.reference()), q.reference(), q.status().name(), q.contactId(), q.contactName(), q.total(),
         q.currency(), q.date(), q.expiryDate(), Timestamp.from(q.updatedAt()), state.stage().name(), state.closeReason(),
-        state.closingNote(), state.ownerId(), codes(state.attention()), stageChanged, Timestamp.from(now), stageChanged, lateAfter,
+        state.closingNote(), state.ownerId(), codes(state.attention()), q.status().name(), q.status().name(), q.expiryDate(), q.expiryDate(), entity,
+        BusinessTime.dateOf(now), q.status().name(), q.status().name(), q.expiryDate(), q.expiryDate(), BusinessTime.dateOf(now),
+        stageChanged, Timestamp.from(now), stageChanged, lateAfter,
         entity, id, version);
   }
 

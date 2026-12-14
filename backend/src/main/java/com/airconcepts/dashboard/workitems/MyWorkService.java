@@ -20,7 +20,12 @@ public class MyWorkService {
   public record MyWork(List<WorkItemReadService.Summary> needsAction, List<WorkItemReadService.Summary> waiting,
       List<WorkItemReadService.Summary> needsAttention, List<VworkJobViews.Job> vworkJobs, Instant generatedAt, boolean truncated) {}
   record Candidate(WorkItemReadService.Summary summary, WorkItemStage stage, UUID owner, LocalDate followUp,
-      Set<String> attention, boolean designated) {}
+      Set<String> attention, boolean designated, boolean unlinked) {
+    Candidate(WorkItemReadService.Summary summary, WorkItemStage stage, UUID owner, LocalDate followUp,
+        Set<String> attention, boolean designated) {
+      this(summary, stage, owner, followUp, attention, designated, false);
+    }
+  }
   enum Bucket { NEEDS_ACTION, WAITING, ATTENTION, IGNORE }
   private final JdbcTemplate jdbc;
   private final WorkItemReadService views;
@@ -41,21 +46,24 @@ public class MyWorkService {
         select w.*,e.display_name entity_name,owner.display_name owner_name,
           exists(select 1 from public.work_items other where other.entity_id=w.entity_id
             and other.id<>w.id and lower(other.job_id)=lower(w.job_id)) duplicate_job_id,
-          (?=s.default_owner_id or ?=s.service_manager_id) designated
+          (?=s.default_owner_id or ?=s.service_manager_id) designated,
+          w.service_request_id is null unlinked
         from public.work_items w
         join public.entities e on e.id=w.entity_id and e.archived_at is null
         join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
         join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
         left join public.staff_users owner on owner.id=w.owner_id
-        where w.stage in ('QUOTED','TO_SCHEDULE') and (cast(? as uuid) is null or w.entity_id=?)
-          and (w.owner_id=? or (cardinality(w.attention_codes)>0 and
+        where w.dashboard_removed_at is null and w.dashboard_archived_at is null
+          and w.stage in ('QUOTED','TO_SCHEDULE') and (cast(? as uuid) is null or w.entity_id=?)
+          and (w.owner_id=? or (w.service_request_id is null and (?=s.default_owner_id or ?=s.service_manager_id or ? in ('DIRECTOR','FINANCIAL_ADMIN')))
+            or (cardinality(w.attention_codes)>0 and
             (?='DIRECTOR' or (w.owner_id is null and (?=s.default_owner_id or ?=s.service_manager_id)))))
-        order by w.stage_entered_at,w.id limit 501
+        order by case when w.owner_id=? then 0 when cardinality(w.attention_codes)>0 then 1 else 2 end,w.stage_entered_at,w.id limit 501
         """, (rs, n) -> {
           var summary = views.row(rs, user).summary();
           return new Candidate(summary, summary.stage(), summary.owner() == null ? null : summary.owner().id(),
-              summary.followUpDate(), summary.attention(), rs.getBoolean("designated"));
-        }, actor, actor, entity, entity, actor, user.role().name(), actor, actor);
+              summary.followUpDate(), summary.attention(), rs.getBoolean("designated"), rs.getBoolean("unlinked"));
+        }, actor, actor, entity, entity, actor, actor, actor, user.role().name(), user.role().name(), actor, actor, actor);
     var action = new ArrayList<WorkItemReadService.Summary>();
     var waiting = new ArrayList<WorkItemReadService.Summary>();
     var attention = new ArrayList<WorkItemReadService.Summary>();
@@ -77,7 +85,9 @@ public class MyWorkService {
     if (item.stage() == WorkItemStage.CLOSED || item.stage() == WorkItemStage.JOB_CREATED) return Bucket.IGNORE;
     boolean owner = actor.equals(item.owner());
     if (!item.attention().isEmpty())
-      return owner || role == Role.DIRECTOR || (item.owner() == null && item.designated()) ? Bucket.ATTENTION : Bucket.IGNORE;
+      return owner || role == Role.DIRECTOR || (item.unlinked() && (item.designated() || role == Role.FINANCIAL_ADMIN))
+          || (item.owner() == null && item.designated()) ? Bucket.ATTENTION : Bucket.IGNORE;
+    if (!owner && item.unlinked() && (item.designated() || role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN)) return Bucket.NEEDS_ACTION;
     if (!owner) return Bucket.IGNORE;
     boolean action = switch (item.stage()) {
       case QUOTED -> item.followUp() == null || !item.followUp().isAfter(today);

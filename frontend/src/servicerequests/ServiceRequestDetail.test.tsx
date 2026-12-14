@@ -549,6 +549,16 @@ test("DEF-012 the quote on a request opens in Xero for editing", async () => {
   expect(screen.queryByRole("link", { name: /View in Xero/ })).not.toBeInTheDocument();
 });
 
+test("QUOTE-UER-04 a removed quote can be unlinked from request history", async () => {
+  show({ ...detail, quotes: [{ ...linkedQuote, removed: true }] });
+  await loaded();
+  expect(screen.getByText("Removed from dashboard")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open quote QU-0023" })).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Remove quote QU-0023 from request" }),
+  ).toBeInTheDocument();
+});
+
 test("DEF-011 the invoice on a request links to Xero when the server gives a link", async () => {
   show({ ...detail, jobs: [invoicedJob] });
   await loaded();

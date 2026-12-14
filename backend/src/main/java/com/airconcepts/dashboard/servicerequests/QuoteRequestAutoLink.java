@@ -78,7 +78,8 @@ public class QuoteRequestAutoLink implements QuoteSync.AutoLink {
         join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
         where r.entity_id=? and r.reference=? and r.status<>'CLOSED' and r.deleted_at is null
           and w.xero_quote_id=? and w.xero_quote_reference=? and w.service_request_id is null
-          and w.xero_quote_status<>'DELETED' and c.tenant_id=? and c.grant_id=?
+          and w.xero_quote_status<>'DELETED' and w.dashboard_removed_at is null and w.dashboard_archived_at is null
+          and c.tenant_id=? and c.grant_id=?
           and not exists (select 1 from public.schedule_draft_quote_operations o
             where o.request_id=r.id and (o.status='PENDING' or (o.status='CONFIRMED' and o.external_id=w.xero_quote_id)))
           and not exists (select 1 from public.service_request_events e

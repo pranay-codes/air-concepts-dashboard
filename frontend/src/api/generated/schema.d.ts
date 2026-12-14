@@ -497,6 +497,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/work-items/{itemId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore an archived dashboard quote */
+        post: operations["restoreQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/work-items/{itemId}/operations/{operationId}/retry": {
         parameters: {
             query?: never;
@@ -559,6 +576,23 @@ export interface paths {
         put?: never;
         /** Close a quoted work item as lost */
         post: operations["closeWorkItemLost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{entityId}/work-items/{itemId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive an expired quote in the dashboard */
+        post: operations["archiveQuote"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1916,6 +1950,8 @@ export interface components {
             total?: string;
             currency?: string;
             xeroUrl?: string;
+            removed?: boolean;
+            archived?: boolean;
         };
         ServiceRequestSummary: {
             /** Format: uuid */
@@ -2117,6 +2153,8 @@ export interface components {
             /** Format: int32 */
             invoiceRecheckMinutes?: number;
             autoDraftInvoiceEnabled?: boolean;
+            /** Format: int32 */
+            quoteRetentionDays?: number;
         };
         /** @description All active staff see entity and enabled status; only Directors receive the other settings. */
         GreenLineSettings: {
@@ -2138,6 +2176,8 @@ export interface components {
             /** Format: int32 */
             invoiceRecheckMinutes?: number;
             autoDraftInvoiceEnabled?: boolean;
+            /** Format: int32 */
+            quoteRetentionDays?: number;
         };
         NoteRequest: {
             note?: string;
@@ -2352,10 +2392,6 @@ export interface components {
             /** @enum {string} */
             outcome: "CREATED" | "LINKED_EXISTING" | "NOT_FOUND" | "ACCEPTED";
         };
-        LookupResult: {
-            /** @enum {string} */
-            outcome?: "CREATED" | "LINKED_EXISTING" | "NOT_FOUND" | "ACCEPTED";
-        };
         VersionRequest: {
             /** Format: int32 */
             version: number;
@@ -2464,6 +2500,11 @@ export interface components {
             attention?: string[];
             /** Format: int32 */
             version?: number;
+            /** Format: date */
+            quoteExpiryDate?: string;
+            archived?: boolean;
+            /** Format: uuid */
+            serviceRequestId?: string;
         };
         VworkPanel: {
             jobId?: string;
@@ -2477,6 +2518,10 @@ export interface components {
             technicianNotes?: string;
             reportStatus?: string;
             searchState?: string;
+        };
+        LookupResult: {
+            /** @enum {string} */
+            outcome?: "CREATED" | "LINKED_EXISTING" | "NOT_FOUND" | "ACCEPTED";
         };
         ReasonRequest: {
             /** Format: int32 */
@@ -4538,6 +4583,33 @@ export interface operations {
             };
         };
     };
+    restoreQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
     retryVworkOperation: {
         parameters: {
             query?: never;
@@ -4640,6 +4712,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    archiveQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Detail"];
                 };
             };
         };
@@ -5639,6 +5738,7 @@ export interface operations {
                 direction?: "ASC" | "DESC";
                 page?: number;
                 pageSize?: number;
+                archived?: boolean;
             };
             header?: never;
             path?: never;

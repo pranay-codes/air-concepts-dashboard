@@ -24,16 +24,25 @@ public class WorkItemRepository {
   }
 
   public Optional<Item> lockItem(UUID entity, UUID id) {
+    return lockItem(entity, id, false);
+  }
+
+  public Optional<Item> lockItemIncludingArchived(UUID entity, UUID id) {
+    return lockItem(entity, id, true);
+  }
+
+  private Optional<Item> lockItem(UUID entity, UUID id, boolean includeArchived) {
     return jdbc.query("""
         select w.id,w.entity_id,w.stage,w.owner_id,w.follow_up_date,w.notes,w.version
         from public.work_items w
         join public.entities e on e.id=w.entity_id and e.archived_at is null
         join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
         join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
-        where w.entity_id=? and w.id=? for update of w for share of e,s,c
+        where w.entity_id=? and w.id=? and w.dashboard_removed_at is null
+          and (cast(? as boolean) or w.dashboard_archived_at is null) for update of w for share of e,s,c
         """, (row, index) -> new Item(row.getObject("id", UUID.class), row.getObject("entity_id", UUID.class),
         WorkItemStage.valueOf(row.getString("stage")), row.getObject("owner_id", UUID.class),
-        row.getObject("follow_up_date", LocalDate.class), row.getString("notes"), row.getInt("version")), entity, id)
+        row.getObject("follow_up_date", LocalDate.class), row.getString("notes"), row.getInt("version")), entity, id, includeArchived)
         .stream().findFirst();
   }
 

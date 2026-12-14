@@ -1,10 +1,25 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { testApi } from "../test/api";
+import { testApi as createTestApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
 import { renderWithSync } from "../test/sync";
 import { Workspace } from "../workspace/Workspace";
 import { JobsList } from "./JobsList";
+
+const testApi = (handler: Parameters<typeof createTestApi>[0]) =>
+  createTestApi((url, init) =>
+    url.pathname.endsWith("/service-requests/record-link")
+      ? {
+          recordId: "00000000-0000-4000-8000-000000000010",
+          externalId: "quote",
+          type: "QUOTE",
+          requestId: "request",
+          reference: "SR-0001",
+          customerName: "Example customer",
+          canLink: false,
+        }
+      : handler(url, init),
+  );
 
 const financeOwner = { id: "00000000-0000-4000-8000-000000000020", displayName: "Finance Person" };
 const row = (entityId: string) => ({
@@ -45,6 +60,20 @@ const detail = (entityId: string, version = 0) => ({
 });
 
 describe("GL-01 and GL-03 Jobs list", () => {
+  it("QUOTE-UER-02 shows archived quote owner and follow-up as read-only", async () => {
+    const archived = {
+      ...row(entities[0]!.id),
+      archived: true,
+      owner: financeOwner,
+      followUpDate: "2026-12-01",
+    };
+    const { api } = testApi(() => ({ ...page(entities[0]!.id), items: [archived] }));
+    render(<JobsList api={api} entity={entities[0]!} profile={profile} onAccessDenied={vi.fn()} />);
+    await screen.findAllByText("Q-100");
+    expect(screen.queryByLabelText("Owner for Q-100")).toBeNull();
+    expect(screen.queryByLabelText("Follow-up date for Q-100")).toBeNull();
+    expect(screen.getAllByText("Finance Person").length).toBeGreaterThan(0);
+  });
   it("filters quotes using Xero status and follow-up due date", async () => {
     const { api, fetcher } = testApi(() => page(entities[0]!.id));
     render(<JobsList api={api} entity={entities[0]!} profile={profile} onAccessDenied={vi.fn()} />);

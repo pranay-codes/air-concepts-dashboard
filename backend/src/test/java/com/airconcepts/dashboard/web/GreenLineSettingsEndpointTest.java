@@ -55,7 +55,7 @@ class GreenLineSettingsEndpointTest {
         .contentType(MediaType.APPLICATION_JSON).content(body(2)))
         .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.entityId").value(entity.toString()));
-    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null, null)));
+    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null, null, null)));
   }
 
   @Test void gl09_otherActiveRolesSeeOnlyEnabledAndCannotWrite() throws Exception {
@@ -103,6 +103,20 @@ class GreenLineSettingsEndpointTest {
     verify(settings, times(1)).save(any(), any());
   }
 
+  @Test void quoteUer05_directorCanSetRetentionAndInvalidValuesAreRejected() throws Exception {
+    as(Role.DIRECTOR);
+    when(settings.save(any(), any())).thenAnswer(call -> call.getArgument(1));
+    var prefix = "{\"enabled\":true,\"lateThresholdWorkingDays\":2,\"backfillDays\":90,\"quoteRetentionDays\":";
+    mvc.perform(put(path()).header("Authorization", "Bearer " + TestJwts.TOKEN)
+        .contentType(MediaType.APPLICATION_JSON).content(prefix + "120}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.quoteRetentionDays").value(120));
+    for (var days : new String[]{"0}", "3651}"}) {
+      mvc.perform(put(path()).header("Authorization", "Bearer " + TestJwts.TOKEN)
+          .contentType(MediaType.APPLICATION_JSON).content(prefix + days)).andExpect(status().isBadRequest());
+    }
+    verify(settings, times(1)).save(any(), any());
+  }
+
   @Test void glvj12_ac5_aDirectorReadsAndChangesAutomaticDraftInvoices() throws Exception {
     as(Role.DIRECTOR);
     when(settings.get(any(), eq(entity))).thenReturn(Settings.defaults(entity));
@@ -112,7 +126,7 @@ class GreenLineSettingsEndpointTest {
     mvc.perform(put(path()).header("Authorization", "Bearer " + TestJwts.TOKEN).contentType(MediaType.APPLICATION_JSON)
         .content("{\"enabled\":true,\"lateThresholdWorkingDays\":2,\"backfillDays\":90,\"autoDraftInvoiceEnabled\":false}"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.autoDraftInvoiceEnabled").value(false));
-    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null, false)));
+    verify(settings).save(any(), eq(new Settings(entity, true, null, null, 2, 90, null, null, null, false, null)));
   }
 
   @Test void gl11_invalidThresholdAndMissingFieldsAreBadRequests() throws Exception {

@@ -226,6 +226,9 @@ export function MyWork({
       <div className="mywork-needs">
         <span className={`badge ${category.tone}`}>{category.label}</span>
         {request?.reference ? <span className="badge neutral">{request.reference}</span> : null}
+        {!item.serviceRequestId ? (
+          <span className="badge warning">No service request linked</span>
+        ) : null}
         {item.late ? <span className="badge error">Late</span> : null}
         {item.flags
           .filter((flag) => flag !== "LATE" && flag !== "JOB_ID_MISSING")

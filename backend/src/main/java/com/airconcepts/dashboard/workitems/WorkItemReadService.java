@@ -29,7 +29,17 @@ public class WorkItemReadService {
   public record Summary(UUID id, UUID entityId, String entityName, UUID xeroQuoteId, String quoteNumber,
       String jobId, String vworkJobId, String customerName, String xeroQuoteStatus, String quoteTotal, String currency,
       WorkItemStage stage, String closeReason, StaffRef owner, LocalDate followUpDate, Instant stageEnteredAt,
-      long daysInStage, boolean late, String nextAction, Set<String> flags, Set<String> attention, int version) {}
+      long daysInStage, boolean late, String nextAction, Set<String> flags, Set<String> attention, int version,
+      LocalDate quoteExpiryDate, boolean archived, UUID serviceRequestId) {
+    public Summary(UUID id, UUID entityId, String entityName, UUID xeroQuoteId, String quoteNumber,
+        String jobId, String vworkJobId, String customerName, String xeroQuoteStatus, String quoteTotal, String currency,
+        WorkItemStage stage, String closeReason, StaffRef owner, LocalDate followUpDate, Instant stageEnteredAt,
+        long daysInStage, boolean late, String nextAction, Set<String> flags, Set<String> attention, int version) {
+      this(id, entityId, entityName, xeroQuoteId, quoteNumber, jobId, vworkJobId, customerName, xeroQuoteStatus,
+          quoteTotal, currency, stage, closeReason, owner, followUpDate, stageEnteredAt, daysInStage, late,
+          nextAction, flags, attention, version, null, false, null);
+    }
+  }
   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
   public record VworkPanel(String jobId, String jobNumber, String status, String technician,
       Instant scheduledStart, Instant completedAt, String technicianNotes, String reportStatus, String searchState) {}
@@ -80,7 +90,7 @@ public class WorkItemReadService {
         join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled
         join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
         left join public.staff_users owner on owner.id=w.owner_id
-        where w.entity_id=? and w.id=?
+        where w.entity_id=? and w.id=? and w.dashboard_removed_at is null
         """, (rs, n) -> new Loaded(row(rs, user), rs.getBoolean("blocking_operation"),rs.getBoolean("job_operation"),
             rs.getObject("service_manager_id", UUID.class)), entity, id);
     if (rows.isEmpty()) throw new ApiFailure(HttpStatus.NOT_FOUND, "WORK_ITEM_NOT_FOUND", "This work item is unavailable.");
@@ -177,7 +187,8 @@ public class WorkItemReadService {
         rs.getString("close_reason"), staff(ownerId, rs.getString("owner_name")), rs.getObject("follow_up_date", LocalDate.class),
         entered, Math.max(0, ChronoUnit.DAYS.between(BusinessTime.dateOf(entered), today)), late,
         nextAction(stage, attention),
-        Set.copyOf(flags), attention, rs.getInt("version"));
+        Set.copyOf(flags), attention, rs.getInt("version"), rs.getObject("quote_expiry_date", LocalDate.class),
+        rs.getTimestamp("dashboard_archived_at") != null, rs.getObject("service_request_id", UUID.class));
     var vwork = new VworkPanel(vworkId, rs.getString("vwork_job_number"), rs.getString("vwork_status"),
         rs.getString("technician_name"), instant(rs,"scheduled_start"), instant(rs,"completed_at"),
         rs.getString("technician_notes"), reportStatus, rs.getString("vwork_search_state"));

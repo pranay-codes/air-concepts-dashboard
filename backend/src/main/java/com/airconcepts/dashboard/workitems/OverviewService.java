@@ -37,7 +37,7 @@ public class OverviewService {
       List<OverviewJob> uninvoiced, boolean uninvoicedTruncated, List<OverviewJob> unsent, boolean unsentTruncated,
       List<OverviewMetrics.OverviewCycleTime> cycleTimes, int completedTotal, List<OverviewPersonCount> completedByTechnician) {}
 
-  private record Row(WorkItemReadService.Detail detail, boolean backfilled, LocalDate quoteDate) {
+  private record Row(WorkItemReadService.Detail detail, boolean backfilled, LocalDate quoteDate, boolean hidden) {
     WorkItemReadService.Summary summary() { return detail.summary(); }
   }
   private record Measured(Row row, OverviewMetrics.Milestones milestones) {}
@@ -51,7 +51,8 @@ public class OverviewService {
       """;
   /** Quote work still open (Quoted, To schedule), plus any item that changed inside the period. */
   private static final String IN_SCOPE = """
-      (cast(? as uuid) is null or w.entity_id=?) and (w.stage in ('QUOTED','TO_SCHEDULE')
+      (cast(? as uuid) is null or w.entity_id=?) and ((w.dashboard_removed_at is null and w.dashboard_archived_at is null
+        and w.stage in ('QUOTED','TO_SCHEDULE'))
         or exists(select 1 from public.work_item_events recent where recent.entity_id=w.entity_id
           and recent.work_item_id=w.id and recent.at>=? and recent.at<?))
       """;
@@ -78,7 +79,8 @@ public class OverviewService {
             and other.id<>w.id and lower(other.job_id)=lower(w.job_id)) duplicate_job_id
         """ + VISIBLE + " left join public.staff_users owner on owner.id=w.owner_id where " + IN_SCOPE
         + " order by w.stage_entered_at,w.id", (rs, n) -> {
-          return new Row(views.row(rs, user), "BACKFILL".equals(rs.getString("origin")), rs.getObject("quote_date", LocalDate.class));
+          return new Row(views.row(rs, user), "BACKFILL".equals(rs.getString("origin")), rs.getObject("quote_date", LocalDate.class),
+              rs.getTimestamp("dashboard_removed_at") != null || rs.getTimestamp("dashboard_archived_at") != null);
         }, scope);
 
     var events = new HashMap<UUID, List<OverviewMetrics.Event>>();
@@ -145,8 +147,8 @@ public class OverviewService {
   }
 
   private Overview assemble(OverviewMetrics.Period period, List<Measured> all, JobRows jobs) {
-    var open = all.stream().filter(m -> m.row().summary().stage() == WorkItemStage.QUOTED
-        || m.row().summary().stage() == WorkItemStage.TO_SCHEDULE).toList();
+    var open = all.stream().filter(m -> !m.row().hidden() && (m.row().summary().stage() == WorkItemStage.QUOTED
+        || m.row().summary().stage() == WorkItemStage.TO_SCHEDULE)).toList();
     var stages = Arrays.stream(WorkItemStage.values()).filter(stage -> stage == WorkItemStage.QUOTED
         || stage == WorkItemStage.TO_SCHEDULE).map(stage -> {
       var inStage = open.stream().filter(m -> m.row().summary().stage() == stage).toList();

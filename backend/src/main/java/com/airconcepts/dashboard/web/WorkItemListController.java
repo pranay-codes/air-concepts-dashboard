@@ -31,13 +31,14 @@ public class WorkItemListController {
       @RequestParam(defaultValue = "") String search,
       @RequestParam(defaultValue = "stageEnteredAt") WorkItemListQuery.Sort sort,
       @RequestParam(defaultValue = "ASC") WorkItemListQuery.Direction direction,
-      @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "25") int pageSize) {
+      @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "25") int pageSize,
+      @RequestParam(defaultValue = "false") boolean archived) {
     var user = users.from(jwt);
     user.requireRole(com.airconcepts.dashboard.security.Role.DIRECTOR,
         com.airconcepts.dashboard.security.Role.FINANCIAL_ADMIN, com.airconcepts.dashboard.security.Role.STANDARD_USER);
     if (entityId != null) entities.get(user, entityId);
     WorkItemListQuery query;
-    try { query = new WorkItemListQuery(entityId, stage, xeroStatus, ownerId, followUpDueBy, late, search, sort, direction, page, pageSize); }
+    try { query = new WorkItemListQuery(entityId, stage, xeroStatus, ownerId, followUpDueBy, late, search, sort, direction, page, pageSize, archived); }
     catch (IllegalArgumentException invalid) {
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORK_ITEM_QUERY", "Check the search and page limits.");
     }

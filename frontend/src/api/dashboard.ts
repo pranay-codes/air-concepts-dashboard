@@ -329,6 +329,24 @@ export class DashboardApi {
       throw new ApiError(502, "INVALID_RESPONSE");
     return result;
   }
+  async setQuoteArchived(
+    entity: string,
+    item: string,
+    version: number,
+    archived: boolean,
+    signal?: AbortSignal,
+  ): Promise<w.WorkItemDetail> {
+    const action = archived ? "archive" : "restore";
+    const result = await this.client.json(
+      `${root(entity)}/work-items/${id(item)}/${action}`,
+      w.isWorkItemDetail,
+      signal,
+      { method: "POST", body: { version } },
+    );
+    if (result.summary.entityId !== entity || result.summary.id !== item)
+      throw new ApiError(502, "INVALID_RESPONSE");
+    return result;
+  }
   async createJobDraft(
     entity: string,
     item: string,

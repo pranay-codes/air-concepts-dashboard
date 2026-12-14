@@ -92,7 +92,8 @@ public class ScheduleRepository {
   public boolean validQuote(UUID entity, UUID quote) {
     return !jdbc.queryForList("""
         select w.id from public.work_items w join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
-        where w.entity_id=? and w.id=? and w.xero_quote_status<>'DELETED' for share of w,c
+        where w.entity_id=? and w.id=? and w.xero_quote_status<>'DELETED' and w.dashboard_removed_at is null
+          and w.dashboard_archived_at is null for share of w,c
         """,entity,quote).isEmpty();
   }
   public ScheduleChoices choices(UUID entity,String type,String search,int page) {
@@ -101,7 +102,9 @@ public class ScheduleRepository {
     String sql=quote ? """
         select w.id,w.entity_id,w.quote_number label,w.customer_name,coalesce(w.notes,'') description,'' scheduling_status
         from public.work_items w join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
-        where (cast(? as uuid) is null or w.entity_id=?) and w.xero_quote_status<>'DELETED' and (lower(w.quote_number) like ? or lower(coalesce(w.customer_name,'')) like ?)
+        where (cast(? as uuid) is null or w.entity_id=?) and w.xero_quote_status<>'DELETED'
+          and w.dashboard_removed_at is null and w.dashboard_archived_at is null
+          and (lower(w.quote_number) like ? or lower(coalesce(w.customer_name,'')) like ?)
         order by w.quote_number,w.id limit 51 offset ?
         """ : """
         select j.id,j.entity_id,coalesce(nullif(btrim(j.reference),''),j.vwork_job_id) label,j.customer_name,coalesce(j.description,'') description,

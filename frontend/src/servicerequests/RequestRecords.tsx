@@ -85,30 +85,49 @@ export function RequestRecords({
             {detail.quotes.map((quote) => (
               <li key={quote.id}>
                 <div className="request-record-head">
-                  <button
-                    type="button"
-                    className="row-title"
-                    aria-label={`Open quote ${quote.quoteNumber}`}
-                    onClick={() => onOpenQuote(entityId, quote.id)}
-                  >
-                    {quote.quoteNumber}
-                  </button>
-                  {quote.xeroStatus ? (
+                  {quote.removed ? (
+                    <span className="row-title">{quote.quoteNumber}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="row-title"
+                      aria-label={`Open quote ${quote.quoteNumber}`}
+                      onClick={() => onOpenQuote(entityId, quote.id)}
+                    >
+                      {quote.quoteNumber}
+                    </button>
+                  )}
+                  {quote.removed ? (
+                    <span className="badge neutral">Removed from dashboard</span>
+                  ) : null}
+                  {!quote.removed && quote.archived ? (
+                    <span className="badge neutral">Archived</span>
+                  ) : null}
+                  {!quote.removed && quote.xeroStatus ? (
                     <span className="badge neutral">{sentence(quote.xeroStatus)}</span>
                   ) : null}
-                  {quote.expired ? <span className="badge warning">Expired</span> : null}
+                  {!quote.removed && quote.expired ? (
+                    <span className="badge warning">Expired</span>
+                  ) : null}
                   {removeButton("QUOTE", quote.id, `quote ${quote.quoteNumber}`)}
                 </div>
-                <p className="supporting">
-                  {[
-                    quote.total ? formatMoney(quote.total, quote.currency) : null,
-                    quote.expiryDate ? `Expires ${formatDate(quote.expiryDate)}` : null,
-                    quote.followUpDate ? `Follow up ${formatDate(quote.followUpDate)}` : null,
-                    quote.owner ? quote.owner.name : "No quote owner",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+                {quote.removed ? (
+                  <p className="supporting">
+                    Retained here as request history. The quote remains in Xero.
+                  </p>
+                ) : null}
+                {!quote.removed ? (
+                  <p className="supporting">
+                    {[
+                      quote.total ? formatMoney(quote.total, quote.currency) : null,
+                      quote.expiryDate ? `Expires ${formatDate(quote.expiryDate)}` : null,
+                      quote.followUpDate ? `Follow up ${formatDate(quote.followUpDate)}` : null,
+                      quote.owner ? quote.owner.name : "No quote owner",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
                 {quote.xeroUrl ? (
                   <p>
                     <a href={quote.xeroUrl} target="_blank" rel="noreferrer">
@@ -121,7 +140,9 @@ export function RequestRecords({
             ))}
           </ul>
         ) : (
-          <p className="supporting">No quote linked yet.</p>
+          <p className="supporting">
+            No active quote shown. Removed quotes remain available in Xero.
+          </p>
         )}
       </section>
 

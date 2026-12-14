@@ -1537,6 +1537,55 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/work-items/{itemId}/restore" : {
+      "post" : {
+        "tags" : [ "quote-lifecycle-controller" ],
+        "summary" : "Restore an archived dashboard quote",
+        "operationId" : "restoreQuote",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Detail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/work-items/{itemId}/operations/{operationId}/retry" : {
       "post" : {
         "tags" : [ "vwork-job-controller" ],
@@ -1727,6 +1776,55 @@
             "description" : "OK",
             "content" : {
               "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Detail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entities/{entityId}/work-items/{itemId}/archive" : {
+      "post" : {
+        "tags" : [ "quote-lifecycle-controller" ],
+        "summary" : "Archive an expired quote in the dashboard",
+        "operationId" : "archiveQuote",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Detail"
                 }
@@ -3421,6 +3519,14 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 25
+          }
+        }, {
+          "name" : "archived",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
           }
         } ],
         "responses" : {
@@ -5542,6 +5648,12 @@
           },
           "xeroUrl" : {
             "type" : "string"
+          },
+          "removed" : {
+            "type" : "boolean"
+          },
+          "archived" : {
+            "type" : "boolean"
           }
         }
       },
@@ -6092,6 +6204,12 @@
           },
           "autoDraftInvoiceEnabled" : {
             "type" : "boolean"
+          },
+          "quoteRetentionDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3650,
+            "minimum" : 1
           }
         },
         "required" : [ "backfillDays", "enabled", "lateThresholdWorkingDays" ]
@@ -6139,6 +6257,10 @@
           },
           "autoDraftInvoiceEnabled" : {
             "type" : "boolean"
+          },
+          "quoteRetentionDays" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
         "required" : [ "enabled", "entityId" ]
@@ -6751,15 +6873,6 @@
         },
         "required" : [ "operationId", "outcome" ]
       },
-      "LookupResult" : {
-        "type" : "object",
-        "properties" : {
-          "outcome" : {
-            "type" : "string",
-            "enum" : [ "CREATED", "LINKED_EXISTING", "NOT_FOUND", "ACCEPTED" ]
-          }
-        }
-      },
       "VersionRequest" : {
         "type" : "object",
         "properties" : {
@@ -7050,6 +7163,17 @@
           "version" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "quoteExpiryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "archived" : {
+            "type" : "boolean"
+          },
+          "serviceRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -7084,6 +7208,15 @@
           },
           "searchState" : {
             "type" : "string"
+          }
+        }
+      },
+      "LookupResult" : {
+        "type" : "object",
+        "properties" : {
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "CREATED", "LINKED_EXISTING", "NOT_FOUND", "ACCEPTED" ]
           }
         }
       },

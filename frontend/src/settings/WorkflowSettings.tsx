@@ -168,6 +168,7 @@ function WorkflowForm({
   );
   const [recheck, setRecheck] = useState(String(initial.invoiceRecheckMinutes ?? 30));
   const [autoDraft, setAutoDraft] = useState(initial.autoDraftInvoiceEnabled ?? true);
+  const [quoteRetention, setQuoteRetention] = useState(String(initial.quoteRetentionDays ?? 90));
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const action = useAction(`workflow-save:${profile.subject}:${entity.id}`);
@@ -191,6 +192,17 @@ function WorkflowForm({
       return;
     }
     const recheckMinutes = Number(recheck);
+    const retentionDays = Number(quoteRetention);
+    if (
+      !/^\d+$/.test(quoteRetention) ||
+      !Number.isSafeInteger(retentionDays) ||
+      retentionDays < 1 ||
+      retentionDays > 3650
+    ) {
+      setError("Enter a quote retention period from 1 to 3650 days.");
+      document.getElementById(`${prefix}-quote-retention`)?.focus();
+      return;
+    }
     if (!/^\d+$/.test(recheck) || recheckMinutes < 5 || recheckMinutes > 1440) {
       setError(recheckError);
       document.getElementById(`${prefix}-recheck`)?.focus();
@@ -226,6 +238,7 @@ function WorkflowForm({
             automaticSyncIntervalMinutes: interval,
             invoiceRecheckMinutes: recheckMinutes,
             autoDraftInvoiceEnabled: autoDraft,
+            quoteRetentionDays: retentionDays,
           },
           signal,
         ),
@@ -247,6 +260,24 @@ function WorkflowForm({
       noValidate
     >
       <h3>{entity.displayName}</h3>
+      <label htmlFor={`${prefix}-quote-retention`}>Remove expired quotes after (days)</label>
+      <p id={`${prefix}-quote-retention-help`} className="muted">
+        Quotes without a linked job or invoice are removed from the dashboard after this many days.
+        The quote remains in Xero.
+      </p>
+      <input
+        id={`${prefix}-quote-retention`}
+        type="number"
+        min="1"
+        max="3650"
+        value={quoteRetention}
+        disabled={action.busy}
+        aria-describedby={`${prefix}-quote-retention-help`}
+        onChange={(event) => {
+          setQuoteRetention(event.target.value);
+          changed();
+        }}
+      />
       <label className="checkbox-label">
         <input
           type="checkbox"

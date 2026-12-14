@@ -54,7 +54,12 @@ public class ServiceRequestRepository {
   public record Usage(int appointments, int quotes, int jobs, int invoices, boolean draftQuotePending, boolean contactPending) {}
 
   public record Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
-      ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId) {}
+      ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId, boolean removed, boolean archived) {
+    public Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
+        ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId) {
+      this(id, quoteNumber, xeroStatus, stage, expiry, followUp, owner, total, currency, xeroQuoteId, false, false);
+    }
+  }
 
   private final JdbcTemplate jdbc;
   private final JsonMapper json = JsonMapper.builder().build();
@@ -605,13 +610,14 @@ public class ServiceRequestRepository {
   public List<Quote> quotes(UUID entity, UUID request) {
     return jdbc.query("""
         select w.id,w.quote_number,w.xero_quote_status,w.stage,w.quote_expiry_date,w.follow_up_date,w.quote_total,w.quote_currency,
-          w.xero_quote_id,u.id person_id,u.display_name person_name,u.active person_active
+          w.xero_quote_id,w.dashboard_removed_at,w.dashboard_archived_at,u.id person_id,u.display_name person_name,u.active person_active
         from public.work_items w left join public.staff_users u on u.id=w.owner_id
         where w.entity_id=? and w.service_request_id=? order by w.created_at,w.id
         """, (r, n) -> new Quote(uuid(r, "id"), r.getString("quote_number"), r.getString("xero_quote_status"), r.getString("stage"),
         date(r, "quote_expiry_date"), date(r, "follow_up_date"), person(r, "person_id", "person_name", "person_active"),
         r.getBigDecimal("quote_total") == null ? null : r.getBigDecimal("quote_total").toPlainString(),
-        r.getString("quote_currency"), uuid(r, "xero_quote_id")), entity, request);
+        r.getString("quote_currency"), uuid(r, "xero_quote_id"), r.getTimestamp("dashboard_removed_at") != null,
+        r.getTimestamp("dashboard_archived_at") != null), entity, request);
   }
 
   public List<ServiceRequestJob> jobs(UUID entity, UUID request) {
@@ -705,6 +711,13 @@ public class ServiceRequestRepository {
   }
 
   /** The record, locked, whatever its entity; the caller must compare entities. */
+  public boolean activeQuote(UUID entity, UUID id) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("""
+        select exists(select 1 from public.work_items where entity_id=? and id=?
+          and dashboard_removed_at is null and dashboard_archived_at is null)
+        """, Boolean.class, entity, id));
+  }
+
   public Optional<Linkable> record(ServiceRequestRecordType type, UUID id) {
     String sql = switch (type) {
       case APPOINTMENT -> APPOINTMENT_RECORD + " id=? for update";
@@ -748,6 +761,7 @@ public class ServiceRequestRepository {
           select w.id,w.quote_number label,coalesce(w.customer_name,'') customer_name,w.xero_quote_status detail
           from public.work_items w join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
           where w.entity_id=? and w.service_request_id is null and w.xero_quote_status<>'DELETED'
+            and w.dashboard_removed_at is null and w.dashboard_archived_at is null
             and (lower(w.quote_number) like ? or lower(coalesce(w.customer_name,'')) like ?)
           order by w.created_at desc,w.id limit ?
           """;

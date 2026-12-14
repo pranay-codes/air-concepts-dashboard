@@ -304,20 +304,28 @@ export function JobsList({
     };
   };
   const ownerCell = (item: WorkItem) =>
-    canAssignOwner && item.stage !== "CLOSED" ? (
+    canAssignOwner && item.stage !== "CLOSED" && !item.archived ? (
       <OwnerSelect {...rowControl(item, "owner")} choices={choices.data ?? []} />
     ) : (
       (item.owner?.displayName ?? "Unassigned")
     );
-  const followUpCell = (item: WorkItem) => (
-    <FollowUp key={item.id} {...rowControl(item, "followUp")} />
-  );
+  const followUpCell = (item: WorkItem) =>
+    item.archived ? (
+      item.followUpDate ? (
+        formatDate(item.followUpDate)
+      ) : (
+        "Not set"
+      )
+    ) : (
+      <FollowUp key={item.id} {...rowControl(item, "followUp")} />
+    );
   const page = state.query.page ?? 1;
   const filtered = Boolean(
     state.query.search ||
     state.query.stage ||
     state.query.late ||
     state.query.xeroStatus ||
+    state.query.archived ||
     state.query.followUpDueBy,
   );
   const change = (patch: Partial<WorkItemQuery>) =>
@@ -487,6 +495,19 @@ export function JobsList({
         dashboardUpdatedAt={resource.loadedAt}
       />
       <div className="work-toolbar">
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={Boolean(state.query.archived)}
+            onChange={(event) =>
+              change({
+                archived: event.target.checked,
+                xeroStatus: event.target.checked ? undefined : "ACCEPTED",
+              })
+            }
+          />
+          Show archived quotes
+        </label>
         <div className="work-field">
           <label htmlFor={`${ids}-search`}>Search jobs</label>
           <input

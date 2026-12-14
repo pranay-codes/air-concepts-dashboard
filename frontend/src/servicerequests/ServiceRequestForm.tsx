@@ -69,6 +69,7 @@ export function ServiceRequestForm({
   onDirty,
   onAccessDenied,
   onOpenRequest,
+  quoteSource,
 }: {
   api: DashboardApi;
   entities: Entity[];
@@ -81,13 +82,14 @@ export function ServiceRequestForm({
   onAccessDenied(): void;
   /** Opens a possible duplicate in place of this form. */
   onOpenRequest?(id: string): void;
+  quoteSource?: { id: string; customerName: string };
 }) {
   const ids = useId();
   // Stable for the life of the form, so that a retry after a lost response cannot create a second request.
   const [id] = useState(() => existing?.summary.id ?? crypto.randomUUID());
   const [draft, setDraft] = useState<RequestDraft>(() => ({
     entityId: existing?.summary.entityId ?? entityId,
-    customerName: existing?.summary.customerName ?? "",
+    customerName: existing?.summary.customerName ?? quoteSource?.customerName ?? "",
     contactDetails:
       existing && !Object.values(existing.contactFields).some(Boolean)
         ? existing.contactDetails
@@ -112,6 +114,7 @@ export function ServiceRequestForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
+  const [createdRequest, setCreatedRequest] = useState<RequestDetail | null>(null);
   const errorMessage = useRef<HTMLParagraphElement>(null);
   useEffect(() => () => onDirty(false), [onDirty]);
   // Start at the first thing to ask: the entity if unknown, else the contact search.
@@ -251,13 +254,36 @@ export function ServiceRequestForm({
     }
     setBusy(true);
     setError("");
+    let requestCreated = createdRequest;
     try {
-      const saved = await api.serviceRequests!.save(id, draft);
+      const saved = createdRequest ?? (await api.serviceRequests!.save(id, draft));
+      if (quoteSource) {
+        requestCreated = saved;
+        setCreatedRequest(saved);
+        const link = await api.serviceRequests!.recordLink(
+          saved.summary.entityId,
+          "QUOTE",
+          quoteSource.id,
+        );
+        if (link.requestId !== saved.summary.id) {
+          const latest = await api.serviceRequests!.get(saved.summary.id);
+          await api.serviceRequests!.link(
+            latest.summary.id,
+            latest.summary.version,
+            "QUOTE",
+            quoteSource.id,
+          );
+        }
+      }
       onDirty(false);
       onSaved(saved);
     } catch (failure) {
       if (isAccessFailure(failure)) onAccessDenied();
-      setError(apiMessage(failure));
+      setError(
+        requestCreated
+          ? `The service request was created, but the quote could not be linked. Retry linking or link it from the request. ${apiMessage(failure)}`
+          : apiMessage(failure),
+      );
     } finally {
       setBusy(false);
     }
@@ -292,7 +318,7 @@ export function ServiceRequestForm({
                 Check the highlighted fields before saving.
               </p>
             ) : null}
-            <fieldset className="schedule-form-fields" disabled={busy}>
+            <fieldset className="schedule-form-fields" disabled={busy || !!createdRequest}>
               <section aria-labelledby={`${ids}-customer`}>
                 <h3 id={`${ids}-customer`}>Customer</h3>
                 {!existing && entities.length > 1 ? (
@@ -580,7 +606,13 @@ export function ServiceRequestForm({
           <div className="schedule-footer">
             <div className="schedule-footer-actions">
               <button type="submit" className="primary" disabled={busy || resolving}>
-                {busy ? "Saving…" : existing ? "Save changes" : "Create request"}
+                {busy
+                  ? "Saving…"
+                  : createdRequest
+                    ? "Retry linking quote"
+                    : existing
+                      ? "Save changes"
+                      : "Create request"}
               </button>
               <button type="button" onClick={close} disabled={busy}>
                 Cancel
