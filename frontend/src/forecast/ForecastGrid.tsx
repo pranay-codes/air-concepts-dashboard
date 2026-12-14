@@ -16,6 +16,12 @@ export function stepMonth(month: string, offset: number) {
   const [year = "0", value = "1"] = month.split("-");
   return new Date(Date.UTC(Number(year), Number(value) - 1 + offset, 1)).toISOString().slice(0, 7);
 }
+/** Exact sum of money strings; undefined when there is nothing to add. */
+function total(values: (string | undefined)[]) {
+  const known = values.filter((value): value is string => value !== undefined);
+  if (!known.length) return undefined;
+  return (Number(known.reduce((sum, value) => sum + (cents(value) ?? 0n), 0n)) / 100).toFixed(2);
+}
 function revealEditorError(node: HTMLElement | null) {
   node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
@@ -37,10 +43,6 @@ export function ForecastGrid(props: {
     if (props.onStartMonthChange) props.onStartMonthChange(next);
     else setLocalStart(next);
   };
-  const [success, setSuccess] = useState<{
-    omittedCurrentItems: number;
-    changedProtectedSchedules: number;
-  } | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -57,7 +59,6 @@ export function ForecastGrid(props: {
     load,
   );
   useRefreshOnSync(resource.revalidate, props.entityId);
-  const action = useAction(`${props.subject}:${props.entityId}:grid:generate`);
   return (
     <section aria-label="Cash forecast">
       <div className="forecast-grid-controls">
@@ -90,41 +91,7 @@ export function ForecastGrid(props: {
             />
           </label>
         </div>
-        <button
-          type="button"
-          disabled={action.busy}
-          onClick={() => {
-            setSuccess(null);
-            void action
-              .run(
-                (signal) => props.api.generateForecastGrid(props.entityId, signal),
-                (error) => {
-                  if (isAccessFailure(error)) props.onAccessDenied();
-                },
-              )
-              .then((result) => {
-                if (result) {
-                  setSuccess(result);
-                  resource.refresh();
-                }
-              });
-          }}
-        >
-          {action.busy ? "Creating forecast…" : "Create forecast"}
-        </button>
       </div>
-      {success ? (
-        <p role="status">
-          Forecast created. Future months have been refreshed.{" "}
-          {success.omittedCurrentItems
-            ? `${success.omittedCurrentItems} new current-month items were not added because that month is not updated.`
-            : ""}{" "}
-          {success.changedProtectedSchedules
-            ? `${success.changedProtectedSchedules} documents have changed schedules and were excluded from the refresh to prevent double-counting; review them in Xero items.`
-            : ""}
-        </p>
-      ) : null}
-      {action.error ? <Failure error={action.error} /> : null}
       {resource.error ? <Failure error={resource.error} onRetry={resource.refresh} /> : null}
       {resource.status === "loading" ? <Loading label="Loading forecast grid…" /> : null}
       {resource.status === "refreshing" ? <p role="status">Refreshing forecast…</p> : null}
@@ -352,6 +319,8 @@ function AmountCell(props: {
   itemKey: string;
   label: string;
   amount: string | undefined;
+  /** The part of {@code amount} already paid. */
+  paid?: string | undefined;
   onSaved(): void;
   onAccessDenied(): void;
 }) {
@@ -364,24 +333,46 @@ function AmountCell(props: {
   const errorId = useId();
   const action = useAction(`${props.entityId}:${props.month}:${props.scope}:${props.itemKey}`);
   const label = `${props.label} for ${monthName(props.month)}`;
-  if (props.month < currentMonth())
-    return <>{props.amount === undefined ? "\u2014" : formatDecimal(props.amount, 2)}</>;
+  const shown = props.amount === undefined ? "\u2014" : formatDecimal(props.amount, 2);
+  const paidCents = props.paid === undefined ? 0n : (cents(props.paid) ?? 0n);
+  const fullyPaid = paidCents > 0n && paidCents >= (cents(props.amount ?? "") ?? 0n);
+  const paidNote =
+    paidCents > 0n ? (
+      <span className="forecast-grid-status">
+        {fullyPaid ? "Paid" : `incl. ${formatDecimal(props.paid!, 2)} paid`}
+      </span>
+    ) : null;
+  // An edit changes only what is still to be paid.
+  const unpaid =
+    props.paid === undefined || props.amount === undefined
+      ? (props.amount ?? "")
+      : (Number((cents(props.amount) ?? 0n) - paidCents) / 100).toFixed(2);
+  if (props.month < currentMonth() || fullyPaid)
+    return (
+      <>
+        {shown}
+        {paidNote}
+      </>
+    );
   if (!editing)
     return (
-      <button
-        ref={button}
-        type="button"
-        className="forecast-grid-value"
-        aria-label={`Edit ${label}: ${props.amount === undefined ? "\u2014" : formatDecimal(props.amount, 2)}`}
-        onClick={() => {
-          setAmount(props.amount ?? "");
-          setError("");
-          setAttempted(false);
-          setEditing(true);
-        }}
-      >
-        {props.amount === undefined ? "\u2014" : formatDecimal(props.amount, 2)}
-      </button>
+      <>
+        <button
+          ref={button}
+          type="button"
+          className="forecast-grid-value"
+          aria-label={`Edit ${label}: ${shown}`}
+          onClick={() => {
+            setAmount(unpaid);
+            setError("");
+            setAttempted(false);
+            setEditing(true);
+          }}
+        >
+          {shown}
+        </button>
+        {paidNote}
+      </>
     );
   return (
     <form
@@ -736,7 +727,7 @@ function FragmentRows({
       ) : null}
       {rows.length === 0 ? (
         <tr>
-          <td colSpan={9}>No {direction === "IN" ? "invoices" : "bills"} in saved months.</td>
+          <td colSpan={9}>No {direction === "IN" ? "invoices" : "bills"} in these months.</td>
         </tr>
       ) : (
         orderedGroups.map(([key, group]) => (
@@ -788,6 +779,7 @@ function FragmentRows({
                         itemKey={group[0]!.company}
                         label={`${group[0]!.company} company amount`}
                         amount={amount}
+                        paid={total(group.map((row) => row.paidAmounts[month.month]))}
                         onSaved={onSaved}
                         onAccessDenied={onAccessDenied}
                       />
@@ -801,6 +793,10 @@ function FragmentRows({
                 <th scope="row">
                   <div className="forecast-grid-item">
                     <span>{row.contact}</span>
+                    {row.overdue ? (
+                      <span className="forecast-grid-status forecast-grid-overdue">Overdue</span>
+                    ) : null}
+                    {row.settled ? <span className="forecast-grid-status">Paid</span> : null}
                     {row.source === "MANUAL" &&
                     Object.keys(row.amounts).some((month) => month >= currentMonth()) ? (
                       <ManualGridActions
@@ -864,6 +860,7 @@ function FragmentRows({
                           ? row.companyAmounts[month.month]
                           : row.amounts[month.month]
                       }
+                      paid={row.source === "COMPANY" ? undefined : row.paidAmounts[month.month]}
                       onSaved={onSaved}
                       onAccessDenied={onAccessDenied}
                     />

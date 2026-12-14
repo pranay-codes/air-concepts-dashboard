@@ -43,6 +43,16 @@ class ForecastDocumentRepositoryTest {
     apply(List.of(document),List.of());assertThat(jdbc.queryForMap("select * from public.forecast_documents where entity_id=? and xero_document_id=?",entity,id)).isEqualTo(before);
     assertThat(repository.get(entity,run).documentsInserted()).isEqualTo(1);assertThat(repository.get(entity,run).documentsUpdated()).isZero();
   }
+  @Test void frUc04_15_riseInAmountPaidIsRecordedOnce(){
+    apply(List.of(source(id,"115.00",null)),List.of());
+    var paid=new ForecastSource(id,InvoiceType.ACCREC,"INV-1",null,"Synthetic",InvoiceStatus.AUTHORISED,LocalDate.of(2026,11,1),LocalDate.of(2026,11,15),null,"NZD",
+        new BigDecimal("115.00"),new BigDecimal("15.00"),new BigDecimal("75.00"),new BigDecimal("40.00"),BigDecimal.ZERO,now);
+    apply(List.of(paid),List.of());apply(List.of(paid),List.of());
+    var month=YearMonth.from(LocalDate.ofInstant(now,ForecastMonths.ZONE));
+    var grid=new ForecastGridRepository(jdbc);
+    assertThat(grid.payments(entity,month,month)).singleElement().satisfies(line->{assertThat(line.amount()).isEqualByComparingTo("40.00");assertThat(line.direction()).isEqualTo("IN");});
+    assertThat(grid.payments(UUID.randomUUID(),month,month)).isEmpty();
+  }
   @Test void frUc04_17_settledDocumentFlipsOutstanding(){
     apply(List.of(source(id,"115.00",null)),List.of());apply(List.of(),List.of(id));
     var row=jdbc.queryForMap("select outstanding,status,settled_at from public.forecast_documents where entity_id=? and xero_document_id=?",entity,id);

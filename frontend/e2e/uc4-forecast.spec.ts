@@ -110,7 +110,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       page.getByRole("heading", { name: "Financial forecast", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "Cash forecast table" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create forecast" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Previous month" })).toBeVisible();
     const grid = page.getByRole("region", { name: "Cash forecast table" });
     await grid
       .getByRole("button", { name: /^Edit opening balance for / })

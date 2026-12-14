@@ -49,9 +49,24 @@ public class ForecastGridRepository {
     return jdbc.query("select forecast_month,manual_item_id,direction,description,amount from public.forecast_grid_manual_snapshots where entity_id=? and forecast_month between ? and ? and active order by forecast_month,manual_item_id",
         (r,n)->new ManualLine(YearMonth.from(r.getDate(1).toLocalDate()),r.getObject(2,UUID.class),r.getString(3),r.getString(4),r.getBigDecimal(5)),entity,from.atDay(1),to.atDay(1));
   }
-  public void append(UUID entity,YearMonth month,UUID actor,List<Contribution> lines){
+  /** Payments that sync saw arrive, one line per document and month. */
+  public List<Line> payments(UUID entity,YearMonth from,YearMonth to){
+    return jdbc.query("select p.forecast_month,p.xero_document_id,p.direction,max(p.contact_name),sum(p.amount),d.number from public.forecast_grid_payments p join public.forecast_documents d on d.entity_id=p.entity_id and d.xero_document_id=p.xero_document_id where p.entity_id=? and p.forecast_month between ? and ? group by p.forecast_month,p.xero_document_id,p.direction,d.number order by p.forecast_month,p.xero_document_id",
+        (r,n)->new Line(YearMonth.from(r.getDate(1).toLocalDate()),r.getObject(2,UUID.class),null,r.getString(3),r.getString(4),r.getBigDecimal(5),r.getString(6)),entity,from.atDay(1),to.atDay(1));
+  }
+  public Set<UUID> settledDocuments(UUID entity){
+    return new HashSet<>(jdbc.query("select xero_document_id from public.forecast_documents where entity_id=? and status='PAID'",(r,n)->r.getObject(1,UUID.class),entity));
+  }
+  /** Staffing figure held by the latest saved revision of each month. */
+  public Map<YearMonth,BigDecimal> staffingTotals(UUID entity,YearMonth from,YearMonth to){
+    Map<YearMonth,BigDecimal> result=new HashMap<>();
+    jdbc.query("select distinct on (forecast_month) forecast_month,staffing_total from public.forecast_grid_revisions where entity_id=? and forecast_month between ? and ? order by forecast_month,revision desc",r->{
+      var total=r.getBigDecimal(2);if(total!=null)result.put(YearMonth.from(r.getDate(1).toLocalDate()),total);},entity,from.atDay(1),to.atDay(1));
+    return result;
+  }
+  public void append(UUID entity,YearMonth month,UUID actor,List<Contribution> lines,BigDecimal staffingTotal){
     int revision=jdbc.queryForObject("select coalesce(max(revision),0)+1 from public.forecast_grid_revisions where entity_id=? and forecast_month=?",Integer.class,entity,month.atDay(1));
-    jdbc.update("insert into public.forecast_grid_revisions(entity_id,forecast_month,revision,created_by) values(?,?,?,?)",entity,month.atDay(1),revision,actor);
+    jdbc.update("insert into public.forecast_grid_revisions(entity_id,forecast_month,revision,created_by,staffing_total) values(?,?,?,?,?)",entity,month.atDay(1),revision,actor,staffingTotal);
     for(var line:lines) jdbc.update("insert into public.forecast_grid_lines(entity_id,forecast_month,revision,document_id,split_sequence,direction,contact_name,amount) values(?,?,?,?,?,?,?,?)",entity,month.atDay(1),revision,line.sourceId(),line.splitSequence(),line.direction(),line.label()==null?"Unknown contact":line.label(),line.amount());
   }
 }

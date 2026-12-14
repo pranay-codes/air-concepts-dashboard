@@ -1,5 +1,7 @@
 # UC4 addendum: current-month updates and month-end overdue carry-forward
 
+> **Superseded on 14 December 2026** by [UC4-live-forecast.md](UC4-live-forecast.md).
+
 Requirement: FR-UC04-15. Decisions made by the user on 27 November 2026.
 
 ## Scope

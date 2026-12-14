@@ -1,6 +1,9 @@
 package com.airconcepts.dashboard.forecast.sync;
 
 import com.airconcepts.dashboard.entities.EntityService;
+import com.airconcepts.dashboard.forecast.ForecastGridService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.airconcepts.dashboard.security.*;
 import com.airconcepts.dashboard.invoices.InvoiceType;
 import com.airconcepts.dashboard.web.*;
@@ -13,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ForecastSyncService {
+  private static final Logger log=LoggerFactory.getLogger(ForecastSyncService.class);
   public static final int MAX_SETTLEMENT_READS=200;
   public static final boolean INCREMENTAL_OPTIMISATION_ENABLED=false;
   private final ForecastDocumentRepository repository;
@@ -21,9 +25,10 @@ public class ForecastSyncService {
   private final XeroReadHealth health;
   private final EntityService entities;
   private final Clock clock;
+  private final ForecastGridService grid;
   public ForecastSyncService(ForecastDocumentRepository repository,XeroForecastClient client,XeroConnectionService connections,
-      XeroReadHealth health,EntityService entities,Clock clock) {
-    this.repository=repository;this.client=client;this.connections=connections;this.health=health;this.entities=entities;this.clock=clock;
+      XeroReadHealth health,EntityService entities,Clock clock,ForecastGridService grid) {
+    this.repository=repository;this.client=client;this.connections=connections;this.health=health;this.entities=entities;this.clock=clock;this.grid=grid;
   }
   public List<SyncRun> history(CurrentUser user,UUID entity) { authorised(user,entity);return repository.history(entity); }
   public SyncRun runManual(CurrentUser user,UUID entity) {
@@ -69,7 +74,11 @@ public class ForecastSyncService {
         }
         repository.apply(entity,run,access,List.copyOf(documents.values()),deleted,limits,clock.instant());
       }
-      health.success(access,started);repository.succeed(entity,run);return repository.get(entity,run);
+      health.success(access,started);repository.succeed(entity,run);
+      // The mirror is already committed, so a failure to save the month must not report the sync as failed.
+      try { grid.record(entity,actor); }
+      catch(RuntimeException failure) { log.warn("Current forecast month was not saved for entity {} after run {}",entity,run); }
+      return repository.get(entity,run);
     } catch(ApiFailure failure) {
       repository.fail(entity,run,failure.code(),failure instanceof ProviderFailure p?p.upstreamStatus():null);
       if(access!=null&&failure instanceof ProviderFailure p) health.failure(access,started,p);

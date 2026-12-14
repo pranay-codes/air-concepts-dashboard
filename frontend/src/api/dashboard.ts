@@ -33,6 +33,9 @@ export type ForecastGrid = Omit<components["schemas"]["Grid"], "entityId" | "mon
     note: string | null;
     source: "DOCUMENT" | "MANUAL" | "COMPANY";
     positionBefore: string | null;
+    paidAmounts: Record<string, string>;
+    overdue: boolean;
+    settled: boolean;
   }[];
 };
 function isForecastGrid(value: unknown): value is ForecastGrid {
@@ -71,27 +74,14 @@ function isForecastGrid(value: unknown): value is ForecastGrid {
         isRecord(r.amounts) &&
         Object.values(r.amounts).every(f.money) &&
         isRecord(r.companyAmounts) &&
-        Object.values(r.companyAmounts).every(f.money),
+        Object.values(r.companyAmounts).every(f.money) &&
+        isRecord(r.paidAmounts) &&
+        Object.values(r.paidAmounts).every(f.money) &&
+        typeof r.overdue === "boolean" &&
+        typeof r.settled === "boolean",
     )
   );
 }
-function isGridGeneration(value: unknown): value is {
-  created: string[];
-  refreshed: string[];
-  preserved: string[];
-  omittedCurrentItems: number;
-  changedProtectedSchedules: number;
-} {
-  return (
-    isRecord(value) &&
-    typeof value.omittedCurrentItems === "number" &&
-    typeof value.changedProtectedSchedules === "number" &&
-    [value.created, value.refreshed, value.preserved].every(
-      (v) => Array.isArray(v) && v.every((m: unknown) => typeof m === "string"),
-    )
-  );
-}
-
 function id(value: string): string {
   if (!c.isUuid(value)) throw new ApiError(400, "INVALID_REQUEST");
   return encodeURIComponent(value);
@@ -213,11 +203,6 @@ export class DashboardApi {
     );
     if (grid.entityId !== entity) throw new ApiError(502, "INVALID_RESPONSE");
     return grid;
-  }
-  async generateForecastGrid(entity: string, signal?: AbortSignal) {
-    return this.client.json(`${root(entity)}/forecast/grid/generate`, isGridGeneration, signal, {
-      method: "POST",
-    });
   }
   saveForecastGridAmount(
     entity: string,

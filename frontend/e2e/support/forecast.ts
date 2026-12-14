@@ -81,15 +81,7 @@ export async function forecastBoundary(page: Page) {
         adjustment,
       };
       let result: unknown;
-      if (path.endsWith("/grid/generate")) {
-        result = {
-          created: [],
-          refreshed: [],
-          preserved: [],
-          omittedCurrentItems: 0,
-          changedProtectedSchedules: 0,
-        };
-      } else if (path.endsWith("/grid")) {
+      if (path.endsWith("/grid")) {
         const requested = url.searchParams.get("startMonth") ?? current;
         const [y = 2026, m = 1] = requested.split("-").map(Number);
         const months = Array.from({ length: 8 }, (_, i) => ({
@@ -119,6 +111,9 @@ export async function forecastBoundary(page: Page) {
               note: null,
               amounts: { [months[1]!.month]: "115.00" },
               companyAmounts: { [months[1]!.month]: "115.00" },
+              paidAmounts: {},
+              overdue: false,
+              settled: false,
             },
           ],
         };

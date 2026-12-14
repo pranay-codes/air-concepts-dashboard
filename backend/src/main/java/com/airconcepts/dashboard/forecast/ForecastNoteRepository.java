@@ -57,7 +57,7 @@ public class ForecastNoteRepository {
         (r, n) -> new CompanyNote(r.getString(1), r.getString(2)), entity);
   }
   public boolean companyExists(UUID entity, String company) {
-    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.forecast_grid_lines where entity_id=? and contact_name=? union all select 1 from public.forecast_snapshot_lines where entity_id=? and source='DOCUMENT' and label=?)", Boolean.class, entity, company, entity, company));
+    return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.forecast_grid_lines where entity_id=? and contact_name=? union all select 1 from public.forecast_snapshot_lines where entity_id=? and source='DOCUMENT' and label=? union all select 1 from public.forecast_documents where entity_id=? and contact_name=?)", Boolean.class, entity, company, entity, company, entity, company));
   }
   public CompanyNote upsertCompany(UUID entity, String company, String note, UUID actor) {
     jdbc.update("insert into public.forecast_company_notes(entity_id,company_name,note,created_by,updated_by) values(?,?,?,?,?) on conflict(entity_id,company_name) do update set note=excluded.note,updated_by=excluded.updated_by,updated_at=now()", entity, company, note, actor, actor);

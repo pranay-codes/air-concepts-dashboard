@@ -41,8 +41,9 @@ class ForecastSyncServiceTest {
   private final XeroConnectionService connections = mock(XeroConnectionService.class);
   private final XeroReadHealth health = mock(XeroReadHealth.class);
   private final EntityService entities = mock(EntityService.class);
+  private final ForecastGridService grid = mock(ForecastGridService.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-10T00:00:00Z"), ZoneOffset.UTC);
-  private final ForecastSyncService service = new ForecastSyncService(repository, client, connections, health, entities, clock);
+  private final ForecastSyncService service = new ForecastSyncService(repository, client, connections, health, entities, clock, grid);
   private final UUID entity = UUID.randomUUID(), run = UUID.randomUUID();
   private final CurrentUser user = new CurrentUser(UUID.randomUUID().toString(), Role.FINANCIAL_ADMIN);
   private final TenantAccess access = new TenantAccess(entity, UUID.randomUUID(), UUID.randomUUID(), "synthetic");
@@ -57,6 +58,7 @@ class ForecastSyncServiceTest {
     assertThatThrownBy(() -> service.runManual(user, entity)).isInstanceOf(ProviderFailure.class);
     verify(repository, never()).apply(any(), any(), any(), any(), any(), any(), any());
     verify(repository).fail(entity, run, "XERO_PROVIDER_FAILED", 500);
+    verifyNoInteractions(grid);
   }
 
   @Test void frUc04_17_concurrentRunReturnsInProgress() {
@@ -97,6 +99,7 @@ class ForecastSyncServiceTest {
     when(repository.outstanding(entity,InvoiceType.ACCPAY)).thenReturn(List.of());
     when(client.detailWithLimits(access,InvoiceType.ACCREC,missing)).thenThrow(new ProviderFailure("XERO_DOCUMENT_UNAVAILABLE","Missing",404));
     service.runManual(user,entity);
+    verify(grid).record(entity,UUID.fromString(user.subject()));
     verify(client).detailWithLimits(access,InvoiceType.ACCREC,missing);
     verify(repository).apply(eq(entity),eq(run),eq(access),eq(List.of()),eq(List.of(missing)),any(),any());
   }
