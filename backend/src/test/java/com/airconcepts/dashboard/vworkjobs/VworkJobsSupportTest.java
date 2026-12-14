@@ -33,6 +33,24 @@ class VworkJobsSupportTest {
     }
   }
 
+  @Test void def007_aVworkJobLinkIsShownByDefaultAndCanBeTurnedOffOrReplaced() throws java.io.IOException {
+    assertThat(configuredLinks(null).vworkJob("53573969")).isEqualTo("https://go.vworkapp.com/html_client/jobs/53573969");
+    assertThat(configuredLinks("").vworkJob("53573969")).isNull();
+    assertThat(configuredLinks("https://vwork.example.invalid/{id}").vworkJob("5")).isEqualTo("https://vwork.example.invalid/5");
+  }
+
+  /** The links as application.yml configures them, without reading this machine's environment. */
+  private static ExternalLinks configuredLinks(String override) throws java.io.IOException {
+    var sources = new org.springframework.core.env.MutablePropertySources();
+    if (override != null) sources.addLast(new org.springframework.core.env.MapPropertySource("environment",
+        java.util.Map.of("VWORK_JOB_URL_TEMPLATE", override)));
+    new org.springframework.boot.env.YamlPropertySourceLoader()
+        .load("application", new org.springframework.core.io.FileSystemResource("src/main/resources/application.yml"))
+        .forEach(sources::addLast);
+    return new ExternalLinks(new org.springframework.core.env.PropertySourcesPropertyResolver(sources)
+        .getProperty("dashboard.vwork.job-url-template"));
+  }
+
   @Test void glvj07_linksAreOnlyBuiltFromSafeValues() {
     var invoice = UUID.randomUUID();
     var links = new ExternalLinks("https://vwork.example.invalid/jobs/{id}");

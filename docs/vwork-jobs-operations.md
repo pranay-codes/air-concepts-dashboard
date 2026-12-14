@@ -40,7 +40,7 @@ How the endpoint behaves:
 
 1. Apply migration `20261202010000_gl_vwork_jobs.sql` through CI (merge to `main`). It remaps the work-item stages; see the rollback note below.
 2. Set `VWORK_MODE` and connect vWork in Settings (already done for job creation).
-3. Configure the webhook above. Optional: `VWORK_JOB_URL_TEMPLATE` once the real vWork job URL form is known.
+3. Configure the webhook above. `VWORK_JOB_URL_TEMPLATE` needs no value; set it only if vWork job pages move from `https://go.vworkapp.com/html_client/jobs/{id}`.
 4. `MAIL_ENABLED=true` with `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` and `DASHBOARD_URL`. Until then the email is only logged (no body) and still recorded once.
 5. After deploying the invoice workflow, have a Director reconnect each Xero organisation in Settings and grant the requested `accounting.invoices` scope. The dashboard requests this scope on every new consent. Draft creation remains user-initiated and is refused until the stored grant includes the scope.
 6. Leave `XERO_INVOICE_IDEMPOTENCY_VERIFIED=false` until a spike confirms Xero honours `Idempotency-Key`.
