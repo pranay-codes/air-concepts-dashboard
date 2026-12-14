@@ -925,22 +925,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/entities/{entityId}/forecast/grid/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["generateForecastGrid"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/entities/{entityId}/forecast/grid-export": {
         parameters: {
             query?: never;
@@ -2841,15 +2825,6 @@ export interface components {
             item?: components["schemas"]["ManualRequest"];
             positionBefore?: string | null;
         };
-        Generation: {
-            created: string[];
-            refreshed: string[];
-            preserved: string[];
-            /** Format: int32 */
-            omittedCurrentItems: number;
-            /** Format: int32 */
-            changedProtectedSchedules: number;
-        };
         ConflictRequest: {
             resolution?: string;
         };
@@ -3486,6 +3461,11 @@ export interface components {
             note: string | null;
             source: string;
             positionBefore: string | null;
+            paidAmounts: {
+                [key: string]: string;
+            };
+            overdue: boolean;
+            settled: boolean;
         };
         DocumentPage: {
             items?: components["schemas"]["StoredDocument"][];
@@ -5297,28 +5277,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ManualItem"];
-                };
-            };
-        };
-    };
-    generateForecastGrid: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entityId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Generation"];
                 };
             };
         };

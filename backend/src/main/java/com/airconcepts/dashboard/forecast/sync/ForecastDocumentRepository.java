@@ -74,6 +74,7 @@ public class ForecastDocumentRepository {
       for(var d:documents) {
         // Only documents that stay outstanding can be reviewed; a settled document must not keep an unresolvable conflict.
         if(d.outstanding()) flagged+=flagConflict(entity,d.id(),d.expectedDate(),d.amountDue(),now);
+        recordPayment(entity,d,now);
         boolean wasOutstanding=Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.forecast_documents where entity_id=? and xero_document_id=? and outstanding)",Boolean.class,entity,d.id()));
         var rows=jdbc.query("""
             insert into public.forecast_documents as old (entity_id,xero_document_id,tenant_id,document_type,number,reference,contact_name,status,
@@ -102,6 +103,17 @@ public class ForecastDocumentRepository {
           +"documents_settled=documents_settled+?,conflicts_flagged=conflicts_flagged+?,day_limit_remaining=?,minute_limit_remaining=?,app_minute_limit_remaining=? where entity_id=? and id=?",
           documents.size()+deleted.size(),inserted,updated,settled,flagged,limits.day(),limits.minute(),limits.appMinute(),entity,run);
     });
+  }
+  /** Must run before the upsert: the rise in Xero's amount paid is what arrived since the last sync. */
+  private void recordPayment(UUID entity,ForecastSource d,Instant now){
+    if(d.amountPaid()==null||d.amountPaid().signum()<=0) return;
+    var month=java.time.YearMonth.from(LocalDate.ofInstant(now,com.airconcepts.dashboard.forecast.ForecastMonths.ZONE)).atDay(1);
+    jdbc.update("""
+        insert into public.forecast_grid_payments(entity_id,xero_document_id,forecast_month,direction,contact_name,amount)
+        select d.entity_id,d.xero_document_id,?::date,?::text,coalesce(?::text,'Unknown contact'),?::numeric-coalesce(d.amount_paid,0)
+        from public.forecast_documents d left join public.forecast_document_adjustments a on a.entity_id=d.entity_id and a.xero_document_id=d.xero_document_id
+        where d.entity_id=? and d.xero_document_id=? and ?::numeric>coalesce(d.amount_paid,0) and not coalesce(a.excluded,false)
+        """,month,"ACCREC".equals(d.type().name())?"IN":"OUT",d.contact(),d.amountPaid(),entity,d.id(),d.amountPaid());
   }
   private int flagConflict(UUID entity,UUID id,java.time.LocalDate expected,java.math.BigDecimal amount,Instant now){
     var old=jdbc.query("select xero_expected_date,amount_due,exists(select 1 from public.forecast_split_lines s where s.entity_id=d.entity_id and s.xero_document_id=d.xero_document_id) as has_splits "

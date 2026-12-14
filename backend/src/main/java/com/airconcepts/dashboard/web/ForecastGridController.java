@@ -20,8 +20,6 @@ public class ForecastGridController {
   public ForecastGridController(ForecastGridService service,CurrentUserResolver users){this.service=service;this.users=users;}
   @GetMapping @Operation(operationId="getForecastGrid")
   public ResponseEntity<ForecastGridService.Grid> grid(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,@RequestParam String startMonth,@RequestParam(defaultValue="8") int monthCount){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.grid(users.from(jwt),entityId,startMonth,monthCount));}
-  @PostMapping("/generate") @Operation(operationId="generateForecastGrid")
-  public ResponseEntity<ForecastGridService.Generation> generate(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.generate(users.from(jwt),entityId));}
   @PutMapping("/amount") @Operation(operationId="saveForecastGridAmount")
   public ResponseEntity<AmountSaved> saveAmount(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,@RequestBody AmountRequest body){
     if(body==null) throw com.airconcepts.dashboard.forecast.ForecastValidation.invalid("amount","Enter an amount.");

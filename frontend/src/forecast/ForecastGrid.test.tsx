@@ -47,7 +47,7 @@ it("FR-UC04-05 jumps to a selected month and keeps the month arrows in sync", as
   expect(picker).toHaveValue("2024-12");
 });
 
-it("frUc04_15 explains why current-month items were not added", async () => {
+it("frUc04_15 labels overdue and paid items and has no create button", async () => {
   const api = new DashboardApi(
     new ApiClient("", {
       getAccessToken: async () => null,
@@ -57,13 +57,60 @@ it("frUc04_15 explains why current-month items were not added", async () => {
       onSessionChange: () => () => {},
     }),
   );
-  vi.spyOn(api, "forecastGrid").mockImplementation(() => new Promise(() => {}));
-  vi.spyOn(api, "generateForecastGrid").mockResolvedValue({
-    created: [],
-    refreshed: ["2026-12"],
-    preserved: [],
-    omittedCurrentItems: 2,
-    changedProtectedSchedules: 0,
+  const month = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Pacific/Auckland",
+    year: "numeric",
+    month: "2-digit",
+  })
+    .format(new Date())
+    .slice(0, 7);
+  const row = {
+    direction: "IN" as const,
+    source: "DOCUMENT" as const,
+    positionBefore: null,
+    note: null,
+    companyAmounts: {},
+    overdue: false,
+    settled: false,
+    paidAmounts: {},
+  };
+  vi.spyOn(api, "forecastGrid").mockResolvedValue({
+    entityId: "10000000-0000-4000-8000-000000000001",
+    companyNotes: {},
+    months: [
+      {
+        month,
+        available: true,
+        generatedAt: null,
+        moneyIn: "160.00",
+        moneyOut: "0.00",
+        staffingExpenses: "0.00",
+        opening: null,
+        closing: null,
+        openingSource: null,
+        openingNote: null,
+      },
+    ],
+    rows: [
+      {
+        ...row,
+        contact: "Late - 1",
+        company: "Late",
+        documentId: "11111111-1111-4111-8111-111111111111",
+        amounts: { [month]: "100.00" },
+        paidAmounts: { [month]: "40.00" },
+        overdue: true,
+      },
+      {
+        ...row,
+        contact: "Done - 2",
+        company: "Done",
+        documentId: "22222222-2222-4222-8222-222222222222",
+        amounts: { [month]: "60.00" },
+        paidAmounts: { [month]: "60.00" },
+        settled: true,
+      },
+    ],
   });
   render(
     <ForecastGrid
@@ -75,15 +122,16 @@ it("frUc04_15 explains why current-month items were not added", async () => {
       onChanged={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Create forecast" }));
-  expect(
-    await screen.findByText(
-      /2 new current-month items were not added because that month is not updated\./,
-    ),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Overdue")).toBeInTheDocument();
+  expect(screen.getByText("incl. 40.00 paid")).toBeInTheDocument();
+  expect(screen.getAllByText("Paid")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: /Edit Done - 2 amount/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create forecast" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Edit Late - 1 amount/ }));
+  expect(screen.getByRole("textbox", { name: /Late - 1 amount/ })).toHaveValue("60.00");
 });
 
-it("shows customer and supplier rows and refreshes only after creation succeeds", async () => {
+it("shows customer and supplier rows and refreshes after edits", async () => {
   const api = new DashboardApi(
     new ApiClient("", {
       getAccessToken: async () => null,
@@ -120,6 +168,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "125.00" },
         companyAmounts: { [stepMonth(start, 1)]: "150.00" },
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "OUT",
@@ -131,6 +182,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: "Pay Friday",
         amounts: { [stepMonth(start, 1)]: "25.00" },
         companyAmounts: { [stepMonth(start, 1)]: "40.00" },
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "IN",
@@ -142,6 +196,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "25.00" },
         companyAmounts: { [stepMonth(start, 1)]: "150.00" },
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "OUT",
@@ -153,6 +210,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "15.00" },
         companyAmounts: { [stepMonth(start, 1)]: "40.00" },
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "IN",
@@ -164,6 +224,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "10.00" },
         companyAmounts: {},
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "IN",
@@ -175,6 +238,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "5.00" },
         companyAmounts: {},
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "IN",
@@ -186,6 +252,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 2)]: "8.00" },
         companyAmounts: {},
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "IN",
@@ -197,6 +266,9 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "1.00" },
         companyAmounts: { [stepMonth(start, 1)]: "3.00" },
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
       {
         direction: "IN",
@@ -208,16 +280,12 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
         note: null,
         amounts: { [stepMonth(start, 1)]: "2.00" },
         companyAmounts: { [stepMonth(start, 1)]: "3.00" },
+        paidAmounts: {},
+        overdue: false,
+        settled: false,
       },
     ],
   }));
-  vi.spyOn(api, "generateForecastGrid").mockResolvedValue({
-    created: [],
-    refreshed: [],
-    preserved: [],
-    omittedCurrentItems: 0,
-    changedProtectedSchedules: 0,
-  });
   const save = vi.spyOn(api, "saveForecastOpening").mockResolvedValue({} as never);
   const saveAmount = vi.spyOn(api, "saveForecastGridAmount").mockResolvedValue({ saved: true });
   const createManual = vi.spyOn(api, "createGridManual").mockResolvedValue({} as never);
@@ -389,9 +457,6 @@ it("shows customer and supplier rows and refreshes only after creation succeeds"
   expect(onChanged).toHaveBeenCalledOnce();
   expect(screen.queryByRole("columnheader", { name: "Contact" })).not.toBeInTheDocument();
   expect(screen.queryByText("Carried forward")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Create forecast" }));
-  await screen.findByText(/Future months have been refreshed/);
-  await waitFor(() => expect(grid).toHaveBeenCalledTimes(4));
   const addLine = screen.getByRole("button", { name: "Add manual line to Money In" });
   expect(addLine).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(addLine);

@@ -51,7 +51,7 @@ it("FR-UC04-21 exports the selected entity and grid month without an upload", as
       onAccessDenied={vi.fn()}
     />,
   );
-  await screen.findByRole("button", { name: "Create forecast" });
+  await screen.findByRole("button", { name: "Previous month" });
   fireEvent.change(screen.getByLabelText("Go to month"), { target: { value: "2027-02" } });
   fireEvent.click(screen.getByRole("button", { name: "Export to Excel" }));
   await waitFor(() =>
@@ -115,7 +115,7 @@ it("FR-UC04-05 shows only the rolling grid and keeps forecast tabs", async () =>
       onAccessDenied={vi.fn()}
     />,
   );
-  await screen.findByRole("button", { name: "Create forecast" });
+  await screen.findByRole("button", { name: "Previous month" });
   expect(screen.queryByRole("group", { name: "Financial year" })).toBeNull();
   expect(screen.getByRole("button", { name: "Previous month" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Next month" })).toBeTruthy();
