@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test the quote migration recovery guard
+        run: python3 -m unittest discover -s infra/scripts -p 'test_quote_retention_recovery.py' -q
+
       - uses: ./.github/actions/install-supabase-cli
 
       - name: Start throwaway local database
@@ -55,6 +58,34 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+
+      # One-time, Test-only recovery for the already-reviewed migration from PR #172.
+      # The shared Test/Live action below retains its ordinary strict ordering.
+      - uses: ./.github/actions/install-supabase-cli
+
+      - name: Recover the approved out-of-order quote migration on Test
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_TEST_DB_PASSWORD }}
+          PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT_REF" =~ ^[a-z0-9]{10,30}$ ]] || { echo "Invalid Test project ref" >&2; exit 1; }
+          supabase link --project-ref "$PROJECT_REF" --yes
+          history="$RUNNER_TEMP/quote-recovery-history.txt"
+          preview="$RUNNER_TEMP/quote-recovery-dry-run.txt"
+          migration="supabase/migrations/20261214030000_quote_retention.sql"
+          supabase migration list --remote --output-format text > "$history"
+          decision=$(python3 infra/scripts/quote_retention_recovery.py history "$history" "$migration")
+          if [ "$decision" = "recover" ]; then
+            supabase db push --remote --include-all --skip-vault --dry-run --output-format text > "$preview" 2>&1
+            python3 infra/scripts/quote_retention_recovery.py dry-run "$preview" "$migration"
+            supabase db push --remote --include-all --skip-vault --yes
+          elif [ "$decision" != "normal" ]; then
+            echo "REFUSED: unexpected recovery decision" >&2
+            exit 1
+          fi
 
       - uses: ./.github/actions/supabase-migrate
         with:
