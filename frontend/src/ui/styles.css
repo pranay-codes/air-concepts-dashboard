@@ -830,6 +830,15 @@ label {
   gap: var(--space-1);
   margin-left: auto;
 }
+.mobile-sync {
+  display: none;
+}
+.desktop-sync {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
 .sync-workflows p {
   margin: 0;
 }
@@ -990,28 +999,73 @@ label {
     margin-left: auto;
   }
   .context-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-2);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
     padding: var(--space-2) var(--space-4);
   }
   .entity-selector {
-    width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .entity-selector label,
+  .entity-current {
+    display: none;
   }
   .entity-selector select {
-    flex: 1 1 100%;
     width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    text-overflow: ellipsis;
   }
   .connection-info {
-    flex: none;
+    grid-column: 1 / -1;
     justify-content: flex-start;
+    gap: var(--space-1) var(--space-2);
+    font-size: var(--font-small);
+  }
+  .connection-info p {
+    overflow-wrap: anywhere;
   }
   .sync-workflows {
-    align-items: stretch;
-    margin-left: 0;
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+  .desktop-sync {
+    display: none;
+  }
+  .mobile-sync {
+    display: block;
+    position: relative;
+  }
+  .mobile-sync summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 64px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--boundary);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .mobile-sync-panel {
+    position: absolute;
+    z-index: 6;
+    right: 0;
+    width: min(18rem, calc(100vw - 2rem));
+    padding: var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--boundary);
+    box-shadow: 0 4px 12px #0003;
+  }
+  .mobile-sync-panel p {
+    margin-top: var(--space-2);
+    overflow-wrap: anywhere;
   }
   .workspace-main {
-    padding: var(--space-6) var(--space-4) calc(6rem + env(safe-area-inset-bottom));
+    padding: var(--space-3) var(--space-4) calc(6rem + env(safe-area-inset-bottom));
   }
   html {
     scroll-padding-bottom: 6rem;

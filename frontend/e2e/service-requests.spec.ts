@@ -406,6 +406,15 @@ for (const width of [320, 390, 768, 1024]) {
     await form.getByRole("button", { name: "Create request" }).click();
     await expect(page.getByRole("heading", { level: 1, name: /SR-0001/ })).toBeVisible();
     await checkLayout(page, `detail ${width}`);
+    if (width < 768) {
+      await expect(page.getByRole("button", { name: "Book assessment visit" })).toBeVisible();
+      const more = page.getByText("More actions", { exact: true });
+      await more.click();
+      await expect(page.getByRole("button", { name: "Edit request" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(more).toBeFocused();
+      await expect(page.getByRole("button", { name: "Edit request" })).toBeHidden();
+    }
     await shot(page, `w${width}-detail`);
     await page.getByRole("button", { name: "← Back to requests" }).click();
     await expect(page.getByRole("button", { name: "Open SR-0001" })).toBeVisible();

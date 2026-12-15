@@ -8,7 +8,7 @@ import { CreateJobForm } from "../workitems/CreateJobForm";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
-import { PageHeader } from "../ui/PageHeader";
+import { PageHeader, ResponsiveSecondaryActions } from "../ui/PageHeader";
 import type { ContactResult, RecordType } from "./contracts";
 import type { RequestBooking } from "./navigation";
 import { AssigneePicker } from "./AssigneePicker";
@@ -288,25 +288,32 @@ export function ServiceRequestDetail({
                 </button>
               </>
             ) : null}
-            {!closed && capabilities.edit ? (
-              <button type="button" onClick={() => setDialog("edit")}>
-                Edit request
-              </button>
-            ) : null}
-            {capabilities.close ? (
-              <button type="button" onClick={() => setDialog("close")}>
-                Close request
-              </button>
-            ) : null}
-            {capabilities.reopen ? (
-              <button type="button" disabled={busy} onClick={() => void reopen()}>
-                Reopen request
-              </button>
-            ) : null}
-            {capabilities.delete ? (
-              <button type="button" className="danger" onClick={() => setDialog("delete")}>
-                Delete request
-              </button>
+            {(!closed && capabilities.edit) ||
+            capabilities.close ||
+            capabilities.reopen ||
+            capabilities.delete ? (
+              <ResponsiveSecondaryActions>
+                {!closed && capabilities.edit ? (
+                  <button type="button" onClick={() => setDialog("edit")}>
+                    Edit request
+                  </button>
+                ) : null}
+                {capabilities.close ? (
+                  <button type="button" onClick={() => setDialog("close")}>
+                    Close request
+                  </button>
+                ) : null}
+                {capabilities.reopen ? (
+                  <button type="button" disabled={busy} onClick={() => void reopen()}>
+                    Reopen request
+                  </button>
+                ) : null}
+                {capabilities.delete ? (
+                  <button type="button" className="danger" onClick={() => setDialog("delete")}>
+                    Delete request
+                  </button>
+                ) : null}
+              </ResponsiveSecondaryActions>
             ) : null}
           </>
         }
