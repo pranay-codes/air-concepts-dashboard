@@ -122,6 +122,12 @@ select
         or has_table_privilege('anon',to_regclass('public.' || t.name),'SELECT,INSERT,UPDATE,DELETE'))
     then 'FAIL: a service request table is missing, lacks RLS or is open to a browser role' end)::int::text,
     'PASS: service request tables are server-owned with RLS') as service_request_security,
+  coalesce((case when (select count(*) from information_schema.columns
+      where table_schema='public' and ((table_name='work_items'
+        and column_name in ('dashboard_archived_at','dashboard_removed_at') and data_type='timestamp with time zone')
+        or (table_name='green_line_entity_settings' and column_name='quote_retention_days' and data_type='integer'))) <> 3
+    then 'FAIL: quote retention columns required by My Work are missing' end)::int::text,
+    'PASS: quote retention columns required by My Work exist') as quote_retention_columns,
   coalesce((case when has_table_privilege('service_role',to_regclass('public.service_request_events'),'UPDATE,DELETE,TRUNCATE')
     then 'FAIL: service role can modify service request audit events' end)::int::text,
     'PASS: service request audit events are append-only') as service_request_audit_security;
