@@ -36,6 +36,7 @@ export default function Scheduling({
   onOpenJob,
   target,
   onTargetShown,
+  onRecordChange,
   booking,
   onBookingShown,
 }: {
@@ -47,6 +48,7 @@ export default function Scheduling({
   onOpenJob(entity: string, external: string): void;
   target?: string | null;
   onTargetShown?(): void;
+  onRecordChange?(id: string | null, entityId?: string): void;
   /** A service request that asked to book its assessment visit. */
   booking?: RequestBooking | null;
   onBookingShown?(): void;
@@ -62,6 +64,11 @@ export default function Scheduling({
     booking ? { id: crypto.randomUUID(), day: addDays(businessDate(), 1), booking } : null,
   );
   const [dirty, setDirty] = useState(false);
+  const [previousTarget, setPreviousTarget] = useState(target);
+  if (target !== previousTarget) {
+    setPreviousTarget(target);
+    if (!target) setSelection(null);
+  }
   const [targetError, setTargetError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -131,6 +138,7 @@ export default function Scheduling({
     // A further work period replaced the editor that opened it, so its opener no longer exists.
     if (selection?.from) requestAnimationFrame(() => newButton.current?.focus());
     setSelection(null);
+    if (target) onRecordChange?.(null);
     setPageDirty(false);
   }
   function addPeriod(entry: ScheduleEntry) {
@@ -167,6 +175,7 @@ export default function Scheduling({
   }
   function open(entry: ScheduleEntry) {
     requestDrop.current?.abort();
+    onRecordChange?.(entry.id, entry.entityId);
     setSelection({ id: entry.id, entry, day: localInput(entry.startsAt).slice(0, 10) });
     setNotice("");
   }

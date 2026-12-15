@@ -27,6 +27,7 @@ interface Props {
   /** An invoice to open straight away, from a link on another page. */
   target?: string | null;
   onTargetShown?(): void;
+  onRecordChange?(id: string | null): void;
   onOpenVworkJob?(vworkJobId: string): void;
 }
 type State = {
@@ -51,6 +52,7 @@ export function Invoices({
   onSettings,
   target,
   onTargetShown,
+  onRecordChange,
   onOpenVworkJob,
 }: Props) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
@@ -69,7 +71,12 @@ export function Invoices({
     setSeenTarget(target);
     setState((current) => ({
       ...current,
-      query: current.query.type === "ACCREC" ? current.query : defaultQuery("ACCREC"),
+      query:
+        current.query.type === (target.startsWith("bill-") ? "ACCPAY" : "ACCREC")
+          ? current.query
+          : defaultQuery(
+              target.startsWith("bill-") && profile.role !== "STANDARD_USER" ? "ACCPAY" : "ACCREC",
+            ),
       selected: target,
     }));
   }
@@ -85,6 +92,13 @@ export function Invoices({
     },
     [],
   );
+  const selected = onRecordChange
+    ? target?.startsWith("bill-")
+      ? profile.role === "STANDARD_USER"
+        ? null
+        : target.slice(5)
+      : (target ?? null)
+    : state.selected;
   const canBills = profile.role !== "STANDARD_USER";
   const type = state.query.type ?? "ACCREC";
   const invalidRange = Boolean(
@@ -178,6 +192,7 @@ export function Invoices({
   const pending = resource.status === "loading" || resource.status === "refreshing";
   const data = resource.data;
   function change(patch: Partial<InvoiceQuery>) {
+    if (selected) onRecordChange?.(null);
     setState((current) => ({
       ...current,
       query: { ...current.query, ...patch, page: 1 },
@@ -208,7 +223,8 @@ export function Invoices({
     document.getElementById(`invoice-tab-${value}`)?.focus();
   }
   function back() {
-    setState((current) => ({ ...current, selected: null }));
+    if (onRecordChange) onRecordChange(null);
+    else setState((current) => ({ ...current, selected: null }));
     frame.current = requestAnimationFrame(() => {
       if (trigger.current?.isConnected) {
         trigger.current.focus({ preventScroll: true });
@@ -255,7 +271,7 @@ export function Invoices({
       {canAssign && staff.status === "error" ? (
         <Failure error={staff.error} onRetry={staff.refresh} label="Retry active staff" />
       ) : null}
-      <div className={`invoice-layout${state.selected ? " has-detail" : ""}`}>
+      <div className={`invoice-layout${selected ? " has-detail" : ""}`}>
         <div
           className="list-pane"
           id="invoice-results"
@@ -268,7 +284,10 @@ export function Invoices({
             preset={state.preset}
             invalidRange={invalidRange}
             onChange={change}
-            onSearch={(search) => setState((current) => ({ ...current, search }))}
+            onSearch={(search) => {
+              if (selected) onRecordChange?.(null);
+              setState((current) => ({ ...current, search }));
+            }}
             onPreset={(preset) =>
               setState((current) => ({
                 ...current,
@@ -334,7 +353,7 @@ export function Invoices({
               type={type}
               sort={state.query.sort ?? "DATE"}
               direction={state.query.direction ?? "DESC"}
-              selected={state.selected}
+              selected={selected}
               onOpenJob={onOpenVworkJob}
               pending={resource.status === "loading"}
               onSort={(sort) =>
@@ -347,7 +366,8 @@ export function Invoices({
               onOpen={(id, element) => {
                 trigger.current = element;
                 scroll.current = window.scrollY;
-                setState((current) => ({ ...current, selected: id }));
+                if (onRecordChange) onRecordChange(type === "ACCPAY" ? `bill-${id}` : id);
+                else setState((current) => ({ ...current, selected: id }));
               }}
             />
           </div>
@@ -415,14 +435,14 @@ export function Invoices({
             </button>
           </div>
         </div>
-        {state.selected && state.scope === scope ? (
+        {selected && state.scope === scope ? (
           <InvoiceDetailPanel
-            key={`${scope}:${type}:${state.selected}`}
+            key={`${scope}:${type}:${selected}`}
             api={api}
             entity={entity}
             profile={profile}
             type={type}
-            invoiceId={state.selected}
+            invoiceId={selected}
             onBack={back}
             onAccessDenied={onAccessDenied}
             assignmentVersion={assignmentVersion}

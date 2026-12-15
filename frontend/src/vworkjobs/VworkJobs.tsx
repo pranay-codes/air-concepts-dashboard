@@ -43,6 +43,7 @@ export function VworkJobs({
   target,
   initialTab,
   onTargetShown,
+  onRecordChange,
   onAccessDenied,
   onOpenInvoice,
   onOpenQuote,
@@ -55,6 +56,7 @@ export function VworkJobs({
   target?: string | null;
   initialTab?: Tab;
   onTargetShown?(): void;
+  onRecordChange?(id: string | null): void;
   onAccessDenied(): void;
   onOpenInvoice?(invoiceId: string): void;
   onOpenQuote?(workItemId: string): void;
@@ -153,7 +155,7 @@ export function VworkJobs({
   );
   const selectedJobs = items.filter((job) => selectedIds.includes(job.id));
 
-  const shownId = open?.scope === scope ? open.id : null;
+  const shownId = onRecordChange ? (target ?? null) : open?.scope === scope ? open.id : null;
   if (shownId)
     return (
       <VworkJobPanel
@@ -168,7 +170,8 @@ export function VworkJobs({
         onOpenInvoice={onOpenInvoice}
         onOpenQuote={onOpenQuote}
         onBack={() => {
-          setOpen(null);
+          if (onRecordChange) onRecordChange(null);
+          else setOpen(null);
           requestAnimationFrame(() => trigger.current?.focus());
         }}
       />
@@ -181,7 +184,8 @@ export function VworkJobs({
       className="row-title"
       onClick={(event) => {
         trigger.current = event.currentTarget;
-        setOpen({ scope, id: job.id });
+        if (onRecordChange) onRecordChange(job.id);
+        else setOpen({ scope, id: job.id });
       }}
     >
       {name(job)}

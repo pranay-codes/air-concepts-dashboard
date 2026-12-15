@@ -9,6 +9,7 @@ import { SyncWorkflowsControl, SyncWorkflowsFeedback } from "../sync/SyncWorkflo
 import { useWorkflowSync } from "../sync/useWorkflowSync";
 import { Failure, Loading, Notice, roleNames } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
+import { useMediaQuery } from "../ui/useMediaQuery";
 import { EntitySelector } from "./EntitySelector";
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
 
@@ -34,18 +35,44 @@ const VworkJobs = lazy(() =>
 const MyWork = lazy(() =>
   import("../workitems/MyWork").then((module) => ({ default: module.MyWork })),
 );
-type Route =
-  | "overview"
-  | "mywork"
-  | "requests"
-  | "invoices"
-  | "jobs"
-  | "vworkjobs"
-  | "scheduling"
-  | "forecast"
-  | "settings";
-/** A record on another page that a link asked to open; consumed by that page once it has shown it. */
+const destinations = [
+  ["overview", "Overview"],
+  ["mywork", "My Work"],
+  ["requests", "Requests"],
+  ["invoices", "Invoices"],
+  ["jobs", "Quotes"],
+  ["vworkjobs", "vWork jobs"],
+  ["forecast", "Forecast"],
+  ["scheduling", "Scheduling"],
+  ["settings", "Settings"],
+] as const;
+type Route = (typeof destinations)[number][0];
 type Target = { route: Route; entityId: string; id: string };
+type Location = { route: Route; entityId?: string; id?: string };
+function readLocation(): Location {
+  const [page, entityId, id, extra] = window.location.pathname.slice(1).split("/");
+  const route = destinations.find(([key]) => key === page)?.[0];
+  if (!route || extra !== undefined) {
+    return {
+      route: new URLSearchParams(window.location.search).has("xeroAttempt") ? "settings" : "mywork",
+    };
+  }
+  const valid = (part?: string) => Boolean(part && /^[a-zA-Z0-9_-]+$/.test(part));
+  return {
+    route,
+    entityId: valid(entityId) ? entityId : undefined,
+    id: valid(entityId) && valid(id) ? id : undefined,
+  };
+}
+function pathFor({ route, entityId, id }: Location) {
+  return (
+    "/" +
+    [route, entityId, id]
+      .filter((part): part is string => Boolean(part))
+      .map(encodeURIComponent)
+      .join("/")
+  );
+}
 interface Props {
   api: DashboardApi;
   profile: Profile;
@@ -90,11 +117,40 @@ export function Workspace({
       id: remembered(profile, entities),
       generation: choice.generation + 1,
     });
-  const [route, setRoute] = useState<Route>(() =>
-    profile.role === "DIRECTOR" && new URLSearchParams(window.location.search).has("xeroAttempt")
-      ? "settings"
-      : "mywork",
+  const [location, setLocation] = useState(readLocation);
+  useLayoutEffect(() => {
+    if (
+      profile.role === "DIRECTOR" &&
+      window.location.pathname === "/" &&
+      new URLSearchParams(window.location.search).has("xeroAttempt")
+    ) {
+      window.history.replaceState(window.history.state, "", "/settings" + window.location.search);
+    }
+  }, [profile.role]);
+  const mobile = useMediaQuery("(width < 48rem)");
+  const [more, setMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const permitted = destinations.filter(([key]) =>
+    key === "overview" || key === "settings"
+      ? profile.role === "DIRECTOR"
+      : key === "forecast"
+        ? profile.role !== "STANDARD_USER"
+        : key === "requests"
+          ? Boolean(api.serviceRequests)
+          : true,
   );
+  const route = permitted.some(([key]) => key === location.route) ? location.route : "mywork";
+  const unavailable = Boolean(
+    location.entityId &&
+    (location.entityId !== "__all__" || location.id) &&
+    !entities.some((entity) => entity.id === location.entityId),
+  );
+  const activeChoice =
+    !unavailable && route === location.route ? (location.entityId ?? choice.id) : choice.id;
+  const pending =
+    route === location.route && !unavailable && location.id && location.entityId
+      ? { route, id: location.id, entityId: location.entityId }
+      : null;
   const [collapsed, setCollapsed] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLElement>(null);
@@ -110,21 +166,21 @@ export function Workspace({
     const observer = new ResizeObserver(measure);
     observer.observe(nav);
     return () => observer.disconnect();
-  }, []);
+  }, [mobile]);
   const [dirty, setDirty] = useState(false);
-  const [pending, setPending] = useState<Target | null>(null);
+
   const [booking, setBooking] = useState<RequestBooking | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
   const aggregate =
     route === "scheduling" ||
-    (choice.id === "__all__" &&
+    (activeChoice === "__all__" &&
       (route === "mywork" ||
         route === "requests" ||
         (route === "forecast" && profile.role !== "STANDARD_USER") ||
         (route === "overview" && profile.role === "DIRECTOR")));
   const selected = aggregate
     ? undefined
-    : (entities.find((entity) => entity.id === choice.id) ?? entities[0]);
+    : (entities.find((entity) => entity.id === activeChoice) ?? entities[0]);
   const entityId = selected?.id;
   const sync = useWorkflowSync({
     api,
@@ -179,26 +235,69 @@ export function Workspace({
       current?.abort();
     };
   }, [api, profile.subject, profile.role, onAccessDenied]);
+  const historyIndex = useRef(Number(window.history.state?.workspaceIndex ?? 0));
+  const restoring = useRef(false);
+  useEffect(() => {
+    const pop = () => {
+      const index = Number(window.history.state?.workspaceIndex ?? 0);
+      if (restoring.current) {
+        restoring.current = false;
+        return;
+      }
+      if (
+        index !== historyIndex.current &&
+        dirty &&
+        !window.confirm("Discard unsaved changes before leaving this page?")
+      ) {
+        restoring.current = true;
+        window.history.go(historyIndex.current - index);
+        return;
+      }
+      if (index !== historyIndex.current) {
+        setDirty(false);
+        setBooking(null);
+        setMore(false);
+      }
+      historyIndex.current = index;
+      setLocation(readLocation());
+    };
+    const unload = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("popstate", pop);
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      window.removeEventListener("popstate", pop);
+      window.removeEventListener("beforeunload", unload);
+    };
+  }, [dirty]);
+  function go(next: Location, replace = false) {
+    const path = pathFor(next);
+    if (window.location.pathname !== path || window.location.search) {
+      if (replace) window.history.replaceState({ workspaceIndex: historyIndex.current }, "", path);
+      else window.history.pushState({ workspaceIndex: ++historyIndex.current }, "", path);
+    }
+    setLocation(next);
+  }
   function navigate(next: Route) {
     if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
     setDirty(false);
-    setRoute(next);
+    setMore(false);
+    go({ route: next, entityId: activeChoice ?? undefined });
     document.getElementById("workspace-main")?.focus();
   }
-  const currentRoute =
-    ((route === "settings" || route === "overview") && profile.role !== "DIRECTOR") ||
-    (route === "forecast" && profile.role === "STANDARD_USER")
-      ? "mywork"
-      : route;
-  /** Opens a record on another page, switching to its entity first. The entity must be one this user is authorised for. */
+  const currentRoute = route;
   function openTarget(next: Target) {
     if (!entities.some((entity) => entity.id === next.entityId)) return;
     if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
     setDirty(false);
-    if (next.entityId !== selected?.id) changeChoice(next.entityId);
-    setPending(next);
-    setRoute(next.route);
+    go(next);
     document.getElementById("workspace-main")?.focus();
+  }
+  function recordChanged(id: string | null, entity: string | undefined) {
+    go({ route, entityId: entity ?? activeChoice ?? undefined, id: id ?? undefined }, !id);
   }
   const targetFor = (wanted: Route) =>
     pending && pending.route === wanted && pending.entityId === entityId ? pending.id : null;
@@ -213,6 +312,7 @@ export function Workspace({
       }
     : null;
   function changeChoice(id: string) {
+    go({ route, entityId: id });
     setChoice((current) => ({ ...current, id, generation: current.generation + 1 }));
     try {
       if (id !== "__all__")
@@ -242,79 +342,72 @@ export function Workspace({
         >
           {collapsed ? "Expand navigation" : "Collapse navigation"}
         </button>
-        <nav ref={navigation} aria-label="Main navigation">
-          {profile.role === "DIRECTOR" ? (
+        {!mobile && (
+          <nav className="desktop-navigation" aria-label="Main navigation">
+            {permitted.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={route === key ? "page" : undefined}
+                onClick={() => navigate(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+        {mobile && (
+          <nav
+            ref={navigation}
+            className="mobile-navigation"
+            aria-label="Mobile navigation"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && more) {
+                setMore(false);
+                moreButton.current?.focus();
+              }
+            }}
+          >
+            {(["overview", "invoices", "mywork"] as const).map((key) => {
+              const item = permitted.find(([page]) => page === key);
+              return (
+                item && (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-current={route === key ? "page" : undefined}
+                    onClick={() => navigate(key)}
+                  >
+                    {item[1]}
+                  </button>
+                )
+              );
+            })}
             <button
+              ref={moreButton}
               type="button"
-              aria-current={currentRoute === "overview" ? "page" : undefined}
-              onClick={() => navigate("overview")}
+              aria-expanded={more}
+              aria-controls="mobile-more"
+              onClick={() => setMore(!more)}
             >
-              Overview
+              More
             </button>
-          ) : null}
-          <button
-            type="button"
-            aria-current={currentRoute === "mywork" ? "page" : undefined}
-            onClick={() => navigate("mywork")}
-          >
-            My Work
-          </button>
-          {api.serviceRequests ? (
-            <button
-              type="button"
-              aria-current={currentRoute === "requests" ? "page" : undefined}
-              onClick={() => navigate("requests")}
-            >
-              Requests
-            </button>
-          ) : null}
-          <button
-            type="button"
-            aria-current={currentRoute === "invoices" ? "page" : undefined}
-            onClick={() => navigate("invoices")}
-          >
-            Invoices
-          </button>
-          <button
-            type="button"
-            aria-current={currentRoute === "jobs" ? "page" : undefined}
-            onClick={() => navigate("jobs")}
-          >
-            Quotes
-          </button>
-          <button
-            type="button"
-            aria-current={currentRoute === "vworkjobs" ? "page" : undefined}
-            onClick={() => navigate("vworkjobs")}
-          >
-            vWork jobs
-          </button>
-          {profile.role !== "STANDARD_USER" ? (
-            <button
-              type="button"
-              aria-current={currentRoute === "forecast" ? "page" : undefined}
-              onClick={() => navigate("forecast")}
-            >
-              Forecast
-            </button>
-          ) : null}
-          <button
-            type="button"
-            aria-current={currentRoute === "scheduling" ? "page" : undefined}
-            onClick={() => navigate("scheduling")}
-          >
-            Scheduling
-          </button>
-          {profile.role === "DIRECTOR" ? (
-            <button
-              type="button"
-              aria-current={currentRoute === "settings" ? "page" : undefined}
-              onClick={() => navigate("settings")}
-            >
-              Settings
-            </button>
-          ) : null}
-        </nav>
+            <div id="mobile-more" className="mobile-more" hidden={!more}>
+              {permitted
+                .filter(([key]) => key !== "overview" && key !== "invoices" && key !== "mywork")
+                .map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-current={route === key ? "page" : undefined}
+                    onClick={() => navigate(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+            </div>
+          </nav>
+        )}
         <div className="account-area">
           <p>
             Signed in as <strong>{profile.displayName}</strong>
@@ -401,16 +494,18 @@ export function Workspace({
               {accessError ? (
                 <Failure error={accessError} onRetry={onAccessDenied} label="Check access again" />
               ) : null}
-              {currentRoute === "requests" && entities.length ? (
+              {unavailable ? (
+                <Notice>This organisation is unavailable to your account.</Notice>
+              ) : currentRoute === "requests" && entities.length ? (
                 <Suspense fallback={<Loading label="Opening requests…" />}>
                   <ServiceRequests
-                    key={`${profile.subject}:${profile.role}:${aggregate ? "all" : selected?.id}:${choice.generation}`}
+                    key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}`}
                     api={api}
                     profile={profile}
                     entity={selected ?? null}
                     entities={entities}
                     target={targetFor("requests")}
-                    onTargetShown={() => setPending(null)}
+                    onRecordChange={(id, entity) => recordChanged(id, entity)}
                     onDirty={setDirty}
                     onAccessDenied={onAccessDenied}
                     onOpenQuote={(entity, id) =>
@@ -437,7 +532,7 @@ export function Workspace({
                     onAccessDenied={onAccessDenied}
                     onOpenJob={openVworkJob}
                     target={pending?.route === "scheduling" ? pending.id : null}
-                    onTargetShown={() => setPending(null)}
+                    onRecordChange={(id, entity) => recordChanged(id, entity)}
                     booking={booking}
                     onBookingShown={() => setBooking(null)}
                   />
@@ -516,7 +611,7 @@ export function Workspace({
                     onAccessDenied={onAccessDenied}
                     onDirty={setDirty}
                     target={targetFor("jobs")}
-                    onTargetShown={() => setPending(null)}
+                    onRecordChange={(id) => recordChanged(id, entityId)}
                     onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
                   />
                 </Suspense>
@@ -528,7 +623,7 @@ export function Workspace({
                     entity={selected}
                     profile={profile}
                     target={targetFor("vworkjobs")}
-                    onTargetShown={() => setPending(null)}
+                    onRecordChange={(id) => recordChanged(id, entityId)}
                     onAccessDenied={onAccessDenied}
                     onDirty={setDirty}
                     onOpenInvoice={(id) =>
@@ -546,7 +641,7 @@ export function Workspace({
                   onAccessDenied={onAccessDenied}
                   onSettings={() => navigate("settings")}
                   target={targetFor("invoices")}
-                  onTargetShown={() => setPending(null)}
+                  onRecordChange={(id) => recordChanged(id, entityId)}
                   onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
                 />
               ) : (

@@ -228,6 +228,7 @@ export function JobsList({
   onDirty = ignoreDirty,
   target,
   onTargetShown,
+  onRecordChange,
   onOpenVworkJob,
 }: {
   api: DashboardApi;
@@ -238,6 +239,7 @@ export function JobsList({
   /** A quote record to open straight away, from a link on another page. */
   target?: string | null;
   onTargetShown?(): void;
+  onRecordChange?(id: string | null): void;
   onOpenVworkJob?(vworkJobId: string): void;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
@@ -361,7 +363,11 @@ export function JobsList({
           {flagLabel(flag)}
         </span>
       ));
-  const selected = selection?.scope === scope ? selection.id : null;
+  const selected = onRecordChange
+    ? (target ?? null)
+    : selection?.scope === scope
+      ? selection.id
+      : null;
   if (selected)
     return (
       <JobDetail
@@ -375,7 +381,8 @@ export function JobsList({
         onChanged={resource.refresh}
         onOpenVworkJob={onOpenVworkJob}
         onBack={() => {
-          setSelection(null);
+          if (onRecordChange) onRecordChange(null);
+          else setSelection(null);
           requestAnimationFrame(() => trigger.current?.focus());
         }}
       />
@@ -386,7 +393,8 @@ export function JobsList({
       className="row-title"
       onClick={(event) => {
         trigger.current = event.currentTarget;
-        setSelection({ scope, id: item.id });
+        if (onRecordChange) onRecordChange(item.id);
+        else setSelection({ scope, id: item.id });
       }}
     >
       {item.quoteNumber}
