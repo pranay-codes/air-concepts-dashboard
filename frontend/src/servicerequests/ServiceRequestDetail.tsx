@@ -1,3 +1,4 @@
+import { RequestProgress } from "./RequestProgress";
 import { useCallback, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -321,6 +322,7 @@ export function ServiceRequestDetail({
       {message ? <Notice tone="success">{message}</Notice> : null}
 
       <div className="card request-section">
+        <RequestProgress status={summary.status} closeReason={detail.closeReason} />
         <dl className="request-facts">
           <div>
             <dt>Status</dt>
