@@ -193,6 +193,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/forecast/grid/highlight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveForecastGridHighlight"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/forecast/grid/amount": {
         parameters: {
             query?: never;
@@ -2160,6 +2176,15 @@ export interface components {
             openingBalance?: string;
             source?: string;
         };
+        HighlightRequest: {
+            month?: string;
+            rowKey?: string;
+            /** @enum {string} */
+            colour?: "NONE" | "RED" | "YELLOW" | "GREEN";
+        };
+        AmountSaved: {
+            saved?: boolean;
+        };
         AmountRequest: {
             month?: string;
             direction?: string;
@@ -2168,9 +2193,6 @@ export interface components {
             /** Format: decimal */
             amount?: string | null;
             reset?: boolean;
-        };
-        AmountSaved: {
-            saved?: boolean;
         };
         Split: {
             /** Format: int32 */
@@ -3433,6 +3455,11 @@ export interface components {
             companyNotes: {
                 [key: string]: string;
             };
+            highlights: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         };
         Month: {
             month: string;
@@ -4033,6 +4060,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OpeningBalance"];
+                };
+            };
+        };
+    };
+    saveForecastGridHighlight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HighlightRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AmountSaved"];
                 };
             };
         };

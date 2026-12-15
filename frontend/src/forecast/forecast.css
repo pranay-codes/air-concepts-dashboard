@@ -726,6 +726,107 @@
   outline: 2px solid var(--accent, #0f6b7f);
   outline-offset: 2px;
 }
+/* A number's chosen highlight. Placed after the column and summary tints so it wins over them. */
+.forecast-grid-table tr > td[data-highlight="RED"],
+.forecast-highlight-picker [data-highlight="RED"],
+.forecast-highlight-picker button[data-highlight="RED"]:hover {
+  background: var(--highlight-red, #ffd5d1);
+}
+.forecast-grid-table tr > td[data-highlight="YELLOW"],
+.forecast-highlight-picker [data-highlight="YELLOW"],
+.forecast-highlight-picker button[data-highlight="YELLOW"]:hover {
+  background: var(--highlight-yellow, #ffec99);
+}
+.forecast-grid-table tr > td[data-highlight="GREEN"],
+.forecast-highlight-picker [data-highlight="GREEN"],
+.forecast-highlight-picker button[data-highlight="GREEN"]:hover {
+  background: var(--highlight-green, #d4f3de);
+}
+/* Sign and status colours lose contrast on a highlight; the minus sign still marks a negative. */
+.forecast-grid-table td[data-highlight],
+.forecast-grid-table td[data-highlight] :is(.amount-positive, .amount-negative, span) {
+  color: var(--text, #17242e);
+}
+.forecast-highlight {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+.forecast-highlight > div {
+  flex: 1;
+}
+.forecast-grid-table td[data-highlight] .forecast-highlight-trigger span {
+  border-color: var(--text, #17242e);
+}
+/* The button is a full-size target around a small, quiet swatch. */
+.forecast-highlight-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text, #17242e);
+  cursor: pointer;
+}
+.forecast-highlight-trigger span {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--boundary, #7b8790);
+  border-radius: 50%;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 0.75rem;
+  text-align: center;
+}
+/* Below the cell, so the number and its button stay visible and clickable. */
+.forecast-highlight-picker {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  width: max-content;
+  max-width: 18rem;
+  padding: 0.25rem;
+  background: var(--surface, #fff);
+  border: 1px solid var(--boundary, #7b8790);
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 15%);
+  font-weight: 400;
+  white-space: normal;
+}
+.forecast-highlight-picker button {
+  min-height: 1.75rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--boundary, #7b8790);
+  border-radius: 3px;
+  color: var(--text, #17242e);
+  font-size: 0.8125rem;
+}
+.forecast-highlight-picker button[aria-pressed="true"] {
+  border: 2px solid var(--text, #17242e);
+  font-weight: 700;
+}
+.forecast-highlight-picker .notice {
+  flex-basis: 100%;
+  padding: 0.125rem;
+}
+@media (pointer: coarse) {
+  .forecast-highlight-trigger {
+    width: 2rem;
+    min-height: 2rem;
+  }
+  .forecast-highlight-picker button {
+    min-height: 2.75rem;
+  }
+}
 .forecast-grid-add-line {
   min-height: 1.75rem;
   margin-left: 0.5rem;

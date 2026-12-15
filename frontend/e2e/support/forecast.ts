@@ -6,6 +6,7 @@ import { INVOICE_A } from "./green-lane";
 export async function forecastBoundary(page: Page) {
   const opening = new Map<string, string>();
   const excluded = new Map<string, string>();
+  const highlights = new Map<string, Record<string, Record<string, string>>>();
   const assumptions = new Map<string, Record<string, unknown>[]>();
   let exports = 0;
   const exportRequests: { entity: string; startMonth: string | null; body: string | null }[] = [];
@@ -99,6 +100,7 @@ export async function forecastBoundary(page: Page) {
         result = {
           entityId: entity,
           companyNotes: {},
+          highlights: highlights.get(entity) ?? {},
           months,
           rows: [
             {
@@ -117,6 +119,14 @@ export async function forecastBoundary(page: Page) {
             },
           ],
         };
+      } else if (path.endsWith("/grid/highlight")) {
+        const { month, rowKey, colour } = request.postDataJSON();
+        const saved = highlights.get(entity) ?? {};
+        const months = (saved[rowKey] ??= {});
+        if (colour === "NONE") delete months[month];
+        else months[month] = colour;
+        highlights.set(entity, saved);
+        result = { saved: true };
       } else if (path.endsWith("/opening-balance")) {
         if (method === "PUT") opening.set(entity, String(request.postDataJSON().openingBalance));
         result = { openingBalance: opening.get(entity) ?? null, source: "Synthetic statement" };

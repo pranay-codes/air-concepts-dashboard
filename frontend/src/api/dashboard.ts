@@ -8,9 +8,12 @@ import { ServiceRequestApi } from "../servicerequests/api";
 import { isOverview, type Overview } from "../workitems/overviewContracts";
 import type { components } from "./generated/schema";
 
+export type ForecastHighlightColour = "NONE" | "RED" | "YELLOW" | "GREEN";
 export type ForecastGrid = Omit<components["schemas"]["Grid"], "entityId" | "months" | "rows"> & {
   entityId: string;
   companyNotes: Record<string, string>;
+  /** Row key to month to colour. */
+  highlights: Record<string, Record<string, Exclude<ForecastHighlightColour, "NONE">>>;
   months: {
     month: string;
     available: boolean;
@@ -44,6 +47,12 @@ function isForecastGrid(value: unknown): value is ForecastGrid {
     typeof value.entityId === "string" &&
     isRecord(value.companyNotes) &&
     Object.values(value.companyNotes).every((note) => typeof note === "string") &&
+    isRecord(value.highlights) &&
+    Object.values(value.highlights).every(
+      (months) =>
+        isRecord(months) &&
+        Object.values(months).every((c) => c === "RED" || c === "YELLOW" || c === "GREEN"),
+    ) &&
     Array.isArray(value.months) &&
     value.months.length === 8 &&
     value.months.every(
@@ -218,6 +227,18 @@ export class DashboardApi {
   ) {
     return this.client.json(
       `${root(entity)}/forecast/grid/amount`,
+      (value): value is { saved: boolean } => isRecord(value) && value.saved === true,
+      signal,
+      { method: "PUT", body },
+    );
+  }
+  saveForecastGridHighlight(
+    entity: string,
+    body: { month: string; rowKey: string; colour: ForecastHighlightColour },
+    signal?: AbortSignal,
+  ) {
+    return this.client.json(
+      `${root(entity)}/forecast/grid/highlight`,
       (value): value is { saved: boolean } => isRecord(value) && value.saved === true,
       signal,
       { method: "PUT", body },

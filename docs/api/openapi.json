@@ -770,6 +770,46 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/forecast/grid/highlight" : {
+      "put" : {
+        "tags" : [ "forecast-grid-controller" ],
+        "operationId" : "saveForecastGridHighlight",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HighlightRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AmountSaved"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/forecast/grid/amount" : {
       "put" : {
         "tags" : [ "forecast-grid-controller" ],
@@ -6194,6 +6234,29 @@
           }
         }
       },
+      "HighlightRequest" : {
+        "type" : "object",
+        "properties" : {
+          "month" : {
+            "type" : "string"
+          },
+          "rowKey" : {
+            "type" : "string"
+          },
+          "colour" : {
+            "type" : "string",
+            "enum" : [ "NONE", "RED", "YELLOW", "GREEN" ]
+          }
+        }
+      },
+      "AmountSaved" : {
+        "type" : "object",
+        "properties" : {
+          "saved" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "AmountRequest" : {
         "type" : "object",
         "properties" : {
@@ -6214,14 +6277,6 @@
             "format" : "decimal"
           },
           "reset" : {
-            "type" : "boolean"
-          }
-        }
-      },
-      "AmountSaved" : {
-        "type" : "object",
-        "properties" : {
-          "saved" : {
             "type" : "boolean"
           }
         }
@@ -9636,9 +9691,18 @@
             "additionalProperties" : {
               "type" : "string"
             }
+          },
+          "highlights" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "string"
+              }
+            }
           }
         },
-        "required" : [ "companyNotes", "entityId", "months", "rows" ]
+        "required" : [ "companyNotes", "entityId", "highlights", "months", "rows" ]
       },
       "Month" : {
         "type" : "object",

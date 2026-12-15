@@ -8,6 +8,7 @@ import com.airconcepts.dashboard.security.CurrentUser;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,8 +26,13 @@ public class ForecastGridService {
       this(direction,contact,company,amounts,companyAmounts,documentId,note,source,positionBefore,Map.of(),false,false);
     }
   }
-  @io.swagger.v3.oas.annotations.media.Schema(requiredProperties={"entityId","months","rows","companyNotes"})
-  public record Grid(UUID entityId,List<Month> months,List<Row> rows,Map<String,String> companyNotes) {}
+  /** {@code highlights} maps a row key to the colour chosen for each month; it is display only. */
+  @io.swagger.v3.oas.annotations.media.Schema(requiredProperties={"entityId","months","rows","companyNotes","highlights"})
+  public record Grid(UUID entityId,List<Month> months,List<Row> rows,Map<String,String> companyNotes,Map<String,Map<String,String>> highlights) {
+    public Grid(UUID entityId,List<Month> months,List<Row> rows,Map<String,String> companyNotes) {this(entityId,months,rows,companyNotes,Map.of());}
+  }
+  private static final Set<String> COLOURS=Set.of("NONE","RED","YELLOW","GREEN");
+  private static final Pattern ROW_KEY=Pattern.compile("OPENING|CLOSING|STAFFING|TOTAL:(IN|OUT)|COMPANY:(IN|OUT):(?<company>.+)|(?<source>DOCUMENT|MANUAL):(IN|OUT):(?<item>[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})",Pattern.DOTALL);
   private final ForecastAccess access; private final ForecastDatasetLoader loader; private final ForecastGridRepository store;
   private final ForecastMonthRepository legacy; private final ForecastCalendar calendar; private final ForecastAssumptionRepository assumptions; private final ForecastNoteRepository notes;
   public ForecastGridService(ForecastAccess access,ForecastDatasetLoader loader,ForecastGridRepository store,ForecastMonthRepository legacy,ForecastCalendar calendar,ForecastAssumptionRepository assumptions,ForecastNoteRepository notes){this.access=access;this.loader=loader;this.store=store;this.legacy=legacy;this.calendar=calendar;this.assumptions=assumptions;this.notes=notes;}
@@ -148,7 +154,9 @@ public class ForecastGridService {
     }
     manualGroups.forEach((key,values)->rows.add(new Row(key.direction(),key.description(),key.description(),values,Map.of(),key.id(),manualNotes.get(key.id()),"MANUAL",positions.get(key.id()))));
     Map<String,String> companyNotes=new HashMap<>(); for(var note:notes.companyNotes(id)) companyNotes.put(note.company(),note.note());
-    return new Grid(id,List.copyOf(months),List.copyOf(rows),Map.copyOf(companyNotes));
+    Map<String,Map<String,String>> highlights=new HashMap<>();
+    for(var mark:store.highlights(id,start,end)) highlights.computeIfAbsent(mark.rowKey(),k->new TreeMap<>()).put(mark.month().toString(),mark.colour());
+    return new Grid(id,List.copyOf(months),List.copyOf(rows),Map.copyOf(companyNotes),Map.copyOf(highlights));
   }
   private static String decimal(BigDecimal amount){return amount==null?null:amount.toPlainString();}
   private static Map<String,String> text(Map<String,BigDecimal> values){
@@ -204,6 +212,19 @@ public class ForecastGridService {
   }
   private static List<String> signature(List<ForecastGridRepository.Line> lines){
     return lines.stream().map(l->l.documentId()+"|"+l.splitSequence()+"|"+l.direction()+"|"+l.contact()+"|"+l.amount().stripTrailingZeros().toPlainString()).sorted().toList();
+  }
+
+  /** Colours one grid number. Display only, so finished months may be highlighted too. */
+  @Transactional
+  public void saveHighlight(CurrentUser user,UUID id,String monthValue,String rowKey,String colour) {
+    access.requireWrite(user,id);
+    var month=ForecastMonths.parse(monthValue);
+    if(colour==null||!COLOURS.contains(colour)) throw ForecastValidation.invalid("colour","Choose red, yellow, green or no colour.");
+    var matched=rowKey==null||rowKey.length()>600?null:ROW_KEY.matcher(rowKey);
+    if(matched==null||!matched.matches()) throw ForecastValidation.invalid("rowKey","Choose a valid forecast row.");
+    if(matched.group("company")!=null&&!notes.companyExists(id,matched.group("company"))) throw ForecastValidation.missing();
+    if(matched.group("item")!=null&&!notes.targetExists(id,matched.group("source"),UUID.fromString(matched.group("item")))) throw ForecastValidation.missing();
+    store.saveHighlight(id,UUID.fromString(user.subject()),month,rowKey,colour);
   }
 
   @Transactional

@@ -77,6 +77,7 @@ it("frUc04_15 labels overdue and paid items and has no create button", async () 
   vi.spyOn(api, "forecastGrid").mockResolvedValue({
     entityId: "10000000-0000-4000-8000-000000000001",
     companyNotes: {},
+    highlights: {},
     months: [
       {
         month,
@@ -145,6 +146,7 @@ it("shows customer and supplier rows and refreshes after edits", async () => {
   const grid = vi.spyOn(api, "forecastGrid").mockImplementation(async (entityId, start) => ({
     entityId,
     companyNotes,
+    highlights: {},
     months: Array.from({ length: 8 }, (_, i) => ({
       month: stepMonth(start, i),
       available: i > 0,

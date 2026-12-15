@@ -17,6 +17,9 @@
   --error-surface: #fdece9;
   --information: #245e9b;
   --information-surface: #eaf1fb;
+  --highlight-red: #ffd5d1;
+  --highlight-yellow: #ffec99;
+  --highlight-green: #d4f3de;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;

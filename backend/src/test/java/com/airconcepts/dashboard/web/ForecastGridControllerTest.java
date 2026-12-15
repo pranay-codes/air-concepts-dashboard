@@ -21,4 +21,8 @@ class ForecastGridControllerTest {
     assertThatThrownBy(()->controller.saveAmount(null,UUID.randomUUID(),body)).isInstanceOf(ApiFailure.class);
     verifyNoInteractions(service);
   }
+  @Test void def018_highlightRequestWithoutABodyIsRejected() {
+    assertThatThrownBy(()->controller.saveHighlight(null,UUID.randomUUID(),null)).isInstanceOf(ApiFailure.class);
+    verifyNoInteractions(service);
+  }
 }
