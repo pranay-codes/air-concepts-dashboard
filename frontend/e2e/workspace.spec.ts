@@ -187,8 +187,7 @@ test("FR-UC15-18_21 a denied bill read clears revoked controls and revalidates t
   await expect(page.getByRole("tab", { name: "Supplier bills", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Owner for INV-001", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "My Work", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Invoices", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Sales invoices", exact: true })).toBeVisible();
 });
 

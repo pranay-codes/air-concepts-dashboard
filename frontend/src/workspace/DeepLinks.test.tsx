@@ -48,6 +48,7 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
   });
 
   it("opens the job in its own entity from a My Work invoicing action", async () => {
+    await import("../workitems/MyWork");
     const { api, fetcher } = testApi((url) => {
       if (url.pathname.endsWith("/my-work"))
         return { ...empty, vworkJobs: [job(ENTITY_B, entities[1]!.displayName)] };
