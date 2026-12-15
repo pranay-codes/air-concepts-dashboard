@@ -13,6 +13,7 @@ public class ForecastGridRepository {
     public Line(YearMonth month,UUID documentId,Integer splitSequence,String direction,String contact,BigDecimal amount){this(month,documentId,splitSequence,direction,contact,amount,null);}
   }
   public record ManualLine(YearMonth month,UUID itemId,String direction,String description,BigDecimal amount) {}
+  public record Highlight(String rowKey,YearMonth month,String colour) {}
   private final JdbcTemplate jdbc;
   public ForecastGridRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
   public List<ForecastGridOverrides.Override> overrides(UUID entity,YearMonth from,YearMonth to) {
@@ -25,6 +26,14 @@ public class ForecastGridRepository {
   }
   public void deactivateOverride(UUID entity,UUID actor,ForecastGridOverrides.Override change) {
     jdbc.update("update public.forecast_grid_amount_overrides set active=false,updated_by=?,updated_at=now() where entity_id=? and forecast_month=? and direction=? and scope=? and scope_key=?",actor,entity,change.month().atDay(1),change.direction(),change.scope(),change.key());
+  }
+  public List<Highlight> highlights(UUID entity,YearMonth from,YearMonth to) {
+    return jdbc.query("select row_key,forecast_month,colour from public.forecast_grid_highlights where entity_id=? and forecast_month between ? and ? and colour<>'NONE'",
+        (r,n)->new Highlight(r.getString(1),YearMonth.from(r.getDate(2).toLocalDate()),r.getString(3)),entity,from.atDay(1),to.atDay(1));
+  }
+  public void saveHighlight(UUID entity,UUID actor,YearMonth month,String rowKey,String colour) {
+    jdbc.update("insert into public.forecast_grid_highlights(entity_id,forecast_month,row_key,colour,updated_by) values(?,?,?,?,?) on conflict(entity_id,forecast_month,row_key) do update set colour=excluded.colour,updated_by=excluded.updated_by,updated_at=now()",
+        entity,month.atDay(1),rowKey,colour,actor);
   }
   public Line documentTemplate(UUID entity,UUID document,String direction,YearMonth month) {
     var result=jdbc.query("select d.xero_document_id,coalesce((select l.contact_name from public.forecast_grid_lines l where l.entity_id=d.entity_id and l.document_id=d.xero_document_id order by (l.forecast_month=?) desc,l.forecast_month desc,l.revision desc limit 1),d.contact_name,'Unknown contact'),d.number from public.forecast_documents d where d.entity_id=? and d.xero_document_id=? and d.document_type=?",

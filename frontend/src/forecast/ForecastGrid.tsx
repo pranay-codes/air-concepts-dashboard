@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useId, useRef, useState } from "react";
-import type { DashboardApi } from "../api/dashboard";
+import type { DashboardApi, ForecastHighlightColour } from "../api/dashboard";
 import { isAccessFailure } from "../api/client";
 import { useResource } from "../api/useResource";
 import { useAction } from "../api/useAction";
@@ -8,6 +8,7 @@ import { formatDecimal } from "../ui/format";
 import { cents, decimal } from "./contracts";
 import { TransactionNoteEditor } from "./TransactionNoteEditor";
 import { ManualGridActions } from "./ManualGridActions";
+import { HighlightCell, type Highlights } from "./ForecastHighlight";
 import { currentMonth } from "./ForecastHeader";
 import { monthName, signClass } from "./ForecastTable";
 import { useRefreshOnSync } from "../sync/syncRevision";
@@ -59,6 +60,28 @@ export function ForecastGrid(props: {
     load,
   );
   useRefreshOnSync(resource.revalidate, props.entityId);
+  // Colours saved since this grid was loaded; a reload brings them back from the server.
+  const [marked, setMarked] = useState<{
+    base: typeof resource.data;
+    colours: Record<string, ForecastHighlightColour>;
+  }>({ base: undefined, colours: {} });
+  const highlights: Highlights = {
+    api,
+    entityId,
+    onAccessDenied,
+    colour: (rowKey, month) =>
+      (marked.base === resource.data ? marked.colours[`${month}:${rowKey}`] : undefined) ??
+      resource.data?.highlights[rowKey]?.[month] ??
+      "NONE",
+    saved: (rowKey, month, colour) =>
+      setMarked((current) => ({
+        base: resource.data,
+        colours: {
+          ...(current.base === resource.data ? current.colours : {}),
+          [`${month}:${rowKey}`]: colour,
+        },
+      })),
+  };
   return (
     <section aria-label="Cash forecast">
       <div className="forecast-grid-controls">
@@ -116,7 +139,16 @@ export function ForecastGrid(props: {
               <tr className="forecast-grid-opening-row">
                 <th scope="row">Opening balance</th>
                 {resource.data.months.map((month) => (
-                  <td className="money" key={month.month}>
+                  <HighlightCell
+                    className="money"
+                    key={month.month}
+                    highlights={highlights}
+                    rowKey="OPENING"
+                    month={month.month}
+                    label="Opening balance"
+                    monthLabel={monthName(month.month)}
+                    hasNumber={month.opening !== null}
+                  >
                     <OpeningCell
                       key={`${props.subject}:${entityId}:${month.month}`}
                       api={api}
@@ -126,7 +158,7 @@ export function ForecastGrid(props: {
                       onSaved={props.onChanged}
                       onAccessDenied={onAccessDenied}
                     />
-                  </td>
+                  </HighlightCell>
                 ))}
               </tr>
             </thead>
@@ -139,6 +171,7 @@ export function ForecastGrid(props: {
                   api={api}
                   entityId={entityId}
                   onAccessDenied={onAccessDenied}
+                  highlights={highlights}
                   onSaved={() => {
                     resource.refresh();
                     props.onChanged();
@@ -148,13 +181,23 @@ export function ForecastGrid(props: {
               <tr className="forecast-grid-summary">
                 <th scope="row">Closing balance</th>
                 {resource.data.months.map((month) => (
-                  <td className={`money ${signClass(month.closing) ?? ""}`} key={month.month}>
+                  <HighlightCell
+                    className="money"
+                    numberClass={signClass(month.closing)}
+                    key={month.month}
+                    highlights={highlights}
+                    rowKey="CLOSING"
+                    month={month.month}
+                    label="Closing balance"
+                    monthLabel={monthName(month.month)}
+                    hasNumber={month.available && month.closing !== null}
+                  >
                     {!month.available
                       ? "\u2014"
                       : month.closing === null
                         ? "Not recorded"
                         : formatDecimal(month.closing, 2)}
-                  </td>
+                  </HighlightCell>
                 ))}
               </tr>
             </tbody>
@@ -523,7 +566,9 @@ function FragmentRows({
   entityId,
   onAccessDenied,
   onSaved,
+  highlights,
 }: {
+  highlights: Highlights;
   direction: "IN" | "OUT";
   grid: import("../api/dashboard").ForecastGrid;
   api: DashboardApi;
@@ -769,7 +814,16 @@ function FragmentRows({
                 {grid.months.map((month) => {
                   const amount = group[0]?.companyAmounts[month.month];
                   return (
-                    <td className="money" key={month.month}>
+                    <HighlightCell
+                      className="money"
+                      key={month.month}
+                      highlights={highlights}
+                      rowKey={`COMPANY:${direction}:${group[0]!.company}`}
+                      month={month.month}
+                      label={`${group[0]!.company} company amount`}
+                      monthLabel={monthName(month.month)}
+                      hasNumber={amount !== undefined}
+                    >
                       <AmountCell
                         api={api}
                         entityId={entityId}
@@ -783,7 +837,7 @@ function FragmentRows({
                         onSaved={onSaved}
                         onAccessDenied={onAccessDenied}
                       />
-                    </td>
+                    </HighlightCell>
                   );
                 })}
               </tr>
@@ -846,7 +900,19 @@ function FragmentRows({
                   </div>
                 </th>
                 {grid.months.map((month) => (
-                  <td className="money" key={month.month}>
+                  <HighlightCell
+                    className="money"
+                    key={month.month}
+                    highlights={highlights}
+                    rowKey={`${row.source}:${direction}:${row.source === "COMPANY" ? row.company : row.documentId}`}
+                    month={month.month}
+                    label={`${row.contact}${row.source === "COMPANY" ? " company" : ""} amount`}
+                    monthLabel={monthName(month.month)}
+                    hasNumber={
+                      (row.source === "COMPANY" ? row.companyAmounts : row.amounts)[month.month] !==
+                      undefined
+                    }
+                  >
                     <AmountCell
                       api={api}
                       entityId={entityId}
@@ -864,7 +930,7 @@ function FragmentRows({
                       onSaved={onSaved}
                       onAccessDenied={onAccessDenied}
                     />
-                  </td>
+                  </HighlightCell>
                 ))}
               </tr>
             ))}
@@ -875,11 +941,20 @@ function FragmentRows({
         <tr>
           <th scope="row">Staffing Expenses</th>
           {grid.months.map((month) => (
-            <td className="money" key={month.month}>
+            <HighlightCell
+              className="money"
+              key={month.month}
+              highlights={highlights}
+              rowKey="STAFFING"
+              month={month.month}
+              label="Staffing Expenses"
+              monthLabel={monthName(month.month)}
+              hasNumber={month.staffingExpenses !== null}
+            >
               {month.staffingExpenses === null
                 ? "\u2014"
                 : formatDecimal(month.staffingExpenses, 2)}
-            </td>
+            </HighlightCell>
           ))}
         </tr>
       ) : null}
@@ -888,9 +963,18 @@ function FragmentRows({
         {grid.months.map((month) => {
           const total = direction === "IN" ? month.moneyIn : month.moneyOut;
           return (
-            <td className="money" key={month.month}>
+            <HighlightCell
+              className="money"
+              key={month.month}
+              highlights={highlights}
+              rowKey={`TOTAL:${direction}`}
+              month={month.month}
+              label={`Total ${direction === "IN" ? "Money In" : "Money Out"}`}
+              monthLabel={monthName(month.month)}
+              hasNumber={total !== null}
+            >
               {total === null ? "\u2014" : formatDecimal(total, 2)}
-            </td>
+            </HighlightCell>
           );
         })}
       </tr>

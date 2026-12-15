@@ -36,6 +36,7 @@ it("FR-UC04-21 exports the selected entity and grid month without an upload", as
     })),
     rows: [],
     companyNotes: {},
+    highlights: {},
   }));
   const exportGrid = vi
     .spyOn(api, "exportForecastGrid")

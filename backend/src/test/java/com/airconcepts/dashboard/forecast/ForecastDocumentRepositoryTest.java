@@ -53,6 +53,14 @@ class ForecastDocumentRepositoryTest {
     assertThat(grid.payments(entity,month,month)).singleElement().satisfies(line->{assertThat(line.amount()).isEqualByComparingTo("40.00");assertThat(line.direction()).isEqualTo("IN");});
     assertThat(grid.payments(UUID.randomUUID(),month,month)).isEmpty();
   }
+  @Test void def018_highlightIsSavedChangedClearedAndKeptToItsEntity(){
+    var grid=new ForecastGridRepository(jdbc);var month=YearMonth.of(2026,11);
+    grid.saveHighlight(entity,actor,month,"OPENING","RED");grid.saveHighlight(entity,actor,month,"OPENING","GREEN");
+    assertThat(grid.highlights(entity,month,month)).containsExactly(new ForecastGridRepository.Highlight("OPENING",month,"GREEN"));
+    assertThat(grid.highlights(UUID.randomUUID(),month,month)).isEmpty();
+    grid.saveHighlight(entity,actor,month,"OPENING","NONE");
+    assertThat(grid.highlights(entity,month,month)).isEmpty();
+  }
   @Test void frUc04_17_settledDocumentFlipsOutstanding(){
     apply(List.of(source(id,"115.00",null)),List.of());apply(List.of(),List.of(id));
     var row=jdbc.queryForMap("select outstanding,status,settled_at from public.forecast_documents where entity_id=? and xero_document_id=?",entity,id);

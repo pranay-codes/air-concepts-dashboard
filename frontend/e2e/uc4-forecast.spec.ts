@@ -256,3 +256,55 @@ test("FR-UC04-03_13 manual and staffing edits, deactivation and entity selection
   await expect(page.getByRole("button", { name: "Add staffing line", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Export to Excel", exact: true })).toHaveCount(0);
 });
+for (const width of [390, 1440]) {
+  test(`DEF-018 highlight a forecast number red, yellow or green at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await greenLane(page, "FINANCIAL_ADMIN");
+    await forecastBoundary(page);
+    await signIn(page);
+    const open = () =>
+      page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("button", { name: "Forecast", exact: true })
+        .click();
+    await open();
+    const grid = page.getByRole("region", { name: "Cash forecast table" });
+    // A tinted summary row and an ordinary cell must both take the colour.
+    for (const [row, colour, background] of [
+      ["Staffing Expenses", "Red", "rgb(255, 213, 209)"],
+      ["Total Money In", "Yellow", "rgb(255, 236, 153)"],
+      ["Total Money Out", "Green", "rgb(212, 243, 222)"],
+    ] as const) {
+      const trigger = grid.getByRole("button", { name: new RegExp(`^Highlight ${row}`) }).first();
+      await trigger.click();
+      const choice = grid.getByRole("button", { name: colour, exact: true });
+      await expect(choice).toBeInViewport();
+      await choice.click();
+      await expect(trigger).toHaveAccessibleName(new RegExp(`: ${colour}$`));
+      await expect(trigger).toBeFocused();
+      await expect(trigger.locator("xpath=ancestor::td")).toHaveCSS("background-color", background);
+    }
+    const staffing = grid.getByRole("button", { name: /^Highlight Staffing Expenses/ }).first();
+    await page.reload();
+    await open();
+    await expect(staffing).toHaveAccessibleName(/: Red$/);
+    // The same button closes the choices again.
+    await staffing.click();
+    await staffing.click();
+    await expect(grid.getByRole("button", { name: "No colour", exact: true })).toHaveCount(0);
+    await staffing.click();
+    await grid.screenshot({ path: `test-results/def-018-${width}.png` });
+    // Choices for the last row are reachable inside the scrolling table.
+    await grid.getByRole("button", { name: "No colour", exact: true }).press("Escape");
+    const last = grid.getByRole("button", { name: /^Highlight Total Money Out/ }).first();
+    await last.click();
+    await expect(grid.getByRole("button", { name: "Green", exact: true })).toBeInViewport();
+    await last.click();
+    await staffing.click();
+    await grid.getByRole("button", { name: "No colour", exact: true }).click();
+    await expect(staffing).toHaveAccessibleName(/: No colour$/);
+    await expect(staffing.locator("xpath=ancestor::td")).not.toHaveAttribute("data-highlight");
+  });
+}
