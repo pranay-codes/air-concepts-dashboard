@@ -62,8 +62,7 @@ export function HighlightCell(props: {
             }}
             onClick={() => setOpen(!open)}
           >
-            {/* The initial keeps the choice readable without colour. */}
-            <span aria-hidden="true">{colour === "NONE" ? "" : chosen[0]}</span>
+            <span aria-hidden="true" />
           </button>
           <div className={props.numberClass}>{props.children}</div>
         </div>
@@ -91,6 +90,9 @@ export function HighlightCell(props: {
               key={value}
               type="button"
               data-highlight={value}
+              // A colour swatch only; the name is for screen readers and the hover tip.
+              aria-label={text}
+              title={text}
               autoFocus={value === colour}
               aria-pressed={value === colour}
               aria-disabled={action.busy}
@@ -116,9 +118,7 @@ export function HighlightCell(props: {
                     close();
                   });
               }}
-            >
-              {text}
-            </button>
+            ></button>
           ))}
           {action.error ? <Failure error={action.error} /> : null}
         </div>

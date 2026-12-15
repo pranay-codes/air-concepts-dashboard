@@ -777,10 +777,6 @@
   height: 0.875rem;
   border: 1px solid var(--boundary, #7b8790);
   border-radius: 50%;
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 0.75rem;
-  text-align: center;
 }
 /* Below the cell, so the number and its button stay visible and clickable. */
 .forecast-highlight-picker {
@@ -802,17 +798,25 @@
   font-weight: 400;
   white-space: normal;
 }
+/* Round colour swatches with no text; "No colour" is an empty swatch with a slash. */
 .forecast-highlight-picker button {
+  width: 1.75rem;
+  height: 1.75rem;
   min-height: 1.75rem;
-  padding: 0 0.4rem;
+  padding: 0;
   border: 1px solid var(--boundary, #7b8790);
-  border-radius: 3px;
-  color: var(--text, #17242e);
-  font-size: 0.8125rem;
+  border-radius: 50%;
+}
+.forecast-highlight-picker button[data-highlight="NONE"] {
+  background: linear-gradient(
+    to top right,
+    var(--surface, #fff) calc(50% - 1px),
+    var(--boundary, #7b8790) 50%,
+    var(--surface, #fff) calc(50% + 1px)
+  );
 }
 .forecast-highlight-picker button[aria-pressed="true"] {
-  border: 2px solid var(--text, #17242e);
-  font-weight: 700;
+  border: 3px solid var(--text, #17242e);
 }
 .forecast-highlight-picker .notice {
   flex-basis: 100%;
@@ -824,6 +828,8 @@
     min-height: 2rem;
   }
   .forecast-highlight-picker button {
+    width: 2.75rem;
+    height: 2.75rem;
     min-height: 2.75rem;
   }
 }

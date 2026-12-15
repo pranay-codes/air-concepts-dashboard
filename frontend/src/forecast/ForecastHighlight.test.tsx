@@ -78,12 +78,14 @@ describe("DEF-018 forecast number highlighting", () => {
     fireEvent.click(button);
     const group = screen.getByRole("group", { name: /Highlight colour for Acme - 1 amount/ });
     const options = [...group.querySelectorAll("button")];
-    expect(options.map((option) => option.textContent)).toEqual([
+    // Swatches only: the names are for screen readers and the hover tip, not visible text.
+    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual([
       "No colour",
       "Red",
       "Yellow",
       "Green",
     ]);
+    expect(options.map((option) => option.textContent)).toEqual(["", "", "", ""]);
     expect(options[0]).toHaveAttribute("aria-pressed", "true");
     expect(options[0]).toHaveFocus();
   });
