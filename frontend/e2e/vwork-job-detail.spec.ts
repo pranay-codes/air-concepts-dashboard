@@ -1,3 +1,4 @@
+import { openDestination } from "./support/workspace-navigation";
 import { devices, expect, test, type Page } from "@playwright/test";
 import { ENTITY_A, greenLane, signIn } from "./support/green-lane";
 
@@ -63,10 +64,7 @@ async function open(page: Page) {
     },
   );
   await signIn(page, "mywork");
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "vWork jobs", exact: true })
-    .click();
+  await openDestination(page, "vWork jobs");
   await page.getByRole("button", { name: "QU-0035", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "QU-0035" })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -126,7 +124,7 @@ test.describe("GL-VJ-DL on a touch phone", () => {
   }) => {
     await open(page);
     const bar = page.locator(".vj-primary-slot.is-sticky");
-    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const nav = page.getByRole("navigation", { name: "Mobile navigation" });
     await expect(create(page)).toBeInViewport({ ratio: 1 });
     const [barBox, navBox, linkBox] = [
       await bar.boundingBox(),

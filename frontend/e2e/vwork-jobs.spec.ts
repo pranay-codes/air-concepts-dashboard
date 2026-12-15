@@ -1,3 +1,4 @@
+import { openDestination } from "./support/workspace-navigation";
 import { expect, test, type Page } from "@playwright/test";
 import { ENTITY_A, greenLane, signIn } from "./support/green-lane";
 
@@ -40,10 +41,7 @@ async function open(page: Page, width: number) {
     },
   );
   await signIn(page, "mywork");
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "vWork jobs", exact: true })
-    .click();
+  await openDestination(page, "vWork jobs");
   await expect(
     page.getByRole("heading", { level: 1, name: "vWork jobs", exact: true }),
   ).toBeVisible();

@@ -48,7 +48,7 @@ const destinations = [
 ] as const;
 type Route = (typeof destinations)[number][0];
 type Target = { route: Route; entityId: string; id: string };
-type Location = { route: Route; entityId?: string; id?: string };
+type Location = { route: Route; entityId?: string; id?: string; allRequests?: boolean };
 function readLocation(): Location {
   const [page, entityId, id, extra] = window.location.pathname.slice(1).split("/");
   const route = destinations.find(([key]) => key === page)?.[0];
@@ -62,6 +62,7 @@ function readLocation(): Location {
     route,
     entityId: valid(entityId) ? entityId : undefined,
     id: valid(entityId) && valid(id) ? id : undefined,
+    allRequests: route === "requests" && Boolean(id) && window.history.state?.allRequests === true,
   };
 }
 function pathFor({ route, entityId, id }: Location) {
@@ -146,7 +147,9 @@ export function Workspace({
     !entities.some((entity) => entity.id === location.entityId),
   );
   const activeChoice =
-    !unavailable && route === location.route ? (location.entityId ?? choice.id) : choice.id;
+    !unavailable && route === location.route
+      ? ((location.allRequests ? "__all__" : location.entityId) ?? choice.id)
+      : choice.id;
   const pending =
     route === location.route && !unavailable && location.id && location.entityId
       ? { route, id: location.id, entityId: location.entityId }
@@ -276,8 +279,18 @@ export function Workspace({
   function go(next: Location, replace = false) {
     const path = pathFor(next);
     if (window.location.pathname !== path || window.location.search) {
-      if (replace) window.history.replaceState({ workspaceIndex: historyIndex.current }, "", path);
-      else window.history.pushState({ workspaceIndex: ++historyIndex.current }, "", path);
+      if (replace)
+        window.history.replaceState(
+          { workspaceIndex: historyIndex.current, allRequests: next.allRequests },
+          "",
+          path,
+        );
+      else
+        window.history.pushState(
+          { workspaceIndex: ++historyIndex.current, allRequests: next.allRequests },
+          "",
+          path,
+        );
     }
     setLocation(next);
   }
@@ -297,7 +310,15 @@ export function Workspace({
     document.getElementById("workspace-main")?.focus();
   }
   function recordChanged(id: string | null, entity: string | undefined) {
-    go({ route, entityId: entity ?? activeChoice ?? undefined, id: id ?? undefined }, !id);
+    go(
+      {
+        route,
+        entityId: entity ?? activeChoice ?? undefined,
+        id: id ?? undefined,
+        allRequests: Boolean(id) && route === "requests" && aggregate,
+      },
+      !id,
+    );
   }
   const targetFor = (wanted: Route) =>
     pending && pending.route === wanted && pending.entityId === entityId ? pending.id : null;
@@ -504,7 +525,7 @@ export function Workspace({
                     profile={profile}
                     entity={selected ?? null}
                     entities={entities}
-                    target={targetFor("requests")}
+                    target={pending?.route === "requests" ? pending.id : null}
                     onRecordChange={(id, entity) => recordChanged(id, entity)}
                     onDirty={setDirty}
                     onAccessDenied={onAccessDenied}

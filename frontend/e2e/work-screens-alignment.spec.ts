@@ -1,3 +1,4 @@
+import { openDestination } from "./support/workspace-navigation";
 import { expect, test, type Page } from "@playwright/test";
 import { ENTITY_A, JOB_A, greenLane, signIn } from "./support/green-lane";
 
@@ -57,11 +58,7 @@ async function open(page: Page, width: number, name: string) {
   await greenLane(page);
   await longList(page);
   await signIn(page, "mywork");
-  if (name !== "My Work")
-    await page
-      .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("button", { name, exact: true })
-      .click();
+  if (name !== "My Work") await openDestination(page, name);
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
   await expect(page.getByText("QU-1000", { exact: true }).first()).toBeVisible();
 }
@@ -127,10 +124,7 @@ test("UI-ALIGN-05 touch screens get 44px row controls", async ({ browser }) => {
   await greenLane(page);
   await longList(page);
   await signIn(page, "mywork");
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Quotes", exact: true })
-    .click();
+  await openDestination(page, "Quotes");
   const quote = page.getByRole("button", { name: "QU-1000", exact: true });
   await expect(quote).toBeVisible();
   expect((await quote.boundingBox())!.height).toBeGreaterThanOrEqual(44);
