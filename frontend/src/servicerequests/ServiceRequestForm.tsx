@@ -81,7 +81,7 @@ export function ServiceRequestForm({
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   /** Opens a possible duplicate in place of this form. */
-  onOpenRequest?(id: string): void;
+  onOpenRequest?(id: string, entityId: string): void;
   quoteSource?: { id: string; customerName: string };
 }) {
   const ids = useId();
@@ -241,7 +241,7 @@ export function ServiceRequestForm({
   function openOther(other: string) {
     if (busy || !mayDiscard()) return;
     onDirty(false);
-    onOpenRequest?.(other);
+    onOpenRequest?.(other, draft.entityId);
   }
 
   async function save(event: FormEvent) {

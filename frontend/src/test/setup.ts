@@ -6,4 +6,5 @@ import { afterEach } from "vitest";
 // Vitest globals are off, so Testing Library does not unmount rendered trees between tests by itself.
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
 });

@@ -34,8 +34,7 @@ test("FR-UC15-05_07_11_30 sales details, confirmed assignment and entity isolati
   await page.getByLabel("Entity", { exact: true }).selectOption(ENTITY_A);
   await expect(owner).toHaveValue(STAFF_A);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "My Work", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Invoices", exact: true })).toBeVisible();
   await expect(owner).toHaveValue(STAFF_A);
   await owner.selectOption("");
   await expect(owner).toHaveValue("");
@@ -188,8 +187,7 @@ test("FR-UC15-18_21 a denied bill read clears revoked controls and revalidates t
   await expect(page.getByRole("tab", { name: "Supplier bills", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Owner for INV-001", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "My Work", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Invoices", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Sales invoices", exact: true })).toBeVisible();
 });
 
@@ -221,3 +219,39 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     ).toBe(true);
   });
 }
+
+test("DEF-019 invoice restores after refresh and browser Back and Forward", async ({ page }) => {
+  await greenLane(page);
+  await signIn(page);
+  await page
+    .getByRole("button", { name: "INV-001", exact: true })
+    .filter({ visible: true })
+    .click();
+  const invoice = page.getByRole("heading", { name: "Invoice INV-001", exact: true });
+  await expect(invoice).toBeVisible();
+  await page.reload();
+  await expect(invoice).toBeVisible();
+  await page.goBack();
+  await expect(invoice).toHaveCount(0);
+  await page.goForward();
+  await expect(invoice).toBeVisible();
+});
+
+test("DEF-020 keeps mobile navigation touch targets and moves secondary links into More", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await greenLane(page);
+  await signIn(page);
+  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
+  await expect(nav.getByRole("button")).toHaveCount(4);
+  for (const button of await nav.getByRole("button").all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  const more = nav.getByRole("button", { name: "More" });
+  await more.click();
+  await expect(nav.getByRole("button", { name: "Settings" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await expect(nav.getByRole("button", { name: "Settings" })).toHaveCount(0);
+});

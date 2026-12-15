@@ -1,3 +1,4 @@
+import { openDestination } from "./support/workspace-navigation";
 import { expect, test, type Page } from "@playwright/test";
 import { greenLane, signIn, ENTITY_A, STAFF_A } from "./support/green-lane";
 
@@ -275,11 +276,6 @@ async function serve(page: Page) {
   return state;
 }
 
-const nav = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name, exact: true });
-
 /** The page must not scroll sideways, and every visible control needs a usable target. */
 async function checkLayout(page: Page, label: string) {
   expect(
@@ -319,7 +315,7 @@ async function shot(page: Page, name: string) {
 }
 
 async function createRequest(page: Page) {
-  await nav(page, "Requests").click();
+  await openDestination(page, "Requests");
   await page.getByRole("button", { name: "New request" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Customer name").fill("Kiwi Cafe");
@@ -335,7 +331,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await serve(page);
   await signIn(page, "mywork");
-  await nav(page, "Requests").click();
+  await openDestination(page, "Requests");
   await expect(page.getByText("No open requests.")).toBeVisible();
 
   const form = await createRequest(page);
@@ -356,7 +352,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await expect(drawer).toBeHidden();
   expect(state.visit?.serviceRequestId).toBe(state.request?.id);
 
-  await nav(page, "Requests").click();
+  await openDestination(page, "Requests");
   await page.getByRole("button", { name: "Open SR-0001" }).click();
   await page.getByRole("button", { name: /Open appointment/ }).click();
   const visit = page.getByRole("dialog");
@@ -369,7 +365,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await expect(visit).toBeHidden();
   expect(state.completion).toMatchObject({ outcome: "QUOTE_NEEDED" });
 
-  await nav(page, "Requests").click();
+  await openDestination(page, "Requests");
   await page.getByRole("button", { name: "Open SR-0001" }).click();
   await expect(page.getByText("Prepare and send the quote")).toBeVisible();
   for (const [type, record] of [
@@ -390,7 +386,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await checkLayout(page, "request detail");
   await shot(page, "04-detail-invoiced");
 
-  await nav(page, "Overview").click();
+  await openDestination(page, "Overview");
   await expect(page.getByRole("heading", { name: "Open work by person" })).toBeVisible();
   await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
   await checkLayout(page, "workload panel");
@@ -415,7 +411,7 @@ for (const width of [320, 390, 768, 1024]) {
     await expect(page.getByRole("button", { name: "Open SR-0001" })).toBeVisible();
     await checkLayout(page, `list ${width}`);
     await shot(page, `w${width}-list`);
-    await nav(page, "Overview").click();
+    await openDestination(page, "Overview");
     await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
     await checkLayout(page, `workload ${width}`);
     await shot(page, `w${width}-workload`);
@@ -446,7 +442,7 @@ for (const width of [320, 1280]) {
 test("the request form works from the keyboard and returns focus when closed", async ({ page }) => {
   await serve(page);
   await signIn(page, "mywork");
-  await nav(page, "Requests").click();
+  await openDestination(page, "Requests");
   const opener = page.getByRole("button", { name: "New request" });
   await opener.focus();
   await page.keyboard.press("Enter");

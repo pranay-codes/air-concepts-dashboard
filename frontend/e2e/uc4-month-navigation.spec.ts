@@ -1,4 +1,5 @@
-﻿import { expect, test } from "@playwright/test";
+import { openDestination } from "./support/workspace-navigation";
+import { expect, test } from "@playwright/test";
 import { greenLane, signIn } from "./support/green-lane";
 import { forecastBoundary } from "./support/forecast";
 
@@ -7,10 +8,7 @@ test("FR-UC04-05 navigates directly to a month on a narrow screen", async ({ pag
   await greenLane(page, "FINANCIAL_ADMIN");
   await forecastBoundary(page);
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   const picker = page.getByLabel("Go to month");
   await picker.fill("2024-11");
   await expect(
@@ -35,10 +33,7 @@ test("FR-UC04-05 month controls are compact, aligned and keyboard accessible", a
   await greenLane(page, "FINANCIAL_ADMIN");
   await forecastBoundary(page);
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   const previous = page.getByRole("button", { name: "Previous month" });
   const next = page.getByRole("button", { name: "Next month" });
   const picker = page.getByLabel("Go to month");

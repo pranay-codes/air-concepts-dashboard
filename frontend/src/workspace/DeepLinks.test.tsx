@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { ENTITY_B, entities, invoice, profile } from "../test/fixtures";
@@ -48,6 +48,7 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
   });
 
   it("opens the job in its own entity from a My Work invoicing action", async () => {
+    await import("../workitems/MyWork");
     const { api, fetcher } = testApi((url) => {
       if (url.pathname.endsWith("/my-work"))
         return { ...empty, vworkJobs: [job(ENTITY_B, entities[1]!.displayName)] };
@@ -86,4 +87,36 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
     fireEvent.click(link);
     expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
   });
+});
+
+it("DEF-019 restores a copied record address and follows browser history", async () => {
+  const { api } = testApi((url) => {
+    if (url.pathname.includes("/vwork-jobs/8001"))
+      return { job: job(ENTITY_B, entities[1]!.displayName), notes: [], events: [] };
+    return new Promise(() => {});
+  });
+  window.history.replaceState(null, "", `/vworkjobs/${ENTITY_B}/8001`);
+  render(shell(api));
+  expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Entity")).toHaveValue(ENTITY_B);
+  fireEvent.click(screen.getByRole("button", { name: "Invoices" }));
+  expect(window.location.pathname).toBe(`/invoices/${ENTITY_B}`);
+  window.history.back();
+  await waitFor(() => expect(window.location.pathname).toBe(`/vworkjobs/${ENTITY_B}/8001`));
+  expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
+  window.history.forward();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Invoices" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    ),
+  );
+});
+
+it("DEF-019 does not fetch a linked record for an unavailable organisation", async () => {
+  const { api, fetcher } = testApi(() => new Promise(() => {}));
+  window.history.replaceState(null, "", "/vworkjobs/unavailable/8001");
+  render(shell(api));
+  expect(screen.getByText("This organisation is unavailable to your account.")).toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes("/vwork-jobs/8001"))).toBe(false);
 });

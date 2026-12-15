@@ -1,3 +1,4 @@
+import { openDestination } from "./support/workspace-navigation";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { greenLane, signIn, ENTITY_A, STAFF_A } from "./support/green-lane";
 import {
@@ -211,10 +212,7 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
     },
   );
   await signIn(page, "mywork");
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Scheduling", exact: true })
-    .click();
+  await openDestination(page, "Scheduling");
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   return state;
 }
@@ -659,19 +657,13 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
   await page.getByRole("button", { name: "Mark visit complete" }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.completed).toBe(1);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "My Work", exact: true })
-    .click();
+  await openDestination(page, "My Work");
   await page.getByRole("button", { name: /Prepare quote · Synthetic client/ }).click();
   await expect(page.getByRole("heading", { name: "Prepare quote", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /QU-SCHED · Synthetic client/ }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.entries[0]?.status).toBe("QUOTED");
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "My Work", exact: true })
-    .click();
+  await openDestination(page, "My Work");
   await expect(page.getByText("No quotes are awaiting your preparation.")).toBeVisible();
 });
 

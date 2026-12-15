@@ -744,6 +744,9 @@ label {
   display: grid;
   gap: var(--space-2);
 }
+.sidebar .mobile-navigation {
+  display: none;
+}
 .sidebar nav button {
   text-align: left;
   border: 0;
@@ -938,35 +941,37 @@ label {
   .navigation-toggle {
     display: none;
   }
-  .sidebar nav {
+  .sidebar .desktop-navigation {
+    display: none;
+  }
+  .sidebar .mobile-navigation {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    inset: auto 0 0;
     z-index: 5;
     display: flex;
-    padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--divider);
     background: var(--surface);
-    gap: var(--space-2);
   }
-  .sidebar nav button {
-    /* Equal shares that may shrink below their text, so a wider font or larger text wraps the label. */
-    flex: 1 1 0;
-    min-width: 0;
-    padding-inline: var(--space-2);
-    overflow-wrap: anywhere;
+  .sidebar .mobile-navigation > button {
+    flex: 1 1 max-content;
     text-align: center;
-  }
-  /* A Director has six destinations: tighten the bar so each label stays on whole words. */
-  .sidebar nav:has(button:nth-of-type(6)) {
+    white-space: nowrap;
     padding-inline: var(--space-1);
-    gap: var(--space-1);
   }
-  .sidebar nav:has(button:nth-of-type(6)) button {
-    flex-basis: auto;
-    padding-inline: 0;
-    font-size: 0.75rem;
+  .mobile-navigation button {
+    min-height: 44px;
+  }
+  .mobile-more:not([hidden]) {
+    position: absolute;
+    inset: auto var(--space-3) 100% auto;
+    max-height: 65dvh;
+    overflow: auto;
+    display: grid;
+    padding: var(--space-2);
+    border: 1px solid var(--divider);
+    background: var(--surface);
   }
   .account-area {
     display: flex;
@@ -1395,10 +1400,5 @@ button.danger:hover:not(:disabled) {
 @media (width >= 75rem) {
   .job-layout {
     grid-template-columns: minmax(0, 1fr) 18rem;
-  }
-}
-@media (width < 22rem) {
-  .sidebar nav:has(button:nth-of-type(6)) button {
-    font-size: 0.6875rem;
   }
 }

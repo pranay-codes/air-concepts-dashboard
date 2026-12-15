@@ -1,3 +1,4 @@
+import { openDestination } from "./support/workspace-navigation";
 import { expect, test } from "@playwright/test";
 import { greenLane, signIn, ENTITY_A } from "./support/green-lane";
 import { forecastBoundary } from "./support/forecast";
@@ -6,10 +7,7 @@ test("FR-UC04-05 forecast totals have a distinct background across each row", as
   await greenLane(page, "FINANCIAL_ADMIN");
   await forecastBoundary(page);
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   const grid = page.getByRole("region", { name: "Cash forecast table" });
   const ordinary = grid
     .getByRole("row", { name: /Staffing Expenses/ })
@@ -41,10 +39,7 @@ test("FR-UC04-04 grid opening edit refreshes the saved amount", async ({ page })
   await greenLane(page, "FINANCIAL_ADMIN");
   const state = await forecastBoundary(page);
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   const grid = page.getByRole("region", { name: "Cash forecast table" });
   const openingValue = grid.getByRole("button", { name: /^Edit opening balance for / }).first();
   const openingRow = openingValue.locator("xpath=ancestor::tr");
@@ -76,10 +71,7 @@ test("FR-UC04-04 compact editor keeps a failed value visible and cancellable", a
     else await route.fallback();
   });
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   const grid = page.getByRole("region", { name: "Cash forecast table" });
   const value = grid.getByRole("button", { name: /^Edit opening balance for / }).first();
   await value.click();
@@ -102,10 +94,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await greenLane(page, "FINANCIAL_ADMIN");
     const state = await forecastBoundary(page);
     await signIn(page);
-    await page
-      .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("button", { name: "Forecast", exact: true })
-      .click();
+    await openDestination(page, "Forecast");
     await expect(
       page.getByRole("heading", { name: "Financial forecast", exact: true }),
     ).toBeVisible();
@@ -182,10 +171,7 @@ test("FR-UC04-06_07 failed forecast load retains context and Retry recovers", as
     } else await route.fallback();
   });
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   await expect(
     page.getByRole("heading", { name: "Financial forecast", exact: true }),
   ).toBeVisible();
@@ -202,10 +188,7 @@ test("FR-UC04-03_13 manual and staffing edits, deactivation and entity selection
   await greenLane(page, "FINANCIAL_ADMIN");
   await forecastBoundary(page);
   await signIn(page);
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Forecast", exact: true })
-    .click();
+  await openDestination(page, "Forecast");
   for (const kind of ["manual", "staffing"] as const) {
     const tab = kind === "manual" ? "Manual items" : "Staffing";
     await page
@@ -264,12 +247,7 @@ for (const width of [390, 1440]) {
     await greenLane(page, "FINANCIAL_ADMIN");
     await forecastBoundary(page);
     await signIn(page);
-    const open = () =>
-      page
-        .getByRole("navigation", { name: "Main navigation" })
-        .getByRole("button", { name: "Forecast", exact: true })
-        .click();
-    await open();
+    await openDestination(page, "Forecast");
     const grid = page.getByRole("region", { name: "Cash forecast table" });
     // A tinted summary row and an ordinary cell must both take the colour.
     for (const [row, colour, background] of [
@@ -288,7 +266,6 @@ for (const width of [390, 1440]) {
     }
     const staffing = grid.getByRole("button", { name: /^Highlight Staffing Expenses/ }).first();
     await page.reload();
-    await open();
     await expect(staffing).toHaveAccessibleName(/: Red$/);
     // The same button closes the choices again.
     await staffing.click();

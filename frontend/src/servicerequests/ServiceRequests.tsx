@@ -68,6 +68,7 @@ export function ServiceRequests({
   entities,
   target,
   onTargetShown,
+  onRecordChange,
   onDirty,
   onAccessDenied,
   ...records
@@ -80,11 +81,13 @@ export function ServiceRequests({
   /** A request another page asked to open. */
   target?: string | null;
   onTargetShown?(): void;
+  onRecordChange?(id: string | null, entityId?: string): void;
   onDirty(value: boolean): void;
   onAccessDenied(): void;
 } & RequestRecordHandlers) {
   const ids = useId();
-  const [open, setOpen] = useState<string | null>(target ?? null);
+  const [localOpen, setOpen] = useState<string | null>(target ?? null);
+  const open = onRecordChange ? (target ?? null) : localOpen;
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ id: string; reference: string } | null>(null);
   const [deleting, setDeleting] = useState<RequestSummary | null>(null);
@@ -173,10 +176,11 @@ export function ServiceRequests({
     if (deleted && !open) confirmation.current?.focus();
   }, [deleted, open]);
 
-  function show(id: string) {
+  function show(id: string, entityId = entity?.id) {
     setDeleted("");
     setCreated(null);
-    setOpen(id);
+    if (onRecordChange) onRecordChange(id, entityId);
+    else setOpen(id);
   }
 
   if (open)
@@ -191,14 +195,16 @@ export function ServiceRequests({
         onBack={() => {
           returnTo.current = open;
           setCreated(null);
-          setOpen(null);
+          if (onRecordChange) onRecordChange(null);
+          else setOpen(null);
         }}
         onDeleted={(reference) => {
           returnTo.current = null;
           setCreated(null);
           setLastCounts(null);
           setDeleted(reference);
-          setOpen(null);
+          if (onRecordChange) onRecordChange(null);
+          else setOpen(null);
         }}
         onOpenRequest={show}
         onDirty={onDirty}
@@ -248,7 +254,7 @@ export function ServiceRequests({
       type="button"
       className="row-title"
       aria-label={`Open ${request.reference}`}
-      onClick={() => show(request.id)}
+      onClick={() => show(request.id, request.entityId)}
     >
       {request.reference}
     </button>
@@ -261,7 +267,7 @@ export function ServiceRequests({
         type="button"
         className={className}
         aria-label={`${actionLabels[request.nextAction]} for ${request.reference}`}
-        onClick={() => show(request.id)}
+        onClick={() => show(request.id, request.entityId)}
       >
         {actionLabels[request.nextAction]}
       </button>
@@ -554,14 +560,15 @@ export function ServiceRequests({
           onDirty={onDirty}
           onAccessDenied={onAccessDenied}
           onClose={() => setCreating(false)}
-          onOpenRequest={(id) => {
+          onOpenRequest={(id, organisation) => {
             setCreating(false);
-            show(id);
+            show(id, organisation);
           }}
           onSaved={(saved) => {
             setCreating(false);
             setCreated({ id: saved.summary.id, reference: saved.summary.reference });
-            setOpen(saved.summary.id);
+            if (onRecordChange) onRecordChange(saved.summary.id, saved.summary.entityId);
+            else setOpen(saved.summary.id);
           }}
         />
       ) : null}
