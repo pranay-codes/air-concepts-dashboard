@@ -1,11 +1,24 @@
+import { useEffect, useState } from "react";
 import { formatFetchTime } from "../ui/format";
 import type { WorkflowSync } from "./useWorkflowSync";
 
 /** The one sync control, in the application header, with the last time everything synced successfully. */
 export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   if (!sync.visible) return null;
-  return (
-    <div className="sync-workflows">
+  const controls = (
+    <>
       <button
         type="button"
         className="primary"
@@ -34,6 +47,26 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
           "Checking last sync…"
         )}
       </p>
+    </>
+  );
+  return (
+    <div className="sync-workflows">
+      {mobile ? (
+        <details
+          className="mobile-sync"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          <summary aria-label="Workflow sync details">{sync.busy ? "Syncing…" : "Sync"}</summary>
+          <div className="mobile-sync-panel">{controls}</div>
+        </details>
+      ) : (
+        <div className="desktop-sync">{controls}</div>
+      )}
     </div>
   );
 }

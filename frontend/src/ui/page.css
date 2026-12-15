@@ -340,6 +340,13 @@
 }
 
 @media (width < 48rem) {
+  .page-heading h1 {
+    font-size: 1.375rem;
+    line-height: 1.2;
+  }
+  .page-header {
+    gap: var(--space-1) var(--space-2);
+  }
   .page-actions {
     width: 100%;
     margin-left: 0;
@@ -372,4 +379,29 @@
 .bulk-bar p {
   margin: 0;
   font-weight: 600;
+}
+
+.secondary-actions {
+  position: relative;
+}
+.secondary-actions summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--boundary);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.secondary-actions > div {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  min-width: 12rem;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--boundary);
+  box-shadow: 0 4px 12px #0003;
 }

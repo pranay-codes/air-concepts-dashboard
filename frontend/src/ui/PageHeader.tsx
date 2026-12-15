@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import "./page.css";
 
 export interface PageHeaderProps {
@@ -36,5 +36,37 @@ export function PageHeader({
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </header>
+  );
+}
+
+/** Secondary header actions remain directly visible on larger screens. */
+export function ResponsiveSecondaryActions({ children }: { children: ReactNode }) {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return mobile ? (
+    <details
+      className="secondary-actions"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}
+    >
+      <summary>More actions</summary>
+      <div>{children}</div>
+    </details>
+  ) : (
+    children
   );
 }

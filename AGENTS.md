@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- For DEF-081, use the user's detailed request as the approved spec and proceed through implementation and PR creation (human instruction, 16 December 2026).
 - For DEF-021 service request progress, show Closed and Paid separately (human clarification, 16 December 2026).
 - For a service-request quoting appointment marked Quote needed, show all available vWork templates and let the user select the template for the job automatically created after quote acceptance (human clarification, 13 December 2026).
 - Standard users see Xero quote numbers without a clickable Xero link (human decision, 13 December 2026).
