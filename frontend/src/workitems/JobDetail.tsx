@@ -13,7 +13,9 @@ import { CreateJobForm } from "./CreateJobForm";
 import type { WorkItemDetail } from "./contracts";
 import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 import { RequestChip } from "../servicerequests/RequestChip";
+import { QuoteRequestActions } from "../servicerequests/QuoteRequestActions";
 import { useRefreshOnSync } from "../sync/syncRevision";
+import { businessToday } from "./myWorkModel";
 
 /** Outcomes where Xero may already have changed: the page must not offer another write until reviewed. */
 const holdCodes = new Set(["EXTERNAL_OUTCOME_UNKNOWN", "QUOTE_ACCEPT_RECORD_FAILED"]);
@@ -265,7 +267,22 @@ function DetailContent({
       onChanged();
     }
   }
-  const allowed = new Set(current.allowedActions);
+  async function changeArchive(archive: boolean) {
+    const result = await action.run(
+      (signal) => api.setQuoteArchived(entity.id, itemId, current.summary.version, archive, signal),
+      failure,
+    );
+    if (result) {
+      setSaved(result);
+      setMessage(
+        archive
+          ? "Quote archived in the dashboard. It remains in Xero."
+          : "Quote restored to the dashboard.",
+      );
+      onChanged();
+    }
+  }
+  const allowed = new Set(current.summary.archived ? [] : current.allowedActions);
   if (jobFormOpen)
     return (
       <CreateJobForm
@@ -299,6 +316,14 @@ function DetailContent({
     quoteStatusLabels[current.summary.xeroQuoteStatus] ?? current.summary.xeroQuoteStatus;
   const hasPrimaryAction =
     allowed.has("MARK_ACCEPTED") || (allowed.has("CREATE_JOB") && !jobSubmitted);
+  const canManageArchive =
+    profile.role === "DIRECTOR" ||
+    profile.role === "FINANCIAL_ADMIN" ||
+    current.summary.owner?.id === profile.subject;
+  const canArchive =
+    current.summary.xeroQuoteStatus === "SENT" &&
+    current.summary.quoteExpiryDate &&
+    current.summary.quoteExpiryDate < businessToday();
   const noteStatus = action.busy
     ? "Saving…"
     : dirty
@@ -323,7 +348,7 @@ function DetailContent({
           </>
         }
         actions={
-          hasPrimaryAction ? (
+          hasPrimaryAction || (canManageArchive && (current.summary.archived || canArchive)) ? (
             <section className="header-actions" aria-label="Next action">
               {allowed.has("MARK_ACCEPTED") ? (
                 <button
@@ -354,12 +379,39 @@ function DetailContent({
                   Create vWork job
                 </button>
               ) : null}
+              {canManageArchive && (current.summary.archived || canArchive) ? (
+                <button
+                  type="button"
+                  disabled={action.busy || dirty}
+                  onClick={() => void changeArchive(!current.summary.archived)}
+                >
+                  {current.summary.archived ? "Restore quote" : "Archive quote"}
+                </button>
+              ) : null}
             </section>
           ) : null
         }
       />
 
+      {api.serviceRequests && !current.summary.archived ? (
+        <QuoteRequestActions
+          api={api}
+          entity={entity}
+          profile={profile}
+          quoteId={itemId}
+          customerName={current.summary.customerName ?? ""}
+          onDirty={onDirty}
+          onAccessDenied={onAccessDenied}
+        />
+      ) : null}
+
       <dl className="status-strip" aria-label="Job summary">
+        {current.summary.archived ? (
+          <div>
+            <dt>Dashboard</dt>
+            <dd>Archived</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Stage</dt>
           <dd>{stageLabels[current.summary.stage]}</dd>

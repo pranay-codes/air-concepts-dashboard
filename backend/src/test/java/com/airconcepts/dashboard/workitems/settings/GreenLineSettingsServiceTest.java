@@ -111,6 +111,21 @@ class GreenLineSettingsServiceTest {
     verify(repository, never()).save(any(), any());
   }
 
+  @Test void quoteUer05_oldClientsKeepTheConfiguredRetentionPeriod() {
+    var stored = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 30, true, 120);
+    when(repository.get(entity)).thenReturn(Optional.of(stored));
+    var oldClient = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 30, true, null);
+    assertThat(service.save(director, oldClient).quoteRetentionDays()).isEqualTo(120);
+  }
+
+  @Test void quoteUer05_retentionMustBeWithinBounds() {
+    for (int days : new int[] {0, 3651}) {
+      var invalid = new GreenLineSettingsRepository.Settings(entity, true, owner, manager, 2, 90, false, 10, 30, true, days);
+      assertThatThrownBy(() -> service.save(director, invalid)).isInstanceOf(ApiFailure.class);
+    }
+    verify(repository, never()).save(any(), any());
+  }
+
   @Test void gl09_directorMustStillBeActiveAndDirectorInsideTransaction() {
     when(repository.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
     assertThatThrownBy(() -> service.save(director, desired)).isInstanceOf(AccessDeniedException.class);

@@ -10,6 +10,7 @@ import com.airconcepts.dashboard.servicerequests.*;
 import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
 import com.airconcepts.dashboard.vworkjobs.StoredInvoiceRepository;
 import com.airconcepts.dashboard.vworkjobs.VworkJobRepository;
+import com.airconcepts.dashboard.workitems.QuoteRetentionProcessor;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -86,6 +87,91 @@ class ServiceRequestPersistenceTest {
         """, id, entity, UUID.randomUUID(), "QU-" + id.toString().substring(0, 8), status, stage, vworkJobId,
         expiry == null ? null : java.sql.Date.valueOf(expiry), entity);
     return id;
+  }
+
+  @Test void quoteUer03_retentionKeepsLinkedWorkAndOnlyRemovesDueSentQuotes() {
+    UUID entity = UUID.randomUUID(), grant = UUID.randomUUID();
+    jdbc.update("insert into public.entities(id,code,display_name) values (?,?,?)", entity, entity.toString(), "Retention test");
+    jdbc.update("insert into public.xero_grants(id,access_ciphertext,refresh_ciphertext,expires_at,status) values (?,?,?,now()+interval '1 hour','ACTIVE')",
+        grant, "synthetic-".repeat(5), "synthetic-".repeat(5));
+    jdbc.update("insert into public.xero_entity_connections(entity_id,grant_id,tenant_id,connection_id,tenant_name,verified_at) values (?,?,?,?,?,now())",
+        entity, grant, UUID.randomUUID(), UUID.randomUUID(), "Synthetic");
+    jdbc.update("insert into public.green_line_entity_settings(entity_id,enabled) values (?,true)", entity);
+    var today = com.airconcepts.dashboard.time.BusinessTime.today(CLOCK);
+    UUID due = quote(entity, "SENT", "QUOTED", null, today.minusDays(90));
+    UUID linkedDue = quote(entity, "SENT", "QUOTED", null, today.minusDays(90));
+    UUID renewed = quote(entity, "SENT", "QUOTED", null, today.minusDays(95));
+    UUID recent = quote(entity, "SENT", "QUOTED", null, today.minusDays(89));
+    UUID job = quote(entity, "SENT", "QUOTED", "retention-job-" + UUID.randomUUID(), today.minusDays(100));
+    UUID invoice = quote(entity, "SENT", "QUOTED", null, today.minusDays(100));
+    UUID pending = quote(entity, "SENT", "QUOTED", null, today.minusDays(100));
+    jdbc.update("""
+        insert into public.external_operations(id,entity_id,work_item_id,kind,status,lookup_reference,request_fingerprint,requested_by)
+        values (?,?,?,'VWORK_CREATE_JOB','PENDING','synthetic',?,?)
+        """, UUID.randomUUID(), entity, pending, "a".repeat(64), STAFF);
+    jdbc.update("update public.work_items set xero_invoice_id=? where id=?", UUID.randomUUID(), invoice);
+    UUID accepted = quote(entity, "ACCEPTED", "TO_SCHEDULE", null, today.minusDays(100));
+    var refresher = new ServiceRequestRefresher(repo, CLOCK);
+    UUID request = UUID.randomUUID();
+    tx.execute(s -> service.save(DIRECTOR, request, draft(entity, "Retention site")));
+    link(request, ServiceRequestRecordType.QUOTE, linkedDue);
+    try {
+      tx.executeWithoutResult(s -> new QuoteRetentionProcessor(jdbc, CLOCK, refresher).removeDueQuotes());
+      assertThat(jdbc.queryForObject("select dashboard_removed_at is not null from public.work_items where id=?", Boolean.class, due)).isTrue();
+      assertThat(jdbc.queryForObject("select dashboard_removed_at is not null from public.work_items where id=?", Boolean.class, renewed)).isTrue();
+      var requestAfterRemoval = service.get(DIRECTOR, request);
+      assertThat(requestAfterRemoval.summary().status()).isEqualTo(ServiceRequestStatus.QUOTE_DECISION);
+      assertThat(requestAfterRemoval.quotes()).anySatisfy(q -> {
+        assertThat(q.id()).isEqualTo(linkedDue);
+        assertThat(q.removed()).isTrue();
+      });
+      tx.execute(s -> service.unlink(DIRECTOR, request,
+          new ServiceRequestLinkAction(requestAfterRemoval.summary().version(), ServiceRequestRecordType.QUOTE, linkedDue)));
+      assertThat(jdbc.queryForObject("select service_request_id is null from public.work_items where id=?", Boolean.class, linkedDue)).isTrue();
+      UUID xeroId = jdbc.queryForObject("select xero_quote_id from public.work_items where id=?", UUID.class, renewed);
+      int renewedVersion = jdbc.queryForObject("select version from public.work_items where id=?", Integer.class, renewed);
+      var renewedQuote = new com.airconcepts.dashboard.xero.XeroQuoteClient.Quote(xeroId, "QU-RENEWED", null,
+          com.airconcepts.dashboard.xero.XeroQuoteClient.Status.SENT, null, "Customer", today, today.plusDays(14), NOW,
+          java.math.BigDecimal.TEN, "NZD", null, null);
+      var quoteState = new com.airconcepts.dashboard.workitems.StageMachine.State(
+          com.airconcepts.dashboard.workitems.WorkItemStage.QUOTED, null, null, null, false, Set.of());
+      assertThat(new com.airconcepts.dashboard.workitems.sync.QuoteMirrorRepository(jdbc)
+          .update(entity, renewed, renewedQuote, quoteState, renewedVersion, NOW, false, null)).isEqualTo(1);
+      assertThat(jdbc.queryForObject("select dashboard_removed_at is null from public.work_items where id=?", Boolean.class, renewed)).isTrue();
+      for (var kept : List.of(recent, job, invoice, accepted, pending))
+        assertThat(jdbc.queryForObject("select dashboard_removed_at is null from public.work_items where id=?", Boolean.class, kept)).isTrue();
+      String manualJob = "manual-" + UUID.randomUUID();
+      job(entity, manualJob);
+      assertThat(new VworkJobRepository(jdbc).attachQuote(entity, manualJob, due)).isZero();
+      int version = jdbc.queryForObject("select version from public.work_items where id=?", Integer.class, due);
+      var mirroredJob = new com.airconcepts.dashboard.vwork.VworkClient.Job("restored-" + UUID.randomUUID(), "reference", null, null,
+          com.airconcepts.dashboard.vwork.VworkClient.Status.UNASSIGNED, null, null, null);
+      var state = new com.airconcepts.dashboard.workitems.StageMachine.State(
+          com.airconcepts.dashboard.workitems.WorkItemStage.JOB_CREATED, null, null, null, true, Set.of());
+      assertThat(new com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository(jdbc)
+          .link(entity, due, mirroredJob, state, version, NOW)).isEqualTo(1);
+      assertThat(jdbc.queryForObject("select dashboard_removed_at is null from public.work_items where id=?", Boolean.class, due)).isTrue();
+      var lifecycle = new com.airconcepts.dashboard.workitems.QuoteLifecycleService(
+          new com.airconcepts.dashboard.workitems.WorkItemRepository(jdbc),
+          new com.airconcepts.dashboard.workitems.WorkItemReadService(jdbc, CLOCK), jdbc, CLOCK, refresher);
+      int initialVersion = jdbc.queryForObject("select version from public.work_items where id=?", Integer.class, recent);
+      assertThatThrownBy(() -> tx.execute(s -> lifecycle.setArchived(DIRECTOR, A, recent, initialVersion, true)))
+          .isInstanceOf(com.airconcepts.dashboard.web.ApiFailure.class);
+      var archived = tx.execute(s -> lifecycle.setArchived(DIRECTOR, entity, recent, initialVersion, true));
+      assertThat(archived.summary().archived()).isTrue();
+      var restored = tx.execute(s -> lifecycle.setArchived(DIRECTOR, entity, recent, archived.summary().version(), false));
+      assertThat(restored.summary().archived()).isFalse();
+      var myWork = new com.airconcepts.dashboard.workitems.MyWorkService(jdbc,
+          new com.airconcepts.dashboard.workitems.WorkItemReadService(jdbc, CLOCK), CLOCK,
+          org.mockito.Mockito.mock(com.airconcepts.dashboard.vworkjobs.VworkJobQueries.class));
+      var directorWork = tx.execute(s -> myWork.get(DIRECTOR, entity));
+      assertThat(directorWork.needsAction()).extracting(com.airconcepts.dashboard.workitems.WorkItemReadService.Summary::id)
+          .contains(recent).doesNotContain(linkedDue);
+      var standardWork = tx.execute(s -> myWork.get(STANDARD, entity));
+      assertThat(standardWork.needsAction()).isEmpty();
+    } finally {
+      jdbc.update("update public.green_line_entity_settings set enabled=false where entity_id=?", entity);
+    }
   }
 
   static UUID job(UUID entity, String vworkJobId) {

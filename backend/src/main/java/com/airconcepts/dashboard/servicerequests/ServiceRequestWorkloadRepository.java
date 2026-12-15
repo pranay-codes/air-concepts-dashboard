@@ -44,7 +44,8 @@ public class ServiceRequestWorkloadRepository {
           join public.green_line_entity_settings g on g.entity_id=w.entity_id and g.enabled
           join public.xero_entity_connections c on c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id
           left join public.service_requests r on r.id=w.service_request_id
-          where w.entity_id in (%1$s) and w.stage in ('QUOTED','TO_SCHEDULE')
+          where w.entity_id in (%1$s) and w.dashboard_removed_at is null and w.dashboard_archived_at is null
+            and w.stage in ('QUOTED','TO_SCHEDULE')
           union all
           select 'JOB',j.id,j.entity_id,e.display_name,coalesce(j.reference,j.vwork_job_id),j.customer_name,
             case when j.scheduled_start is null and not exists(select 1 from public.schedule_entries s

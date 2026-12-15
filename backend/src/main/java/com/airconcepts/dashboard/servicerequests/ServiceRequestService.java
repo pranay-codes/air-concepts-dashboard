@@ -275,6 +275,8 @@ public class ServiceRequestService {
     repo.lockScheduling();
     var target = target(row, body.type(), body.recordId());
     if (id.equals(target.requestId())) return detail(user, row);
+    if (body.type() == ServiceRequestRecordType.QUOTE && !repo.activeQuote(row.entityId(), target.id()))
+      throw conflict("SERVICE_REQUEST_RECORD_UNUSABLE", "Restore this quote before linking it.");
     if (row.version() != body.version()) throw changed();
     var chain = new ArrayList<ServiceRequestRepository.Linkable>();
     collect(row, target, chain);
@@ -366,7 +368,8 @@ public class ServiceRequestService {
     var quotes = repo.quotes(row.entityId(), row.id()).stream().map(q -> new ServiceRequestQuote(q.id(), q.quoteNumber(),
         q.xeroStatus(), q.stage(), q.expiry(),
         "QUOTED".equals(q.stage()) && "SENT".equals(q.xeroStatus()) && q.expiry() != null && q.expiry().isBefore(today),
-        q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null, links.xeroQuote(shortCode, q.xeroQuoteId(), user.role()))).toList();
+        q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null,
+        links.xeroQuote(shortCode, q.xeroQuoteId(), user.role()), q.removed(), q.archived())).toList();
     var contact = row.xeroContactId() == null ? null
         : new ServiceRequestContact(row.xeroContactId(), row.contactName(), links.xeroContact(row.shortCode(), row.xeroContactId()));
     var history = row.xeroContactId() == null ? List.<ServiceRequestHistoryItem>of()

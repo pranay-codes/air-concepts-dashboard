@@ -50,7 +50,10 @@ public class GreenLineSettingsService {
         settings.automaticSyncEnabled() == null ? before.automaticSyncEnabled() : settings.automaticSyncEnabled(),
         settings.automaticSyncIntervalMinutes() == null ? before.automaticSyncIntervalMinutes() : settings.automaticSyncIntervalMinutes(),
         settings.invoiceRecheckMinutes() == null ? before.invoiceRecheckMinutes() : settings.invoiceRecheckMinutes(),
-        settings.autoDraftInvoiceEnabled() == null ? before.autoDraftInvoiceEnabled() : settings.autoDraftInvoiceEnabled());
+        settings.autoDraftInvoiceEnabled() == null ? before.autoDraftInvoiceEnabled() : settings.autoDraftInvoiceEnabled(),
+        settings.quoteRetentionDays() == null ? before.quoteRetentionDays() : settings.quoteRetentionDays());
+    if (settings.quoteRetentionDays() < 1 || settings.quoteRetentionDays() > 3650)
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORKFLOW_SETTINGS", "Enter a quote retention period from 1 to 3650 days.");
     if (settings.automaticSyncIntervalMinutes() < 1 || settings.automaticSyncIntervalMinutes() > 1440)
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORKFLOW_SETTINGS", "Enter an interval from 1 to 1440 minutes.");
     if (settings.invoiceRecheckMinutes() < 5 || settings.invoiceRecheckMinutes() > 1440)

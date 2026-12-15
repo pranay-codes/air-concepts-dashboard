@@ -136,6 +136,7 @@ public class VworkJobRepository {
         from public.vwork_jobs j
         where w.entity_id=? and w.id=? and j.entity_id=w.entity_id and j.vwork_job_id=?
           and w.vwork_job_id is null and w.stage<>'CLOSED' and w.xero_quote_status not in ('DELETED','DECLINED')
+          and w.dashboard_removed_at is null and w.dashboard_archived_at is null
           and (j.invoice_contact_id is null or w.xero_contact_id is null or j.invoice_contact_id=w.xero_contact_id)
           and exists (select 1 from public.xero_entity_connections c where c.entity_id=w.entity_id and c.tenant_id=w.xero_tenant_id)
           and not exists (select 1 from public.external_operations o where o.entity_id=w.entity_id and o.work_item_id=w.id and o.status in ('PENDING','UNKNOWN'))

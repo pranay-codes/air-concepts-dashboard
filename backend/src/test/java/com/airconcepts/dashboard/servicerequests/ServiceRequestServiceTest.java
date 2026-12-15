@@ -60,6 +60,7 @@ class ServiceRequestServiceTest {
       UUID quote, UUID job, String vworkJobId) {
     var value = new ServiceRequestRepository.Linkable(type, recordId, owningEntity, request, quote, job, vworkJobId, true);
     when(repo.record(type, recordId)).thenReturn(Optional.of(value));
+    if (type == ServiceRequestRecordType.QUOTE) when(repo.activeQuote(owningEntity, recordId)).thenReturn(true);
     return value;
   }
 

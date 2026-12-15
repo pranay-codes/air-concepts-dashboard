@@ -6,7 +6,12 @@ import java.util.UUID;
 
 public record WorkItemListQuery(UUID entityId, WorkItemStage stage, StageMachine.QuoteStatus xeroStatus,
     UUID ownerId, LocalDate followUpDueBy, Boolean late, String search, Sort sort, Direction direction,
-    int page, int pageSize) {
+    int page, int pageSize, boolean archived) {
+  public WorkItemListQuery(UUID entityId, WorkItemStage stage, StageMachine.QuoteStatus xeroStatus,
+      UUID ownerId, LocalDate followUpDueBy, Boolean late, String search, Sort sort, Direction direction,
+      int page, int pageSize) {
+    this(entityId, stage, xeroStatus, ownerId, followUpDueBy, late, search, sort, direction, page, pageSize, false);
+  }
   public enum Sort { stageEnteredAt, quoteNumber, customer, followUpDate, total }
   public enum Direction { ASC, DESC }
   public WorkItemListQuery {

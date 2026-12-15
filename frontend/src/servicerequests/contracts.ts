@@ -86,6 +86,8 @@ export type LinkedQuote = {
   total: string | null;
   currency: string | null;
   xeroUrl: string | null;
+  removed?: boolean;
+  archived?: boolean;
 };
 export type LinkedJob = {
   id: string;

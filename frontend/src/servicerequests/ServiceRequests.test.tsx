@@ -94,6 +94,40 @@ test("SR-FR-01 creates a request with a client ID, so a retry cannot duplicate i
   expect(first?.[1]).toMatchObject({ entityId: "a", customerName: "Kiwi Cafe", version: -1 });
 });
 
+test("QUOTE-UER-01 creates a request for the selected quote and retries linking without creating another", async () => {
+  const { api, serviceRequests } = fakeApi({
+    recordLink: vi.fn().mockResolvedValue({
+      recordId: "q1",
+      externalId: "q1",
+      type: "QUOTE",
+      requestId: null,
+      reference: null,
+      customerName: "Kiwi Cafe",
+      canLink: true,
+    }),
+  });
+  serviceRequests.link.mockRejectedValueOnce(new Error("offline"));
+  render(
+    <ServiceRequestForm
+      api={api}
+      entities={[entityA]}
+      entityId="a"
+      quoteSource={{ id: "q1", customerName: "Kiwi Cafe" }}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+      onDirty={vi.fn()}
+      onAccessDenied={vi.fn()}
+    />,
+  );
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("service request was created");
+  fireEvent.click(screen.getByRole("button", { name: "Retry linking quote" }));
+  await waitFor(() => expect(serviceRequests.link).toHaveBeenCalledTimes(2));
+  expect(serviceRequests.save).toHaveBeenCalledTimes(1);
+  expect(serviceRequests.link).toHaveBeenLastCalledWith("r1", 3, "QUOTE", "q1");
+});
+
 test("SR-FR-01 does not send a request with required fields missing", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);

@@ -284,6 +284,7 @@ describe("GL workflow settings", () => {
       automaticSyncEnabled: false,
       automaticSyncIntervalMinutes: 10,
       invoiceRecheckMinutes: 30,
+      quoteRetentionDays: 90,
       autoDraftInvoiceEnabled: true,
       defaultOwnerId: STAFF_A,
       serviceManagerId: manager,
