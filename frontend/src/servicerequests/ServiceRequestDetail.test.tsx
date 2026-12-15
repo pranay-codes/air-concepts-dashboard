@@ -573,3 +573,11 @@ test("DEF-011 shows the invoice number without a link when the server gives none
   expect(screen.getByText(/INV-7/)).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Xero/ })).not.toBeInTheDocument();
 });
+
+test("DEF-021 displays the current progress stage on the request detail", async () => {
+  show({ ...detail, summary: { ...detail.summary, status: "JOB_TO_SCHEDULE" } });
+  await loaded();
+  const progress = screen.getByRole("list", { name: "Request progress" });
+  expect(within(progress).getByText("Job").closest("li")).toHaveAttribute("aria-current", "step");
+  expect(screen.getByText("Job to schedule")).toBeInTheDocument();
+});
