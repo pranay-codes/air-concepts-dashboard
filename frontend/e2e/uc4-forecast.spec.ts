@@ -247,12 +247,7 @@ for (const width of [390, 1440]) {
     await greenLane(page, "FINANCIAL_ADMIN");
     await forecastBoundary(page);
     await signIn(page);
-    const open = () =>
-      page
-        .getByRole("navigation", { name: "Main navigation" })
-        .getByRole("button", { name: "Forecast", exact: true })
-        .click();
-    await open();
+    await openDestination(page, "Forecast");
     const grid = page.getByRole("region", { name: "Cash forecast table" });
     // A tinted summary row and an ordinary cell must both take the colour.
     for (const [row, colour, background] of [
@@ -271,7 +266,6 @@ for (const width of [390, 1440]) {
     }
     const staffing = grid.getByRole("button", { name: /^Highlight Staffing Expenses/ }).first();
     await page.reload();
-    await open();
     await expect(staffing).toHaveAccessibleName(/: Red$/);
     // The same button closes the choices again.
     await staffing.click();
