@@ -189,6 +189,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     });
     await signIn(page, "mywork");
     await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toBeVisible();
+    if (width < 768) await page.getByLabel("Workflow sync details").click();
     await page.getByRole("button", { name: "Sync Workflows" }).click();
     await page.getByRole("button", { name: "Create vWork Job Q-A" }).click();
     await page.getByRole("button", { name: "Create vWork job" }).click();

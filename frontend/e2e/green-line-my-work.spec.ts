@@ -13,6 +13,7 @@ for (const width of [390, 1440]) {
     await expect(xero).toBeHidden();
     await page.getByText("Sync time unknown", { exact: true }).click();
     await expect(xero.getByText("Not synced", { exact: true })).toBeVisible();
+    if (width < 768) await page.getByLabel("Workflow sync details").click();
     await page.getByRole("button", { name: "Sync Workflows" }).click();
     await expect
       .poll(() =>
