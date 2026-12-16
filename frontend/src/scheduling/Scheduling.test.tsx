@@ -1,24 +1,62 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import Scheduling from "./Scheduling";
 import type { DashboardApi } from "../api/dashboard";
-import { businessDate, wallInstant } from "./calendarModel";
-import type { ScheduleEntry } from "./contracts";
+import type { Role } from "../api/contracts";
+import { addDays, businessDate, dateLabel, wallInstant } from "./calendarModel";
+import type { ScheduleEmployee, ScheduleEntry } from "./contracts";
 import { fakeApi } from "../servicerequests/testData";
 
-function workspace(entries: ScheduleEntry[] = []) {
+const today = businessDate();
+const ALEX = { id: "me", name: "Alex Example", active: true };
+const JAY = { id: "jay", name: "Jay Rivera", active: true };
+
+function visit(overrides: Partial<ScheduleEntry> = {}): ScheduleEntry {
+  return {
+    id: "visit",
+    entityId: "a",
+    entityName: "A",
+    kind: "QUOTING",
+    jobId: null,
+    externalJobId: null,
+    customerName: "Long visit",
+    description: "Inspection",
+    contactDetails: "021",
+    siteAddress: "Auckland",
+    notes: "",
+    startsAt: wallInstant(`${today}T08:00`),
+    endsAt: wallInstant(`${today}T12:00`),
+    employeeIds: ["me"],
+    responsibleId: "me",
+    status: "SCHEDULED",
+    quoteItemId: null,
+    syncStatus: null,
+    syncError: null,
+    lastSyncedAt: null,
+    externalRef: null,
+    quoteNumber: null,
+    xeroQuoteId: null,
+    jobStatus: null,
+    xeroContactId: null,
+    xeroContactName: null,
+    version: 0,
+    ...overrides,
+  };
+}
+
+function workspace(
+  entries: ScheduleEntry[] = [],
+  employees: ScheduleEmployee[] = [ALEX],
+  role: Role = "DIRECTOR",
+) {
   const api = {
-    scheduleCalendar: vi.fn().mockResolvedValue({
-      entries,
-      employees: [{ id: "me", name: "Alex", active: true }],
-      truncated: false,
-    }),
+    scheduleCalendar: vi.fn().mockResolvedValue({ entries, employees, truncated: false }),
     scheduleChoices: vi.fn().mockResolvedValue({ items: [], page: 1, more: false }),
   };
-  render(
+  const view = render(
     <Scheduling
       api={api as unknown as DashboardApi}
-      profile={{ subject: "me", role: "DIRECTOR", displayName: "Alex" }}
+      profile={{ subject: "me", role, displayName: "Alex" }}
       entities={[
         { id: "a", displayName: "A" },
         { id: "b", displayName: "B" },
@@ -28,85 +66,201 @@ function workspace(entries: ScheduleEntry[] = []) {
       onOpenJob={vi.fn()}
     />,
   );
-  return api;
+  return { api, ...view };
 }
+const chooseView = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-describe("unified scheduling", () => {
-  it("AC-01 loads a local default Week calendar and offers all views", async () => {
-    const api = {
-      scheduleCalendar: vi.fn().mockResolvedValue({ entries: [], employees: [], truncated: false }),
-    };
-    render(
-      <Scheduling
-        api={api as unknown as DashboardApi}
-        profile={{ subject: "me", role: "STANDARD_USER", displayName: "Me" }}
-        entities={[{ id: "a", displayName: "A" }]}
-        onDirty={vi.fn()}
-        onAccessDenied={vi.fn()}
-        onOpenJob={vi.fn()}
-      />,
+describe("SCHED-CAL-02 calendar views", () => {
+  it("AC-01 defaults to a local Work week on desktop and offers every view", async () => {
+    const { api } = workspace([], []);
+    expect(await screen.findByText(/No employees are selected/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Work week" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
-    expect(
-      await screen.findByText("No employees are available for this view."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Day" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Month" })).toBeInTheDocument();
+    for (const name of ["Day", "Week", "Month", "Agenda", "Team"])
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
     expect(api.scheduleCalendar).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches between Work week and Week without another request and remembers the view", async () => {
+    const { api, unmount } = workspace([visit()]);
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Week");
+    expect(await screen.findByRole("region", { name: "Week schedule" })).toBeInTheDocument();
+    expect(api.scheduleCalendar).toHaveBeenCalledTimes(1);
+    unmount();
+    workspace([visit()]);
+    expect(await screen.findByRole("region", { name: "Week schedule" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("FR-01 SCHED-CAL-08 shows a shared commitment once combined and in each assignee's Team column", async () => {
+    workspace([visit({ employeeIds: ["me", "jay"] })], [ALEX, JAY]);
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Day");
+    const day = await screen.findByRole("region", { name: "Day schedule" });
+    const card = within(day).getByRole("button", { name: /Quoting · Long visit/ });
+    expect(within(day).getAllByRole("button", { name: /Quoting · Long visit/ })).toHaveLength(1);
+    // SCHED-CAL-03: both assignees appear by name and initials, not by colour alone.
+    expect(card).toHaveAccessibleName(/Alex Example, Jay Rivera/);
+    expect(card).toHaveTextContent("AE");
+    expect(card).toHaveTextContent("JR");
+    chooseView("Team");
+    const team = await screen.findByRole("region", { name: "Team schedule by employee" });
+    expect(within(team).getAllByRole("button", { name: /Quoting · Long visit/ })).toHaveLength(2);
+    expect(
+      within(team).getByRole("group", { name: `Jay Rivera, ${dateLabel(today)}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("SCHED-CAL-11 Agenda groups commitments by date from the selected day", async () => {
+    workspace([
+      visit(),
+      visit({
+        id: "later",
+        customerName: "Tomorrow client",
+        startsAt: wallInstant(`${addDays(today, 1)}T09:00`),
+        endsAt: wallInstant(`${addDays(today, 1)}T10:00`),
+      }),
+    ]);
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Agenda");
+    const agenda = await screen.findByRole("region", { name: "Agenda" });
+    const headings = within(agenda).getAllByRole("heading", { level: 3 });
+    expect(headings[0]).toHaveTextContent(/^Today · /);
+    expect(headings[1]).toHaveTextContent(/^Tomorrow · /);
+    expect(
+      within(agenda).getByRole("button", { name: /Quoting · Tomorrow client/ }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("SCHED-CAL-04 employee and entity filters", () => {
+  it("hides deselected employees, offers Select all and Clear all, and keeps colours stable", async () => {
+    workspace(
+      [visit(), visit({ id: "jay-visit", customerName: "Jay work", employeeIds: ["jay"] })],
+      [ALEX, JAY],
+    );
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Day");
+    await screen.findByRole("button", { name: /Quoting · Jay work/ });
+    const jayChip = screen.getByRole("button", { name: "Jay Rivera" });
+    const colour = jayChip.getAttribute("style");
+    fireEvent.click(screen.getByRole("button", { name: "Alex Example" }));
+    expect(screen.queryByRole("button", { name: /Quoting · Long visit/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Quoting · Jay work/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Selected (1)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByText(/No employees are selected/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByRole("button", { name: /Quoting · Long visit/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Jay Rivera" }).getAttribute("style")).toBe(colour);
+    fireEvent.click(screen.getByRole("button", { name: "My schedule" }));
+    expect(screen.queryByRole("button", { name: /Quoting · Jay work/ })).not.toBeInTheDocument();
+  });
+
+  it("FR-01 shows other entities' commitments as Busy without their details", async () => {
+    workspace([visit({ entityId: "b", entityName: "B", customerName: "Private client" })]);
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Day");
+    await screen.findByRole("button", { name: /Quoting · Private client/ });
+    fireEvent.change(screen.getByRole("combobox", { name: "Entity" }), { target: { value: "a" } });
+    expect(screen.queryByText(/Private client/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Busy · \d/)).toBeInTheDocument();
   });
 });
 
 it("FR-01 FR-07 opens an empty slot in a modal while retaining the calendar and entity context", async () => {
   workspace();
-  await screen.findByRole("table", { name: "Weekly employee commitments" });
-  fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
-  fireEvent.change(screen.getByLabelText("Entity filter"), { target: { value: "b" } });
-  const slot = screen.getAllByRole("button", { name: /Add schedule Alex/ })[0]!;
+  await screen.findByRole("region", { name: "Work week schedule" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Entity" }), { target: { value: "b" } });
+  const slot = screen.getAllByRole("button", { name: /^Add schedule on / })[0]!;
   expect(slot).toBeEmptyDOMElement();
   fireEvent.click(slot);
   const editor = screen.getByRole("dialog", { name: "New schedule" });
-  expect(screen.getByRole("table", { name: "Weekly employee commitments" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Work week schedule" })).toBeInTheDocument();
   expect(within(editor).getByLabelText("Entity", { exact: true })).toHaveValue("b");
-  expect(within(editor).getByRole("checkbox", { name: "Alex" })).toBeChecked();
+  expect(within(editor).getByRole("checkbox", { name: "Alex Example" })).toBeChecked();
 });
 
-it("FR-01 shows a multi-hour activity once per employee in Day view", async () => {
-  const today = businessDate();
-  workspace([
-    {
-      id: "visit",
-      entityId: "a",
-      entityName: "A",
-      kind: "QUOTING",
-      jobId: null,
-      externalJobId: null,
-      customerName: "Long visit",
-      description: "Inspection",
-      contactDetails: "021",
-      siteAddress: "Auckland",
-      notes: "",
-      startsAt: wallInstant(`${today}T08:00`),
-      endsAt: wallInstant(`${today}T12:00`),
-      employeeIds: ["me"],
-      responsibleId: "me",
-      status: "SCHEDULED",
-      quoteItemId: null,
-      syncStatus: null,
-      syncError: null,
-      lastSyncedAt: null,
-      externalRef: null,
-      quoteNumber: null,
-      xeroQuoteId: null,
-      jobStatus: null,
-      xeroContactId: null,
-      xeroContactName: null,
-      version: 0,
-    },
-  ]);
-  await screen.findByRole("table", { name: "Weekly employee commitments" });
-  fireEvent.click(screen.getByRole("button", { name: "Day" }));
-  const timeline = await screen.findByRole("region", { name: "Hourly employee timeline" });
-  expect(within(timeline).getAllByRole("button", { name: /Quoting.*Long visit/ })).toHaveLength(1);
+describe("SCHED-CAL-09 commitment preview", () => {
+  it("opens a lightweight preview, then the full form, and Escape returns focus to the card", async () => {
+    workspace([visit()]);
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Day");
+    const card = await screen.findByRole("button", { name: /Quoting · Long visit/ });
+    fireEvent.click(card);
+    const preview = screen.getByRole("dialog", { name: "Quoting · Long visit" });
+    expect(within(preview).getByText("Inspection")).toBeInTheDocument();
+    expect(within(preview).getByText(/Alex Example/)).toHaveTextContent("(responsible)");
+    fireEvent.keyDown(preview, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(card).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(card);
+    fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+    expect(screen.getByRole("heading", { name: "Schedule details" })).toBeInTheDocument();
+  });
+
+  it("AC-13 SCHED-CAL-12 a Standard User cannot drag another employee's commitment", async () => {
+    workspace(
+      [
+        visit({
+          id: "other",
+          customerName: "Jay only",
+          employeeIds: ["jay"],
+          startsAt: wallInstant(`${addDays(today, 1)}T08:00`),
+          endsAt: wallInstant(`${addDays(today, 1)}T09:00`),
+        }),
+        visit({
+          id: "mine",
+          customerName: "Mine",
+          startsAt: wallInstant(`${addDays(today, 1)}T10:00`),
+          endsAt: wallInstant(`${addDays(today, 1)}T11:00`),
+        }),
+      ],
+      [ALEX, JAY],
+      "STANDARD_USER",
+    );
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Week");
+    // Tomorrow is in the next displayed week when today is Sunday.
+    if (new Date(`${today}T12:00:00Z`).getUTCDay() === 0)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const week = await screen.findByRole("region", { name: "Week schedule" });
+    expect(within(week).getByRole("button", { name: /Jay only/ })).toHaveAttribute(
+      "draggable",
+      "false",
+    );
+    expect(within(week).getByRole("button", { name: /Quoting · Mine/ })).toHaveAttribute(
+      "draggable",
+      "true",
+    );
+    fireEvent.click(within(week).getByRole("button", { name: /Jay only/ }));
+    expect(screen.getByText(/View only/)).toBeInTheDocument();
+  });
+
+  it("SCHED-CAL-08 lists every hidden overlapping commitment from the overflow control", async () => {
+    const many = Array.from({ length: 5 }, (_, i) =>
+      visit({
+        id: `v${i}`,
+        customerName: `Overlap ${i}`,
+        startsAt: wallInstant(`${today}T10:00`),
+        endsAt: wallInstant(`${today}T11:00`),
+      }),
+    );
+    workspace(many);
+    await screen.findByRole("region", { name: "Work week schedule" });
+    chooseView("Week");
+    const more = await screen.findByRole("button", { name: /Show 3 more overlapping commitments/ });
+    act(() => more.click());
+    const list = screen.getByRole("dialog", { name: "3 overlapping commitments" });
+    expect(within(list).getAllByRole("button", { name: /Overlap/ })).toHaveLength(3);
+  });
 });
 
 it("FR-06 collapses the jobs panel without losing the calendar", async () => {
@@ -114,18 +268,16 @@ it("FR-06 collapses the jobs panel without losing the calendar", async () => {
   await screen.findByRole("heading", { name: "Unscheduled jobs" });
   fireEvent.click(screen.getByRole("button", { name: /Jobs panel/ }));
   expect(screen.queryByRole("heading", { name: "Unscheduled jobs" })).not.toBeInTheDocument();
-  expect(screen.getByRole("table", { name: "Weekly employee commitments" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Work week schedule" })).toBeInTheDocument();
 });
 
 it("DEF-001 dropping an unscheduled request opens a linked assessment at the chosen slot", async () => {
   const { api: requestApi } = fakeApi();
   const api = {
     ...requestApi,
-    scheduleCalendar: vi.fn().mockResolvedValue({
-      entries: [],
-      employees: [{ id: "me", name: "Alex", active: true }],
-      truncated: false,
-    }),
+    scheduleCalendar: vi
+      .fn()
+      .mockResolvedValue({ entries: [], employees: [ALEX], truncated: false }),
     scheduleChoices: vi.fn().mockResolvedValue({ items: [], page: 1, more: false }),
   };
   render(
@@ -139,7 +291,9 @@ it("DEF-001 dropping an unscheduled request opens a linked assessment at the cho
     />,
   );
   await screen.findByRole("button", { name: /Kiwi Cafe/ });
-  const slot = screen.getAllByRole("button", { name: /Add schedule Alex/ })[0]!;
+  chooseView("Month");
+  await screen.findByRole("region", { name: "Month calendar" });
+  const slot = screen.getAllByRole("button", { name: /^Add schedule on / })[0]!;
   fireEvent.drop(slot.parentElement!, {
     dataTransfer: {
       getData: (type: string) =>
@@ -149,5 +303,5 @@ it("DEF-001 dropping an unscheduled request opens a linked assessment at the cho
     },
   });
   expect(await screen.findByText(/For service request SR-/)).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: "Alex" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Alex Example" })).toBeChecked();
 });

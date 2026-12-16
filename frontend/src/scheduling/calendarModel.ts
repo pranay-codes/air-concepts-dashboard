@@ -1,4 +1,17 @@
-export type CalendarView = "Day" | "Week" | "Month";
+/** SCHED-CAL-02: combined Day/WorkWeek/Week timelines, Month overview, Agenda list and Team employee columns. */
+export type CalendarView = "Day" | "WorkWeek" | "Week" | "Month" | "Agenda" | "Team";
+export const CALENDAR_VIEWS: readonly { id: CalendarView; label: string; short: string }[] = [
+  { id: "Day", label: "Day", short: "D" },
+  { id: "WorkWeek", label: "Work week", short: "W" },
+  { id: "Week", label: "Week", short: "7" },
+  { id: "Month", label: "Month", short: "M" },
+  { id: "Agenda", label: "Agenda", short: "A" },
+  { id: "Team", label: "Team", short: "T" },
+];
+export const isCalendarView = (value: unknown): value is CalendarView =>
+  CALENDAR_VIEWS.some((view) => view.id === value);
+/** Agenda lists this many days from the selected date. */
+export const AGENDA_DAYS = 14;
 const parts = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Pacific/Auckland",
   year: "numeric",
@@ -19,18 +32,52 @@ export function addDays(day: string, count: number): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) + count * 86400000).toISOString().slice(0, 10);
 }
 export function navigateDate(day: string, view: CalendarView, direction: number): string {
-  if (view !== "Month") return addDays(day, direction * (view === "Week" ? 7 : 1));
-  const date = new Date(`${day.slice(0, 7)}-01T12:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + direction);
-  return date.toISOString().slice(0, 10);
+  if (view === "Month") {
+    const date = new Date(`${day.slice(0, 7)}-01T12:00:00Z`);
+    date.setUTCMonth(date.getUTCMonth() + direction);
+    return date.toISOString().slice(0, 10);
+  }
+  const step = view === "Week" || view === "WorkWeek" ? 7 : view === "Agenda" ? AGENDA_DAYS : 1;
+  return addDays(day, direction * step);
 }
+export const mondayOf = (day: string) => {
+  const weekday = new Date(`${day}T12:00Z`).getUTCDay();
+  return addDays(day, -(weekday === 0 ? 6 : weekday - 1));
+};
+/** The fetched range. Work week shares the Week range so switching between them does not refetch. */
 export function calendarRange(day: string, view: CalendarView): { from: string; to: string } {
-  if (view === "Day") return { from: day, to: addDays(day, 1) };
-  const base = view === "Month" ? `${day.slice(0, 7)}-01` : day;
-  const weekday = new Date(`${base}T12:00Z`).getUTCDay();
-  const from = addDays(base, -(weekday === 0 ? 6 : weekday - 1));
+  if (view === "Day" || view === "Team") return { from: day, to: addDays(day, 1) };
+  if (view === "Agenda") return { from: day, to: addDays(day, AGENDA_DAYS) };
+  const from = mondayOf(view === "Month" ? `${day.slice(0, 7)}-01` : day);
   return { from, to: addDays(from, view === "Month" ? 42 : 7) };
 }
+/** The dates drawn as columns or rows by a view. */
+export function visibleDays(day: string, view: CalendarView): string[] {
+  const { from, to } = calendarRange(day, view);
+  const days: string[] = [];
+  for (let date = from; date < to; date = addDays(date, 1)) days.push(date);
+  return view === "WorkWeek" ? days.slice(0, 5) : days;
+}
+export function rangeLabel(day: string, view: CalendarView): string {
+  if (view === "Month")
+    return new Intl.DateTimeFormat("en-NZ", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${day}T12:00Z`));
+  if (view === "Day" || view === "Team") return longDateLabel(day);
+  const days = visibleDays(day, view);
+  return `${dateLabel(days[0]!)} – ${dateLabel(days.at(-1)!)}`;
+}
+export const longDateLabel = (day: string) =>
+  new Intl.DateTimeFormat("en-NZ", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T12:00Z`));
+export const weekdayIndex = (day: string) => new Date(`${day}T12:00Z`).getUTCDay();
 /** Both candidates are exposed during autumn overlap; gaps are rejected instead of silently moved. */
 export function wallTimeCandidates(value: string): string[] {
   const naive = Date.parse(`${value}:00Z`);
