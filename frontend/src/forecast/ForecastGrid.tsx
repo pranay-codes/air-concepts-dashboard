@@ -4,7 +4,7 @@ import { isAccessFailure } from "../api/client";
 import { useResource } from "../api/useResource";
 import { useAction } from "../api/useAction";
 import { Failure, Loading } from "../ui/Feedback";
-import { formatDecimal } from "../ui/format";
+import { amountSign, formatDecimal } from "../ui/format";
 import { cents, decimal } from "./contracts";
 import { TransactionNoteEditor } from "./TransactionNoteEditor";
 import { ManualGridActions } from "./ManualGridActions";
@@ -962,18 +962,28 @@ function FragmentRows({
         <th scope="row">Total {direction === "IN" ? "Money In" : "Money Out"}</th>
         {grid.months.map((month) => {
           const total = direction === "IN" ? month.moneyIn : month.moneyOut;
+          // The API reports expenses as positive values; invert only their displayed cash flow.
+          const displayed =
+            direction === "OUT" && total !== null && amountSign(total) !== 0
+              ? total.startsWith("-")
+                ? total.slice(1)
+                : `-${total.replace(/^\+/, "")}`
+              : total;
           return (
             <HighlightCell
               className="money"
               key={month.month}
               highlights={highlights}
+              numberClass={
+                direction === "OUT" && amountSign(displayed) < 0 ? "amount-negative" : undefined
+              }
               rowKey={`TOTAL:${direction}`}
               month={month.month}
               label={`Total ${direction === "IN" ? "Money In" : "Money Out"}`}
               monthLabel={monthName(month.month)}
               hasNumber={total !== null}
             >
-              {total === null ? "\u2014" : formatDecimal(total, 2)}
+              {displayed === null ? "\u2014" : formatDecimal(displayed, 2)}
             </HighlightCell>
           );
         })}
