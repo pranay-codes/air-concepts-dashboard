@@ -152,7 +152,7 @@ it("shows customer and supplier rows and refreshes after edits", async () => {
       available: i > 0,
       generatedAt: null,
       moneyIn: i > 0 ? "125.00" : null,
-      moneyOut: i > 0 ? "25.00" : null,
+      moneyOut: i === 0 ? null : i === 3 ? "0.00" : i === 4 ? "-25.00" : "25.00",
       staffingExpenses: i > 0 ? "300.00" : null,
       opening: i > 0 ? "100.00" : null,
       closing: i === 2 ? "-10.00" : i > 0 ? "200.00" : null,
@@ -421,6 +421,13 @@ it("shows customer and supplier rows and refreshes after edits", async () => {
   expect(screen.getAllByText(/125\.00/).length).toBeGreaterThan(0);
   expect(screen.getByText("Total Money In")).toBeInTheDocument();
   expect(screen.getByText("Total Money Out")).toBeInTheDocument();
+  const outRow = screen.getByRole("row", { name: /Total Money Out/ });
+  expect(outRow.querySelectorAll("td")[0]).toHaveTextContent("\u2014");
+  expect(outRow.querySelectorAll("td")[1]).toHaveTextContent("-25.00");
+  expect(outRow.querySelectorAll("td")[1]?.querySelector(".amount-negative")).toBeInTheDocument();
+  expect(outRow.querySelectorAll("td")[3]).toHaveTextContent("0.00");
+  expect(outRow.querySelectorAll("td")[3]?.querySelector(".amount-negative")).toBeNull();
+  expect(outRow.querySelectorAll("td")[4]).toHaveTextContent("25.00");
   const staffing = screen.getByRole("row", { name: /Staffing Expenses/ });
   for (const name of [/Customer A - INV-123/, /Supplier B - BILL-456/]) {
     const cells = screen.getByRole("row", { name }).querySelectorAll("td");
