@@ -13,6 +13,7 @@ import type { Entity, Profile } from "../api/contracts";
 import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
 import { PageHeader } from "../ui/PageHeader";
+import { Modal } from "../ui/Modal";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import {
@@ -582,6 +583,57 @@ export default function Scheduling({
       <span aria-hidden="true">+</span> New schedule
     </button>
   );
+  const queueContents = (
+    <div id="schedule-jobs" className="schedule-queue-content">
+      <p className="supporting">Select a job or drag it onto the calendar.</p>
+      <label>
+        Calendar and jobs entity
+        <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
+          <option value="">All entities</option>
+          {entities.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.displayName}
+            </option>
+          ))}
+        </select>
+      </label>
+      <h3>Unscheduled jobs</h3>
+      <ScheduleSearch
+        key={entityFilter}
+        api={api}
+        entityId={entityFilter}
+        type="JOBS"
+        queue
+        entities={entities}
+        revision={queueRevision}
+        onChoose={(job) => {
+          if (mobile) setJobsOpen(false);
+          create(day, undefined, job);
+        }}
+      />
+      <ScheduleRequestQueue
+        key={`requests-${profile.subject}-${profile.role}-${accessKey}-${entityFilter}`}
+        api={api}
+        entityId={entityFilter}
+        revision={queueRevision}
+        onAccessDenied={onAccessDenied}
+        onChoose={(request) => {
+          if (mobile) setJobsOpen(false);
+          requestDrop.current?.abort();
+          setPreview(null);
+          setSelection({
+            id: crypto.randomUUID(),
+            day: addDays(businessDate(), 1),
+            booking: request,
+          });
+          setNotice("");
+        }}
+      />
+      <p className="supporting">
+        For another work period on a scheduled job, choose New schedule → Operational job.
+      </p>
+    </div>
+  );
   return (
     <section className="scheduling-workspace" aria-labelledby="scheduling-heading">
       <PageHeader
@@ -761,58 +813,25 @@ export default function Scheduling({
             </p>
           </details>
         </div>
-        {jobsOpen ? (
-          <aside
-            id="schedule-jobs"
-            className="schedule-queue"
-            aria-labelledby="schedule-queue-heading"
-          >
-            <h2 id="schedule-queue-heading">Unscheduled jobs</h2>
-            <p className="supporting">Select a job or drag it onto the calendar.</p>
-            <label>
-              Calendar and jobs entity
-              <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
-                <option value="">All entities</option>
-                {entities.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <ScheduleSearch
-              key={entityFilter}
-              api={api}
-              entityId={entityFilter}
-              type="JOBS"
-              queue
-              entities={entities}
-              revision={queueRevision}
-              onChoose={(job) => create(day, undefined, job)}
-            />
-            <ScheduleRequestQueue
-              key={`requests-${profile.subject}-${profile.role}-${accessKey}-${entityFilter}`}
-              api={api}
-              entityId={entityFilter}
-              revision={queueRevision}
-              onAccessDenied={onAccessDenied}
-              onChoose={(request) => {
-                requestDrop.current?.abort();
-                setPreview(null);
-                setSelection({
-                  id: crypto.randomUUID(),
-                  day: addDays(businessDate(), 1),
-                  booking: request,
-                });
-                setNotice("");
-              }}
-            />
-            <p className="supporting">
-              For another work period on a scheduled job, choose New schedule → Operational job.
-            </p>
+        {jobsOpen && !mobile ? (
+          <aside className="schedule-queue" aria-labelledby="schedule-queue-heading">
+            <h2 id="schedule-queue-heading">Unscheduled work</h2>
+            {queueContents}
           </aside>
         ) : null}
       </div>
+      {jobsOpen && mobile ? (
+        <Modal
+          title="Unscheduled work"
+          className="schedule-work-sheet"
+          onClose={() => setJobsOpen(false)}
+        >
+          <button type="button" onClick={() => setJobsOpen(false)}>
+            Close
+          </button>
+          {queueContents}
+        </Modal>
+      ) : null}
       {mobile ? createButton : null}
       {preview ? (
         <EventPreview

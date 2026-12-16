@@ -1,6 +1,8 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Standard Users may link appointments to service requests with the same linking capability as the entity Service Manager (human clarification, 16 December 2026).
+- On phones, the opened scheduling jobs panel below the calendar is not a good experience (human correction, 16 December 2026).
 - Scheduling calendar: offer Day, Work week, Week, Month, Agenda and Team views; default to Work week on desktop and Day on mobile; combined views colour-code employees (human decision, 16 December 2026).
 - Scheduling working hours are configurable, default 07:00–19:00, with every day open; they shade the grid and set the initial scroll only (human decision, 16 December 2026).
 - Derive employee calendar colours in the frontend from the employee ID; no backend colour storage (human decision, 16 December 2026).

@@ -102,7 +102,8 @@ Flags: Unassigned, Quote decision needed, Chargeable visit, Invoice needs review
 |---|---|---|---|---|
 | View requests | Yes | Yes | Yes | Yes |
 | Create | Yes | Yes | No | No |
-| Edit, reassign owner, link | Yes | Yes | Yes | No |
+| Edit, reassign owner, link quotes and jobs | Yes | Yes | Yes | No |
+| Link appointments and book an assessment | Yes | Yes | Yes | Yes |
 | Unlink, close, reopen | Yes | Yes | No | No |
 | Close while a job is unfinished | Yes, with confirmation | No | No | No |
 | Create Xero contact | Yes | Yes | No | No |
@@ -191,3 +192,5 @@ vWork scheduling sync, emails or any notification, Xero quote creation, photos o
 - During quote sync, match one complete service request reference, with or without its hyphen, to an open request in the quote's current entity and Xero organisation. Require exactly one explicit quote-creation history event strictly later than the request's creation timestamp; missing, ambiguous or older evidence never links.
 - Keep an explicitly unlinked quote unlinked. Recheck the connection and linked job before saving; do not move a job from another request or attach a deleted job. Link the sole awaiting assessment using a system audit event; never choose between several.
 - A history read failure fails the sync so it can be retried without advancing the cursor. Xero quote history creation-event availability remains to be verified in Test.
+
+Standard Users may link same-entity appointments to open requests and book linked assessments, subject to entity access and existing schedule rules (human clarification, 16 December 2026). Quote and job linking permissions remain unchanged. On phones, unscheduled work opens in a bottom sheet.

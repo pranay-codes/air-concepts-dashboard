@@ -34,9 +34,9 @@ class ServiceRequestScheduleHooksTest {
     assertThatThrownBy(() -> hooks.requireLinkable(finance, entity, request)).hasMessageContaining("closed");
   }
 
-  @Test void srInt07_onlyThoseWhoMayLinkCanScheduleOntoARequest() {
+  @Test void srInt07_standardUsersCanScheduleOntoARequest() {
     request(entity, "NEW");
-    assertThatThrownBy(() -> hooks.requireLinkable(standard, entity, request)).isInstanceOf(AccessDeniedException.class);
+    hooks.requireLinkable(standard, entity, request);
     when(repo.isServiceManager(entity, UUID.fromString(standard.subject()))).thenReturn(true);
     hooks.requireLinkable(standard, entity, request);
   }

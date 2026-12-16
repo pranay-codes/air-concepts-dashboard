@@ -26,15 +26,17 @@ export function LinkRecordDialog({
   onClose,
   onLinked,
   onAccessDenied,
+  appointmentsOnly = false,
 }: {
   api: DashboardApi;
   request: RequestDetail;
+  appointmentsOnly?: boolean;
   onClose(): void;
   onLinked(): void;
   onAccessDenied(): void;
 }) {
   const ids = useId();
-  const [type, setType] = useState<RecordType>("QUOTE");
+  const [type, setType] = useState<RecordType>(appointmentsOnly ? "APPOINTMENT" : "QUOTE");
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("");
@@ -99,11 +101,13 @@ export function LinkRecordDialog({
                 setSelected("");
               }}
             >
-              {Object.entries(recordTypeLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(recordTypeLabels)
+                .filter(([value]) => !appointmentsOnly || value === "APPOINTMENT")
+                .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
             </select>
           </div>
           <div className="request-field">
