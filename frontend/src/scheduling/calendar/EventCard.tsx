@@ -108,11 +108,20 @@ export const EventCard = memo(function EventCard({
   const colour = colourFor(entry, ctx, column);
   const people = assignees(entry, ctx.people);
   const conflict = ctx.conflicts.has(entry.id);
-  const notes = entryNotes(entry, conflict);
+  // "Quoted" stays in the label, tooltip and preview; on the card it only crowds out the details.
+  const notes = entryNotes(entry, conflict).filter((note) => note !== statusText("QUOTED"));
   const draggable = ctx.canDrag(entry);
   const label = entryLabel(entry, ctx);
   const size =
-    height === undefined ? "" : height < 34 ? " is-tiny" : height < 58 ? " is-short" : "";
+    height === undefined
+      ? ""
+      : height < 34
+        ? " is-tiny"
+        : height < 58
+          ? " is-short"
+          : height < 88
+            ? " is-medium"
+            : "";
   const style = {
     "--ev-surface": colour.surface,
     "--ev-ink": colour.ink,
@@ -141,7 +150,7 @@ export const EventCard = memo(function EventCard({
   }
   return (
     <div
-      className={`schedule-activity cal-event-wrap variant-${variant}${size}${ctx.selectedId === entry.id ? " is-selected" : ""}`}
+      className={`schedule-activity cal-event-wrap variant-${variant}${size}${notes.length ? " has-notes" : ""}${ctx.selectedId === entry.id ? " is-selected" : ""}`}
     >
       <button
         type="button"
@@ -172,7 +181,12 @@ export const EventCard = memo(function EventCard({
         </span>
         {variant === "month" ? null : (
           <>
-            <span className="cal-event-time">{entryTime(entry)}</span>
+            <span className="cal-event-time">
+              <span className="cal-time-full">{entryTime(entry)}</span>
+              <span className="cal-time-start" aria-hidden="true">
+                {shortTime(entry.startsAt)}
+              </span>
+            </span>
             <span className="cal-event-people" aria-hidden="true">
               {people.map((p) => (
                 <span key={p.id} className="cal-initials" style={{ background: p.colour.solid }}>

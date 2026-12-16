@@ -581,9 +581,39 @@
 .cal-event-notes {
   font-weight: 600;
 }
+/* Lines keep their full height; a card shows fewer of them rather than squashing them together. */
+.variant-timed:not(.is-tiny) .cal-event > span {
+  flex: none;
+}
 .is-short .cal-event-people,
-.is-short .cal-event-meta {
+.is-short .cal-event-meta,
+.is-medium .cal-event-meta,
+.is-medium.has-notes .cal-event-people {
   display: none;
+}
+.cal-time-start {
+  display: none;
+}
+/* Narrow columns: start time and initials only. The full details are in the preview. */
+.variant-timed {
+  container-type: inline-size;
+}
+@container (width < 5rem) {
+  .cal-event-meta {
+    display: none;
+  }
+}
+@container (width < 8rem) {
+  .cal-time-full,
+  .cal-event-names {
+    display: none;
+  }
+  .cal-time-start {
+    display: inline;
+  }
+  .cal-event {
+    padding-inline: 7px 2px;
+  }
 }
 .is-tiny .cal-event {
   flex-direction: row;
