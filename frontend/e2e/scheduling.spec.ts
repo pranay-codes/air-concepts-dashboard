@@ -240,7 +240,7 @@ test("FR-01 FR-06 FR-07 contextual editor preserves calendar, focus and unsaved 
 }) => {
   await open(page);
   const calendar = page.getByRole("region", { name: "Week schedule" });
-  const jobs = page.getByRole("complementary", { name: "Unscheduled jobs" });
+  const jobs = page.getByRole("complementary", { name: "Unscheduled work" });
   expect((await jobs.boundingBox())!.x).toBeGreaterThan((await calendar.boundingBox())!.x);
   await page.screenshot({ path: "../output/playwright/scheduling-week-ux.png", fullPage: true });
   // SCHED-CAL-04: hiding Alex leaves Jay as the only employee shown, so new schedules start with Jay.
@@ -276,7 +276,7 @@ test("FR-01 FR-06 FR-07 contextual editor preserves calendar, focus and unsaved 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(slot).toBeFocused();
-  await page.getByRole("button", { name: /Jobs panel/ }).click();
+  await page.getByRole("button", { name: /Unscheduled work/ }).click();
   await expect(jobs).toHaveCount(0);
   await expect(calendar).toBeVisible();
 });
