@@ -1,6 +1,9 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Scheduling calendar: offer Day, Work week, Week, Month, Agenda and Team views; default to Work week on desktop and Day on mobile; combined views colour-code employees (human decision, 16 December 2026).
+- Scheduling working hours are configurable, default 07:00–19:00, with every day open; they shade the grid and set the initial scroll only (human decision, 16 December 2026).
+- Derive employee calendar colours in the frontend from the employee ID; no backend colour storage (human decision, 16 December 2026).
 - For DEF-081 mobile follow-up, compact the account, connection and page heading areas further so primary content appears sooner (human correction, 16 December 2026).
 - For DEF-081, use the user's detailed request as the approved spec and proceed through implementation and PR creation (human instruction, 16 December 2026).
 - For DEF-021 service request progress, show Closed and Paid separately (human clarification, 16 December 2026).

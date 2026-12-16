@@ -1,5 +1,12 @@
 Air Concepts — Scheduling Requirements
 
+SCHED-CAL amendment — 16 December 2026:
+- FR-01's views and defaults are superseded by [SCHED-CAL](SCHED-CAL-calendar-redesign.md).
+  - The views are Day, Work week, Week, Month, Agenda and Team (employee columns).
+  - The default is Work week on desktop and Day on mobile.
+  - Day, Work week and Week combine all selected employees, colour-coded.
+- All other FR-01 rules are unchanged: entity, employee and activity filters; Busy blocks for filtered-out commitments; conflict checking across all commitments.
+
 Implementation amendment — 13 December 2026: each operational work period has its own employee assignments and may have multiple workers; different periods may have different workers. This supersedes the 10 December single-worker restriction. Quoting appointments retain multiple employees and one responsible employee. The FR-09 supported-representation/data-integrity gate remains applicable: dashboard allocation does not imply successful vWork dispatch.
 
 DEF-003 amendment — a service-request assessment with outcome Quote needed queues automatic Xero draft creation as specified in [DEF-003](DEF-003-auto-draft-quote.md). This supersedes the manual-creation portions of FR-02/FR-03 for that outcome; the existing manual path remains the recovery route.
