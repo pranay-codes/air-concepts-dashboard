@@ -426,6 +426,15 @@ export function Workspace({
                     {label}
                   </button>
                 ))}
+              <div className="mobile-account">
+                <p>
+                  Signed in as <strong>{profile.displayName}</strong>
+                </p>
+                <p className="supporting">{roleNames[profile.role]}</p>
+                <button type="button" onClick={onSignOut}>
+                  Sign out
+                </button>
+              </div>
             </div>
           </nav>
         )}
@@ -477,8 +486,17 @@ export function Workspace({
               />
             ) : null}
             {connection.data ? (
-              <>
-                <p>
+              <details
+                className="connection-details"
+                open={!mobile}
+                onKeyDown={(event) => {
+                  if (mobile && event.key === "Escape") {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}
+              >
+                <summary>
                   <span
                     className={`badge ${
                       connection.data.status === "CONNECTED"
@@ -496,14 +514,16 @@ export function Workspace({
                         ? "Needs reconnection"
                         : "Not connected"}
                   </span>
-                </p>
-                {connection.data.organisationName ? (
-                  <p>{connection.data.organisationName}</p>
-                ) : null}
-                <p className="supporting">
-                  Connection last confirmed: {formatFetchTime(connection.data.lastConfirmedAt)}
-                </p>
-              </>
+                </summary>
+                <div className="connection-details-panel">
+                  {connection.data.organisationName ? (
+                    <p>{connection.data.organisationName}</p>
+                  ) : null}
+                  <p className="supporting">
+                    Connection last confirmed: {formatFetchTime(connection.data.lastConfirmedAt)}
+                  </p>
+                </div>
+              </details>
             ) : null}
           </div>
           <SyncWorkflowsControl sync={sync} />

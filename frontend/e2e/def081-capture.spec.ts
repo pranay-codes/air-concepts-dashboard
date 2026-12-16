@@ -13,6 +13,9 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
       true,
     );
     if (width < 768) {
+      const shellHeader = await page.locator(".context-bar").boundingBox();
+      expect(shellHeader?.y).toBe(0);
+      expect(shellHeader?.height).toBeLessThanOrEqual(120);
       await page.getByText("Sync", { exact: true }).click();
       await expect(page.getByText(/Last successful sync:/).filter({ visible: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Sync Workflows" })).toBeVisible();
@@ -24,3 +27,25 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
     }
   });
 }
+
+test("DEF-081 mobile account and connection details remain accessible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await greenLane(page);
+  await signIn(page, "mywork");
+  const connection = page.getByLabel("Selected entity Xero connection");
+  const summary = connection.locator("summary");
+  await expect(summary).toContainText("Connected to Xero");
+  await expect(connection.getByText(/Connection last confirmed/)).toBeHidden();
+  await summary.click();
+  await expect(connection.getByText(/Connection last confirmed/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(summary).toBeFocused();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Mobile navigation" })
+      .getByText("Signed in as", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+});

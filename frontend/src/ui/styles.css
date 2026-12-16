@@ -823,6 +823,16 @@ label {
 .connection-info p {
   margin: 0;
 }
+.connection-details {
+  display: contents;
+}
+.connection-details summary {
+  display: block;
+}
+.connection-details-panel {
+  display: contents;
+}
+
 .sync-workflows {
   display: flex;
   flex-direction: column;
@@ -983,20 +993,19 @@ label {
     background: var(--surface);
   }
   .account-area {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    margin: 0;
-    padding: var(--space-4);
-    background: var(--surface);
-    border-bottom: 1px solid var(--divider);
+    display: none;
   }
-  .account-area p {
-    margin: 0;
+  .mobile-account {
+    border-top: 1px solid var(--divider);
+    margin-top: var(--space-2);
+    padding: var(--space-2);
+    overflow-wrap: anywhere;
   }
-  .account-area button {
-    margin-left: auto;
+  .mobile-account p {
+    margin: 0 0 var(--space-1);
+  }
+  .mobile-account button {
+    min-height: 44px;
   }
   .context-bar {
     display: grid;
@@ -1026,6 +1035,36 @@ label {
   }
   .connection-info p {
     overflow-wrap: anywhere;
+  }
+  .connection-details {
+    display: block;
+    position: relative;
+    max-width: 100%;
+  }
+  .connection-details summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .connection-details summary::after {
+    content: "  Details";
+    color: var(--secondary);
+  }
+  .connection-details-panel {
+    display: block;
+    position: absolute;
+    z-index: 6;
+    left: 0;
+    width: min(18rem, calc(100vw - 2rem));
+    padding: var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--boundary);
+    box-shadow: 0 4px 12px #0003;
+  }
+  .connection-details-panel p + p {
+    margin-top: var(--space-1);
   }
   .sync-workflows {
     grid-column: 2;
