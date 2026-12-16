@@ -28,7 +28,23 @@ async function linkContact(scope: Page | Locator) {
   await contactSearch(scope).fill("Linked");
   await scope.getByRole("option", { name: "Linked Xero customer", exact: true }).click();
 }
-async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
+/** SCHED-CAL-02: view buttons on desktop, a select on mobile. */
+async function chooseView(page: Page, name: string) {
+  const select = page.getByRole("combobox", { name: "Calendar view", exact: true });
+  if (await select.isVisible()) await select.selectOption({ label: name });
+  else await page.getByRole("button", { name, exact: true }).click();
+}
+/** SCHED-CAL-09: a card opens a preview; Open details opens the schedule form. */
+async function openEntry(page: Page, card: Locator) {
+  await card.click();
+  await page.getByRole("button", { name: "Open details", exact: true }).click();
+}
+async function open(
+  page: Page,
+  width = 1440,
+  role: Role = "DIRECTOR",
+  view: string | null = "Week",
+) {
   await page.setViewportSize({ width, height: 900 });
   await greenLane(page, role);
   const today = businessDate();
@@ -214,6 +230,8 @@ async function open(page: Page, width = 1440, role: Role = "DIRECTOR") {
   await signIn(page, "mywork");
   await openDestination(page, "Scheduling");
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
+  // The seven-day Week always contains today, so these journeys do not depend on the weekday.
+  if (view) await chooseView(page, view);
   return state;
 }
 
@@ -221,19 +239,19 @@ test("FR-01 FR-06 FR-07 contextual editor preserves calendar, focus and unsaved 
   page,
 }) => {
   await open(page);
-  const calendar = page.getByRole("table", { name: "Weekly employee commitments" });
+  const calendar = page.getByRole("region", { name: "Week schedule" });
   const jobs = page.getByRole("complementary", { name: "Unscheduled jobs" });
   expect((await jobs.boundingBox())!.x).toBeGreaterThan((await calendar.boundingBox())!.x);
   await page.screenshot({ path: "../output/playwright/scheduling-week-ux.png", fullPage: true });
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("combobox", { name: "Employee filter", exact: true }).selectOption(OTHER);
-  const slot = page.getByRole("button", { name: /Add schedule Jay Example/ }).last();
+  // SCHED-CAL-04: hiding Alex leaves Jay as the only employee shown, so new schedules start with Jay.
+  await page.getByRole("button", { name: "Alex Example", exact: true }).click();
+  const slot = page.getByRole("button", { name: /^Add schedule on / }).last();
   const label = await slot.getAttribute("aria-label");
   await slot.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
   await expect(dialog).toBeVisible();
-  await expect(page.locator(".schedule-week")).toBeVisible();
+  await expect(page.locator(".cal-grid")).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Jay Example", exact: true })).toBeChecked();
   await expect(
     dialog.getByRole("checkbox", { name: "Alex Example", exact: true }),
@@ -301,14 +319,15 @@ test("FR-07 failed saves preserve the draft; modal cannot close during an in-fli
 test("FR-06 queue job drag pre-fills a worker and updates the panel after confirmed local save", async ({
   page,
 }) => {
-  const state = await open(page);
+  const state = await open(page, 1440, "DIRECTOR", "Team");
   await nativeDrag(
     page,
     page.getByRole("button", { name: /Operations client.*104 ·/ }),
-    page.getByRole("button", { name: /Add schedule Alex Example/ }).last(),
+    page.getByRole("button", { name: /Add schedule Alex Example .* 0?3:00 pm/ }),
   );
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
   await expect(dialog.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
+  await expect(dialog.getByLabel("Start time", { exact: true })).toHaveValue("15:00");
   await expect(dialog.getByText("Operational service", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -318,7 +337,7 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
     page.locator(".schedule-event").filter({ hasText: "vWork synced" }).first(),
   ).toBeVisible();
   expect(state.saves).toHaveLength(1);
-  await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
+  await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
   await expect(
     page.getByText("vWork: planned start and duration updated on the job.", { exact: true }),
   ).toBeVisible();
@@ -341,26 +360,39 @@ async function nativeDrag(
   await page.mouse.up();
 }
 
-for (const width of [320, 390, 768, 1024, 1440])
-  test(`AC-01 scheduling views and responsive containment ${width}px`, async ({ page }) => {
-    await open(page, width);
-    await expect(page.getByRole("button", { name: "Week", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(page.getByRole("table", { name: "Weekly employee commitments" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    await page.getByRole("button", { name: "Month", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Month calendar" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920])
+  test(`AC-01 SCHED-CAL-15 scheduling views and responsive containment ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, width, "DIRECTOR", null);
+    const contained = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    // SCHED-CAL-02: Work week on desktop, Day on mobile.
+    const mobile = width < 768;
+    await expect(
+      page.getByRole("region", { name: mobile ? "Day schedule" : "Work week schedule" }),
+    ).toBeVisible();
+    if (mobile)
+      await expect(page.getByRole("combobox", { name: "Calendar view" })).toHaveValue("Day");
+    else
+      await expect(page.getByRole("button", { name: "Work week", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    expect(await contained()).toBe(true);
+    for (const [view, region] of [
+      ["Week", "Week schedule"],
+      ["Month", "Month calendar"],
+      ["Agenda", "Agenda"],
+      ["Team", "Team schedule by employee"],
+    ] as const) {
+      await chooseView(page, view);
+      await expect(page.getByRole("region", { name: region, exact: true })).toBeVisible();
+      expect(await contained()).toBe(true);
+    }
     if (width === 1440)
       await page.screenshot({ path: "../output/playwright/scheduling-month.png", fullPage: true });
-    await page.getByRole("button", { name: "Day", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Hourly employee timeline" })).toBeVisible();
+    await chooseView(page, "Day");
+    await expect(page.getByRole("region", { name: "Day schedule" })).toBeVisible();
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
     await expect(dialog).toBeVisible();
@@ -425,9 +457,9 @@ test("FR-01 Day timeline draws duration once and separates overlapping commitmen
   await page.screenshot({ path: "../output/playwright/scheduling-day-ux.png", fullPage: true });
 });
 
-test("FR-07 Day hour keyboard navigation opens the exact selected time", async ({ page }) => {
-  const state = await open(page);
-  await page.getByRole("button", { name: "Day", exact: true }).click();
+test("FR-07 Team keyboard navigation opens the exact selected time", async ({ page }) => {
+  const state = await open(page, 1440, "DIRECTOR", "Team");
+  // The shared entry appears once in each assignee's column, from one record.
   await expect(page.locator(".schedule-event").filter({ hasText: "Synthetic client" })).toHaveCount(
     2,
   );
@@ -436,6 +468,8 @@ test("FR-07 Day hour keyboard navigation opens the exact selected time", async (
     exact: true,
   });
   await hour.focus();
+  // Slots are 30 minutes; ArrowDown twice moves one hour.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
@@ -445,12 +479,12 @@ test("FR-07 Day hour keyboard navigation opens the exact selected time", async (
   expect(state.saves).toHaveLength(0);
 });
 
-test("AC-22 Day view distinguishes both occurrences of the autumn repeated hour", async ({
+test("AC-22 Team view distinguishes both occurrences of the autumn repeated hour", async ({
   page,
 }) => {
   await open(page);
   await page.getByLabel("Calendar date", { exact: true }).fill("2026-04-05");
-  await page.getByRole("button", { name: "Day", exact: true }).click();
+  await chooseView(page, "Team");
   const repeated = page.getByRole("button", {
     name: /Add schedule Jay Example 5 Apr 2026 02:00 am/,
   });
@@ -471,14 +505,15 @@ test("AC-22 Day view distinguishes both occurrences of the autumn repeated hour"
 test("AC-22 dragging into a missing spring hour preserves the original schedule", async ({
   page,
 }) => {
-  const state = await open(page);
+  const state = await open(page, 1440, "DIRECTOR", "Month");
   state.entries[0]!.startsAt = wallInstant("2026-09-26T02:30");
   state.entries[0]!.endsAt = wallInstant("2026-09-26T03:30");
   await page.getByLabel("Calendar date", { exact: true }).fill("2026-09-26");
+  // A date-only Month drop keeps the time of day, which does not exist on 27 September.
   await nativeDrag(
     page,
     page.locator(".schedule-event").first(),
-    page.getByRole("button", { name: "Add schedule Jay Example 27 Sept 2026", exact: true }),
+    page.getByRole("button", { name: "Add schedule on 27 Sept 2026", exact: true }),
   );
   await expect(page.getByText(/That Auckland time does not exist/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -609,7 +644,10 @@ test("contact link copies physical address and details, preserves visit edits an
   expect(state.saves[0]?.siteAddress).toBe("Actual visit: 2 Site Road");
   const saved = state.entries.find((e) => e.xeroContactId === CONTACT);
   if (!saved) throw new Error("Linked schedule missing");
-  await page.locator(".schedule-event").filter({ hasText: "Linked Xero customer" }).first().click();
+  await openEntry(
+    page,
+    page.locator(".schedule-event").filter({ hasText: "Linked Xero customer" }).first(),
+  );
   await expect(page.getByRole("textbox", { name: "Site address", exact: true })).toHaveValue(
     "Actual visit: 2 Site Road",
   );
@@ -629,7 +667,7 @@ test("AC-11 shared-entry drag opens a confirmation form and cancel preserves sta
   // Keep both employee rows visible so scrolling cannot move the source during the gesture.
   await page.setViewportSize({ width: 1440, height: 1200 });
   const entry = page.locator(".schedule-event").first();
-  const slot = page.getByRole("button", { name: /Add schedule Jay Example/ }).last();
+  const slot = page.getByRole("button", { name: /^Add schedule on / }).last();
   await slot.scrollIntoViewIfNeeded();
   await expect(entry).toBeInViewport();
   await expect(slot).toBeInViewport();
@@ -653,7 +691,7 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
   page,
 }) => {
   const state = await open(page);
-  await page.locator(".schedule-event").first().click();
+  await openEntry(page, page.locator(".schedule-event").first());
   await page.getByRole("button", { name: "Mark visit complete" }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.completed).toBe(1);
@@ -679,14 +717,14 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   ).toHaveValue("1 Visit Street Auckland 1010");
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
-  await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
+  await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
   await expect(page.getByText("Operational service", { exact: true })).toBeVisible();
   await expect(page.getByText(/Operational job status: Assigned/)).toBeVisible();
   const today = businessDate();
   await setPeriod(page.getByRole("dialog"), today, "10:00", "11:00");
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
-  await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
+  await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Cancel commitment", exact: true }).click();
   await expect(page.getByRole("button", { name: /Operations client.*104 ·/ })).toBeVisible();
@@ -749,7 +787,7 @@ test("AC-11 successful native drag persists the whole shared entry", async ({ pa
   const before = state.entries[0]!.startsAt;
   await page.setViewportSize({ width: 1440, height: 1200 });
   // The last day of the displayed week is today on Sundays. Choose a different day on every weekday.
-  const slots = page.getByRole("button", { name: /Add schedule Jay Example/ });
+  const slots = page.getByRole("button", { name: /^Add schedule on / });
   const target =
     new Date(`${businessDate()}T12:00:00Z`).getUTCDay() === 1 ? slots.last() : slots.first();
   await nativeDrag(page, page.locator(".schedule-event").first(), target);
@@ -773,7 +811,7 @@ test("FR-07 native duration resize changes the shared end without moving its sta
     page,
     page.getByRole("button", { name: "Change duration Synthetic client", exact: true }).first(),
     page.getByRole("button", {
-      name: `Add schedule Jay Example ${dateLabel(today)} 10:00 am`,
+      name: `Add schedule on ${dateLabel(today)} 10:00 am`,
       exact: true,
     }),
   );
@@ -781,7 +819,8 @@ test("FR-07 native duration resize changes the shared end without moving its sta
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.saves[0]?.startsAt).toBe(start);
-  expect(localInput(String(state.saves[0]?.endsAt))).toBe(`${today}T11:00`);
+  // SCHED-CAL-09: the end follows the 15-minute block under the pointer (10:00 + 12 px ≈ 10:12).
+  expect(localInput(String(state.saves[0]?.endsAt))).toBe(`${today}T10:15`);
   expect(state.saves[0]?.employeeIds).toEqual([STAFF_A, OTHER]);
 });
 
@@ -789,7 +828,10 @@ test("AC-12 AC-13 Standard user can create a future shared visit but cannot edit
   page,
 }) => {
   const state = await open(page, 1440, "STANDARD_USER");
+  await expect(page.locator(".schedule-event").first()).toHaveAttribute("draggable", "false");
   await page.locator(".schedule-event").first().click();
+  await expect(page.getByText(/View only/)).toBeVisible();
+  await page.getByRole("button", { name: "Open details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save schedule", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Mark visit complete" })).toBeEnabled();
   await page.getByRole("button", { name: "Back to calendar" }).click();
@@ -808,7 +850,10 @@ test("AC-12 AC-13 Standard user can create a future shared visit but cannot edit
   // Tomorrow is in the next displayed week when today is Sunday.
   if (new Date(`${businessDate()}T12:00:00Z`).getUTCDay() === 0)
     await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.locator(".schedule-event").filter({ hasText: "Future client" }).first().click();
+  await openEntry(
+    page,
+    page.locator(".schedule-event").filter({ hasText: "Future client" }).first(),
+  );
   await expect(page.getByRole("button", { name: "Save schedule", exact: true })).toHaveCount(0);
 });
 
