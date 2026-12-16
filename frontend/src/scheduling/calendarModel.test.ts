@@ -6,6 +6,9 @@ import {
   canEdit,
   overlaps,
   conflictingEntryIds,
+  navigateDate,
+  rangeLabel,
+  visibleDays,
 } from "./calendarModel";
 
 describe("scheduling acceptance rules", () => {
@@ -45,6 +48,25 @@ describe("scheduling acceptance rules", () => {
   it("AC-01 defaults to a Monday workforce week and bounds month ranges", () => {
     expect(calendarRange("2026-12-10", "Week")).toEqual({ from: "2026-12-07", to: "2026-12-14" });
     expect(calendarRange("2026-12-10", "Month")).toEqual({ from: "2026-11-30", to: "2027-01-11" });
+  });
+  it("SCHED-CAL-02 Work week shares the Week fetch and draws Monday to Friday", () => {
+    expect(calendarRange("2026-12-10", "WorkWeek")).toEqual(calendarRange("2026-12-10", "Week"));
+    expect(visibleDays("2026-12-10", "WorkWeek")).toEqual([
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+    ]);
+    expect(visibleDays("2026-12-13", "Week")).toHaveLength(7);
+    expect(navigateDate("2026-12-10", "WorkWeek", 1)).toBe("2026-12-17");
+  });
+  it("SCHED-CAL-02 Team is one day and Agenda lists 14 days from the selected date", () => {
+    expect(calendarRange("2026-12-10", "Team")).toEqual({ from: "2026-12-10", to: "2026-12-11" });
+    expect(calendarRange("2026-12-10", "Agenda")).toEqual({ from: "2026-12-10", to: "2026-12-24" });
+    expect(navigateDate("2026-12-10", "Agenda", -1)).toBe("2026-11-26");
+    expect(navigateDate("2026-12-31", "Month", 1)).toBe("2027-01-01");
+    expect(rangeLabel("2026-12-10", "WorkWeek")).toBe("7 Dec 2026 – 11 Dec 2026");
   });
   it("AC-22 rejects missing NZ times and exposes both offsets in autumn", () => {
     expect(wallTimeCandidates("2026-09-27T02:30")).toEqual([]);

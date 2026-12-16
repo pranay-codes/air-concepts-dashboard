@@ -7,4 +7,6 @@ import { afterEach } from "vitest";
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
+  // Remembered preferences (for example the scheduling calendar view) must not leak between tests.
+  window.localStorage.clear();
 });
