@@ -1,31 +1,68 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type TouchEvent,
+} from "react";
 import { isAccessFailure, isRecord } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import type { Entity, Profile } from "../api/contracts";
 import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
 import { PageHeader } from "../ui/PageHeader";
+import { useMediaQuery } from "../ui/useMediaQuery";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import {
   addDays,
   businessDate,
   calendarRange,
   canEdit,
-  dateLabel,
   localInput,
-  timeLabel,
   wallInstant,
   navigateDate,
   conflictingEntryIds,
+  rangeLabel,
   type CalendarView,
 } from "./calendarModel";
-import { jobLabel, type ScheduleChoice, type ScheduleEntry } from "./contracts";
+import {
+  readPreferences,
+  writePreferences,
+  type CalendarPreferences,
+  type EmployeeMode,
+} from "./calendarPreferences";
+import { allocateColours, initials } from "./employeeColours";
+import {
+  jobLabel,
+  type ScheduleChoice,
+  type ScheduleEmployee,
+  type ScheduleEntry,
+} from "./contracts";
 import { ScheduleForm, type ScheduleSelection } from "./ScheduleForm";
 import { ScheduleSearch } from "./ScheduleSearch";
 import { ScheduleRequestQueue } from "./ScheduleRequestQueue";
 import { ScheduleCalendar } from "./ScheduleCalendar";
+import { CalendarToolbar, CalendarTools, DateStrip } from "./calendar/CalendarToolbar";
+import { EmployeeFilter } from "./calendar/EmployeeFilter";
+import { EventPreview, type PreviewState } from "./calendar/EventPreview";
+import {
+  ENTRY_DRAG,
+  OFFSET_DRAG,
+  RESIZE_DRAG,
+  type CalendarActions,
+  type CalendarPerson,
+  type CardContext,
+} from "./calendar/types";
 import type { RequestBooking } from "../servicerequests/navigation";
 import "./scheduling.css";
+import "./calendar/calendar.css";
+
+const MOBILE = "(max-width: 47.99rem)";
+const QUARTER = 15 * 60000;
+const DST_NOTICE =
+  "That Auckland time does not exist because of daylight saving. Choose another slot or edit the time in the schedule form.";
 
 export default function Scheduling({
   api,
@@ -53,10 +90,29 @@ export default function Scheduling({
   booking?: RequestBooking | null;
   onBookingShown?(): void;
 }) {
+  const mobile = useMediaQuery(MOBILE);
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const [preferences, setPreferences] = useState<CalendarPreferences>(() =>
+    readPreferences(profile.subject),
+  );
+  const updatePreferences = useCallback(
+    (change: Partial<CalendarPreferences>) =>
+      setPreferences((current) => {
+        const next = { ...current, ...change };
+        writePreferences(profile.subject, next);
+        return next;
+      }),
+    [profile.subject],
+  );
   const [day, setDay] = useState(businessDate);
-  const [view, setView] = useState<CalendarView>("Week");
-  const [entityFilter, setEntityFilter] = useState("");
-  const [employeeFilter, setEmployeeFilter] = useState("");
+  // SCHED-CAL-02: the remembered view, else Work week on desktop and Day on mobile.
+  const view: CalendarView = preferences.view ?? (mobile ? "Day" : "WorkWeek");
+  const setView = (value: CalendarView) => updatePreferences({ view: value });
+  // A remembered entity applies only while the user is still authorised for it.
+  const entityFilter = entities.some((e) => e.id === preferences.entityId)
+    ? preferences.entityId
+    : "";
+  const setEntityFilter = (value: string) => updatePreferences({ entityId: value });
   const [type, setType] = useState("");
   const [showCancelled, setCancelled] = useState(false);
   const [selection, setSelection] = useState<ScheduleSelection | null>(() =>
@@ -72,8 +128,11 @@ export default function Scheduling({
   const [targetError, setTargetError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [jobsOpen, setJobsOpen] = useState(true);
+  const [jobsOpen, setJobsOpen] = useState(
+    () => !(typeof window.matchMedia === "function" && window.matchMedia(MOBILE).matches),
+  );
   const [queueRevision, setQueueRevision] = useState(0);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const requestDrop = useRef<AbortController | null>(null);
   const range = calendarRange(day, view);
@@ -131,8 +190,83 @@ export default function Scheduling({
     },
     [onDirty],
   );
-  const entries = resource.data?.entries ?? [];
-  const employees = resource.data?.employees ?? [];
+  const data = resource.data;
+  // Keep the employee roster while another date range loads, so the grid and legend do not flicker.
+  // It is keyed by user and access, and commitments themselves are never carried across ranges.
+  const rosterKey = `${profile.subject}|${profile.role}|${accessKey}`;
+  const [roster, setRoster] = useState<{ key: string; employees: ScheduleEmployee[] } | null>(null);
+  if (data && (roster?.key !== rosterKey || roster.employees !== data.employees))
+    setRoster({ key: rosterKey, employees: data.employees });
+  const cachedRoster = roster?.key === rosterKey ? roster.employees : null;
+  const entries = useMemo(() => data?.entries ?? [], [data]);
+  const employees = useMemo(() => data?.employees ?? cachedRoster ?? [], [data, cachedRoster]);
+  const serviceManagerEntityIds = data?.serviceManagerEntityIds;
+
+  // SCHED-CAL-03/04: colours come from the whole roster so filtering never changes them.
+  const colours = useMemo(() => allocateColours(employees.map((e) => e.id)), [employees]);
+  const people = useMemo<CalendarPerson[]>(
+    () =>
+      employees
+        .filter((e) => e.active || entries.some((s) => s.employeeIds.includes(e.id)))
+        .map((e) => ({ ...e, colour: colours.get(e.id)!, initials: initials(e.name) })),
+    [employees, entries, colours],
+  );
+  const peopleById = useMemo(() => {
+    const map = new Map<string, CalendarPerson>();
+    for (const e of employees)
+      map.set(e.id, { ...e, colour: colours.get(e.id)!, initials: initials(e.name) });
+    return map;
+  }, [employees, colours]);
+  const meAvailable = people.some((p) => p.id === profile.subject);
+  const mode: EmployeeMode =
+    preferences.employeeMode === "mine" && !meAvailable ? "all" : preferences.employeeMode;
+  const shownIds = useMemo(() => {
+    const ids =
+      mode === "all"
+        ? people.map((p) => p.id)
+        : mode === "mine"
+          ? [profile.subject]
+          : preferences.selectedEmployeeIds;
+    const available = new Set(people.map((p) => p.id));
+    return new Set(ids.filter((id) => available.has(id)));
+  }, [mode, people, profile.subject, preferences.selectedEmployeeIds]);
+  const shownPeople = useMemo(() => people.filter((p) => shownIds.has(p.id)), [people, shownIds]);
+  const active = useMemo(
+    () => entries.filter((entry) => showCancelled || entry.status !== "CANCELLED"),
+    [entries, showCancelled],
+  );
+  const shownEntries = useMemo(
+    () => active.filter((entry) => entry.employeeIds.some((id) => shownIds.has(id))),
+    [active, shownIds],
+  );
+  // Conflicts are computed from every loaded commitment, before any filter (FR-01, AC-02).
+  const conflicts = useMemo(() => conflictingEntryIds(entries), [entries]);
+  const allowDrag = !coarse;
+  const ctx = useMemo<CardContext>(
+    () => ({
+      people: peopleById,
+      shownIds,
+      isVisible: (entry) =>
+        (!entityFilter || entry.entityId === entityFilter) && (!type || entry.kind === type),
+      conflicts,
+      canDrag: (entry) => allowDrag && canEdit(profile, entry, serviceManagerEntityIds),
+      selectedId: preview?.kind === "entry" ? preview.entry.id : null,
+    }),
+    [
+      peopleById,
+      shownIds,
+      entityFilter,
+      type,
+      conflicts,
+      allowDrag,
+      profile,
+      serviceManagerEntityIds,
+      preview,
+    ],
+  );
+  /** With one employee in view, new schedules start with that employee selected. */
+  const defaultEmployee = shownPeople.length === 1 ? shownPeople[0]!.id : undefined;
+
   function close() {
     if (dirty && !window.confirm("Discard unsaved scheduling changes?")) return;
     // A further work period replaced the editor that opened it, so its opener no longer exists.
@@ -175,6 +309,7 @@ export default function Scheduling({
   }
   function open(entry: ScheduleEntry) {
     requestDrop.current?.abort();
+    setPreview(null);
     onRecordChange?.(entry.id, entry.entityId);
     setSelection({ id: entry.id, entry, day: localInput(entry.startsAt).slice(0, 10) });
     setNotice("");
@@ -183,34 +318,33 @@ export default function Scheduling({
     date = day,
     employeeId?: string,
     job?: ScheduleChoice,
-    hour = 8,
     exactStart?: string,
+    exactEnd?: string,
   ) {
     requestDrop.current?.abort();
-    const startsAt = exactStart ?? wallInstant(`${date}T${String(hour).padStart(2, "0")}:00`);
+    setPreview(null);
+    const startsAt = exactStart ?? wallInstant(`${date}T08:00`);
     setSelection({
       id: crypto.randomUUID(),
       day: date,
-      employeeId,
+      employeeId: employeeId ?? defaultEmployee,
       entityId: entityFilter || undefined,
       job,
       startsAt,
-      endsAt: new Date(Date.parse(startsAt) + 3600000).toISOString(),
+      endsAt: exactEnd ?? new Date(Date.parse(startsAt) + 3600000).toISOString(),
     });
     setNotice("");
   }
-  function drop(
-    event: React.DragEvent,
-    date: string,
-    employee?: string,
-    hour = 8,
-    exactStart?: string,
-  ) {
+  function drop(event: React.DragEvent, date: string, employee?: string, pointer?: string | null) {
     event.preventDefault();
     const requestPayload = event.dataTransfer.getData("application/x-schedule-request");
     if (requestPayload) {
       if (selection) {
         setNotice("Finish or close the current schedule before scheduling a request.");
+        return;
+      }
+      if (pointer === null) {
+        setNotice(DST_NOTICE);
         return;
       }
       try {
@@ -229,7 +363,9 @@ export default function Scheduling({
         const controller = new AbortController();
         requestDrop.current = controller;
         const expectedEntity = value.entityId;
-        const startsAt = exactStart ?? wallInstant(`${date}T${String(hour).padStart(2, "0")}:00`);
+        const startsAt = pointer
+          ? snap(Date.parse(pointer), "floor")
+          : wallInstant(`${date}T08:00`);
         void api.serviceRequests
           .get(value.id, controller.signal)
           .then((detail) => {
@@ -239,7 +375,7 @@ export default function Scheduling({
             setSelection({
               id: crypto.randomUUID(),
               day: date,
-              employeeId: employee,
+              employeeId: employee ?? defaultEmployee,
               startsAt,
               endsAt: new Date(Date.parse(startsAt) + 3600000).toISOString(),
               booking: {
@@ -269,34 +405,41 @@ export default function Scheduling({
       }
       return;
     }
-    const resizeId = event.dataTransfer.getData("application/x-schedule-resize");
-    const id = resizeId || event.dataTransfer.getData("application/x-schedule-entry");
+    const resizeId = event.dataTransfer.getData(RESIZE_DRAG);
+    const id = resizeId || event.dataTransfer.getData(ENTRY_DRAG);
     if (id) {
       const entry = entries.find((e) => e.id === id);
-      if (!entry || !canEdit(profile, entry, resource.data?.serviceManagerEntityIds)) return;
-      let slotStart: string;
-      try {
-        slotStart =
-          exactStart ??
-          wallInstant(
-            `${date}T${resizeId ? `${String(hour).padStart(2, "0")}:00` : localInput(entry.startsAt).slice(11)}`,
-          );
-      } catch {
-        setNotice(
-          "That Auckland time does not exist because of daylight saving. Choose another slot or edit the time in the schedule form.",
-        );
+      if (!entry || !canEdit(profile, entry, serviceManagerEntityIds)) return;
+      if (pointer === null) {
+        setNotice(DST_NOTICE);
         return;
       }
-      const startsAt = resizeId ? entry.startsAt : slotStart;
-      const endsAt = new Date(
-        resizeId
-          ? Date.parse(slotStart) + 3600000
-          : Date.parse(startsAt) + Date.parse(entry.endsAt) - Date.parse(entry.startsAt),
-      ).toISOString();
+      if (resizeId && pointer === undefined) return;
+      let startsAt = entry.startsAt;
+      let endsAt: string;
+      if (resizeId) {
+        // The end follows the 15-minute block under the pointer.
+        endsAt = new Date(Date.parse(snap(Date.parse(pointer!), "floor")) + QUARTER).toISOString();
+      } else {
+        try {
+          const grab = Number(event.dataTransfer.getData(OFFSET_DRAG)) || 0;
+          // A time grid drop keeps the grabbed point under the pointer; a date-only drop keeps the time of day.
+          startsAt = pointer
+            ? snap(Date.parse(pointer) - grab, "round")
+            : wallInstant(`${date}T${localInput(entry.startsAt).slice(11)}`);
+        } catch {
+          setNotice(DST_NOTICE);
+          return;
+        }
+        endsAt = new Date(
+          Date.parse(startsAt) + Date.parse(entry.endsAt) - Date.parse(entry.startsAt),
+        ).toISOString();
+      }
       if (Date.parse(endsAt) <= Date.parse(startsAt)) {
         setNotice("Choose an end after the entry's start.");
         return;
       }
+      setPreview(null);
       setSelection({ id: entry.id, entry, day: date, startsAt, endsAt });
       setPageDirty(true);
       return;
@@ -309,91 +452,78 @@ export default function Scheduling({
         typeof value.entityId === "string" &&
         typeof value.label === "string" &&
         entities.some((e) => e.id === value.entityId)
-      )
-        create(date, employee, value as ScheduleChoice, hour, exactStart);
+      ) {
+        if (pointer === null) {
+          setNotice(DST_NOTICE);
+          return;
+        }
+        create(
+          date,
+          employee,
+          value as ScheduleChoice,
+          pointer ? snap(Date.parse(pointer), "floor") : undefined,
+        );
+      }
     } catch {
       /* Ignore unrelated drag payloads. */
     }
   }
-  const visibleType = (entry: ScheduleEntry) =>
-    (!entityFilter || entry.entityId === entityFilter) && (!type || entry.kind === type);
-  const active = entries.filter((entry) => showCancelled || entry.status !== "CANCELLED");
-  const conflictIds = conflictingEntryIds(entries);
-  function eventButton(entry: ScheduleEntry, employee?: string) {
-    const shown = visibleType(entry);
-    const clashes = conflictIds.has(entry.id);
-    if (!shown)
-      return (
-        <span key={entry.id} className="schedule-busy">
-          Busy · {timeLabel(entry.startsAt)}–{timeLabel(entry.endsAt)}
-        </span>
-      );
-    return (
-      <div key={entry.id} className="schedule-activity">
-        <button
-          type="button"
-          className={`schedule-event ${entry.kind === "QUOTING" ? "quoting" : "operational"}${clashes ? " has-conflict" : ""}`}
-          draggable={canEdit(profile, entry, resource.data?.serviceManagerEntityIds)}
-          onDragStart={(event) =>
-            event.dataTransfer.setData("application/x-schedule-entry", entry.id)
-          }
-          onClick={() => open(entry)}
-        >
-          <strong>
-            {entry.kind === "QUOTING" ? "Quoting" : "Job"} ·{" "}
-            {entry.externalJobId
-              ? `${jobLabel(entry)} · ${entry.customerName}`
-              : entry.customerName}
-          </strong>
-          <span className="schedule-event-time">
-            {localInput(entry.startsAt).slice(0, 10) !== localInput(entry.endsAt).slice(0, 10)
-              ? `${dateLabel(localInput(entry.startsAt).slice(0, 10))} ${timeLabel(entry.startsAt)} – ${dateLabel(localInput(entry.endsAt).slice(0, 10))} ${timeLabel(entry.endsAt)}`
-              : `${timeLabel(entry.startsAt)}–${timeLabel(entry.endsAt)}`}
-          </span>
-          <span>{entry.entityName}</span>
-          {!employee && view !== "Month" ? (
-            <span>
-              {entry.employeeIds
-                .map((id) => employees.find((e) => e.id === id)?.name ?? "Inactive employee")
-                .join(", ")}
-            </span>
-          ) : null}
-          {entry.status !== "SCHEDULED" || clashes || entry.syncStatus ? (
-            <span
-              className={entry.syncStatus === "FAILED" || clashes ? "schedule-event-warning" : ""}
-            >
-              {entry.status !== "SCHEDULED"
-                ? entry.status[0] + entry.status.slice(1).toLowerCase().replaceAll("_", " ")
-                : ""}
-              {clashes ? " · Conflict" : ""}
-              {entry.syncStatus ? ` · vWork ${entry.syncStatus.toLowerCase()}` : ""}
-            </span>
-          ) : null}
-        </button>
-        {view === "Day" && canEdit(profile, entry, resource.data?.serviceManagerEntityIds) ? (
-          <button
-            type="button"
-            draggable
-            onDragStart={(event) => {
-              event.stopPropagation();
-              event.dataTransfer.setData("application/x-schedule-resize", entry.id);
-            }}
-            onClick={() => open(entry)}
-            aria-label={`Change duration ${entry.customerName}`}
-            className="schedule-resize"
-          >
-            Change duration ↔
-          </button>
-        ) : null}
-      </div>
-    );
-  }
-  const shownEmployees = employees.filter(
-    (e) =>
-      (e.active || entries.some((s) => s.employeeIds.includes(e.id))) &&
-      (!employeeFilter || e.id === employeeFilter),
+  // Stable callbacks for memoised views; they always run the latest handlers.
+  const handlers = useRef({ create, drop, open });
+  useLayoutEffect(() => {
+    handlers.current = { create, drop, open };
+  });
+  const actions = useMemo<CalendarActions>(
+    () => ({
+      onCreate: (date, employee, start, end) =>
+        handlers.current.create(date, employee, undefined, start, end),
+      onDrop: (event, date, employee, pointer) =>
+        handlers.current.drop(event, date, employee, pointer),
+      onOpen: (entry, anchor) => setPreview({ kind: "entry", entry, anchor }),
+      onOverflow: (list, anchor) => setPreview({ kind: "list", entries: list, anchor }),
+      onDay: (date) => {
+        setDay(date);
+        setView("Day");
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers are read through the ref
+    [],
   );
-  const filterCount = [entityFilter, employeeFilter, type, showCancelled].filter(Boolean).length;
+  const previewRef = useRef(preview);
+  useLayoutEffect(() => {
+    previewRef.current = preview;
+  });
+  const closePreview = useCallback((restoreFocus: boolean) => {
+    const current = previewRef.current;
+    setPreview(null);
+    if (restoreFocus && current?.anchor.isConnected) current.anchor.focus();
+  }, []);
+  function step(direction: number) {
+    setDay((current) => navigateDate(current, view, direction));
+    setPreview(null);
+  }
+  // SCHED-CAL-10: swipe between periods on touch, unless the grid itself scrolls sideways.
+  const swipe = useRef<{ x: number; y: number; scrolls: boolean } | null>(null);
+  function touchStart(event: TouchEvent<HTMLDivElement>) {
+    const touch = event.touches[0];
+    if (!touch || event.touches.length > 1) return;
+    const scroller = (event.target as HTMLElement).closest(".cal-scroll");
+    swipe.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      scrolls: !!scroller && scroller.scrollWidth > scroller.clientWidth + 1,
+    };
+  }
+  function touchEnd(event: TouchEvent<HTMLDivElement>) {
+    const start = swipe.current;
+    swipe.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch || start.scrolls) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+  }
+  const filterCount = [entityFilter, mode !== "all", type, showCancelled].filter(Boolean).length;
   function saved() {
     setSelection(null);
     setPageDirty(false);
@@ -402,115 +532,131 @@ export default function Scheduling({
     setNotice("Schedule updated. Check each operational entry for its separate vWork sync status.");
     return newButton.current;
   }
+  const entitySelect = (label: string) => (
+    <label className="cal-field">
+      <span>{label}</span>
+      <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
+        <option value="">All entities</option>
+        {entities.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.displayName}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const employeeFilter = (
+    <EmployeeFilter
+      people={people}
+      mode={mode}
+      shownIds={shownIds}
+      meAvailable={meAvailable}
+      onChange={(employeeMode, selectedEmployeeIds) =>
+        updatePreferences({ employeeMode, selectedEmployeeIds })
+      }
+    />
+  );
+  const hourOptions = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i).map((hour) => (
+      <option key={hour} value={hour}>
+        {`${String(hour).padStart(2, "0")}:00`}
+      </option>
+    ));
+  const tools = {
+    filtersOpen,
+    filterCount,
+    onFilters: () => setFiltersOpen(!filtersOpen),
+    jobsOpen,
+    onJobs: () => setJobsOpen(!jobsOpen),
+    refreshing: resource.status === "refreshing",
+    onRefresh: refreshAll,
+  };
+  const visibleCount = shownEntries.filter(ctx.isVisible).length;
+  const createButton = (
+    <button
+      ref={newButton}
+      type="button"
+      className={`primary${mobile ? " cal-fab" : ""}`}
+      onClick={() => create(day)}
+    >
+      <span aria-hidden="true">+</span> New schedule
+    </button>
+  );
   return (
     <section className="scheduling-workspace" aria-labelledby="scheduling-heading">
       <PageHeader
         title="Scheduling"
         headingId="scheduling-heading"
         context="Shared commitments across authorised entities · Pacific/Auckland"
-        actions={
-          <button
-            ref={newButton}
-            type="button"
-            className="primary"
-            onClick={() => create(day, employeeFilter || undefined)}
-          >
-            <span aria-hidden="true">+</span> New schedule
-          </button>
-        }
+        actions={mobile ? undefined : createButton}
       />
-      <div className="schedule-toolbar">
-        <div role="group" aria-label="Calendar navigation">
-          <button type="button" onClick={() => setDay(businessDate())}>
-            Today
-          </button>
-          <button
-            type="button"
-            aria-label="Previous"
-            title="Previous period"
-            onClick={() => setDay(navigateDate(day, view, -1))}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            aria-label="Next"
-            title="Next period"
-            onClick={() => setDay(navigateDate(day, view, 1))}
-          >
-            ›
-          </button>
+      <CalendarToolbar
+        day={day}
+        view={view}
+        label={rangeLabel(day, view)}
+        mobile={mobile}
+        onDay={(value) => {
+          setDay(value);
+          setPreview(null);
+        }}
+        onStep={step}
+        onView={(value) => {
+          setView(value);
+          setPreview(null);
+        }}
+        tools={tools}
+      />
+      {mobile ? null : (
+        <div className="cal-filterbar">
+          {entitySelect("Entity")}
+          {employeeFilter}
+          <CalendarTools {...tools} />
         </div>
-        <label className="schedule-date-picker">
-          <span className="visually-hidden">Calendar date</span>
-          <input
-            type="date"
-            value={day}
-            onChange={(e) => e.target.value && setDay(e.target.value)}
-          />
-        </label>
-        <div role="group" aria-label="Calendar view">
-          {(["Day", "Week", "Month"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={view === mode}
-              onClick={() => setView(mode)}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          aria-expanded={filtersOpen}
-          aria-controls="schedule-filters"
-          onClick={() => setFiltersOpen(!filtersOpen)}
-        >
-          Filters{filterCount ? ` (${filterCount})` : ""}
-        </button>
-        <button
-          type="button"
-          aria-expanded={jobsOpen}
-          aria-controls="schedule-jobs"
-          onClick={() => setJobsOpen(!jobsOpen)}
-        >
-          Jobs panel {jobsOpen ? "›" : "‹"}
-        </button>
-        <button type="button" disabled={resource.status === "refreshing"} onClick={refreshAll}>
-          {resource.status === "refreshing" ? "Refreshing…" : "Refresh calendar"}
-        </button>
-      </div>
+      )}
       {filtersOpen ? (
-        <div id="schedule-filters" className="schedule-filters">
-          <label>
-            Entity filter
-            <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
-              <option value="">All entities</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.displayName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Employee filter
-            <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}>
-              <option value="">All employees</option>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Activity filter
+        <div id="schedule-filters" className="schedule-filters cal-filters">
+          {mobile ? (
+            <>
+              {entitySelect("Entity filter")}
+              {employeeFilter}
+            </>
+          ) : null}
+          <label className="cal-field">
+            <span>Activity filter</span>
             <select value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">All activities</option>
               <option value="QUOTING">Quoting appointments</option>
               <option value="OPERATIONAL">Operational jobs</option>
+            </select>
+          </label>
+          <label className="cal-field">
+            <span>Working day starts</span>
+            <select
+              value={preferences.workStartHour}
+              onChange={(e) => {
+                const start = Number(e.target.value);
+                updatePreferences({
+                  workStartHour: start,
+                  workEndHour: Math.max(preferences.workEndHour, start + 1),
+                });
+              }}
+            >
+              {hourOptions(0, 23)}
+            </select>
+          </label>
+          <label className="cal-field">
+            <span>Working day ends</span>
+            <select
+              value={preferences.workEndHour}
+              onChange={(e) => {
+                const end = Number(e.target.value);
+                updatePreferences({
+                  workEndHour: end,
+                  workStartHour: Math.min(preferences.workStartHour, end - 1),
+                });
+              }}
+            >
+              {hourOptions(1, 24)}
             </select>
           </label>
           <label className="schedule-check">
@@ -524,8 +670,7 @@ export default function Scheduling({
           <button
             type="button"
             onClick={() => {
-              setEntityFilter("");
-              setEmployeeFilter("");
+              updatePreferences({ entityId: "", employeeMode: "all", selectedEmployeeIds: [] });
               setType("");
               setCancelled(false);
             }}
@@ -534,27 +679,6 @@ export default function Scheduling({
           </button>
         </div>
       ) : null}
-      <div className="schedule-range">
-        <strong>
-          {view === "Month"
-            ? new Intl.DateTimeFormat("en-NZ", {
-                month: "long",
-                year: "numeric",
-                timeZone: "UTC",
-              }).format(new Date(`${day}T12:00Z`))
-            : view === "Day"
-              ? dateLabel(day)
-              : `${dateLabel(range.from)} – ${dateLabel(addDays(range.to, -1))}`}
-        </strong>
-        <span>
-          {
-            active
-              .filter(visibleType)
-              .filter((e) => !employeeFilter || e.employeeIds.includes(employeeFilter)).length
-          }{" "}
-          commitments{filterCount ? " · Filters applied; other commitments appear as Busy" : ""}
-        </span>
-      </div>
       {notice ? (
         <p role="status" className="schedule-notice">
           {notice}
@@ -568,53 +692,68 @@ export default function Scheduling({
         />
       ) : null}
       <div className={`schedule-layout${jobsOpen ? " with-jobs" : ""}`}>
-        <div className="schedule-calendar-pane" aria-busy={resource.status === "refreshing"}>
+        <div
+          className="schedule-calendar-pane cal-pane"
+          aria-busy={resource.status === "refreshing"}
+          onTouchStart={mobile ? touchStart : undefined}
+          onTouchEnd={mobile ? touchEnd : undefined}
+        >
+          {mobile && (view === "Day" || view === "Team") ? (
+            <DateStrip
+              day={day}
+              onDay={(value) => {
+                setDay(value);
+                setPreview(null);
+              }}
+            />
+          ) : null}
+          <p className="cal-summary">
+            {visibleCount} commitments
+            {entityFilter || type ? " · Filters applied; other commitments appear as Busy" : ""}
+          </p>
+          {resource.status === "loading" && !cachedRoster ? (
+            <div className="cal-skeleton" aria-hidden="true" />
+          ) : null}
           {resource.status === "loading" ? <Loading label="Loading local schedules…" /> : null}
           {resource.error ? (
             <Failure error={resource.error} onRetry={resource.refresh} label="Retry calendar" />
           ) : null}
-          {resource.data?.truncated ? (
+          {data?.truncated ? (
             <p role="alert">
               This range exceeds 2,000 entries. Choose a smaller date range. Conflict checks still
               include all commitments.
             </p>
           ) : null}
-          {resource.data ? (
+          {data || (cachedRoster && !resource.error) ? (
             <ScheduleCalendar
               day={day}
               view={view}
-              from={range.from}
-              employees={shownEmployees}
-              entries={active.filter(
-                (e) => !employeeFilter || e.employeeIds.includes(employeeFilter),
-              )}
-              renderEntry={eventButton}
-              onCreate={(date, employee, start) => create(date, employee, undefined, 8, start)}
-              onDrop={(event, date, employee, start) => drop(event, date, employee, 8, start)}
-              onDay={(date) => {
-                setDay(date);
-                setView("Day");
-              }}
+              people={shownPeople}
+              entries={shownEntries}
+              ctx={ctx}
+              actions={actions}
+              workStartHour={preferences.workStartHour}
+              workEndHour={preferences.workEndHour}
+              mobile={mobile}
+              allowDrag={allowDrag}
             />
           ) : null}
-          <div className="schedule-legend">
-            <span className="quoting">Quoting appointment</span>
-            <span className="operational">Operational job</span>
-            <span className="busy">Other commitment</span>
-          </div>
-          <p className="supporting schedule-help">
-            Select an empty slot to schedule. Empty slots mean no recorded commitment, not confirmed
-            availability. Select a card to view or change it; dragging opens the same form for
-            confirmation.
-          </p>
-          {view === "Day" ? (
-            <p className="supporting schedule-help">
-              Keyboard: use Up/Down arrows to choose an hour, Home/End for the start/end of day, and
-              Enter to schedule.
+          <details className="schedule-sync-help cal-help">
+            <summary>Calendar help and vWork synchronisation</summary>
+            <ul className="schedule-legend">
+              <li className="quoting">Q · Quoting appointment</li>
+              <li className="operational">J · Operational job</li>
+              <li className="busy">Busy · Commitment hidden by a filter</li>
+            </ul>
+            <p>
+              Select an empty slot to schedule, or drag across slots to choose a duration. Empty
+              slots mean no recorded commitment, not confirmed availability. Select a card for its
+              details; dragging or resizing opens the schedule form for confirmation.
             </p>
-          ) : null}
-          <details className="schedule-sync-help">
-            <summary>vWork synchronisation information</summary>
+            <p>
+              Keyboard: use the arrow keys to move between time slots and days, Home/End for the
+              start or end of the day, and Enter to schedule.
+            </p>
             <p>
               Operational allocation is saved locally. Independent work periods require a verified
               vWork mapping; failed entries have not been sent. Open an entry for its sync status
@@ -649,7 +788,7 @@ export default function Scheduling({
               queue
               entities={entities}
               revision={queueRevision}
-              onChoose={(job) => create(day, employeeFilter || undefined, job)}
+              onChoose={(job) => create(day, undefined, job)}
             />
             <ScheduleRequestQueue
               key={`requests-${profile.subject}-${profile.role}-${accessKey}-${entityFilter}`}
@@ -659,6 +798,7 @@ export default function Scheduling({
               onAccessDenied={onAccessDenied}
               onChoose={(request) => {
                 requestDrop.current?.abort();
+                setPreview(null);
                 setSelection({
                   id: crypto.randomUUID(),
                   day: addDays(businessDate(), 1),
@@ -673,8 +813,29 @@ export default function Scheduling({
           </aside>
         ) : null}
       </div>
+      {mobile ? createButton : null}
+      {preview ? (
+        <EventPreview
+          preview={preview}
+          ctx={ctx}
+          sheet={mobile}
+          canEdit={(entry) => canEdit(profile, entry, serviceManagerEntityIds)}
+          onDetails={(entry) => {
+            // The form returns focus to the card that opened the preview.
+            if (preview.anchor.isConnected) preview.anchor.focus();
+            open(entry);
+          }}
+          onAddPeriod={(entry) => {
+            if (preview.anchor.isConnected) preview.anchor.focus();
+            setPreview(null);
+            addPeriod(entry);
+          }}
+          onPick={(entry) => setPreview({ kind: "entry", entry, anchor: preview.anchor })}
+          onClose={closePreview}
+        />
+      ) : null}
       {/* A visit booked from a request waits for the staff list, so the default employee is selected. */}
-      {selection && (!selection.booking || resource.data) ? (
+      {selection && (!selection.booking || data) ? (
         <ScheduleForm
           key={selection.id}
           api={api}
@@ -690,9 +851,16 @@ export default function Scheduling({
           onAccessDenied={onAccessDenied}
           onDirty={setPageDirty}
           onOpenJob={onOpenJob}
-          serviceManagerEntityIds={resource.data?.serviceManagerEntityIds}
+          serviceManagerEntityIds={serviceManagerEntityIds}
         />
       ) : null}
     </section>
   );
+}
+
+/** Auckland offsets are whole hours, so snapping the instant also snaps local time to 15 minutes. */
+function snap(ms: number, mode: "floor" | "round"): string {
+  return new Date(
+    (mode === "floor" ? Math.floor(ms / QUARTER) : Math.round(ms / QUARTER)) * QUARTER,
+  ).toISOString();
 }

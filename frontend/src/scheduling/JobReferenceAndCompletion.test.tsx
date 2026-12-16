@@ -63,8 +63,15 @@ async function open(entry: ScheduleEntry) {
       onOpenJob={onOpenJob}
     />,
   );
-  const table = await screen.findByRole("table", { name: "Weekly employee commitments" });
+  await screen.findByRole("region", { name: "Work week schedule" });
+  fireEvent.click(screen.getByRole("button", { name: "Day" }));
+  const table = await screen.findByRole("region", { name: "Day schedule" });
   return { table, onOpenJob };
+}
+/** SCHED-CAL-09: a card opens its preview; Open details opens the schedule form. */
+function openDetails(card: HTMLElement) {
+  fireEvent.click(card);
+  fireEvent.click(screen.getByRole("button", { name: "Open details" }));
 }
 
 describe("DEF-008 vWork jobs are named by their third-party ID", () => {
@@ -72,7 +79,7 @@ describe("DEF-008 vWork jobs are named by their third-party ID", () => {
     const { table, onOpenJob } = await open(period({}));
     const event = within(table).getByRole("button", { name: /Job · QU-0048 · Duct repair/ });
     expect(event).not.toHaveTextContent("53573969");
-    fireEvent.click(event);
+    openDetails(event);
     const editor = screen.getByRole("dialog");
     expect(within(editor).queryByText(/53573969/)).not.toBeInTheDocument();
     fireEvent.click(within(editor).getByRole("button", { name: "Open vWork job QU-0048" }));
@@ -81,7 +88,7 @@ describe("DEF-008 vWork jobs are named by their third-party ID", () => {
 
   it("falls back to the vWork job ID when there is no third-party ID", async () => {
     const { table } = await open(period({ jobReference: null }));
-    fireEvent.click(within(table).getByRole("button", { name: /Job · 53573969 · Duct repair/ }));
+    openDetails(within(table).getByRole("button", { name: /Job · 53573969 · Duct repair/ }));
     expect(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Open vWork job 53573969" }),
     ).toBeInTheDocument();
@@ -127,7 +134,7 @@ describe("DEF-009 a work period whose vWork job is completed", () => {
     const event = within(table).getByRole("button", { name: /Job · QU-0048/ });
     expect(event).toHaveTextContent("Completed");
     expect(event).toHaveAttribute("draggable", "false");
-    fireEvent.click(event);
+    openDetails(event);
     const editor = screen.getByRole("dialog");
     expect(
       within(editor).getByText(/read-only for your role or this terminal record/),
