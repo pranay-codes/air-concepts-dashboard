@@ -64,14 +64,14 @@
   font-size: 1.125rem;
   margin-bottom: 8px;
 }
-.schedule-queue label {
+:is(.schedule-queue, .schedule-work-sheet) label {
   display: flex;
   flex-direction: column;
   gap: 4px;
   font-size: var(--font-small);
   margin-bottom: 12px;
 }
-.schedule-queue p {
+:is(.schedule-queue, .schedule-work-sheet) p {
   font-size: var(--font-small);
 }
 .schedule-search ul {
@@ -84,7 +84,7 @@
 .schedule-search button {
   text-align: left;
 }
-.schedule-queue .schedule-search button {
+:is(.schedule-queue, .schedule-work-sheet) .schedule-search button {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -94,17 +94,17 @@
   padding: 12px;
   font-size: var(--font-small);
 }
-.schedule-queue .schedule-search button span,
-.schedule-queue small {
+:is(.schedule-queue, .schedule-work-sheet) .schedule-search button span,
+:is(.schedule-queue, .schedule-work-sheet) small {
   color: var(--secondary);
 }
-.schedule-queue .schedule-search button span {
+:is(.schedule-queue, .schedule-work-sheet) .schedule-search button span {
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.schedule-queue .schedule-actions button {
+:is(.schedule-queue, .schedule-work-sheet) .schedule-actions button {
   width: auto;
   font-size: 13px;
   padding: 4px 8px;
@@ -143,4 +143,15 @@
     position: static;
     max-height: 340px;
   }
+}
+
+.schedule-work-sheet {
+  position: fixed;
+  bottom: 0;
+  width: 100%;
+  max-height: min(85dvh, 48rem);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.schedule-work-sheet > button {
+  justify-self: end;
 }

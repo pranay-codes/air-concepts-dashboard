@@ -278,13 +278,13 @@ export function ServiceRequestDetail({
                     />
                   ))
               : null}
-            {!closed && capabilities.link ? (
+            {!closed ? (
               <>
                 <button type="button" className="primary" onClick={book}>
                   Book assessment visit
                 </button>
                 <button type="button" onClick={() => setDialog("link")}>
-                  Link a record
+                  {capabilities.link ? "Link a record" : "Link an appointment"}
                 </button>
               </>
             ) : null}
@@ -419,6 +419,7 @@ export function ServiceRequestDetail({
         <LinkRecordDialog
           api={api}
           request={detail}
+          appointmentsOnly={!capabilities.link}
           onClose={() => setDialog(null)}
           onLinked={() => done("Record linked.")}
           onAccessDenied={onAccessDenied}

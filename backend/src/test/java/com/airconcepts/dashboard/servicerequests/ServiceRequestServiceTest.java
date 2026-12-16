@@ -68,6 +68,15 @@ class ServiceRequestServiceTest {
     assertThatThrownBy(call).isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.status()).isEqualTo(status));
   }
 
+  @Test void srFr06_standardUserMaySearchAppointmentsButNotQuotesOrJobs() {
+    service.choices(standard, entity, ServiceRequestRecordType.APPOINTMENT, "");
+    verify(repo).choices(eq(entity), eq(ServiceRequestRecordType.APPOINTMENT), anyString(), anyInt());
+    assertThatThrownBy(() -> service.choices(standard, entity, ServiceRequestRecordType.QUOTE, ""))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.choices(standard, entity, ServiceRequestRecordType.JOB, ""))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
   @Test void srFr01_srFr03_srFr04_createTakesTheNextReferenceAndTheServiceManager() {
     when(repo.find(id)).thenReturn(Optional.empty(), Optional.of(row("NEW", 0)));
     when(repo.nextReference(entity)).thenReturn("SR-0001");
@@ -197,6 +206,15 @@ class ServiceRequestServiceTest {
     verify(repo).setLink(ServiceRequestRecordType.QUOTE, entity, quote, id);
     verify(repo).setLink(ServiceRequestRecordType.JOB, entity, job, id);
     verify(refresher).refresh(List.of(id));
+  }
+
+  @Test void srFr06_standardUserMayLinkSameEntityAppointment() {
+    existing("NEW", 0);
+    when(repo.bump(id, 0)).thenReturn(1);
+    var visit = UUID.randomUUID();
+    record(ServiceRequestRecordType.APPOINTMENT, visit, entity, null, null, null, null);
+    service.link(standard, id, new ServiceRequestLinkAction(0, ServiceRequestRecordType.APPOINTMENT, visit));
+    verify(repo).setLink(ServiceRequestRecordType.APPOINTMENT, entity, visit, id);
   }
 
   @Test void srFr07_linkingAnAssessmentVisitBringsItsQuote() {

@@ -24,7 +24,7 @@ public class ServiceRequestScheduleHooks implements ScheduleRequestHooks {
   public void requireLinkable(CurrentUser user, UUID entity, UUID request) {
     var row = repo.find(request).filter(r -> r.entityId().equals(entity))
         .orElseThrow(() -> new ApiFailure(HttpStatus.NOT_FOUND, "RECORD_UNAVAILABLE", "Service request unavailable."));
-    ServiceRequestPolicy.edit(user, repo.isServiceManager(entity, ServiceRequestService.actor(user)));
+    ServiceRequestPolicy.view(user);
     if (row.closed()) {
       throw new ApiFailure(HttpStatus.CONFLICT, "SERVICE_REQUEST_CLOSED",
           "This request is closed. Reopen it before scheduling a visit.");

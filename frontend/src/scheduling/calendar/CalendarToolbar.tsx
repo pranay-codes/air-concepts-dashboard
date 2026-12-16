@@ -119,7 +119,7 @@ export function CalendarTools({
         Filters{filterCount ? ` (${filterCount})` : ""}
       </button>
       <button type="button" aria-expanded={jobsOpen} aria-controls="schedule-jobs" onClick={onJobs}>
-        Jobs panel {jobsOpen ? "›" : "‹"}
+        Unscheduled work {jobsOpen ? "›" : "‹"}
       </button>
       <button
         type="button"

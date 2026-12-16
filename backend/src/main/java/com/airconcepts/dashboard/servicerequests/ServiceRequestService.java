@@ -101,10 +101,15 @@ public class ServiceRequestService {
     return new ServiceRequestTimeline(items.stream().limit(TIMELINE_LIMIT).toList(), items.size() > TIMELINE_LIMIT);
   }
 
+  private void linkPermission(CurrentUser user, UUID entity, ServiceRequestRecordType type) {
+    if (type == ServiceRequestRecordType.APPOINTMENT) ServiceRequestPolicy.view(user);
+    else ServiceRequestPolicy.edit(user, serviceManager(user, entity));
+  }
+
   @Transactional(readOnly = true)
   public ServiceRequestChoices choices(CurrentUser user, UUID entity, ServiceRequestRecordType type, String search) {
     entities.get(user, entity);
-    ServiceRequestPolicy.edit(user, serviceManager(user, entity));
+    linkPermission(user, entity, type);
     String term = text(search);
     if (term.length() > 100) throw invalid("Search with 100 characters or fewer.");
     var found = repo.choices(entity, type, term, CHOICE_LIMIT + 1);
@@ -270,7 +275,7 @@ public class ServiceRequestService {
   @Transactional
   public ServiceRequestDetail link(CurrentUser user, UUID id, ServiceRequestLinkAction body) {
     var row = require(user, id);
-    ServiceRequestPolicy.edit(user, serviceManager(user, row.entityId()));
+    linkPermission(user, row.entityId(), body.type());
     open(row);
     repo.lockScheduling();
     var target = target(row, body.type(), body.recordId());

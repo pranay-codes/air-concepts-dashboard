@@ -266,7 +266,7 @@ describe("SCHED-CAL-09 commitment preview", () => {
 it("FR-06 collapses the jobs panel without losing the calendar", async () => {
   workspace();
   await screen.findByRole("heading", { name: "Unscheduled jobs" });
-  fireEvent.click(screen.getByRole("button", { name: /Jobs panel/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Unscheduled work/ }));
   expect(screen.queryByRole("heading", { name: "Unscheduled jobs" })).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Work week schedule" })).toBeInTheDocument();
 });
@@ -304,4 +304,27 @@ it("DEF-001 dropping an unscheduled request opens a linked assessment at the cho
   });
   expect(await screen.findByText(/For service request SR-/)).toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: "Alex Example" })).toBeChecked();
+});
+
+it("SR-FR-12 opens and closes unscheduled work in a mobile sheet", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  try {
+    workspace();
+    const button = screen.getByRole("button", { name: /Unscheduled work/ });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    button.focus();
+    fireEvent.click(button);
+    const sheet = screen.getByRole("dialog", { name: "Unscheduled work" });
+    expect(within(sheet).getByText("Unscheduled service requests")).toBeInTheDocument();
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Unscheduled work" })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  } finally {
+    window.matchMedia = original;
+  }
 });
