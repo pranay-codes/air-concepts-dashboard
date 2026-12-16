@@ -93,8 +93,19 @@
 |---|---|---|
 | AC-02, AC-13 | calendarModel.test.ts "SCHED-CAL-02 …" | unit |
 | AC-03 | employeeColours.test.ts | unit |
-| AC-04, AC-06 | calendarPreferences.test.ts, EmployeeFilter.test.tsx | unit/component |
+| AC-04, AC-06 | calendarPreferences.test.ts; Scheduling.test.tsx "SCHED-CAL-04 …" | unit/component |
 | AC-05, AC-08 | calendarLayout.test.ts | unit |
 | AC-02, AC-07, AC-09, AC-12 | Scheduling.test.tsx | component |
-| AC-11 | AgendaList.test.tsx | component |
+| AC-11 | Scheduling.test.tsx "SCHED-CAL-11 …" | component |
 | AC-09, AC-10, AC-12, AC-14, AC-15 | e2e/scheduling.spec.ts, e2e/scheduling-calendar.spec.ts | e2e (Chromium) |
+
+Screenshots: `docs/ui/scheduling-calendar/before-*.png` (main) and `after-*.png` (this branch), captured with
+`SCHEDULING_SHOTS=<label> SCHEDULING_VIEWS=1 npx playwright test e2e/scheduling-screenshots.spec.ts`.
+
+## Known limitations
+- Colours are unique for up to 12 employees in view; beyond that, colours repeat and initials tell them apart.
+- In Week and Work week, the autumn repeated hour shares its wall-clock rows; Day and Team show both occurrences.
+- Working hours, the view and the employee filter are per-user preferences stored in this browser, not on the server.
+- Agenda omits commitments hidden by a filter rather than showing a Busy row.
+- Touch behaviour (swipe, bottom sheet, no drag) is verified in Chromium device emulation only; no real-device test.
+- Drag, resize and drag-to-select still confirm through the schedule form; there is no one-step save.
