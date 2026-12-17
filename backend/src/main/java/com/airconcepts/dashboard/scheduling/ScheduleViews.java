@@ -50,6 +50,16 @@ public final class ScheduleViews {
           startsAt,endsAt,employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,
           null,jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef,jobReference);
     }
+    /** Remove linked module identifiers when their underlying records are not accessible. */
+    public ScheduleEntry forModules(boolean quotes, boolean requests, boolean jobs) {
+      return new ScheduleEntry(id,entityId,entityName,kind,jobs ? jobId : null,
+          jobs ? externalJobId : null,customerName,contactDetails,siteAddress,description,notes,
+          startsAt,endsAt,employeeIds,responsibleId,status,quotes ? quoteItemId : null,syncStatus,syncError,
+          lastSyncedAt,jobs ? externalRef : null,version,quotes ? quoteNumber : null,quotes ? xeroQuoteId : null,
+          jobs ? jobStatus : null,quotes ? xeroContactId : null,quotes ? xeroContactName : null,requests ? serviceRequestId : null,
+          requests ? serviceRequestReference : null,requests ? outcome : null,requests ? findings : null,
+          requests && chargeable,jobs ? vworkTemplateRef : null,jobs ? jobReference : null);
+    }
   }
   public record ScheduleConflict(UUID entryId, UUID employeeId, String employeeName, String activity,
       Instant startsAt, Instant endsAt, int version) {}

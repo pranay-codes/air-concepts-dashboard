@@ -12,6 +12,7 @@ import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { EntitySelector } from "./EntitySelector";
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
+import type { EffectiveModule } from "../settings/permissionContracts";
 
 const Settings = lazy(() => import("../settings/Settings"));
 const Scheduling = lazy(() => import("../scheduling/Scheduling"));
@@ -99,14 +100,46 @@ function remembered(profile: Profile, entities: Entity[]): string | null {
   }
   return entities[0]?.id ?? null;
 }
-export function Workspace({
+export function Workspace(props: Props) {
+  const load = useCallback(
+    (signal: AbortSignal) => props.api.effectiveModules(signal),
+    [props.api],
+  );
+  const resource = useResource(`permissions:${props.profile.subject}`, load);
+  useEffect(() => {
+    const refresh = () => resource.revalidate();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [resource.revalidate]);
+  if (!resource.data && resource.status === "error")
+    return <Failure error={resource.error} onRetry={resource.refresh} />;
+  if (!resource.data) return <Loading label="Loading permissions…" />;
+  if (!resource.data.some((module) => module.level !== "NO_ACCESS"))
+    return (
+      <main>
+        <Notice tone="warning">
+          You do not have access to any dashboard pages. Ask a Director to update your permissions.
+        </Notice>
+        <button type="button" onClick={props.onSignOut}>
+          Sign out
+        </button>
+      </main>
+    );
+  return <WorkspaceContent {...props} modules={resource.data} />;
+}
+function WorkspaceContent({
   api,
   profile,
   entities,
   onSignOut,
   onAccessDenied,
   onEntitiesChanged,
-}: Props) {
+  modules,
+}: Props & { modules: EffectiveModule[] }) {
   const [choice, setChoice] = useState(() => ({
     subject: profile.subject,
     id: remembered(profile, entities),
@@ -131,16 +164,26 @@ export function Workspace({
   const mobile = useMediaQuery("(width < 48rem)");
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const permitted = destinations.filter(([key]) =>
-    key === "overview" || key === "settings"
-      ? profile.role === "DIRECTOR"
-      : key === "forecast"
-        ? profile.role !== "STANDARD_USER"
-        : key === "requests"
-          ? Boolean(api.serviceRequests)
-          : true,
+  const moduleFor: Record<Route, string> = {
+    overview: "overview",
+    mywork: "mywork",
+    requests: "requests",
+    invoices: "invoices",
+    jobs: "quotes",
+    vworkjobs: "vwork_jobs",
+    forecast: "forecast",
+    scheduling: "scheduling",
+    settings: "settings",
+  };
+  const permitted = destinations.filter(
+    ([key]) =>
+      modules.some((module) => module.id === moduleFor[key] && module.level !== "NO_ACCESS") &&
+      (key !== "requests" || Boolean(api.serviceRequests)) &&
+      (key !== "settings" || profile.role === "DIRECTOR"),
   );
-  const route = permitted.some(([key]) => key === location.route) ? location.route : "mywork";
+  const route = permitted.some(([key]) => key === location.route)
+    ? location.route
+    : (permitted[0]?.[0] ?? "mywork");
   const unavailable = Boolean(
     location.entityId &&
     (location.entityId !== "__all__" || location.id) &&

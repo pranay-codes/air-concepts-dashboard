@@ -31,6 +31,9 @@ function isModule(value: unknown): value is PermissionModule {
 function isEffective(value: unknown): value is EffectiveModule {
   return isRecord(value) && isPermissionLevel(value.level) && isModule(value);
 }
+export function isEffectiveModules(value: unknown): value is EffectiveModule[] {
+  return Array.isArray(value) && value.every(isEffective);
+}
 export function isPermissionMatrix(value: unknown): value is PermissionMatrix {
   return (
     isRecord(value) &&

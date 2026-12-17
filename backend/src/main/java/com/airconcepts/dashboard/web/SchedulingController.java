@@ -3,6 +3,7 @@ package com.airconcepts.dashboard.web;
 import com.airconcepts.dashboard.scheduling.*;
 import static com.airconcepts.dashboard.scheduling.ScheduleViews.*;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -19,11 +20,12 @@ import org.springframework.web.bind.annotation.*;
 public class SchedulingController {
   private final CurrentUserResolver users; private final ScheduleService service; private final VworkSchedulePush push;
   private final com.airconcepts.dashboard.vwork.VworkConnectionService vwork;
-  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork) {
-    this.users=users; this.service=service; this.push=push; this.vwork=vwork;
+  private final ModulePermissionService permissions;
+  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork,ModulePermissionService permissions) {
+    this.users=users; this.service=service; this.push=push; this.vwork=vwork; this.permissions=permissions;
   }
   /** DEF-004: a Standard User is never given the Xero quote ID. */
-  private static ScheduleEntry view(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) { return entry==null?null:entry.forRole(user.role()); }
+  private ScheduleEntry view(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) { return entry==null?null:entry.forRole(user.role()).forModules(permissions.effective(user,"quotes").allowsRead(),permissions.effective(user,"requests").allowsRead(),permissions.effective(user,"vwork_jobs").allowsRead()); }
   /** DEF-006: after the save has committed, send the job's first work period to vWork, then return the entry's current state. */
   private ScheduleEntry pushed(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) {
     if (entry==null || !"OPERATIONAL".equals(entry.kind())) return view(user,entry);
@@ -35,9 +37,9 @@ public class SchedulingController {
   @GetMapping @Operation(operationId="getScheduleCalendar",summary="Read the local unified calendar; Auckland date boundaries, maximum 42 days")
   public ResponseEntity<ScheduleCalendar> calendar(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate from,@RequestParam LocalDate to) { var user=current(jwt); var c=service.calendar(user,from,to); return ok(new ScheduleCalendar(c.entries().stream().map(e->view(user,e)).toList(),c.employees(),c.truncated(),c.serviceManagerEntityIds())); }
   @GetMapping("/choices") @Operation(operationId="getScheduleChoices",summary="Search local active jobs or same-entity quotes, 50 per page")
-  public ResponseEntity<ScheduleChoices> choices(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) UUID entityId,@RequestParam String type,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="1") int page) { return ok(service.choices(current(jwt),entityId,type,search,page)); }
+  public ResponseEntity<ScheduleChoices> choices(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) UUID entityId,@RequestParam String type,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="1") int page) { var user=current(jwt); permissions.require(user,"quotes",false); permissions.require(user,"vwork_jobs",false); return ok(service.choices(user,entityId,type,search,page)); }
   @GetMapping("/preparation-tasks") @Operation(operationId="getQuotePreparationTasks",summary="Read the current user's outstanding quote preparation tasks for My Work")
-  public ResponseEntity<List<PreparationTask>> tasks(@AuthenticationPrincipal Jwt jwt) { return ok(service.tasks(current(jwt))); }
+  public ResponseEntity<List<PreparationTask>> tasks(@AuthenticationPrincipal Jwt jwt) { var user=current(jwt); permissions.require(user,"quotes",false); permissions.require(user,"requests",false); return ok(service.tasks(user)); }
   @GetMapping("/assigned") @Operation(operationId="getAssignedScheduleEntries",summary="Read the open appointments and work periods assigned to the current user for My Work")
   public ResponseEntity<List<ScheduleEntry>> assigned(@AuthenticationPrincipal Jwt jwt) { var user=current(jwt); return ok(service.assigned(user).stream().map(e->view(user,e)).toList()); }
   @GetMapping("/{id}") @Operation(operationId="getScheduleEntry",summary="Read a local schedule entry")
