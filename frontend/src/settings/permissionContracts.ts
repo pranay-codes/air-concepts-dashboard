@@ -69,18 +69,6 @@ export const isLocked = (user: PermissionUser) => user.role === "DIRECTOR" || !u
 export function currentLevel(user: PermissionUser, moduleId: string): PermissionLevel {
   return user.modules.find((entry) => entry.id === moduleId)?.level ?? "NO_ACCESS";
 }
-/** Modules in first-seen group order, so categories keep the server's order. */
-export function groupModules<T extends { group: string }>(
-  modules: T[],
-): { group: string; items: T[] }[] {
-  const groups: { group: string; items: T[] }[] = [];
-  for (const module of modules) {
-    const found = groups.find((entry) => entry.group === module.group);
-    if (found) found.items.push(module);
-    else groups.push({ group: module.group, items: [module] });
-  }
-  return groups;
-}
 /**
  * Bulk change for one user over the given modules. Locked users yield nothing, and only
  * permissions that actually differ are returned, each carrying the previous level the server checks.

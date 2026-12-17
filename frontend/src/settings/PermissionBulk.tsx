@@ -15,7 +15,7 @@ export type BulkRequest = {
   from: Record<string, PermissionLevel>;
 };
 
-/** "Set all" or "Set category" control: pick a level, then confirm the affected permissions. */
+/** "Set all" control: pick a level, then confirm the affected permissions. */
 export function BulkSetter({
   label,
   onPick,
@@ -33,7 +33,7 @@ export function BulkSetter({
         if (value) onPick(value);
       }}
     >
-      <option value="">{label.startsWith("Set all") ? "Set all…" : "Set…"}</option>
+      <option value="">Set all…</option>
       {levelOrder.map((level) => (
         <option key={level} value={level}>
           {levelMeta[level].label}

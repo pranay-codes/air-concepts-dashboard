@@ -1,9 +1,7 @@
-import { Fragment } from "react";
 import { LockedBadge, PermissionBadge } from "./PermissionBadge";
 import { BulkSetter } from "./PermissionBulk";
 import {
   currentLevel,
-  groupModules,
   isLocked,
   pendingKey,
   type PermissionChange,
@@ -18,12 +16,7 @@ export type ViewProps = {
   pending: Map<string, PermissionChange>;
   disabled: boolean;
   onSet(user: PermissionUser, moduleId: string, level: PermissionLevel): void;
-  onBulk(
-    user: PermissionUser,
-    group: string | null,
-    moduleIds: string[],
-    level: PermissionLevel,
-  ): void;
+  onBulk(user: PermissionUser, moduleIds: string[], level: PermissionLevel): void;
 };
 const roleText = (role: string) =>
   role
@@ -56,7 +49,6 @@ function Cell({
 }
 
 export function MatrixView(props: ViewProps) {
-  const groups = groupModules(props.modules);
   return (
     <div className="permissions-scroll" role="region" aria-label="Permission matrix" tabIndex={0}>
       <table className="permissions-table">
@@ -77,7 +69,6 @@ export function MatrixView(props: ViewProps) {
                     onPick={(level) =>
                       props.onBulk(
                         user,
-                        null,
                         props.modules.map((m) => m.id),
                         level,
                       )
@@ -89,39 +80,15 @@ export function MatrixView(props: ViewProps) {
           </tr>
         </thead>
         <tbody>
-          {groups.map(({ group, items }) => (
-            <Fragment key={group}>
-              <tr className="perm-group">
-                <th scope="rowgroup">{group}</th>
-                {props.users.map((user) => (
-                  <td key={user.id}>
-                    {!isLocked(user) && (
-                      <BulkSetter
-                        label={`Set ${group} permissions for ${user.displayName}`}
-                        onPick={(level) =>
-                          props.onBulk(
-                            user,
-                            group,
-                            items.map((m) => m.id),
-                            level,
-                          )
-                        }
-                      />
-                    )}
-                  </td>
-                ))}
-              </tr>
-              {items.map((module) => (
-                <tr key={module.id}>
-                  <th scope="row">{module.label}</th>
-                  {props.users.map((user) => (
-                    <td key={user.id}>
-                      <Cell user={user} module={module} props={props} />
-                    </td>
-                  ))}
-                </tr>
+          {props.modules.map((module) => (
+            <tr key={module.id}>
+              <th scope="row">{module.label}</th>
+              {props.users.map((user) => (
+                <td key={user.id}>
+                  <Cell user={user} module={module} props={props} />
+                </td>
               ))}
-            </Fragment>
+            </tr>
           ))}
         </tbody>
       </table>
@@ -165,7 +132,6 @@ export function UserView({
             onPick={(level) =>
               props.onBulk(
                 user,
-                null,
                 props.modules.map((m) => m.id),
                 level,
               )
@@ -173,34 +139,14 @@ export function UserView({
           />
         )}
       </div>
-      {groupModules(props.modules).map(({ group, items }) => (
-        <section key={group} className="perm-category" aria-label={group}>
-          <h3>
-            {group}
-            {!isLocked(user) && (
-              <BulkSetter
-                label={`Set ${group} permissions for ${user.displayName}`}
-                onPick={(level) =>
-                  props.onBulk(
-                    user,
-                    group,
-                    items.map((m) => m.id),
-                    level,
-                  )
-                }
-              />
-            )}
-          </h3>
-          <ul>
-            {items.map((module) => (
-              <li key={module.id}>
-                <span>{module.label}</span>
-                <Cell user={user} module={module} props={props} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <ul className="perm-list" aria-label="Module permissions">
+        {props.modules.map((module) => (
+          <li key={module.id}>
+            <span>{module.label}</span>
+            <Cell user={user} module={module} props={props} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
