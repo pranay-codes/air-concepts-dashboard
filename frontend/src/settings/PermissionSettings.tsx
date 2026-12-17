@@ -123,7 +123,8 @@ export function PermissionSettings({ api, onDirty }: Props) {
     <section aria-labelledby="permissions-title" className="permissions">
       <h2 id="permissions-title">Permissions</h2>
       <p className="perm-intro">
-        Directors always have full access. Changes apply to each user across entities.
+        Directors always have full access, and everyone can use My Work. Scheduling is Read Only
+        unless changed. Changes apply to each user across entities.
       </p>
       <div className="permissions-toolbar" role="search" aria-label="Filter permissions">
         <input

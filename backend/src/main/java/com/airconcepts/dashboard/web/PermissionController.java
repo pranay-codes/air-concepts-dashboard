@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,7 +30,7 @@ public class PermissionController {
   }
 
   private List<EffectiveModule> modules(CurrentUser user) {
-    return ModulePermissionService.MODULES.stream().map(module -> new EffectiveModule(
+    return Stream.concat(Stream.of(ModulePermissionService.MY_WORK), ModulePermissionService.MODULES.stream()).map(module -> new EffectiveModule(
         module.id(), module.label(), module.group(), permissions.effective(user, module.id()))).toList();
   }
 
