@@ -19,5 +19,25 @@ export function testApi(
       ? result
       : new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json" } });
   });
-  return { api: new DashboardApi(new ApiClient("", auth, fetcher)), fetcher };
+  const api = new DashboardApi(new ApiClient("", auth, fetcher));
+  // Existing workflow fixtures have an explicit full grant unless a permission test overrides it.
+  vi.spyOn(api, "effectiveModules").mockResolvedValue(
+    [
+      "overview",
+      "mywork",
+      "requests",
+      "invoices",
+      "quotes",
+      "vwork_jobs",
+      "forecast",
+      "scheduling",
+      "settings",
+    ].map((id) => ({
+      id,
+      label: id,
+      group: "Test",
+      level: "READ_WRITE" as const,
+    })),
+  );
+  return { api, fetcher };
 }

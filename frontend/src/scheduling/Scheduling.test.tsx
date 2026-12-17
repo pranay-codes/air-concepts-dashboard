@@ -48,6 +48,7 @@ function workspace(
   entries: ScheduleEntry[] = [],
   employees: ScheduleEmployee[] = [ALEX],
   role: Role = "DIRECTOR",
+  readOnly = false,
 ) {
   const api = {
     scheduleCalendar: vi.fn().mockResolvedValue({ entries, employees, truncated: false }),
@@ -55,6 +56,7 @@ function workspace(
   };
   const view = render(
     <Scheduling
+      readOnly={readOnly}
       api={api as unknown as DashboardApi}
       profile={{ subject: "me", role, displayName: "Alex" }}
       entities={[
@@ -68,6 +70,12 @@ function workspace(
   );
   return { api, ...view };
 }
+it("DEF-087 read-only scheduling hides creation and unscheduled work controls", async () => {
+  workspace([visit()], [ALEX], "STANDARD_USER", true);
+  await screen.findByRole("region", { name: "Work week schedule" });
+  expect(screen.queryByRole("button", { name: /new schedule/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /unscheduled work/i })).not.toBeInTheDocument();
+});
 const chooseView = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("SCHED-CAL-02 calendar views", () => {

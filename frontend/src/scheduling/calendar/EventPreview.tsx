@@ -20,6 +20,7 @@ export function EventPreview({
   onAddPeriod,
   onPick,
   onClose,
+  readOnly = false,
 }: {
   preview: PreviewState;
   ctx: CardContext;
@@ -29,6 +30,7 @@ export function EventPreview({
   onAddPeriod(entry: ScheduleEntry): void;
   onPick(entry: ScheduleEntry): void;
   onClose(restoreFocus: boolean): void;
+  readOnly?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -127,7 +129,7 @@ export function EventPreview({
             ))}
           </ul>
         ) : null}
-        {entry ? (
+        {entry && !readOnly ? (
           <div className="cal-preview-actions">
             <button type="button" className="primary" onClick={() => onDetails(entry)}>
               Open details

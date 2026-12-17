@@ -11,7 +11,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 class ForecastAdjustmentServiceTest {
   private final ForecastAdjustmentRepository repository=mock(ForecastAdjustmentRepository.class);
-  private final ForecastAdjustmentService service=new ForecastAdjustmentService(repository,new ForecastAccess(mock(EntityService.class)));
+  private final ForecastAdjustmentService service=new ForecastAdjustmentService(repository,ForecastAccessFixtures.roleBased(mock(EntityService.class)));
   private final CurrentUser user=new CurrentUser(UUID.randomUUID().toString(),Role.DIRECTOR);
   private final UUID entity=UUID.randomUUID(),id=UUID.randomUUID();
   @Test void frUc04_15_exclusionReasonRequired(){

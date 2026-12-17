@@ -28,6 +28,20 @@ function backend(
     const url = new URL(String(input), "https://api.test");
     if (url.pathname.endsWith("/me"))
       return readProfile(new Headers(init?.headers).get("Authorization"));
+    if (url.pathname.endsWith("/permissions/modules"))
+      return jsonResponse(
+        [
+          "mywork",
+          "requests",
+          "invoices",
+          "quotes",
+          "vwork_jobs",
+          "forecast",
+          "scheduling",
+          "settings",
+        ].map((id) => ({ id, label: id, group: "Test", level: "READ_WRITE" })),
+        200,
+      );
     if (url.pathname.endsWith("/entities")) return jsonResponse(entities, 200);
     if (url.pathname.endsWith("/xero"))
       return jsonResponse(

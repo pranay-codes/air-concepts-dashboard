@@ -77,6 +77,7 @@ export default function Scheduling({
   onRecordChange,
   booking,
   onBookingShown,
+  readOnly = false,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -90,6 +91,7 @@ export default function Scheduling({
   /** A service request that asked to book its assessment visit. */
   booking?: RequestBooking | null;
   onBookingShown?(): void;
+  readOnly?: boolean;
 }) {
   const mobile = useMediaQuery(MOBILE);
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -242,7 +244,7 @@ export default function Scheduling({
   );
   // Conflicts are computed from every loaded commitment, before any filter (FR-01, AC-02).
   const conflicts = useMemo(() => conflictingEntryIds(entries), [entries]);
-  const allowDrag = !coarse;
+  const allowDrag = !coarse && !readOnly;
   const ctx = useMemo<CardContext>(
     () => ({
       people: peopleById,
@@ -477,9 +479,9 @@ export default function Scheduling({
   const actions = useMemo<CalendarActions>(
     () => ({
       onCreate: (date, employee, start, end) =>
-        handlers.current.create(date, employee, undefined, start, end),
+        !readOnly && handlers.current.create(date, employee, undefined, start, end),
       onDrop: (event, date, employee, pointer) =>
-        handlers.current.drop(event, date, employee, pointer),
+        !readOnly && handlers.current.drop(event, date, employee, pointer),
       onOpen: (entry, anchor) => setPreview({ kind: "entry", entry, anchor }),
       onOverflow: (list, anchor) => setPreview({ kind: "list", entries: list, anchor }),
       onDay: (date) => {
@@ -488,7 +490,7 @@ export default function Scheduling({
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers are read through the ref
-    [],
+    [readOnly],
   );
   const previewRef = useRef(preview);
   useLayoutEffect(() => {
@@ -571,6 +573,7 @@ export default function Scheduling({
     onJobs: () => setJobsOpen(!jobsOpen),
     refreshing: resource.status === "refreshing",
     onRefresh: refreshAll,
+    hideJobs: readOnly,
   };
   const visibleCount = shownEntries.filter(ctx.isVisible).length;
   const createButton = (
@@ -640,7 +643,7 @@ export default function Scheduling({
         title="Scheduling"
         headingId="scheduling-heading"
         context="Shared commitments across authorised entities · Pacific/Auckland"
-        actions={mobile ? undefined : createButton}
+        actions={mobile || readOnly ? undefined : createButton}
       />
       <CalendarToolbar
         day={day}
@@ -813,14 +816,14 @@ export default function Scheduling({
             </p>
           </details>
         </div>
-        {jobsOpen && !mobile ? (
+        {jobsOpen && !mobile && !readOnly ? (
           <aside className="schedule-queue" aria-labelledby="schedule-queue-heading">
             <h2 id="schedule-queue-heading">Unscheduled work</h2>
             {queueContents}
           </aside>
         ) : null}
       </div>
-      {jobsOpen && mobile ? (
+      {jobsOpen && mobile && !readOnly ? (
         <Modal
           title="Unscheduled work"
           className="schedule-work-sheet"
@@ -832,13 +835,14 @@ export default function Scheduling({
           {queueContents}
         </Modal>
       ) : null}
-      {mobile ? createButton : null}
+      {mobile && !readOnly ? createButton : null}
       {preview ? (
         <EventPreview
           preview={preview}
           ctx={ctx}
           sheet={mobile}
-          canEdit={(entry) => canEdit(profile, entry, serviceManagerEntityIds)}
+          canEdit={(entry) => !readOnly && canEdit(profile, entry, serviceManagerEntityIds)}
+          readOnly={readOnly}
           onDetails={(entry) => {
             // The form returns focus to the card that opened the preview.
             if (preview.anchor.isConnected) preview.anchor.focus();
@@ -854,7 +858,7 @@ export default function Scheduling({
         />
       ) : null}
       {/* A visit booked from a request waits for the staff list, so the default employee is selected. */}
-      {selection && (!selection.booking || data) ? (
+      {!readOnly && selection && (!selection.booking || data) ? (
         <ScheduleForm
           key={selection.id}
           api={api}

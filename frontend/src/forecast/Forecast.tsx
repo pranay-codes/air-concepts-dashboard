@@ -22,10 +22,9 @@ interface Props {
   combined: boolean;
   onDirty(dirty: boolean): void;
   onAccessDenied(): void;
+  readOnly?: boolean;
 }
 export default function Forecast(props: Props) {
-  if (props.profile.role === "STANDARD_USER")
-    return <Notice>Forecast access is restricted to Director and Financial Admin.</Notice>;
   if (props.combined) return <Notice>Select an entity to view its forecast.</Notice>;
   if (!props.entity)
     return <Notice>No entities are available. Ask a Director to configure an entity.</Notice>;
@@ -169,43 +168,50 @@ function EntityForecast(props: Props & { entity: Entity }) {
         ))}
       </div>
       <div id="forecast-section-panel" role="tabpanel" aria-labelledby={tabId(tab)}>
-        {tab === "Forecast" ? (
-          <div className="forecast-view">
-            {resource.status === "loading" ? <Loading label="Loading forecast…" /> : null}
-            {resource.data ? (
-              <ForecastGrid
-                api={api}
-                entityId={entity.id}
-                subject={props.profile.subject}
-                revision={revision}
-                onAccessDenied={onAccessDenied}
-                onChanged={changed}
-                startMonth={gridStart}
-                onStartMonthChange={setGridStart}
-              />
-            ) : null}
-          </div>
-        ) : null}
-        {tab === "Xero items" ? (
-          <XeroItems key={loadedYear} {...context} revision={revision} />
-        ) : null}
-        {tab === "Manual items" ? (
-          <AssumptionLines
-            key={`${loadedYear}:manual`}
-            {...context}
-            kind="manual"
-            revision={revision}
-          />
-        ) : null}
-        {tab === "Staffing" ? (
-          <AssumptionLines
-            key={`${loadedYear}:staffing`}
-            {...context}
-            kind="staffing"
-            revision={revision}
-          />
-        ) : null}
-        {tab === "History" ? <History {...context} revision={revision} /> : null}
+        {props.readOnly && <p>View only</p>}
+        <fieldset
+          disabled={props.readOnly && tab !== "Forecast"}
+          style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+        >
+          {tab === "Forecast" ? (
+            <div className="forecast-view">
+              {resource.status === "loading" ? <Loading label="Loading forecast…" /> : null}
+              {resource.data ? (
+                <ForecastGrid
+                  readOnly={props.readOnly}
+                  api={api}
+                  entityId={entity.id}
+                  subject={props.profile.subject}
+                  revision={revision}
+                  onAccessDenied={onAccessDenied}
+                  onChanged={changed}
+                  startMonth={gridStart}
+                  onStartMonthChange={setGridStart}
+                />
+              ) : null}
+            </div>
+          ) : null}
+          {tab === "Xero items" ? (
+            <XeroItems key={loadedYear} {...context} revision={revision} />
+          ) : null}
+          {tab === "Manual items" ? (
+            <AssumptionLines
+              key={`${loadedYear}:manual`}
+              {...context}
+              kind="manual"
+              revision={revision}
+            />
+          ) : null}
+          {tab === "Staffing" ? (
+            <AssumptionLines
+              key={`${loadedYear}:staffing`}
+              {...context}
+              kind="staffing"
+              revision={revision}
+            />
+          ) : null}
+          {tab === "History" ? <History {...context} revision={revision} /> : null}
+        </fieldset>
       </div>
     </div>
   );

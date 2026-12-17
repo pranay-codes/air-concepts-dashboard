@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class ForecastPeriodServiceTest {
   private final ForecastAssumptionRepository repository=mock(ForecastAssumptionRepository.class);
   private final EntityService entities=mock(EntityService.class);
-  private final ForecastAccess access=new ForecastAccess(entities);
+  private final ForecastAccess access=ForecastAccessFixtures.roleBased(entities);
   private final ForecastPeriodService service=new ForecastPeriodService(repository,access,new ForecastCalendar(4,Clock.fixed(Instant.parse("2026-11-10T00:00:00Z"),ZoneOffset.UTC)));
   private final UUID entity=UUID.randomUUID();
   private final CurrentUser user=new CurrentUser(UUID.randomUUID().toString(),Role.FINANCIAL_ADMIN);

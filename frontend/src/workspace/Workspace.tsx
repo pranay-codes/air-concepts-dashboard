@@ -106,15 +106,16 @@ export function Workspace(props: Props) {
     [props.api],
   );
   const resource = useResource(`permissions:${props.profile.subject}`, load);
+  const revalidatePermissions = resource.revalidate;
   useEffect(() => {
-    const refresh = () => resource.revalidate();
+    const refresh = () => revalidatePermissions();
     window.addEventListener("focus", refresh);
     const timer = window.setInterval(refresh, 30000);
     return () => {
       window.removeEventListener("focus", refresh);
       window.clearInterval(timer);
     };
-  }, [resource.revalidate]);
+  }, [revalidatePermissions]);
   if (!resource.data && resource.status === "error")
     return <Failure error={resource.error} onRetry={resource.refresh} />;
   if (!resource.data) return <Loading label="Loading permissions…" />;
@@ -222,17 +223,21 @@ function WorkspaceContent({
     (activeChoice === "__all__" &&
       (route === "mywork" ||
         route === "requests" ||
-        (route === "forecast" && profile.role !== "STANDARD_USER") ||
+        route === "forecast" ||
         (route === "overview" && profile.role === "DIRECTOR")));
   const selected = aggregate
     ? undefined
     : (entities.find((entity) => entity.id === activeChoice) ?? entities[0]);
   const entityId = selected?.id;
+  const settingsPermission =
+    modules.find((module) => module.id === "settings")?.level ?? "NO_ACCESS";
+  const canSeeConnections = settingsPermission !== "NO_ACCESS";
+  const canSync = settingsPermission === "READ_WRITE";
   const sync = useWorkflowSync({
     api,
     profile,
     entities,
-    inView: aggregate ? entities : selected ? [selected] : [],
+    inView: canSync ? (aggregate ? entities : selected ? [selected] : []) : [],
     onAccessDenied,
   });
   // Pages reload when a sync finishes, but never underneath unsaved changes.
@@ -253,7 +258,7 @@ function WorkspaceContent({
   const connection = useResource(
     `${profile.subject}:${entityId ?? "none"}`,
     loadConnection,
-    Boolean(entityId),
+    Boolean(entityId && canSeeConnections),
   );
   useRevalidateOn(sync.revisions, entityId ?? null, connection.revalidate);
   useEffect(() => {
@@ -505,7 +510,7 @@ function WorkspaceContent({
                 currentRoute === "mywork" ||
                 currentRoute === "requests" ||
                 currentRoute === "overview" ||
-                (currentRoute === "forecast" && profile.role !== "STANDARD_USER")
+                currentRoute === "forecast"
               }
               onSelect={(id) => {
                 if (dirty && !window.confirm("Discard unsaved changes before switching entity?"))
@@ -517,7 +522,7 @@ function WorkspaceContent({
           )}
           <div
             className="connection-info"
-            hidden={aggregate}
+            hidden={aggregate || !canSeeConnections}
             aria-label="Selected entity Xero connection"
           >
             {connection.status === "loading" ? <p role="status">Checking connection…</p> : null}
@@ -569,7 +574,7 @@ function WorkspaceContent({
               </details>
             ) : null}
           </div>
-          <SyncWorkflowsControl sync={sync} />
+          {canSync && <SyncWorkflowsControl sync={sync} />}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>
@@ -608,6 +613,9 @@ function WorkspaceContent({
               ) : currentRoute === "scheduling" ? (
                 <Suspense fallback={<Loading label="Opening scheduling…" />}>
                   <Scheduling
+                    readOnly={
+                      modules.find((module) => module.id === "scheduling")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${entities.map((e) => e.id).join(",")}`}
                     api={api}
                     profile={profile}
@@ -675,6 +683,9 @@ function WorkspaceContent({
               ) : currentRoute === "forecast" ? (
                 <Suspense fallback={<Loading label="Opening Forecast…" />}>
                   <Forecast
+                    readOnly={
+                      modules.find((module) => module.id === "forecast")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${aggregate ? "all" : selected?.id}:${choice.generation}`}
                     api={api}
                     profile={profile}

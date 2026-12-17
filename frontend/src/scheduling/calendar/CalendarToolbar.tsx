@@ -97,6 +97,7 @@ type ToolsProps = {
   onJobs(): void;
   refreshing: boolean;
   onRefresh(): void;
+  hideJobs?: boolean;
 };
 
 export function CalendarTools({
@@ -107,6 +108,7 @@ export function CalendarTools({
   onJobs,
   refreshing,
   onRefresh,
+  hideJobs,
 }: ToolsProps) {
   return (
     <div className="cal-tools">
@@ -118,9 +120,16 @@ export function CalendarTools({
       >
         Filters{filterCount ? ` (${filterCount})` : ""}
       </button>
-      <button type="button" aria-expanded={jobsOpen} aria-controls="schedule-jobs" onClick={onJobs}>
-        Unscheduled work {jobsOpen ? "›" : "‹"}
-      </button>
+      {!hideJobs && (
+        <button
+          type="button"
+          aria-expanded={jobsOpen}
+          aria-controls="schedule-jobs"
+          onClick={onJobs}
+        >
+          Unscheduled work {jobsOpen ? "›" : "‹"}
+        </button>
+      )}
       <button
         type="button"
         className="cal-icon-button"

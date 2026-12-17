@@ -11,7 +11,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 class ManualItemServiceTest {
   private final ForecastAssumptionRepository repository=mock(ForecastAssumptionRepository.class);
-  private final ManualItemService service=new ManualItemService(repository,new ForecastAccess(mock(EntityService.class)));
+  private final ManualItemService service=new ManualItemService(repository,ForecastAccessFixtures.roleBased(mock(EntityService.class)));
   private final UUID entity=UUID.randomUUID();
   private final CurrentUser user=new CurrentUser(UUID.randomUUID().toString(),Role.FINANCIAL_ADMIN);
   @Test void frUc04_03_validationMatrix() {
