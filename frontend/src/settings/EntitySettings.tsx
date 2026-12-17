@@ -194,6 +194,7 @@ function EntityCard({
   const connected = connection?.status === "CONNECTED";
   const reconnect =
     connection?.status === "NEEDS_RECONNECTION" || connection?.quoteAccess === "RECONNECT_REQUIRED";
+  const hasLinkedConnection = connected || reconnect;
   const verifiedOn = connectedDate(connection?.lastConfirmedAt);
   return (
     <article className="card entity-card">
@@ -259,17 +260,21 @@ function EntityCard({
         </>
       ) : null}
       <div className="action-row">
-        {connection && (!connected || reconnect) ? (
+        {connection ? (
           <button
             type="button"
-            className="primary"
+            className={connected && !reconnect ? undefined : "primary"}
             onClick={() =>
               onConnect(
-                reconnect ? (connection.organisationName ?? "the linked organisation") : undefined,
+                hasLinkedConnection
+                  ? (connection.organisationName ?? "the linked organisation")
+                  : undefined,
               )
             }
           >
-            {reconnect ? `Reconnect ${entity.displayName}` : `Connect ${entity.displayName}`}
+            {hasLinkedConnection
+              ? `Reconnect ${entity.displayName}`
+              : `Connect ${entity.displayName}`}
           </button>
         ) : null}
         <button type="button" onClick={onRename}>
