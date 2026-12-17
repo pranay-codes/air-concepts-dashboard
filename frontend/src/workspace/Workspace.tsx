@@ -742,6 +742,12 @@ function WorkspaceContent({
               ) : currentRoute === "vworkjobs" && selected ? (
                 <Suspense fallback={<Loading label="Opening vWork jobs…" />}>
                   <VworkJobs
+                    canReadQuotes={modules.some(
+                      (module) => module.id === "quotes" && module.level !== "NO_ACCESS",
+                    )}
+                    invoiceAccess={
+                      modules.find((module) => module.id === "invoices")?.level ?? "NO_ACCESS"
+                    }
                     readOnly={
                       modules.find((module) => module.id === "vwork_jobs")?.level !== "READ_WRITE"
                     }

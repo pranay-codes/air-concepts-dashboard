@@ -35,10 +35,13 @@ public final class VworkJobViews {
       String vworkStatus, String workerName, Instant scheduledStart, Instant completedAt, boolean deleted, Quote quote,
       Invoice invoice, String invoicingStatus, String nextAction, String reviewReason, String noInvoiceReason, StaffRef owner,
       boolean historic, Note note, Instant syncedAt, int version, String vworkUrl) {
-    public Job withoutQuote() {
+    public Job withoutQuote() { return forModules(false, true); }
+    public Job forModules(boolean quotes, boolean invoices) {
       return new Job(id, entityId, entityName, reference, customerName, description, vworkStatus, workerName,
-          scheduledStart, completedAt, deleted, null, invoice, invoicingStatus, nextAction, reviewReason,
-          noInvoiceReason, owner, historic, note, syncedAt, version, vworkUrl);
+          scheduledStart, completedAt, deleted, quotes ? quote : null, invoices ? invoice : null,
+          invoices ? invoicingStatus : "RESTRICTED", invoices ? nextAction : null, invoices ? reviewReason : null,
+          invoices ? noInvoiceReason : null, invoices ? owner : null, historic, invoices ? note : null,
+          syncedAt, version, vworkUrl);
     }
   }
 

@@ -103,6 +103,8 @@ export function VworkJobPanel({
   onOpenInvoice,
   onOpenQuote,
   readOnly = false,
+  invoiceReadOnly = false,
+  canReadQuotes = true,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -115,9 +117,12 @@ export function VworkJobPanel({
   onOpenInvoice?(invoiceId: string): void;
   onOpenQuote?(workItemId: string): void;
   readOnly?: boolean;
+  invoiceReadOnly?: boolean;
+  canReadQuotes?: boolean;
 }) {
-  const canManage =
+  const canManageJobs =
     !readOnly && (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
+  const canManage = canManageJobs && !invoiceReadOnly;
   const scope = `${profile.subject}:${entityId}:${jobId}`;
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -207,7 +212,8 @@ export function VworkJobPanel({
   const canMark = canManage && completed && status !== "INVOICED" && status !== "NO_INVOICE_NEEDED";
   const canLink = canManage && completed && !job.invoice && status !== "NO_INVOICE_NEEDED";
   const busy = action.busy;
-  const statusLabel = invoicingLabels[status] ?? status;
+  const statusLabel =
+    job.invoicingStatus === "RESTRICTED" ? "Not available" : (invoicingLabels[status] ?? status);
 
   // Invoicing still open for this job: offer both actions, disabled with a reason while a prerequisite is pending.
   const showCreate =
@@ -227,7 +233,7 @@ export function VworkJobPanel({
     value === null ? undefined : `vj-reason-${reasons.indexOf(value)}`;
   const sticky = showCreate && canCreate;
 
-  const showLinkQuote = canManage && !job.quote && !job.deleted;
+  const showLinkQuote = canManageJobs && canReadQuotes && !job.quote && !job.deleted;
   const showUnlink = canManage && Boolean(job.invoice) && status !== "INVOICED";
   const showNoInvoice =
     canManage &&
