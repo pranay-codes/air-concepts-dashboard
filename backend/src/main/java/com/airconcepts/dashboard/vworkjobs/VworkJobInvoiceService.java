@@ -2,6 +2,7 @@ package com.airconcepts.dashboard.vworkjobs;
 
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.workitems.WorkItemRepository;
@@ -60,11 +61,12 @@ public class VworkJobInvoiceService {
   private final JobSheetRepository sheets;
   private final TransactionTemplate tx;
   private final Clock clock;
+  private final ModulePermissionService permissions;
   public VworkJobInvoiceService(VworkJobRepository repository, VworkJobOperationRepository operations, WorkItemRepository staff,
       InvoiceGateway gateway, XeroConnectionService xero, XeroQuoteClient quotes, XeroContactClient contacts,
-      CompletedJobWorkflow workflow, VworkJobNoteService notes, JobSheetRepository sheets, TransactionTemplate tx, Clock clock) {
+      CompletedJobWorkflow workflow, VworkJobNoteService notes, JobSheetRepository sheets, TransactionTemplate tx, Clock clock, ModulePermissionService permissions) {
     this.repository = repository; this.operations = operations; this.staff = staff; this.gateway = gateway; this.xero = xero;
-    this.quotes = quotes; this.contacts = contacts; this.workflow = workflow; this.notes = notes; this.sheets = sheets; this.tx = tx; this.clock = clock;
+    this.quotes = quotes; this.contacts = contacts; this.workflow = workflow; this.notes = notes; this.sheets = sheets; this.tx = tx; this.clock = clock; this.permissions = permissions;
   }
 
   public List<ContactOption> contacts(CurrentUser user, UUID entity, String term) {
@@ -81,6 +83,7 @@ public class VworkJobInvoiceService {
     requireFinance(user);
     var job = loadEligible(entity, jobId);
     var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
+    if (quote != null) permissions.require(user, "quotes", false);
     if (quote == null && billing == null) return new Review(jobId, "BILLING", true, null, job.customerName(),
         CompletedJobWorkflow.searchKey(job), null, null, null, null);
     var prepared = prepare(xero.authorisedAccess(user, entity), job, quote, billing);
@@ -96,6 +99,7 @@ public class VworkJobInvoiceService {
     if (fingerprint == null || !fingerprint.matches("[0-9a-f]{64}")) throw changed();
     var job = loadEligible(entity, jobId);
     var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
+    if (quote != null) permissions.require(user, "quotes", false);
     var prepared = prepare(xero.authorisedAccess(user, entity), job, quote, billing);
     if (job.version() != version || !prepared.draft().fingerprint().equals(fingerprint)) throw changed();
     XeroScopes.require(prepared.access().grantedScopes(), XeroScopes.INVOICES_WRITE);

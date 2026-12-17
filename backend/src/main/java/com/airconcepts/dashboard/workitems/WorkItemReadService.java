@@ -65,7 +65,18 @@ public class WorkItemReadService {
       OperationState.Result outcome, Instant requestedAt, boolean allowLookup, boolean allowRetry) {}
   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
   public record Detail(Summary summary, String notes, String closingNote, VworkPanel vwork,
-      Links links, List<EventView> events, List<OperationView> operations, Set<WorkItemAction> allowedActions) {}
+      Links links, List<EventView> events, List<OperationView> operations, Set<WorkItemAction> allowedActions) {
+    public Detail forModules(boolean jobs, boolean jobsWrite, boolean requests, boolean invoices) {
+      var visibleLinks = links == null ? null : new Links(links.xeroQuoteUrl(),
+          invoices ? links.xeroInvoiceUrl() : null, jobs ? links.vworkJobUrl() : null);
+      var visibleActions = allowedActions.stream()
+          .filter(action -> action != WorkItemAction.CREATE_JOB || jobsWrite)
+          .collect(java.util.stream.Collectors.toUnmodifiableSet());
+      // Event payloads and operation results can contain free-form job and invoice data.
+      return new Detail(summary.forModules(jobs, requests), notes, closingNote, jobs ? vwork : null,
+          visibleLinks, jobs && invoices ? events : List.of(), jobs ? operations : List.of(), visibleActions);
+    }
+  }
   private record Loaded(Detail detail, boolean blockingOperation, boolean jobOperation, UUID serviceManagerId) {}
 
   private final JdbcTemplate jdbc;
