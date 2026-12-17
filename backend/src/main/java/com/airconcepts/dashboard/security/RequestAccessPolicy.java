@@ -36,6 +36,12 @@ public final class RequestAccessPolicy {
   /** Additional grants for operations that cross module boundaries. */
   public static Requirement crossModule(String method, String path) {
     if (method == null || path == null || !RequestRoutes.contains(method, path)) return null;
+    if (method.equals("POST") && (path.matches("/api/v1/entities/[^/]+/vwork-jobs/mark-invoiced")
+        || path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/(no-invoice-needed|reopen-invoicing)")))
+      return new Requirement("invoices", true);
+    if (method.equals("POST") && (path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/refresh")
+        || path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/notes/[^/]+/retry")))
+      return new Requirement("invoices", false);
     if (path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/quote-link") && method.equals("POST"))
       return new Requirement("quotes", false);
     if (path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/(invoice|job-sheet|job-sheet/retry)") && method.equals("POST"))

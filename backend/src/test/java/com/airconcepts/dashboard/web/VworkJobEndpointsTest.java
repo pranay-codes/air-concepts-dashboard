@@ -219,4 +219,18 @@ class VworkJobEndpointsTest {
         .content("{\"jobIds\":[\"1\"]}")).andExpect(status().isForbidden());
     verifyNoInteractions(queries, actions, invoices, marking);
   }
+  @Test void def087_jobInvoicingActionsRequireInvoicePermission() throws Exception {
+    as(Role.FINANCIAL_ADMIN);
+    when(explicitModuleGrants.effective(any(), eq("invoices")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_ONLY);
+    mvc.perform(post(base() + "/mark-invoiced").header("Authorization", auth())
+        .contentType(MediaType.APPLICATION_JSON).content("{\"jobIds\":[\"55\"]}"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(marking);
+    when(explicitModuleGrants.effective(any(), eq("invoices")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    mvc.perform(post(base() + "/55/refresh").header("Authorization", auth()))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(actions);
+  }
 }

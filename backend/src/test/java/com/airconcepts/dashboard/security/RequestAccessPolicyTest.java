@@ -40,6 +40,10 @@ class RequestAccessPolicyTest {
     assertEquals(new RequestAccessPolicy.Requirement("quotes", false), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/quote-link"));
     assertEquals(new RequestAccessPolicy.Requirement("vwork_jobs", true), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/work-items/q/vwork-job"));
     assertEquals(new RequestAccessPolicy.Requirement("quotes", false), RequestAccessPolicy.crossModule("POST", "/api/v1/scheduling/a/quote"));
+    assertEquals(new RequestAccessPolicy.Requirement("invoices", true), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/mark-invoiced"));
+    assertEquals(new RequestAccessPolicy.Requirement("invoices", true), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/no-invoice-needed"));
+    assertEquals(new RequestAccessPolicy.Requirement("invoices", true), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/reopen-invoicing"));
+    assertEquals(new RequestAccessPolicy.Requirement("invoices", false), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/refresh"));
     assertNull(RequestAccessPolicy.crossModule("GET", "/api/v1/scheduling"));
   }
 }

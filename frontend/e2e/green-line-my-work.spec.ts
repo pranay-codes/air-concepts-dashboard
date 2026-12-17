@@ -50,7 +50,9 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("DEF-087 revoking My Work clears the currently displayed protected screen", async ({ page }) => {
+test("DEF-087 revoking My Work clears the currently displayed protected screen", async ({
+  page,
+}) => {
   const state = await greenLane(page, "STANDARD_USER");
   await signIn(page, "mywork");
   await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toBeVisible();
@@ -59,5 +61,7 @@ test("DEF-087 revoking My Work clears the currently displayed protected screen",
   myWork.level = "NO_ACCESS";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("button", { name: "Follow Up Quote Q-A" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByText("My Work")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }).getByText("My Work"),
+  ).toHaveCount(0);
 });
