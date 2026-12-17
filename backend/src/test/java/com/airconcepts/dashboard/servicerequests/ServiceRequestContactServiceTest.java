@@ -39,10 +39,8 @@ class ServiceRequestContactServiceTest {
   final TenantAccess access = new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic",
       Set.of("accounting.contacts", "accounting.contacts.read"));
 
-  ServiceRequestContactService service(boolean enabled) {
-    var settings = new XeroSettings("client", "secret", "https://api.example.invalid/api/v1/xero/callback",
-        "https://app.example.invalid/settings", false, false, enabled);
-    return new ServiceRequestContactService(repo, operations, entities, connections, contacts, writer, cache, settings,
+  ServiceRequestContactService service() {
+    return new ServiceRequestContactService(repo, operations, entities, connections, contacts, writer, cache,
         new TransactionTemplate(mock(PlatformTransactionManager.class)), Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
@@ -69,22 +67,16 @@ class ServiceRequestContactServiceTest {
   }
 
   ServiceRequestContactResult create(boolean confirmNew) {
-    return service(true).create(finance, id, new ServiceRequestContactCreate(2, confirmNew));
+    return service().create(finance, id, new ServiceRequestContactCreate(2, confirmNew));
   }
 
   static void failsWithCode(String code, ThrowingCallable call) {
     assertThatThrownBy(call).isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.code()).isEqualTo(code));
   }
 
-  @Test void srFr27_withTheFlagOffNothingIsSentToXero() {
-    failsWithCode("XERO_CONTACT_CREATE_DISABLED",
-        () -> service(false).create(finance, id, new ServiceRequestContactCreate(2, true)));
-    verifyNoInteractions(connections, contacts, writer, operations);
-  }
-
   @Test void srFr27_aStandardUserCannotCreate() {
     var standard = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
-    assertThatThrownBy(() -> service(true).create(standard, id, new ServiceRequestContactCreate(2, true)))
+    assertThatThrownBy(() -> service().create(standard, id, new ServiceRequestContactCreate(2, true)))
         .isInstanceOf(AccessDeniedException.class);
     verifyNoInteractions(connections, writer);
   }
@@ -190,5 +182,123 @@ class ServiceRequestContactServiceTest {
     assertThat(result.outcome()).isEqualTo(ServiceRequestContactOutcome.LINKED_EXISTING);
     assertThat(result.contactId()).isEqualTo(created);
     verifyNoInteractions(connections, writer);
+  }
+
+  // ---- DEF-095: automatic find-or-create after a request is created
+
+  ServiceRequestContactResult resolve() { return service().resolveOnCreate(finance, id); }
+
+  static XeroContactClient.Contact existing(String name, String email, String phone) {
+    return new XeroContactClient.Contact(UUID.randomUUID(), name, null, null, email, null,
+        phone == null ? null : List.of(new XeroContactClient.Phone("DEFAULT", phone, null, null)), null);
+  }
+
+  @Test void def095_aNewCustomerIsCreatedInXeroAndLinked() {
+    var result = resolve();
+    assertThat(result.outcome()).isEqualTo(ServiceRequestContactOutcome.CREATED);
+    assertThat(result.contactId()).isEqualTo(created);
+    var order = inOrder(contacts, operations, writer, repo);
+    order.verify(contacts).search(access, "Kiwi Cafe");
+    order.verify(operations).reserve(any(), eq(entity), eq(id), eq(tenant), any(), eq(1), any(), eq(NOW));
+    order.verify(writer).create(eq(access), argThat(c -> c.name().equals("Kiwi Cafe") && c.email().equals("jo@example.invalid")), any());
+    order.verify(repo).linkContact(id, created, tenant);
+  }
+
+  @Test void def095_anExistingContactWithTheSameDetailsIsLinkedNotDuplicated() {
+    var match = existing("KIWI CAFE", "Jo@Example.invalid", "+64 21 000 000");
+    when(contacts.search(access, "Kiwi Cafe")).thenReturn(List.of(match));
+    when(contacts.detail(access, match.id())).thenReturn(match);
+    var result = resolve();
+    assertThat(result.outcome()).isEqualTo(ServiceRequestContactOutcome.LINKED_EXISTING);
+    assertThat(result.contactId()).isEqualTo(match.id());
+    verify(repo).linkContact(id, match.id(), tenant);
+    verifyNoInteractions(writer);
+    verify(operations, never()).reserve(any(), any(), any(), any(), any(), anyInt(), any(), any());
+  }
+
+  @Test void def095_theSameNameWithDifferentDetailsIsLeftForTheUserToChoose() {
+    var match = existing("Kiwi Cafe", "other@example.invalid", "09 111 1111");
+    when(contacts.search(access, "Kiwi Cafe")).thenReturn(List.of(match));
+    when(contacts.detail(access, match.id())).thenReturn(match);
+    var result = resolve();
+    assertThat(result.outcome()).isEqualTo(ServiceRequestContactOutcome.MATCHES_FOUND);
+    assertThat(result.matches()).extracting(ServiceRequestContactMatch::id).containsExactly(match.id());
+    verifyNoInteractions(writer);
+    verify(repo, never()).linkContact(any(), any(), any());
+  }
+
+  @Test void def095_severalContactsWithTheSameNameAreNeverGuessed() {
+    var first = existing("Kiwi Cafe", "jo@example.invalid", null);
+    var second = existing("kiwi cafe", "jo@example.invalid", null);
+    when(contacts.search(access, "Kiwi Cafe")).thenReturn(List.of(first, second));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.MATCHES_FOUND);
+    verifyNoInteractions(writer);
+    verify(repo, never()).linkContact(any(), any(), any());
+  }
+
+  @Test void def095_aSimilarButDifferentNameDoesNotBlockCreatingTheContact() {
+    when(contacts.search(access, "Kiwi Cafe")).thenReturn(List.of(found("Kiwi Cafe Albany")));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.CREATED);
+  }
+
+  @Test void def095_aXeroTimeoutIsReportedNotRaisedAndLeavesTheOutcomeUnknown() {
+    when(writer.create(eq(access), any(), any())).thenThrow(new ProviderFailure("XERO_UNAVAILABLE", "No reply.", 0));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.UNAVAILABLE);
+    verify(operations).unknown(any(), eq("XERO_UNAVAILABLE"), isNull());
+    verify(repo, never()).linkContact(any(), any(), any());
+  }
+
+  @Test void def095_aRejectionIsReportedNotRaised() {
+    when(writer.create(eq(access), any(), any())).thenThrow(new XeroContactWriteClient.Rejected());
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.UNAVAILABLE);
+    verify(operations).fail(any(), eq("XERO_REJECTED"), eq(400), eq(NOW));
+  }
+
+  @Test void def095_aSearchFailureIsReportedAndNothingIsWritten() {
+    when(contacts.search(access, "Kiwi Cafe")).thenThrow(new ProviderFailure("XERO_UNAVAILABLE", "No reply.", 0));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.UNAVAILABLE);
+    verifyNoInteractions(writer);
+  }
+
+  @Test void def095_aConnectionWithoutContactAccessIsReportedNotRaised() {
+    when(connections.authorisedAccess(finance, entity)).thenReturn(
+        new TenantAccess(entity, tenant, access.grantId(), "synthetic", Set.of("accounting.contacts.read")));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.UNAVAILABLE);
+    verifyNoInteractions(writer);
+  }
+
+  @Test void def095_anEntityWithoutAXeroConnectionIsReportedNotRaised() {
+    when(connections.authorisedAccess(finance, entity)).thenThrow(new ApiFailure(
+        org.springframework.http.HttpStatus.CONFLICT, "XERO_NOT_CONNECTED", "Connect Xero."));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.UNAVAILABLE);
+    verifyNoInteractions(contacts, writer);
+  }
+
+  @Test void def095_anAlreadyLinkedRequestIsNotTouched() {
+    stored(created);
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.LINKED_EXISTING);
+    verifyNoInteractions(connections, contacts, writer);
+  }
+
+  @Test void def095_aStandardUserCannotTriggerAXeroWrite() {
+    var standard = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
+    assertThatThrownBy(() -> service().resolveOnCreate(standard, id)).isInstanceOf(AccessDeniedException.class);
+    verifyNoInteractions(connections, contacts, writer);
+  }
+
+  @Test void def095_aRecentUnknownAttemptIsNotRepeatedAutomatically() {
+    when(operations.active(id)).thenReturn(Optional.of(new ServiceRequestOperationRepository.Operation(
+        UUID.randomUUID(), "UNKNOWN", 1, NOW.minusSeconds(60))));
+    assertThat(resolve().outcome()).isEqualTo(ServiceRequestContactOutcome.UNAVAILABLE);
+    verifyNoInteractions(writer);
+  }
+
+  @Test void def095_theDetailsComparisonIgnoresCaseSpacingAndCountryCodes() {
+    var entered = new XeroContactWriteClient.NewContact("Kiwi Cafe", "jo@example.invalid", "021 000 000", null);
+    assertThat(ServiceRequestContactService.sameDetails(existing("Kiwi Cafe", "JO@example.invalid", "+6421000000"), entered)).isTrue();
+    assertThat(ServiceRequestContactService.sameDetails(existing("Kiwi Cafe", "jo@example.invalid", "09 999 9999"), entered)).isFalse();
+    assertThat(ServiceRequestContactService.sameDetails(existing("Kiwi Cafe", null, "021 000 000"), entered)).isFalse();
+    assertThat(ServiceRequestContactService.sameDetails(existing("Kiwi Cafe", null, null),
+        new XeroContactWriteClient.NewContact("Kiwi Cafe", null, null, null))).isTrue();
   }
 }

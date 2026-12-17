@@ -316,8 +316,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the customer in Xero, on demand and only when enabled */
+        /** Create the customer in Xero on demand, searching Xero first */
         post: operations["createServiceRequestXeroContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{id}/xero-contact/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** After creating a request, link the matching Xero contact or create it; a Xero problem is reported, not raised */
+        post: operations["resolveServiceRequestXeroContact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2045,7 +2062,6 @@ export interface components {
             /** Format: int32 */
             overdueWorkingDays?: number;
             xeroShortCode?: string;
-            contactCreationEnabled?: boolean;
             canCreate?: boolean;
             canManage?: boolean;
             staff?: components["schemas"]["ServiceRequestPerson"][];
@@ -2372,7 +2388,7 @@ export interface components {
         };
         ServiceRequestContactResult: {
             /** @enum {string} */
-            outcome?: "CREATED" | "LINKED_EXISTING" | "MATCHES_FOUND";
+            outcome?: "CREATED" | "LINKED_EXISTING" | "MATCHES_FOUND" | "UNAVAILABLE";
             matches?: components["schemas"]["ServiceRequestContactMatch"][];
             /** Format: uuid */
             contactId?: string;
@@ -4414,6 +4430,28 @@ export interface operations {
                 "application/json": components["schemas"]["ServiceRequestContactCreate"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestContactResult"];
+                };
+            };
+        };
+    };
+    resolveServiceRequestXeroContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

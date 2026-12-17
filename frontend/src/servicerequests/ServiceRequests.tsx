@@ -91,7 +91,9 @@ export function ServiceRequests({
   const [localOpen, setOpen] = useState<string | null>(target ?? null);
   const open = onRecordChange ? (target ?? null) : localOpen;
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<{ id: string; reference: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; reference: string; note?: string } | null>(
+    null,
+  );
   const [deleting, setDeleting] = useState<RequestSummary | null>(null);
   const [deleted, setDeleted] = useState("");
   const [filter, setFilter] = useState<RequestFilter>("OPEN");
@@ -194,7 +196,11 @@ export function ServiceRequests({
         profile={profile}
         entities={entities}
         requestId={open}
-        notice={created?.id === open ? `${created.reference} created.` : undefined}
+        notice={
+          created?.id === open
+            ? `${created.reference} created.${created.note ? ` ${created.note}` : ""}`
+            : undefined
+        }
         onBack={() => {
           returnTo.current = open;
           setCreated(null);
@@ -567,9 +573,9 @@ export function ServiceRequests({
             setCreating(false);
             show(id, organisation);
           }}
-          onSaved={(saved) => {
+          onSaved={(saved, note) => {
             setCreating(false);
-            setCreated({ id: saved.summary.id, reference: saved.summary.reference });
+            setCreated({ id: saved.summary.id, reference: saved.summary.reference, note });
             if (onRecordChange) onRecordChange(saved.summary.id, saved.summary.entityId);
             else setOpen(saved.summary.id);
           }}

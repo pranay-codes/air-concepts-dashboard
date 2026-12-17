@@ -69,7 +69,8 @@ Where this pack and the gap analysis differ, this pack wins.
 - SR-INT-03 Quotes are created and sent in Xero by hand.
 - SR-INT-04 Viewing requests reads the database only; it makes no provider call.
 - SR-INT-05 Contact creation searches Xero first, reserves an operation row, sends an idempotency key, is recorded in the provider audit, and never repeats an unknown outcome without searching again.
-- SR-INT-06 The `accounting.contacts` scope is requested only when `XERO_CONTACT_WRITE_ENABLED` is true. It is false by default.
+- SR-INT-06 The `accounting.contacts` scope is always requested (DEF-095 removed the `XERO_CONTACT_WRITE_ENABLED` switch). A connection without it is reported as "could not be checked" and the request is still saved.
+- SR-FR-31 (DEF-095) After a request is created without a linked contact, the dashboard searches Xero by exact name. Same name with matching email and phones: link it. Same name with different details, or several: link nothing and let the user choose. No match: create the contact from name, email, phone and mobile. A Xero failure never fails the request.
 - SR-INT-07 Every endpoint checks role and entity server-side. Creates are idempotent; edits use an optimistic version.
 
 ## Status model
