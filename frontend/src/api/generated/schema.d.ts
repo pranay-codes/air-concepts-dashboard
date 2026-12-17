@@ -90,6 +90,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPermissionMatrix"];
+        put: operations["updatePermissionMatrix"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-templates": {
         parameters: {
             query?: never;
@@ -1484,6 +1500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permissions/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEffectiveModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -2112,6 +2144,43 @@ export interface components {
             entry?: components["schemas"]["ScheduleEntry"];
             conflicts?: components["schemas"]["ScheduleConflict"][];
             acknowledgement?: string;
+        };
+        Change: {
+            /** Format: uuid */
+            userId?: string;
+            moduleId?: string;
+            /** @enum {string} */
+            previous?: "NO_ACCESS" | "READ_ONLY" | "READ_WRITE";
+            /** @enum {string} */
+            level?: "NO_ACCESS" | "READ_ONLY" | "READ_WRITE";
+        };
+        Update: {
+            changes?: components["schemas"]["Change"][];
+        };
+        EffectiveModule: {
+            id?: string;
+            label?: string;
+            group?: string;
+            /** @enum {string} */
+            level?: "NO_ACCESS" | "READ_ONLY" | "READ_WRITE";
+        };
+        Matrix: {
+            modules?: components["schemas"]["Module"][];
+            users?: components["schemas"]["User"][];
+        };
+        Module: {
+            id?: string;
+            label?: string;
+            group?: string;
+        };
+        User: {
+            /** Format: uuid */
+            id?: string;
+            displayName?: string;
+            /** @enum {string} */
+            role?: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
+            active?: boolean;
+            modules?: components["schemas"]["EffectiveModule"][];
         };
         EntityVworkTemplateInput: {
             templateRef: string;
@@ -3854,6 +3923,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleSave"];
+                };
+            };
+        };
+    };
+    getPermissionMatrix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Matrix"];
+                };
+            };
+        };
+    };
+    updatePermissionMatrix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Matrix"];
                 };
             };
         };
@@ -6214,6 +6327,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleEntry"][];
+                };
+            };
+        };
+    };
+    getEffectiveModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EffectiveModule"][];
                 };
             };
         };

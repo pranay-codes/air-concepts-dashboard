@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- When asked to review UAT defects, check the local UAT workbook defect register for their records (human correction, 17 December 2026).
 - Standard Users may link appointments to service requests with the same linking capability as the entity Service Manager (human clarification, 16 December 2026).
 - On phones, the opened scheduling jobs panel below the calendar is not a good experience (human correction, 16 December 2026).
 - Scheduling calendar: offer Day, Work week, Week, Month, Agenda and Team views; default to Work week on desktop and Day on mobile; combined views colour-code employees (human decision, 16 December 2026).

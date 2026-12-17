@@ -353,6 +353,56 @@
         } ]
       }
     },
+    "/api/v1/permissions" : {
+      "get" : {
+        "tags" : [ "permission-controller" ],
+        "operationId" : "getPermissionMatrix",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Matrix"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "permission-controller" ],
+        "operationId" : "updatePermissionMatrix",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Update"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Matrix"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-templates" : {
       "get" : {
         "tags" : [ "vwork-templates-controller" ],
@@ -4291,6 +4341,30 @@
         } ]
       }
     },
+    "/api/v1/permissions/modules" : {
+      "get" : {
+        "tags" : [ "permission-controller" ],
+        "operationId" : "getEffectiveModules",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/EffectiveModule"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "tags" : [ "me-controller" ],
@@ -6078,6 +6152,111 @@
           },
           "acknowledgement" : {
             "type" : "string"
+          }
+        }
+      },
+      "Change" : {
+        "type" : "object",
+        "properties" : {
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "moduleId" : {
+            "type" : "string"
+          },
+          "previous" : {
+            "type" : "string",
+            "enum" : [ "NO_ACCESS", "READ_ONLY", "READ_WRITE" ]
+          },
+          "level" : {
+            "type" : "string",
+            "enum" : [ "NO_ACCESS", "READ_ONLY", "READ_WRITE" ]
+          }
+        }
+      },
+      "Update" : {
+        "type" : "object",
+        "properties" : {
+          "changes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Change"
+            }
+          }
+        }
+      },
+      "EffectiveModule" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "level" : {
+            "type" : "string",
+            "enum" : [ "NO_ACCESS", "READ_ONLY", "READ_WRITE" ]
+          }
+        }
+      },
+      "Matrix" : {
+        "type" : "object",
+        "properties" : {
+          "modules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Module"
+            }
+          },
+          "users" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/User"
+            }
+          }
+        }
+      },
+      "Module" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          }
+        }
+      },
+      "User" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER" ]
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "modules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EffectiveModule"
+            }
           }
         }
       },
