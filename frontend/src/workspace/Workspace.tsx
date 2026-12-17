@@ -372,14 +372,15 @@ function WorkspaceContent({
     pending && pending.route === wanted && pending.entityId === entityId ? pending.id : null;
   const openVworkJob = (entity: string, id: string) =>
     openTarget({ route: "vworkjobs", entityId: entity, id });
-  const requestNavigation = api.serviceRequests
-    ? {
-        openRequest: (entity: string, id: string) =>
-          openTarget({ route: "requests", entityId: entity, id }),
-        openQuote: (entity: string, id: string) =>
-          openTarget({ route: "jobs", entityId: entity, id }),
-      }
-    : null;
+  const requestNavigation =
+    api.serviceRequests && permitted.some(([key]) => key === "requests")
+      ? {
+          openRequest: (entity: string, id: string) =>
+            openTarget({ route: "requests", entityId: entity, id }),
+          openQuote: (entity: string, id: string) =>
+            openTarget({ route: "jobs", entityId: entity, id }),
+        }
+      : null;
   function changeChoice(id: string) {
     go({ route, entityId: id });
     setChoice((current) => ({ ...current, id, generation: current.generation + 1 }));
@@ -588,6 +589,9 @@ function WorkspaceContent({
               ) : currentRoute === "requests" && entities.length ? (
                 <Suspense fallback={<Loading label="Opening requests…" />}>
                   <ServiceRequests
+                    readOnly={
+                      modules.find((module) => module.id === "requests")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}`}
                     api={api}
                     profile={profile}
@@ -671,8 +675,18 @@ function WorkspaceContent({
                     onDirty={setDirty}
                     onAccessDenied={onAccessDenied}
                     onOpenVworkJob={openVworkJob}
-                    onOpenSchedule={(entityId, id) =>
-                      openTarget({ route: "scheduling", entityId, id })
+                    onOpenSchedule={
+                      permitted.some(([key]) => key === "scheduling")
+                        ? (entityId, id) => openTarget({ route: "scheduling", entityId, id })
+                        : undefined
+                    }
+                    showPreparation={
+                      permitted.some(([key]) => key === "requests") &&
+                      permitted.some(([key]) => key === "jobs")
+                    }
+                    showSync={canSeeConnections}
+                    quoteReadOnly={
+                      modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
                     }
                     onSelectEntity={(id) => {
                       setDirty(false);
@@ -699,6 +713,10 @@ function WorkspaceContent({
               ) : currentRoute === "jobs" && selected ? (
                 <Suspense fallback={<Loading label="Opening quotes…" />}>
                   <JobsList
+                    showSync={canSeeConnections}
+                    readOnly={
+                      modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                     api={api}
                     entity={selected}
@@ -707,12 +725,19 @@ function WorkspaceContent({
                     onDirty={setDirty}
                     target={targetFor("jobs")}
                     onRecordChange={(id) => recordChanged(id, entityId)}
-                    onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
+                    onOpenVworkJob={
+                      permitted.some(([key]) => key === "vworkjobs")
+                        ? (id) => openVworkJob(selected.id, id)
+                        : undefined
+                    }
                   />
                 </Suspense>
               ) : currentRoute === "vworkjobs" && selected ? (
                 <Suspense fallback={<Loading label="Opening vWork jobs…" />}>
                   <VworkJobs
+                    readOnly={
+                      modules.find((module) => module.id === "vwork_jobs")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                     api={api}
                     entity={selected}
@@ -721,14 +746,23 @@ function WorkspaceContent({
                     onRecordChange={(id) => recordChanged(id, entityId)}
                     onAccessDenied={onAccessDenied}
                     onDirty={setDirty}
-                    onOpenInvoice={(id) =>
-                      openTarget({ route: "invoices", entityId: selected.id, id })
+                    onOpenInvoice={
+                      permitted.some(([key]) => key === "invoices")
+                        ? (id) => openTarget({ route: "invoices", entityId: selected.id, id })
+                        : undefined
                     }
-                    onOpenQuote={(id) => openTarget({ route: "jobs", entityId: selected.id, id })}
+                    onOpenQuote={
+                      permitted.some(([key]) => key === "jobs")
+                        ? (id) => openTarget({ route: "jobs", entityId: selected.id, id })
+                        : undefined
+                    }
                   />
                 </Suspense>
               ) : selected ? (
                 <Invoices
+                  readOnly={
+                    modules.find((module) => module.id === "invoices")?.level !== "READ_WRITE"
+                  }
                   key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                   api={api}
                   entity={selected}
@@ -737,7 +771,11 @@ function WorkspaceContent({
                   onSettings={() => navigate("settings")}
                   target={targetFor("invoices")}
                   onRecordChange={(id) => recordChanged(id, entityId)}
-                  onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
+                  onOpenVworkJob={
+                    permitted.some(([key]) => key === "vworkjobs")
+                      ? (id) => openVworkJob(selected.id, id)
+                      : undefined
+                  }
                 />
               ) : (
                 <>

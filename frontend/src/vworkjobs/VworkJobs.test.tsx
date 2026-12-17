@@ -47,6 +47,16 @@ const view = (api: ReturnType<typeof testApi>["api"], role = profile.role, extra
 const ok = (url: URL) =>
   url.pathname.endsWith("/staff") ? [{ id: uuid(30), displayName: "Finance Person" }] : null;
 
+it("DEF-087 read-only job access hides invoice modifications", async () => {
+  const { api } = testApi((url) =>
+    url.pathname.endsWith("/vwork-jobs/1") ? detail(job("1")) : (ok(url) ?? page([job("1")])),
+  );
+  render(view(api, "FINANCIAL_ADMIN", { target: "1", readOnly: true }));
+  expect(await screen.findByRole("heading", { name: /JOB-1/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /link existing invoice/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /create draft invoice/i })).not.toBeInTheDocument();
+});
+
 describe("GL-VJ-05 manual invoice selection", () => {
   it("explains when no eligible invoice matches", async () => {
     const { api } = testApi((url) => {

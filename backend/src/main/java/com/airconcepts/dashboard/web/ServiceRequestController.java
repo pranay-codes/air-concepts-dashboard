@@ -4,6 +4,7 @@ import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
 import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.servicerequests.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -25,16 +26,58 @@ public class ServiceRequestController {
   private final ServiceRequestSettingsService settings;
   private final ServiceRequestContactService contacts;
   private final ServiceRequestWorkloadService workload;
+  private final ModulePermissionService permissions;
 
   public ServiceRequestController(CurrentUserResolver users, ServiceRequestService requests,
-      ServiceRequestSettingsService settings, ServiceRequestContactService contacts, ServiceRequestWorkloadService workload) {
+      ServiceRequestSettingsService settings, ServiceRequestContactService contacts, ServiceRequestWorkloadService workload,
+      ModulePermissionService permissions) {
     this.users = users; this.requests = requests; this.settings = settings; this.contacts = contacts; this.workload = workload;
+    this.permissions = permissions;
   }
 
   private CurrentUser current(Jwt jwt) {
     var user = users.from(jwt);
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     return user;
+  }
+
+  private void requireRecordAccess(CurrentUser user, ServiceRequestRecordType type) {
+    permissions.require(user, switch (type) {
+      case APPOINTMENT -> "scheduling";
+      case QUOTE -> "quotes";
+      case JOB -> "vwork_jobs";
+    }, false);
+  }
+
+  private boolean canRead(CurrentUser user, String module) {
+    return permissions.effective(user, module).allowsRead();
+  }
+
+  private boolean canReadRecord(CurrentUser user, String type) {
+    return switch (type) {
+      case "REQUEST" -> true;
+      case "APPOINTMENT" -> canRead(user, "scheduling");
+      case "QUOTE" -> canRead(user, "quotes");
+      case "JOB" -> canRead(user, "vwork_jobs");
+      default -> false;
+    };
+  }
+
+  private ServiceRequestDetail filtered(CurrentUser user, ServiceRequestDetail detail) {
+    boolean scheduling = canRead(user, "scheduling");
+    boolean quotes = canRead(user, "quotes");
+    boolean jobs = canRead(user, "vwork_jobs");
+    boolean invoices = canRead(user, "invoices");
+    var appointments = scheduling ? detail.appointments().stream().map(a -> new ServiceRequestAppointment(
+        a.id(), a.kind(), a.status(), a.startsAt(), a.endsAt(), a.responsible(), a.employeeNames(), a.outcome(),
+        a.findings(), a.chargeable(), quotes ? a.quoteItemId() : null, jobs ? a.jobId() : null, a.syncStatus())).toList() : List.<ServiceRequestAppointment>of();
+    var visibleJobs = jobs ? detail.jobs().stream().map(j -> new ServiceRequestJob(j.id(), j.vworkJobId(), j.reference(),
+        j.vworkStatus(), invoices ? j.invoicingStatus() : null, j.scheduled(), j.workerName(),
+        invoices ? j.invoiceNumber() : null, invoices ? j.invoiceStatus() : null, invoices ? j.invoiceUrl() : null)).toList() : List.<ServiceRequestJob>of();
+    return new ServiceRequestDetail(detail.summary(), detail.contactDetails(), detail.notes(), detail.source(),
+        detail.equipmentNote(), detail.preferredDate(), detail.contact(), detail.closeReason(), detail.closingNote(),
+        detail.closedAt(), appointments, quotes ? detail.quotes() : List.of(), visibleJobs, detail.customerHistory(),
+        detail.capabilities(), detail.contactFields());
   }
 
   private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
@@ -52,14 +95,18 @@ public class ServiceRequestController {
   @GetMapping("/needs-me")
   @Operation(operationId = "getServiceRequestMyWork", summary = "Requests waiting on the current user")
   public ResponseEntity<ServiceRequestMyWork> myWork(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID entityId) {
-    return ok(requests.myWork(current(jwt), entityId));
+    var user = current(jwt);
+    var work = requests.myWork(user, entityId);
+    return ok(new ServiceRequestMyWork(work.items(), work.links().stream().filter(link -> canReadRecord(user, link.type().name())).toList(), work.truncated()));
   }
 
   @GetMapping("/choices")
   @Operation(operationId = "getServiceRequestChoices", summary = "Search records of one entity that are not on a request")
   public ResponseEntity<ServiceRequestChoices> choices(@AuthenticationPrincipal Jwt jwt, @RequestParam UUID entityId,
       @RequestParam ServiceRequestRecordType type, @RequestParam(defaultValue = "") String search) {
-    return ok(requests.choices(current(jwt), entityId, type, search));
+    var user = current(jwt);
+    requireRecordAccess(user, type);
+    return ok(requests.choices(user, entityId, type, search));
   }
 
   @GetMapping("/duplicates")
@@ -74,7 +121,9 @@ public class ServiceRequestController {
   @Operation(operationId = "getServiceRequestRecordLink", summary = "Find the request that holds a quote, job or appointment")
   public ResponseEntity<ServiceRequestRecordLink> recordLink(@AuthenticationPrincipal Jwt jwt, @RequestParam UUID entityId,
       @RequestParam ServiceRequestRecordType type, @RequestParam String recordId) {
-    return ok(requests.recordLink(current(jwt), entityId, type, recordId));
+    var user = current(jwt);
+    requireRecordAccess(user, type);
+    return ok(requests.recordLink(user, entityId, type, recordId));
   }
 
   @GetMapping("/settings")
@@ -102,20 +151,24 @@ public class ServiceRequestController {
   @GetMapping("/{id}")
   @Operation(operationId = "getServiceRequest", summary = "Read a request with its linked records")
   public ResponseEntity<ServiceRequestDetail> get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-    return ok(requests.get(current(jwt), id));
+    var user = current(jwt);
+    return ok(filtered(user, requests.get(user, id)));
   }
 
   @PutMapping("/{id}")
   @Operation(operationId = "saveServiceRequest", summary = "Create with version -1 or update with the current version")
   public ResponseEntity<ServiceRequestDetail> save(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestDraft body) {
-    return ok(requests.save(current(jwt), id, body));
+    var user = current(jwt);
+    return ok(filtered(user, requests.save(user, id, body)));
   }
 
   @GetMapping("/{id}/timeline")
   @Operation(operationId = "getServiceRequestTimeline", summary = "Merged history of the request and its records")
   public ResponseEntity<ServiceRequestTimeline> timeline(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-    return ok(requests.timeline(current(jwt), id));
+    var user = current(jwt);
+    var timeline = requests.timeline(user, id);
+    return ok(new ServiceRequestTimeline(timeline.items().stream().filter(item -> canReadRecord(user, item.recordType())).toList(), timeline.truncated()));
   }
 
   @GetMapping("/{id}/deletion")
@@ -136,35 +189,42 @@ public class ServiceRequestController {
   @Operation(operationId = "closeServiceRequest", summary = "Close with a reason and note")
   public ResponseEntity<ServiceRequestDetail> close(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestClose body) {
-    return ok(requests.close(current(jwt), id, body));
+    var user = current(jwt);
+    return ok(filtered(user, requests.close(user, id, body)));
   }
 
   @PostMapping("/{id}/reopen")
   @Operation(operationId = "reopenServiceRequest", summary = "Reopen a closed request")
   public ResponseEntity<ServiceRequestDetail> reopen(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestReopen body) {
-    return ok(requests.reopen(current(jwt), id, body));
+    var user = current(jwt);
+    return ok(filtered(user, requests.reopen(user, id, body)));
   }
 
   @PostMapping("/{id}/assignee")
   @Operation(operationId = "assignServiceRequest", summary = "Change who the request is with")
   public ResponseEntity<ServiceRequestDetail> assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestAssign body) {
-    return ok(requests.assign(current(jwt), id, body));
+    var user = current(jwt);
+    return ok(filtered(user, requests.assign(user, id, body)));
   }
 
   @PostMapping("/{id}/links")
   @Operation(operationId = "linkServiceRequestRecord", summary = "Link a same-entity appointment, quote or job")
   public ResponseEntity<ServiceRequestDetail> link(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestLinkAction body) {
-    return ok(requests.link(current(jwt), id, body));
+    var user = current(jwt);
+    requireRecordAccess(user, body.type());
+    return ok(filtered(user, requests.link(user, id, body)));
   }
 
   @PostMapping("/{id}/unlink")
   @Operation(operationId = "unlinkServiceRequestRecord", summary = "Remove a record from the request")
   public ResponseEntity<ServiceRequestDetail> unlink(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestLinkAction body) {
-    return ok(requests.unlink(current(jwt), id, body));
+    var user = current(jwt);
+    requireRecordAccess(user, body.type());
+    return ok(filtered(user, requests.unlink(user, id, body)));
   }
 
   @PostMapping("/{id}/xero-contact")

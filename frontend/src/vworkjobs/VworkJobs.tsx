@@ -48,6 +48,7 @@ export function VworkJobs({
   onOpenInvoice,
   onOpenQuote,
   onDirty,
+  readOnly = false,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -61,11 +62,13 @@ export function VworkJobs({
   onOpenInvoice?(invoiceId: string): void;
   onOpenQuote?(workItemId: string): void;
   onDirty?(value: boolean): void;
+  readOnly?: boolean;
 }) {
   void onDirty;
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const ids = useId();
-  const canManage = profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN";
+  const canManage =
+    !readOnly && (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
   const compact = useMediaQuery("(width < 48rem)");
   const [state, setState] = useState(() => ({ scope, query: initial(initialTab), search: "" }));
   const [picked, setPicked] = useState<{ scope: string; ids: string[] }>({ scope, ids: [] });
@@ -159,6 +162,7 @@ export function VworkJobs({
   if (shownId)
     return (
       <VworkJobPanel
+        readOnly={readOnly}
         key={`${scope}:${shownId}`}
         api={api}
         profile={profile}

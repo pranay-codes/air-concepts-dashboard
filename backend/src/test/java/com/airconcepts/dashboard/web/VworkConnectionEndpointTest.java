@@ -27,6 +27,14 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class VworkConnectionEndpointTest {
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.airconcepts.dashboard.security.ModulePermissionService explicitModuleGrants;
+  @org.junit.jupiter.api.BeforeEach
+  void grantModulesForExistingWorkflowFixtures() {
+    org.mockito.Mockito.when(explicitModuleGrants.effective(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);
+  }
+
   private static final String PATH = "/api/v1/vwork-connection";
   private static final String KEY = "synthetic-secret-key";
   private final String subject = UUID.randomUUID().toString();

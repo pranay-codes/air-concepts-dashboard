@@ -42,6 +42,7 @@ export function ServiceRequestDetail({
   onOpenVworkJob,
   onOpenSchedule,
   onBookVisit,
+  readOnly = false,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -54,6 +55,7 @@ export function ServiceRequestDetail({
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   onOpenRequest(id: string): void;
+  readOnly?: boolean;
 } & RequestRecordHandlers) {
   const [dialog, setDialog] = useState<"edit" | "link" | "close" | "delete" | null>(null);
   const [jobQuote, setJobQuote] = useState<string | null>(null);
@@ -107,13 +109,27 @@ export function ServiceRequestDetail({
       </section>
     );
 
-  const { detail, timeline } = resource.data;
+  const { timeline } = resource.data;
+  const detail = readOnly
+    ? {
+        ...resource.data.detail,
+        capabilities: {
+          edit: false,
+          link: false,
+          unlink: false,
+          close: false,
+          reopen: false,
+          createContact: false,
+          delete: false,
+        },
+      }
+    : resource.data.detail;
   const { summary, capabilities } = detail;
   const closed = summary.status === "CLOSED";
   const entityId = summary.entityId;
   const entity = entities.find((entry) => entry.id === entityId);
 
-  if (jobQuote && entity) {
+  if (!readOnly && jobQuote && entity) {
     return (
       <CreateJobForm
         api={api}
@@ -260,7 +276,7 @@ export function ServiceRequestDetail({
         }
         actions={
           <>
-            {summary.status === "JOB_TO_CREATE" && entity
+            {!readOnly && summary.status === "JOB_TO_CREATE" && entity
               ? detail.quotes
                   .filter(
                     (quote) => quote.xeroStatus === "ACCEPTED" && quote.stage === "TO_SCHEDULE",
@@ -278,7 +294,7 @@ export function ServiceRequestDetail({
                     />
                   ))
               : null}
-            {!closed ? (
+            {!readOnly && !closed ? (
               <>
                 <button type="button" className="primary" onClick={book}>
                   Book assessment visit
@@ -345,7 +361,7 @@ export function ServiceRequestDetail({
           <div>
             <dt>Assignee</dt>
             <dd>
-              {closed ? (
+              {closed || readOnly ? (
                 who(summary)
               ) : (
                 <AssigneePicker
@@ -384,7 +400,7 @@ export function ServiceRequestDetail({
       <RequestDetails
         detail={detail}
         busy={busy}
-        matches={matches}
+        matches={readOnly ? null : matches}
         onCreateContact={createContact}
         onLinkMatch={linkMatch}
       />
@@ -399,7 +415,7 @@ export function ServiceRequestDetail({
         onOpenRequest={onOpenRequest}
       />
 
-      {dialog === "edit" ? (
+      {!readOnly && dialog === "edit" ? (
         <ServiceRequestForm
           api={api}
           entities={entities}
@@ -415,7 +431,7 @@ export function ServiceRequestDetail({
           onSaved={() => done("Request saved.")}
         />
       ) : null}
-      {dialog === "link" ? (
+      {!readOnly && dialog === "link" ? (
         <LinkRecordDialog
           api={api}
           request={detail}
@@ -425,7 +441,7 @@ export function ServiceRequestDetail({
           onAccessDenied={onAccessDenied}
         />
       ) : null}
-      {dialog === "close" ? (
+      {!readOnly && dialog === "close" ? (
         <CloseRequestDialog
           api={api}
           request={detail}
@@ -434,7 +450,7 @@ export function ServiceRequestDetail({
           onAccessDenied={onAccessDenied}
         />
       ) : null}
-      {dialog === "delete" ? (
+      {!readOnly && dialog === "delete" ? (
         <DeleteRequestDialog
           api={api}
           request={summary}

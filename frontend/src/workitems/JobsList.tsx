@@ -10,6 +10,7 @@ import { useMediaQuery } from "../ui/useMediaQuery";
 import type { WorkItem, WorkItemQuery } from "./contracts";
 import { JobDetail } from "./JobDetail";
 import { SyncFreshness } from "./SyncFreshness";
+import { PageHeader } from "../ui/PageHeader";
 import { flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 import { useRefreshOnSync } from "../sync/syncRevision";
 
@@ -34,6 +35,7 @@ interface RowControlProps {
   onSaved(): void;
   onChanged(): void;
   onAccessDenied(): void;
+  readOnly?: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ function FollowUp({
   onSaved,
   onChanged,
   onAccessDenied,
+  readOnly,
 }: RowControlProps) {
   const [draft, setDraft] = useState({ version: item.version, value: item.followUpDate ?? "" });
   // A newer server version replaces the draft without remounting the control, which would lose focus.
@@ -73,6 +76,7 @@ function FollowUp({
   // Keyed by version so an earlier failure clears when a newer copy of the row loads.
   const action = useAction(`${profile.subject}:${item.entityId}:${item.id}:${item.version}`);
   const canEdit =
+    !readOnly &&
     item.stage !== "CLOSED" &&
     (profile.role === "DIRECTOR" ||
       profile.role === "FINANCIAL_ADMIN" ||
@@ -230,6 +234,8 @@ export function JobsList({
   onTargetShown,
   onRecordChange,
   onOpenVworkJob,
+  showSync = true,
+  readOnly = false,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -241,6 +247,8 @@ export function JobsList({
   onTargetShown?(): void;
   onRecordChange?(id: string | null): void;
   onOpenVworkJob?(vworkJobId: string): void;
+  showSync?: boolean;
+  readOnly?: boolean;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const ids = useId();
@@ -282,7 +290,8 @@ export function JobsList({
   );
   const resource = useResource(JSON.stringify([scope, state.query]), load, state.scope === scope);
   useRefreshOnSync(resource.revalidate, entity.id);
-  const canAssignOwner = profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN";
+  const canAssignOwner =
+    !readOnly && (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
   const loadChoices = useCallback((signal: AbortSignal) => api.staff(signal), [api]);
   const choices = useResource(`owner-choices:${profile.subject}`, loadChoices, canAssignOwner);
   const compact = useMediaQuery(compactQuery);
@@ -303,6 +312,7 @@ export function JobsList({
       onSaved: () => setSavedControl(control),
       onChanged: resource.refresh,
       onAccessDenied,
+      readOnly,
     };
   };
   const ownerCell = (item: WorkItem) =>
@@ -371,6 +381,7 @@ export function JobsList({
   if (selected)
     return (
       <JobDetail
+        readOnly={readOnly}
         key={`${scope}:${selected}`}
         api={api}
         entity={entity}
@@ -486,22 +497,34 @@ export function JobsList({
 
   return (
     <section aria-labelledby="jobs-heading">
-      <SyncFreshness
-        api={api}
-        entity={entity}
-        profile={profile}
-        onAccessDenied={onAccessDenied}
-        header={{
-          title: "Quotes",
-          headingId: "jobs-heading",
-          context: (
+      {showSync ? (
+        <SyncFreshness
+          api={api}
+          entity={entity}
+          profile={profile}
+          onAccessDenied={onAccessDenied}
+          header={{
+            title: "Quotes",
+            headingId: "jobs-heading",
+            context: (
+              <>
+                <strong>{entity.displayName}</strong> · Quotes and jobs
+              </>
+            ),
+          }}
+          dashboardUpdatedAt={resource.loadedAt}
+        />
+      ) : (
+        <PageHeader
+          title="Quotes"
+          headingId="jobs-heading"
+          context={
             <>
               <strong>{entity.displayName}</strong> · Quotes and jobs
             </>
-          ),
-        }}
-        dashboardUpdatedAt={resource.loadedAt}
-      />
+          }
+        />
+      )}
       <div className="work-toolbar">
         <label className="checkbox-label">
           <input

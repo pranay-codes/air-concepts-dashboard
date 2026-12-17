@@ -34,6 +34,7 @@ export function JobDetail({
   backLabel = "Back to jobs",
   focusFollowUp = false,
   onOpenVworkJob,
+  readOnly = false,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -46,6 +47,7 @@ export function JobDetail({
   backLabel?: string;
   focusFollowUp?: boolean;
   onOpenVworkJob?(vworkJobId: string): void;
+  readOnly?: boolean;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}:${itemId}`;
   const load = useCallback(
@@ -77,6 +79,7 @@ export function JobDetail({
       ) : null}
       {resource.data ? (
         <DetailContent
+          readOnly={readOnly}
           api={api}
           entity={entity}
           profile={profile}
@@ -110,6 +113,7 @@ function DetailContent({
   backLabel,
   focusFollowUp,
   onOpenVworkJob,
+  readOnly,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -124,6 +128,7 @@ function DetailContent({
   backLabel: string;
   focusFollowUp: boolean;
   onOpenVworkJob?(vworkJobId: string): void;
+  readOnly: boolean;
 }) {
   const [saved, setSaved] = useState<WorkItemDetail | null>(null);
   const current = saved && saved.summary.version >= value.summary.version ? saved : value;
@@ -282,7 +287,7 @@ function DetailContent({
       onChanged();
     }
   }
-  const allowed = new Set(current.summary.archived ? [] : current.allowedActions);
+  const allowed = new Set(readOnly || current.summary.archived ? [] : current.allowedActions);
   if (jobFormOpen)
     return (
       <CreateJobForm
@@ -317,9 +322,10 @@ function DetailContent({
   const hasPrimaryAction =
     allowed.has("MARK_ACCEPTED") || (allowed.has("CREATE_JOB") && !jobSubmitted);
   const canManageArchive =
-    profile.role === "DIRECTOR" ||
-    profile.role === "FINANCIAL_ADMIN" ||
-    current.summary.owner?.id === profile.subject;
+    !readOnly &&
+    (profile.role === "DIRECTOR" ||
+      profile.role === "FINANCIAL_ADMIN" ||
+      current.summary.owner?.id === profile.subject);
   const canArchive =
     current.summary.xeroQuoteStatus === "SENT" &&
     current.summary.quoteExpiryDate &&
@@ -477,7 +483,7 @@ function DetailContent({
             <p>
               The vWork job creation outcome is unconfirmed. Check for the job before trying again.
             </p>
-            {operation.allowLookup ? (
+            {!readOnly && operation.allowLookup ? (
               <button
                 type="button"
                 disabled={action.busy || dirty}
@@ -489,7 +495,7 @@ function DetailContent({
           </section>
         ))}
       {current.operations
-        .filter((operation) => operation.allowRetry)
+        .filter((operation) => !readOnly && operation.allowRetry)
         .map((operation) => (
           <section key={operation.id} aria-label="Failed vWork job" className="notice warning">
             <p>The previous job creation failed. Review the details before trying again.</p>

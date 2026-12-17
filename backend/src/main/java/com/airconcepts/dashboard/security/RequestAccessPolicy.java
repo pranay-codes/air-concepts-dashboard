@@ -9,6 +9,7 @@ public final class RequestAccessPolicy {
   private RequestAccessPolicy() {}
   public static Requirement classify(String method, String path) {
     if (!METHODS.contains(method) || path == null || !path.startsWith("/api/v1/")) return null;
+    if (!RequestRoutes.contains(method,path)) return null;
     boolean write = !method.equals("GET");
     if (path.equals("/api/v1/me") || path.equals("/api/v1/permissions/modules")
         || (path.equals("/api/v1/entities") && !write)) return new Requirement("bootstrap", false);

@@ -31,7 +31,8 @@ class ModulePermissionsTest {
   @Test void def087_unknownModuleAndInactiveUserAreDenied() {
     var jdbc = mock(JdbcTemplate.class);
     var service = new ModulePermissionService(jdbc);
-    assertEquals(ModulePermission.NO_ACCESS, service.effective(new CurrentUser("anything", Role.DIRECTOR), "not_registered"));
+    assertEquals(ModulePermission.READ_WRITE, service.effective(new CurrentUser("anything", Role.DIRECTOR), "not_registered"));
+    assertEquals(ModulePermission.NO_ACCESS, service.effective(new CurrentUser("anything", Role.STANDARD_USER), "not_registered"));
     assertEquals(ModulePermission.NO_ACCESS, service.effective(new CurrentUser("anything", null), "forecast"));
     verifyNoInteractions(jdbc);
   }

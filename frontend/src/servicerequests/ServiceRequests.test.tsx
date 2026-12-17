@@ -9,10 +9,12 @@ function show(
   api: ReturnType<typeof fakeApi>["api"],
   profile: Profile = director,
   entity: typeof entityA | null = entityA,
+  readOnly = false,
 ) {
   const onDirty = vi.fn();
   render(
     <ServiceRequests
+      readOnly={readOnly}
       api={api}
       profile={profile}
       entity={entity}
@@ -29,6 +31,21 @@ function show(
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+test("DEF-087 read-only request access hides modifying actions", async () => {
+  const { api } = fakeApi();
+  show(api, { ...director, role: "FINANCIAL_ADMIN" }, entityA, true);
+  fireEvent.click(await screen.findByRole("button", { name: "Open SR-0001" }));
+  await screen.findByRole("heading", { name: /SR-0001/ });
+  for (const label of [
+    /book assessment/i,
+    /link a record/i,
+    /edit request/i,
+    /close request/i,
+    /delete request/i,
+  ])
+    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+});
 
 const fill = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });

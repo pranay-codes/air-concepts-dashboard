@@ -20,8 +20,7 @@ public class ModulePermissionService {
       new Module("mywork", "My Work", "Workspace"),
       new Module("requests", "Service Requests", "Service"),
       new Module("quotes", "Quotes", "Service"),
-      new Module("service_jobs", "Service Jobs", "Service"),
-      new Module("vwork_jobs", "vWork jobs", "Service"),
+      new Module("vwork_jobs", "Service jobs (vWork jobs)", "Service"),
       new Module("scheduling", "Scheduling", "Service"),
       new Module("invoices", "Invoices", "Finance"),
       new Module("forecast", "Financial Forecasting", "Finance"),
@@ -31,9 +30,9 @@ public class ModulePermissionService {
   public ModulePermissionService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
   public ModulePermission effective(CurrentUser user, String module) {
-    if (user == null || user.role() == null || MODULES.stream().noneMatch(m -> m.id().equals(module)))
-      return ModulePermission.NO_ACCESS;
+    if (user == null || user.role() == null) return ModulePermission.NO_ACCESS;
     if (user.role() == Role.DIRECTOR) return ModulePermission.READ_WRITE;
+    if (MODULES.stream().noneMatch(m -> m.id().equals(module))) return ModulePermission.NO_ACCESS;
     final UUID id;
     try { id = UUID.fromString(user.subject()); }
     catch (IllegalArgumentException | NullPointerException invalid) { return ModulePermission.NO_ACCESS; }

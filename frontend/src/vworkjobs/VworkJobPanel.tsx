@@ -102,6 +102,7 @@ export function VworkJobPanel({
   onAccessDenied,
   onOpenInvoice,
   onOpenQuote,
+  readOnly = false,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -113,8 +114,10 @@ export function VworkJobPanel({
   onAccessDenied(): void;
   onOpenInvoice?(invoiceId: string): void;
   onOpenQuote?(workItemId: string): void;
+  readOnly?: boolean;
 }) {
-  const canManage = profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN";
+  const canManage =
+    !readOnly && (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
   const scope = `${profile.subject}:${entityId}:${jobId}`;
   const load = useCallback(
     async (signal: AbortSignal) => {

@@ -2,6 +2,7 @@ package com.airconcepts.dashboard.web;
 
 import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.workitems.MyWorkService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -20,8 +21,9 @@ public class MyWorkController {
   private final CurrentUserResolver users;
   private final EntityService entities;
   private final MyWorkService work;
-  public MyWorkController(CurrentUserResolver users, EntityService entities, MyWorkService work) {
-    this.users = users; this.entities = entities; this.work = work;
+  private final ModulePermissionService permissions;
+  public MyWorkController(CurrentUserResolver users, EntityService entities, MyWorkService work, ModulePermissionService permissions) {
+    this.users = users; this.entities = entities; this.work = work; this.permissions = permissions;
   }
   @GetMapping
   @Operation(operationId = "getMyWork", summary = "Read the current user's work and attention queues")
@@ -31,6 +33,17 @@ public class MyWorkController {
     user.requireRole(com.airconcepts.dashboard.security.Role.DIRECTOR,
         com.airconcepts.dashboard.security.Role.FINANCIAL_ADMIN, com.airconcepts.dashboard.security.Role.STANDARD_USER);
     if (entityId != null) entities.get(user, entityId);
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(work.get(user, entityId));
+    var source = work.get(user, entityId);
+    boolean quotes = permissions.effective(user,"quotes").allowsRead();
+    boolean jobs = permissions.effective(user,"vwork_jobs").allowsRead();
+    boolean invoices = permissions.effective(user,"invoices").allowsRead();
+    boolean requests = permissions.effective(user,"requests").allowsRead();
+    var filtered = new MyWorkService.MyWork(
+        quotes ? source.needsAction().stream().map(item -> item.forModules(jobs,requests)).toList() : java.util.List.of(),
+        quotes ? source.waiting().stream().map(item -> item.forModules(jobs,requests)).toList() : java.util.List.of(),
+        quotes ? source.needsAttention().stream().map(item -> item.forModules(jobs,requests)).toList() : java.util.List.of(),
+        jobs && invoices && quotes ? source.vworkJobs() : java.util.List.of(),
+        source.generatedAt(),source.truncated());
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(filtered);
   }
 }

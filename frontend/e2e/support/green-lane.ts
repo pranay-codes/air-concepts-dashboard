@@ -38,6 +38,27 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
     confirmed: false,
     failInvoices: false,
     invoiceCount: 1,
+    modules: [
+      "overview",
+      "mywork",
+      "requests",
+      "invoices",
+      "quotes",
+      "vwork_jobs",
+      "forecast",
+      "scheduling",
+      "settings",
+    ].map((id) => ({
+      id,
+      label: id,
+      group: "Synthetic fixture",
+      level:
+        (id === "overview" || id === "settings") && role !== "DIRECTOR"
+          ? "NO_ACCESS"
+          : id === "forecast" && role === "STANDARD_USER"
+            ? "NO_ACCESS"
+            : "READ_WRITE",
+    })),
   };
   const token = `${btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }))}.${btoa(JSON.stringify({ sub: STAFF_A, exp: Math.floor(Date.now() / 1000) + 3600, role: "authenticated", aud: "authenticated" }))}.synthetic-signature`;
   await page.route("https://synthetic-auth.example.invalid/**", async (route) => {
@@ -93,6 +114,7 @@ export async function greenLane(page: Page, role: Role = "DIRECTOR") {
     if (path.endsWith("/scheduling/preparation-tasks") || path.endsWith("/scheduling/assigned"))
       result = [];
     else if (path.endsWith("/me")) result = { ...profile, role: state.role };
+    else if (path === "/api/v1/permissions/modules") result = state.modules;
     else if (path === "/api/v1/entities") {
       if (method === "POST")
         state.entities.push({

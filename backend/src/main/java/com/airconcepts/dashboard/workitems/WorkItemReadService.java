@@ -31,6 +31,11 @@ public class WorkItemReadService {
       WorkItemStage stage, String closeReason, StaffRef owner, LocalDate followUpDate, Instant stageEnteredAt,
       long daysInStage, boolean late, String nextAction, Set<String> flags, Set<String> attention, int version,
       LocalDate quoteExpiryDate, boolean archived, UUID serviceRequestId) {
+    public Summary forModules(boolean jobs, boolean requests) {
+      return new Summary(id,entityId,entityName,xeroQuoteId,quoteNumber,jobs?jobId:null,jobs?vworkJobId:null,
+          customerName,xeroQuoteStatus,quoteTotal,currency,stage,closeReason,owner,followUpDate,stageEnteredAt,
+          daysInStage,late,nextAction,flags,attention,version,quoteExpiryDate,archived,requests?serviceRequestId:null);
+    }
     public Summary(UUID id, UUID entityId, String entityName, UUID xeroQuoteId, String quoteNumber,
         String jobId, String vworkJobId, String customerName, String xeroQuoteStatus, String quoteTotal, String currency,
         WorkItemStage stage, String closeReason, StaffRef owner, LocalDate followUpDate, Instant stageEnteredAt,
