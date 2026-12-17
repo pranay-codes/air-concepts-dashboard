@@ -52,3 +52,51 @@ export function isPermissionMatrix(value: unknown): value is PermissionMatrix {
     )
   );
 }
+
+export const levelOrder: PermissionLevel[] = ["READ_WRITE", "READ_ONLY", "NO_ACCESS"];
+/** Text, tone and icon name for each level; text and icon carry the meaning, colour only reinforces it. */
+export const levelMeta: Record<
+  PermissionLevel,
+  { label: string; tone: "write" | "read" | "none" }
+> = {
+  READ_WRITE: { label: "Read & Write", tone: "write" },
+  READ_ONLY: { label: "Read Only", tone: "read" },
+  NO_ACCESS: { label: "No Access", tone: "none" },
+};
+export const pendingKey = (userId: string, moduleId: string) => `${userId}:${moduleId}`;
+/** A Director or an inactive user is never editable, so never part of a bulk change. */
+export const isLocked = (user: PermissionUser) => user.role === "DIRECTOR" || !user.active;
+export function currentLevel(user: PermissionUser, moduleId: string): PermissionLevel {
+  return user.modules.find((entry) => entry.id === moduleId)?.level ?? "NO_ACCESS";
+}
+/** Modules in first-seen group order, so categories keep the server's order. */
+export function groupModules<T extends { group: string }>(
+  modules: T[],
+): { group: string; items: T[] }[] {
+  const groups: { group: string; items: T[] }[] = [];
+  for (const module of modules) {
+    const found = groups.find((entry) => entry.group === module.group);
+    if (found) found.items.push(module);
+    else groups.push({ group: module.group, items: [module] });
+  }
+  return groups;
+}
+/**
+ * Bulk change for one user over the given modules. Locked users yield nothing, and only
+ * permissions that actually differ are returned, each carrying the previous level the server checks.
+ */
+export function bulkChanges(
+  user: PermissionUser,
+  moduleIds: string[],
+  level: PermissionLevel,
+  pending: Map<string, PermissionChange>,
+): PermissionChange[] {
+  if (isLocked(user)) return [];
+  const result: PermissionChange[] = [];
+  for (const moduleId of moduleIds) {
+    const previous = currentLevel(user, moduleId);
+    const shown = pending.get(pendingKey(user.id, moduleId))?.level ?? previous;
+    if (shown !== level) result.push({ userId: user.id, moduleId, previous, level });
+  }
+  return result;
+}
