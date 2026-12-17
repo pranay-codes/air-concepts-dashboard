@@ -25,6 +25,14 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
 class VworkJobEndpointTest {
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.airconcepts.dashboard.security.ModulePermissionService explicitModuleGrants;
+  @org.junit.jupiter.api.BeforeEach
+  void grantModulesForExistingWorkflowFixtures() {
+    org.mockito.Mockito.when(explicitModuleGrants.effective(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);
+  }
+
   private final UUID entity=UUID.randomUUID(), item=UUID.randomUUID(), actor=UUID.randomUUID(), operation=UUID.randomUUID();
   @Autowired MockMvc mvc;
   @MockitoBean JwtDecoder jwtDecoder;

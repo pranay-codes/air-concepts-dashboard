@@ -6,6 +6,7 @@ import { EntitySettings } from "./EntitySettings";
 import { UserSettings } from "./UserSettings";
 import { WorkflowSettings } from "./WorkflowSettings";
 import { RequestSettingsSection } from "../servicerequests/RequestSettingsSection";
+import { PermissionSettings } from "./PermissionSettings";
 
 export interface SettingsProps {
   api: DashboardApi;
@@ -22,7 +23,9 @@ export default function Settings(props: SettingsProps) {
   return <DirectorSettings {...props} />;
 }
 function DirectorSettings(props: SettingsProps) {
-  const [tab, setTab] = useState<"entities" | "users" | "workflow" | "requests">("entities");
+  const [tab, setTab] = useState<"entities" | "users" | "workflow" | "requests" | "permissions">(
+    "entities",
+  );
   const [dirty, setDirty] = useState(false);
   function changeDirty(value: boolean) {
     setDirty(value);
@@ -36,6 +39,7 @@ function DirectorSettings(props: SettingsProps) {
           [
             "entities",
             "users",
+            "permissions",
             "workflow",
             ...(props.api.serviceRequests ? (["requests"] as const) : []),
           ] as const
@@ -58,6 +62,7 @@ function DirectorSettings(props: SettingsProps) {
               {
                 entities: "Entities",
                 users: "Users",
+                permissions: "Permissions",
                 workflow: "Workflow",
                 requests: "Requests",
               }[value]
@@ -74,6 +79,8 @@ function DirectorSettings(props: SettingsProps) {
           onDirty={changeDirty}
           onAccessDenied={props.onAccessDenied}
         />
+      ) : tab === "permissions" ? (
+        <PermissionSettings api={props.api} onDirty={changeDirty} />
       ) : tab === "requests" ? (
         <RequestSettingsSection
           api={props.api}

@@ -35,6 +35,7 @@ export function ForecastGrid(props: {
   onChanged(): void;
   startMonth?: string;
   onStartMonthChange?(month: string): void;
+  readOnly?: boolean;
 }) {
   const { api, entityId, onAccessDenied } = props;
   const [localStart, setLocalStart] = useState(() => stepMonth(currentMonth(), -1));
@@ -119,90 +120,95 @@ export function ForecastGrid(props: {
       {resource.status === "loading" ? <Loading label="Loading forecast grid…" /> : null}
       {resource.status === "refreshing" ? <p role="status">Refreshing forecast…</p> : null}
       {resource.data ? (
-        <div
-          className="forecast-grid-scroll"
-          role="region"
-          aria-label="Cash forecast table"
-          tabIndex={0}
+        <fieldset
+          disabled={props.readOnly}
+          style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
         >
-          <table className="forecast-grid-table">
-            <caption>Cash forecast · NZD</caption>
-            <thead>
-              <tr>
-                <th scope="col" aria-label="Forecast rows" />
-                {resource.data.months.map((month) => (
-                  <th scope="col" key={month.month}>
-                    {monthName(month.month)}
-                  </th>
-                ))}
-              </tr>
-              <tr className="forecast-grid-opening-row">
-                <th scope="row">Opening balance</th>
-                {resource.data.months.map((month) => (
-                  <HighlightCell
-                    className="money"
-                    key={month.month}
+          <div
+            className="forecast-grid-scroll"
+            role="region"
+            aria-label="Cash forecast table"
+            tabIndex={0}
+          >
+            <table className="forecast-grid-table">
+              <caption>Cash forecast · NZD</caption>
+              <thead>
+                <tr>
+                  <th scope="col" aria-label="Forecast rows" />
+                  {resource.data.months.map((month) => (
+                    <th scope="col" key={month.month}>
+                      {monthName(month.month)}
+                    </th>
+                  ))}
+                </tr>
+                <tr className="forecast-grid-opening-row">
+                  <th scope="row">Opening balance</th>
+                  {resource.data.months.map((month) => (
+                    <HighlightCell
+                      className="money"
+                      key={month.month}
+                      highlights={highlights}
+                      rowKey="OPENING"
+                      month={month.month}
+                      label="Opening balance"
+                      monthLabel={monthName(month.month)}
+                      hasNumber={month.opening !== null}
+                    >
+                      <OpeningCell
+                        key={`${props.subject}:${entityId}:${month.month}`}
+                        api={api}
+                        entityId={entityId}
+                        subject={props.subject}
+                        month={month}
+                        onSaved={props.onChanged}
+                        onAccessDenied={onAccessDenied}
+                      />
+                    </HighlightCell>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(["IN", "OUT"] as const).map((direction) => (
+                  <FragmentRows
+                    key={`${props.subject}:${entityId}:${direction}`}
+                    direction={direction}
+                    grid={resource.data!}
+                    api={api}
+                    entityId={entityId}
+                    onAccessDenied={onAccessDenied}
                     highlights={highlights}
-                    rowKey="OPENING"
-                    month={month.month}
-                    label="Opening balance"
-                    monthLabel={monthName(month.month)}
-                    hasNumber={month.opening !== null}
-                  >
-                    <OpeningCell
-                      key={`${props.subject}:${entityId}:${month.month}`}
-                      api={api}
-                      entityId={entityId}
-                      subject={props.subject}
-                      month={month}
-                      onSaved={props.onChanged}
-                      onAccessDenied={onAccessDenied}
-                    />
-                  </HighlightCell>
+                    onSaved={() => {
+                      resource.refresh();
+                      props.onChanged();
+                    }}
+                  />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(["IN", "OUT"] as const).map((direction) => (
-                <FragmentRows
-                  key={`${props.subject}:${entityId}:${direction}`}
-                  direction={direction}
-                  grid={resource.data!}
-                  api={api}
-                  entityId={entityId}
-                  onAccessDenied={onAccessDenied}
-                  highlights={highlights}
-                  onSaved={() => {
-                    resource.refresh();
-                    props.onChanged();
-                  }}
-                />
-              ))}
-              <tr className="forecast-grid-summary">
-                <th scope="row">Closing balance</th>
-                {resource.data.months.map((month) => (
-                  <HighlightCell
-                    className="money"
-                    numberClass={signClass(month.closing)}
-                    key={month.month}
-                    highlights={highlights}
-                    rowKey="CLOSING"
-                    month={month.month}
-                    label="Closing balance"
-                    monthLabel={monthName(month.month)}
-                    hasNumber={month.available && month.closing !== null}
-                  >
-                    {!month.available
-                      ? "\u2014"
-                      : month.closing === null
-                        ? "Not recorded"
-                        : formatDecimal(month.closing, 2)}
-                  </HighlightCell>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                <tr className="forecast-grid-summary">
+                  <th scope="row">Closing balance</th>
+                  {resource.data.months.map((month) => (
+                    <HighlightCell
+                      className="money"
+                      numberClass={signClass(month.closing)}
+                      key={month.month}
+                      highlights={highlights}
+                      rowKey="CLOSING"
+                      month={month.month}
+                      label="Closing balance"
+                      monthLabel={monthName(month.month)}
+                      hasNumber={month.available && month.closing !== null}
+                    >
+                      {!month.available
+                        ? "\u2014"
+                        : month.closing === null
+                          ? "Not recorded"
+                          : formatDecimal(month.closing, 2)}
+                    </HighlightCell>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
       ) : null}
     </section>
   );

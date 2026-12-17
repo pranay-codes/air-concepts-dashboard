@@ -28,6 +28,7 @@ export function VisitOutcome({
   value,
   disabled,
   templates,
+  canPrepareQuote = true,
   templatesFailed,
   onRetryTemplates,
   onChange,
@@ -36,6 +37,7 @@ export function VisitOutcome({
   disabled: boolean;
   /** Available vWork templates. */
   templates?: ScheduleVworkTemplate[] | null;
+  canPrepareQuote?: boolean;
   templatesFailed?: boolean;
   onRetryTemplates(): void;
   onChange(value: VisitAssessment): void;
@@ -53,17 +55,22 @@ export function VisitOutcome({
       }}
     >
       <legend>Visit outcome</legend>
-      {Object.entries(outcomeLabels).map(([outcome, label]) => (
-        <label key={outcome}>
-          <input
-            type="radio"
-            name={`${id}-outcome`}
-            checked={value.outcome === outcome}
-            onChange={() => onChange({ ...value, outcome })}
-          />
-          <span>{label}</span>
-        </label>
-      ))}
+      {Object.entries(outcomeLabels)
+        .filter(([outcome]) => canPrepareQuote || outcome !== "QUOTE_NEEDED")
+        .map(([outcome, label]) => (
+          <label key={outcome}>
+            <input
+              type="radio"
+              name={`${id}-outcome`}
+              checked={value.outcome === outcome}
+              onChange={() => onChange({ ...value, outcome })}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      {!canPrepareQuote ? (
+        <p className="supporting">Quote creation requires Quotes write access.</p>
+      ) : null}
       <div className="request-field">
         <label htmlFor={`${id}-findings`}>What did you find?</label>
         <textarea

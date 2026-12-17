@@ -24,9 +24,10 @@ import org.springframework.test.web.servlet.MockMvc;
 class ForecastExportEndpointTest {
   @Autowired MockMvc mvc;
   @MockitoBean JwtDecoder decoder; @MockitoBean RoleLookup roles;
+  @MockitoBean com.airconcepts.dashboard.security.ModulePermissionService permissions;
   @MockitoBean ForecastGridExportService service;
   private final UUID entity=UUID.randomUUID(); private final String subject=UUID.randomUUID().toString();
-  private void as(Role role){when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));when(roles.findRole(subject)).thenReturn(Optional.of(role));}
+  private void as(Role role){when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));when(roles.findRole(subject)).thenReturn(Optional.of(role));when(permissions.effective(any(),eq("forecast"))).thenReturn(role==Role.STANDARD_USER?com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS:com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);}
   @Test void frUc04_standardUserCannotExport() throws Exception {
     as(Role.STANDARD_USER);
     mvc.perform(post("/api/v1/entities/"+entity+"/forecast/grid-export?startMonth=2026-11").header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isForbidden());
@@ -43,7 +44,8 @@ class ForecastExportEndpointTest {
   }
   @Test void frUc04_legacyUploadEndpointIsNotAvailable() throws Exception {
     as(Role.FINANCIAL_ADMIN);
-    mvc.perform(multipart("/api/v1/entities/"+entity+"/forecast/export").file("file",new byte[]{80,75}).header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isNotFound());
+    // Unregistered API operations are denied before controller dispatch under DEF-087.
+    mvc.perform(multipart("/api/v1/entities/"+entity+"/forecast/export").file("file",new byte[]{80,75}).header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isForbidden());
     verifyNoInteractions(service);
   }
 }

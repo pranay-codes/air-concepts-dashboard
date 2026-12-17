@@ -22,7 +22,7 @@ import org.springframework.security.access.AccessDeniedException;
 class ForecastNoteServiceTest {
   private final ForecastNoteRepository repository = mock(ForecastNoteRepository.class);
   private final EntityService entities = mock(EntityService.class);
-  private final ForecastNoteService service = new ForecastNoteService(repository, new ForecastAccess(entities));
+  private final ForecastNoteService service = new ForecastNoteService(repository, ForecastAccessFixtures.roleBased(entities));
   private final UUID entity = UUID.randomUUID();
   private final UUID actor = UUID.randomUUID();
   private final UUID item = UUID.randomUUID();

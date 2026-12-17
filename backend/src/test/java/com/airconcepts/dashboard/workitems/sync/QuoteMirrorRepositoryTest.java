@@ -685,4 +685,25 @@ class QuoteMirrorRepositoryTest {
     return new XeroQuoteClient.Quote(id, "Q-1", reference, status, null, "Synthetic customer",
         LocalDate.of(2026, 11, 18), null, updated, new BigDecimal("100.00"), "NZD", "EXCLUSIVE", List.of());
   }
+  @Test void def087_quoteSearchDoesNotRevealJobReferenceWithoutJobAccess() {
+    transaction.executeWithoutResult(tx -> {
+      var entity = entity();
+      var mapping = mapping(entity);
+      var actor = staff("STANDARD_USER");
+      jdbc.update("insert into public.green_line_entity_settings(entity_id,enabled) values (?,true)", entity);
+      jdbc.update("""
+          insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,xero_quote_status,stage,job_id)
+          values (?,?,?,?, 'Q-123','SENT','QUOTED','SECRET-JOB-123')
+          """, UUID.randomUUID(), entity, mapping.tenantId(), UUID.randomUUID());
+      jdbc.execute("set local role service_role");
+      var user = new CurrentUser(actor.toString(), Role.STANDARD_USER);
+      var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+      var list = new WorkItemListService(jdbc, new WorkItemReadService(jdbc, clock), clock);
+      var query = new WorkItemListQuery(entity, null, null, null, null, null, "SECRET-JOB-123",
+          WorkItemListQuery.Sort.stageEnteredAt, WorkItemListQuery.Direction.ASC, 1, 25);
+      assertThat(list.list(user, query, false, false).items()).isEmpty();
+      assertThat(list.list(user, query, true, false).items()).hasSize(1);
+      tx.setRollbackOnly();
+    });
+  }
 }

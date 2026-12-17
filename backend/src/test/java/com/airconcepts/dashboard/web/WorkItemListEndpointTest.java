@@ -28,6 +28,14 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
 class WorkItemListEndpointTest {
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.airconcepts.dashboard.security.ModulePermissionService explicitModuleGrants;
+  @org.junit.jupiter.api.BeforeEach
+  void grantModulesForExistingWorkflowFixtures() {
+    org.mockito.Mockito.when(explicitModuleGrants.effective(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);
+  }
+
   @Autowired MockMvc mvc;
   @MockitoBean JwtDecoder jwtDecoder;
   @MockitoBean RoleLookup roles;
@@ -43,12 +51,12 @@ class WorkItemListEndpointTest {
   @Test void gl01_activeUserGetsNoStorePageAndOptionalEntityIsChecked() throws Exception {
     active();
     var entity = UUID.randomUUID();
-    when(work.list(any(), any())).thenReturn(new WorkItemListService.Page(List.of(), 1, 25, 0, 0));
+    when(work.list(any(), any(), anyBoolean(), anyBoolean())).thenReturn(new WorkItemListService.Page(List.of(), 1, 25, 0, 0));
     mvc.perform(get("/api/v1/work-items").header("Authorization", auth()).param("entityId", entity.toString())
         .param("search", "J%1")).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.total").value(0));
     verify(entities).get(any(), eq(entity));
-    verify(work).list(any(), argThat(q -> q.entityId().equals(entity) && q.search().equals("J%1") && q.pageSize()==25));
+    verify(work).list(any(), argThat(q -> q.entityId().equals(entity) && q.search().equals("J%1") && q.pageSize()==25), eq(true), eq(true));
   }
   @Test void gl01_invalidFiltersAndInactiveUsersAreRejected() throws Exception {
     mvc.perform(get("/api/v1/work-items")).andExpect(status().isUnauthorized());
@@ -68,9 +76,21 @@ class WorkItemListEndpointTest {
     var summary = new WorkItemReadService.Summary(UUID.randomUUID(), entity, "Example entity", UUID.randomUUID(),
         "Q-1", null, null, null, "SENT", null, null, WorkItemStage.QUOTED, null, null, null,
         Instant.EPOCH, 0, false, "FOLLOW_UP", Set.of("JOB_ID_MISSING"), Set.of(), 0);
-    when(work.list(any(), any())).thenReturn(new WorkItemListService.Page(List.of(summary), 1, 25, 1, 1));
+    when(work.list(any(), any(), anyBoolean(), anyBoolean())).thenReturn(new WorkItemListService.Page(List.of(summary), 1, 25, 1, 1));
     mvc.perform(get("/api/v1/work-items").header("Authorization", auth()).param("entityId", entity.toString()))
         .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].entityId").value(entity.toString()))
         .andExpect(jsonPath("$.items[0].jobId").doesNotHaveJsonPath()).andExpect(jsonPath("$.items[0].owner").doesNotHaveJsonPath());
+  }
+  @Test void def087_quoteListUsesOnlyAccessibleModules() throws Exception {
+    active();
+    when(explicitModuleGrants.effective(any(), eq("vwork_jobs")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    when(explicitModuleGrants.effective(any(), eq("requests")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    when(work.list(any(), any(), eq(false), eq(false)))
+        .thenReturn(new WorkItemListService.Page(List.of(), 1, 25, 0, 0));
+    mvc.perform(get("/api/v1/work-items").header("Authorization", auth()).param("search", "job-ref"))
+        .andExpect(status().isOk());
+    verify(work).list(any(), argThat(q -> q.search().equals("job-ref")), eq(false), eq(false));
   }
 }

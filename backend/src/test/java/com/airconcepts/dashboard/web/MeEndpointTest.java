@@ -100,7 +100,7 @@ class MeEndpointTest {
   void frUc15_18_existingJwtLosesAccessAsSoonAsServerRoleIsRevoked() throws Exception {
     profile(Role.STANDARD_USER);
     when(jwtDecoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(SUBJECT));
-    when(roleLookup.findRole(SUBJECT)).thenReturn(Optional.of(Role.STANDARD_USER), Optional.empty());
+    when(roleLookup.findRole(SUBJECT)).thenReturn(Optional.of(Role.STANDARD_USER), Optional.of(Role.STANDARD_USER), Optional.empty());
     mockMvc.perform(get("/api/v1/me").header(AUTHORIZATION, "Bearer " + TestJwts.TOKEN))
         .andExpect(status().isOk());
     mockMvc.perform(get("/api/v1/me").header(AUTHORIZATION, "Bearer " + TestJwts.TOKEN))

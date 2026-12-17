@@ -12,6 +12,7 @@ import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { EntitySelector } from "./EntitySelector";
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
+import type { EffectiveModule } from "../settings/permissionContracts";
 
 const Settings = lazy(() => import("../settings/Settings"));
 const Scheduling = lazy(() => import("../scheduling/Scheduling"));
@@ -99,14 +100,51 @@ function remembered(profile: Profile, entities: Entity[]): string | null {
   }
   return entities[0]?.id ?? null;
 }
-export function Workspace({
+export function Workspace(props: Props) {
+  const load = useCallback(
+    (signal: AbortSignal) => props.api.effectiveModules(signal),
+    [props.api],
+  );
+  const resource = useResource(`permissions:${props.profile.subject}`, load);
+  const revalidatePermissions = resource.revalidate;
+  useEffect(() => {
+    const refresh = () => revalidatePermissions();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [revalidatePermissions]);
+  if (!resource.data && resource.status === "error")
+    return <Failure error={resource.error} onRetry={resource.refresh} />;
+  if (!resource.data) return <Loading label="Loading permissions…" />;
+  if (!resource.data.some((module) => module.level !== "NO_ACCESS"))
+    return (
+      <main>
+        <Notice tone="warning">
+          You do not have access to any dashboard pages. Ask a Director to update your permissions.
+        </Notice>
+        <button type="button" onClick={props.onSignOut}>
+          Sign out
+        </button>
+      </main>
+    );
+  // Remount screen state when grants change so previously loaded protected data is discarded.
+  const permissionKey = JSON.stringify(
+    [...resource.data].sort((a, b) => a.id.localeCompare(b.id)).map(({ id, level }) => [id, level]),
+  );
+  return <WorkspaceContent key={permissionKey} {...props} modules={resource.data} />;
+}
+function WorkspaceContent({
   api,
   profile,
   entities,
   onSignOut,
   onAccessDenied,
   onEntitiesChanged,
-}: Props) {
+  modules,
+}: Props & { modules: EffectiveModule[] }) {
   const [choice, setChoice] = useState(() => ({
     subject: profile.subject,
     id: remembered(profile, entities),
@@ -131,16 +169,26 @@ export function Workspace({
   const mobile = useMediaQuery("(width < 48rem)");
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const permitted = destinations.filter(([key]) =>
-    key === "overview" || key === "settings"
-      ? profile.role === "DIRECTOR"
-      : key === "forecast"
-        ? profile.role !== "STANDARD_USER"
-        : key === "requests"
-          ? Boolean(api.serviceRequests)
-          : true,
+  const moduleFor: Record<Route, string> = {
+    overview: "overview",
+    mywork: "mywork",
+    requests: "requests",
+    invoices: "invoices",
+    jobs: "quotes",
+    vworkjobs: "vwork_jobs",
+    forecast: "forecast",
+    scheduling: "scheduling",
+    settings: "settings",
+  };
+  const permitted = destinations.filter(
+    ([key]) =>
+      modules.some((module) => module.id === moduleFor[key] && module.level !== "NO_ACCESS") &&
+      (key !== "requests" || Boolean(api.serviceRequests)) &&
+      (key !== "settings" || profile.role === "DIRECTOR"),
   );
-  const route = permitted.some(([key]) => key === location.route) ? location.route : "mywork";
+  const route = permitted.some(([key]) => key === location.route)
+    ? location.route
+    : (permitted[0]?.[0] ?? "mywork");
   const unavailable = Boolean(
     location.entityId &&
     (location.entityId !== "__all__" || location.id) &&
@@ -179,17 +227,21 @@ export function Workspace({
     (activeChoice === "__all__" &&
       (route === "mywork" ||
         route === "requests" ||
-        (route === "forecast" && profile.role !== "STANDARD_USER") ||
+        route === "forecast" ||
         (route === "overview" && profile.role === "DIRECTOR")));
   const selected = aggregate
     ? undefined
     : (entities.find((entity) => entity.id === activeChoice) ?? entities[0]);
   const entityId = selected?.id;
+  const settingsPermission =
+    modules.find((module) => module.id === "settings")?.level ?? "NO_ACCESS";
+  const canSeeConnections = settingsPermission !== "NO_ACCESS";
+  const canSync = settingsPermission === "READ_WRITE";
   const sync = useWorkflowSync({
     api,
     profile,
     entities,
-    inView: aggregate ? entities : selected ? [selected] : [],
+    inView: canSync ? (aggregate ? entities : selected ? [selected] : []) : [],
     onAccessDenied,
   });
   // Pages reload when a sync finishes, but never underneath unsaved changes.
@@ -210,7 +262,7 @@ export function Workspace({
   const connection = useResource(
     `${profile.subject}:${entityId ?? "none"}`,
     loadConnection,
-    Boolean(entityId),
+    Boolean(entityId && canSeeConnections),
   );
   useRevalidateOn(sync.revisions, entityId ?? null, connection.revalidate);
   useEffect(() => {
@@ -324,14 +376,15 @@ export function Workspace({
     pending && pending.route === wanted && pending.entityId === entityId ? pending.id : null;
   const openVworkJob = (entity: string, id: string) =>
     openTarget({ route: "vworkjobs", entityId: entity, id });
-  const requestNavigation = api.serviceRequests
-    ? {
-        openRequest: (entity: string, id: string) =>
-          openTarget({ route: "requests", entityId: entity, id }),
-        openQuote: (entity: string, id: string) =>
-          openTarget({ route: "jobs", entityId: entity, id }),
-      }
-    : null;
+  const requestNavigation =
+    api.serviceRequests && permitted.some(([key]) => key === "requests")
+      ? {
+          openRequest: (entity: string, id: string) =>
+            openTarget({ route: "requests", entityId: entity, id }),
+          openQuote: (entity: string, id: string) =>
+            openTarget({ route: "jobs", entityId: entity, id }),
+        }
+      : null;
   function changeChoice(id: string) {
     go({ route, entityId: id });
     setChoice((current) => ({ ...current, id, generation: current.generation + 1 }));
@@ -462,7 +515,7 @@ export function Workspace({
                 currentRoute === "mywork" ||
                 currentRoute === "requests" ||
                 currentRoute === "overview" ||
-                (currentRoute === "forecast" && profile.role !== "STANDARD_USER")
+                currentRoute === "forecast"
               }
               onSelect={(id) => {
                 if (dirty && !window.confirm("Discard unsaved changes before switching entity?"))
@@ -474,7 +527,7 @@ export function Workspace({
           )}
           <div
             className="connection-info"
-            hidden={aggregate}
+            hidden={aggregate || !canSeeConnections}
             aria-label="Selected entity Xero connection"
           >
             {connection.status === "loading" ? <p role="status">Checking connection…</p> : null}
@@ -526,7 +579,7 @@ export function Workspace({
               </details>
             ) : null}
           </div>
-          <SyncWorkflowsControl sync={sync} />
+          {canSync && <SyncWorkflowsControl sync={sync} />}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>
@@ -540,6 +593,9 @@ export function Workspace({
               ) : currentRoute === "requests" && entities.length ? (
                 <Suspense fallback={<Loading label="Opening requests…" />}>
                   <ServiceRequests
+                    readOnly={
+                      modules.find((module) => module.id === "requests")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}`}
                     api={api}
                     profile={profile}
@@ -565,6 +621,12 @@ export function Workspace({
               ) : currentRoute === "scheduling" ? (
                 <Suspense fallback={<Loading label="Opening scheduling…" />}>
                   <Scheduling
+                    canPrepareQuote={
+                      modules.find((module) => module.id === "quotes")?.level === "READ_WRITE"
+                    }
+                    readOnly={
+                      modules.find((module) => module.id === "scheduling")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${entities.map((e) => e.id).join(",")}`}
                     api={api}
                     profile={profile}
@@ -620,8 +682,18 @@ export function Workspace({
                     onDirty={setDirty}
                     onAccessDenied={onAccessDenied}
                     onOpenVworkJob={openVworkJob}
-                    onOpenSchedule={(entityId, id) =>
-                      openTarget({ route: "scheduling", entityId, id })
+                    onOpenSchedule={
+                      permitted.some(([key]) => key === "scheduling")
+                        ? (entityId, id) => openTarget({ route: "scheduling", entityId, id })
+                        : undefined
+                    }
+                    showPreparation={
+                      permitted.some(([key]) => key === "requests") &&
+                      permitted.some(([key]) => key === "jobs")
+                    }
+                    showSync={canSeeConnections}
+                    quoteReadOnly={
+                      modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
                     }
                     onSelectEntity={(id) => {
                       setDirty(false);
@@ -632,6 +704,9 @@ export function Workspace({
               ) : currentRoute === "forecast" ? (
                 <Suspense fallback={<Loading label="Opening Forecast…" />}>
                   <Forecast
+                    readOnly={
+                      modules.find((module) => module.id === "forecast")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${aggregate ? "all" : selected?.id}:${choice.generation}`}
                     api={api}
                     profile={profile}
@@ -645,6 +720,10 @@ export function Workspace({
               ) : currentRoute === "jobs" && selected ? (
                 <Suspense fallback={<Loading label="Opening quotes…" />}>
                   <JobsList
+                    showSync={canSeeConnections}
+                    readOnly={
+                      modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                     api={api}
                     entity={selected}
@@ -653,12 +732,25 @@ export function Workspace({
                     onDirty={setDirty}
                     target={targetFor("jobs")}
                     onRecordChange={(id) => recordChanged(id, entityId)}
-                    onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
+                    onOpenVworkJob={
+                      permitted.some(([key]) => key === "vworkjobs")
+                        ? (id) => openVworkJob(selected.id, id)
+                        : undefined
+                    }
                   />
                 </Suspense>
               ) : currentRoute === "vworkjobs" && selected ? (
                 <Suspense fallback={<Loading label="Opening vWork jobs…" />}>
                   <VworkJobs
+                    canReadQuotes={modules.some(
+                      (module) => module.id === "quotes" && module.level !== "NO_ACCESS",
+                    )}
+                    invoiceAccess={
+                      modules.find((module) => module.id === "invoices")?.level ?? "NO_ACCESS"
+                    }
+                    readOnly={
+                      modules.find((module) => module.id === "vwork_jobs")?.level !== "READ_WRITE"
+                    }
                     key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                     api={api}
                     entity={selected}
@@ -667,14 +759,23 @@ export function Workspace({
                     onRecordChange={(id) => recordChanged(id, entityId)}
                     onAccessDenied={onAccessDenied}
                     onDirty={setDirty}
-                    onOpenInvoice={(id) =>
-                      openTarget({ route: "invoices", entityId: selected.id, id })
+                    onOpenInvoice={
+                      permitted.some(([key]) => key === "invoices")
+                        ? (id) => openTarget({ route: "invoices", entityId: selected.id, id })
+                        : undefined
                     }
-                    onOpenQuote={(id) => openTarget({ route: "jobs", entityId: selected.id, id })}
+                    onOpenQuote={
+                      permitted.some(([key]) => key === "jobs")
+                        ? (id) => openTarget({ route: "jobs", entityId: selected.id, id })
+                        : undefined
+                    }
                   />
                 </Suspense>
               ) : selected ? (
                 <Invoices
+                  readOnly={
+                    modules.find((module) => module.id === "invoices")?.level !== "READ_WRITE"
+                  }
                   key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                   api={api}
                   entity={selected}
@@ -683,7 +784,11 @@ export function Workspace({
                   onSettings={() => navigate("settings")}
                   target={targetFor("invoices")}
                   onRecordChange={(id) => recordChanged(id, entityId)}
-                  onOpenVworkJob={(id) => openVworkJob(selected.id, id)}
+                  onOpenVworkJob={
+                    permitted.some(([key]) => key === "vworkjobs")
+                      ? (id) => openVworkJob(selected.id, id)
+                      : undefined
+                  }
                 />
               ) : (
                 <>

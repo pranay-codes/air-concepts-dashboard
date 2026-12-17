@@ -23,7 +23,7 @@ import com.airconcepts.dashboard.config.CorsProperties;
 class SecurityConfig {
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http, RoleLookup roles) throws Exception {
+  SecurityFilterChain securityFilterChain(HttpSecurity http, RoleLookup roles, ModulePermissionService permissions) throws Exception {
     return http
         // Bearer tokens only, no cookies, so CSRF does not apply.
         .csrf(csrf -> csrf.disable())
@@ -36,14 +36,28 @@ class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/api/v1/xero/callback").permitAll()
             // vWork webhooks carry no bearer token. The controller authenticates each request by its HMAC signature.
             .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/vwork").permitAll()
-            .requestMatchers("/api/v1/forecast/**", "/api/v1/entities/*/forecast", "/api/v1/entities/*/forecast/**")
-            .access((authentication, context) -> {
-              var principal = authentication.get().getPrincipal();
-              boolean allowed = principal instanceof org.springframework.security.oauth2.jwt.Jwt jwt
-                  && roles.findRole(jwt.getSubject()).filter(role -> role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN).isPresent();
+            .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**").authenticated()
+            .anyRequest().access((authentication, context) -> {
+              var caller = authentication.get();
+              if (caller == null || !(caller.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt))
+                return new org.springframework.security.authorization.AuthorizationDecision(false);
+              var role = roles.findRole(jwt.getSubject()).orElse(null);
+              if (role == null) return new org.springframework.security.authorization.AuthorizationDecision(false);
+              if (role == Role.DIRECTOR) return new org.springframework.security.authorization.AuthorizationDecision(true);
+              var request = context.getRequest();
+              var requirement = RequestAccessPolicy.classify(request.getMethod(), request.getRequestURI().substring(request.getContextPath().length()));
+              if (requirement == null) return new org.springframework.security.authorization.AuthorizationDecision(false);
+              if (requirement.module().equals("bootstrap")) return new org.springframework.security.authorization.AuthorizationDecision(true);
+              var user = new CurrentUser(jwt.getSubject(), role);
+              var effective = permissions.effective(user, requirement.module());
+              boolean allowed = requirement.write() ? effective.allowsWrite() : effective.allowsRead();
+              var cross = RequestAccessPolicy.crossModule(request.getMethod(), request.getRequestURI().substring(request.getContextPath().length()));
+              if (allowed && cross != null) {
+                var additional = permissions.effective(user, cross.module());
+                allowed = cross.write() ? additional.allowsWrite() : additional.allowsRead();
+              }
               return new org.springframework.security.authorization.AuthorizationDecision(allowed);
-            })
-            .anyRequest().authenticated())
+            }))
         .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
         .build();
   }

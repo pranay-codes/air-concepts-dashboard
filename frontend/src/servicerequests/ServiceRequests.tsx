@@ -71,6 +71,7 @@ export function ServiceRequests({
   onRecordChange,
   onDirty,
   onAccessDenied,
+  readOnly = false,
   ...records
 }: {
   api: DashboardApi;
@@ -84,6 +85,7 @@ export function ServiceRequests({
   onRecordChange?(id: string | null, entityId?: string): void;
   onDirty(value: boolean): void;
   onAccessDenied(): void;
+  readOnly?: boolean;
 } & RequestRecordHandlers) {
   const ids = useId();
   const [localOpen, setOpen] = useState<string | null>(target ?? null);
@@ -146,9 +148,9 @@ export function ServiceRequests({
   );
   useRefreshOnSync(resource.revalidate, entityId);
   const compact = useMediaQuery("(width < 48rem)");
-  const canCreate = profile.role !== "STANDARD_USER" && entities.length > 0;
+  const canCreate = !readOnly && profile.role !== "STANDARD_USER" && entities.length > 0;
   // The server enforces this; a Standard User is simply not offered it.
-  const canDelete = profile.role !== "STANDARD_USER";
+  const canDelete = !readOnly && profile.role !== "STANDARD_USER";
   const data = resource.data;
 
   // The tile counts stay put while another filter loads, so the tiles do not jump.
@@ -186,6 +188,7 @@ export function ServiceRequests({
   if (open)
     return (
       <ServiceRequestDetail
+        readOnly={readOnly}
         key={open}
         api={api}
         profile={profile}
@@ -535,7 +538,7 @@ export function ServiceRequests({
           </button>
         </nav>
       ) : null}
-      {deleting ? (
+      {!readOnly && deleting ? (
         <DeleteRequestDialog
           api={api}
           request={deleting}
@@ -551,7 +554,7 @@ export function ServiceRequests({
           onAccessDenied={onAccessDenied}
         />
       ) : null}
-      {creating ? (
+      {!readOnly && creating ? (
         <ServiceRequestForm
           api={api}
           entities={entities}

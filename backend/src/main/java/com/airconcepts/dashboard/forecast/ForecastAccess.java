@@ -5,12 +5,13 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 @Component
 public class ForecastAccess {
-  public static final boolean DIRECTOR_CAN_WRITE=true;
   private final EntityService entities;
-  public ForecastAccess(EntityService entities) {this.entities=entities;}
-  public Entity requireRead(CurrentUser user,UUID entity) {user.requireRole(Role.DIRECTOR,Role.FINANCIAL_ADMIN);return entities.get(user,entity);}
+  private final ModulePermissionService permissions;
+  public ForecastAccess(EntityService entities,ModulePermissionService permissions) {this.entities=entities;this.permissions=permissions;}
+  public void requireModuleRead(CurrentUser user) {permissions.require(user,"forecast",false);}
+  public Entity requireRead(CurrentUser user,UUID entity) {requireModuleRead(user);return entities.get(user,entity);}
   public Entity requireWrite(CurrentUser user,UUID entity) {
-    if(DIRECTOR_CAN_WRITE) user.requireRole(Role.DIRECTOR,Role.FINANCIAL_ADMIN);else user.requireRole(Role.FINANCIAL_ADMIN);
+    permissions.require(user,"forecast",true);
     return entities.get(user,entity);
   }
 }

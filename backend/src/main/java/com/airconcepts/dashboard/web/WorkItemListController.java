@@ -2,6 +2,7 @@ package com.airconcepts.dashboard.web;
 
 import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.workitems.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -19,8 +20,9 @@ public class WorkItemListController {
   private final CurrentUserResolver users;
   private final EntityService entities;
   private final WorkItemListService work;
-  public WorkItemListController(CurrentUserResolver users, EntityService entities, WorkItemListService work) {
-    this.users = users; this.entities = entities; this.work = work;
+  private final ModulePermissionService permissions;
+  public WorkItemListController(CurrentUserResolver users, EntityService entities, WorkItemListService work, ModulePermissionService permissions) {
+    this.users = users; this.entities = entities; this.work = work; this.permissions = permissions;
   }
   @GetMapping
   @Operation(operationId = "listWorkItems", summary = "List work items with entity-scoped filters and pagination")
@@ -42,6 +44,7 @@ public class WorkItemListController {
     catch (IllegalArgumentException invalid) {
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_WORK_ITEM_QUERY", "Check the search and page limits.");
     }
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(work.list(user, query));
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(work.list(user, query, permissions.effective(user, "vwork_jobs").allowsRead(),
+        permissions.effective(user, "requests").allowsRead()));
   }
 }

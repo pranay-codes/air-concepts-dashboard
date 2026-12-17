@@ -11,7 +11,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class ForecastGridAmountServiceTest {
-  private final ForecastAccess access=new ForecastAccess(mock(EntityService.class));
+  private final ForecastAccess access=ForecastAccessFixtures.roleBased(mock(EntityService.class));
   private final ForecastGridRepository store=mock(ForecastGridRepository.class);
   private final ForecastMonthRepository legacy=mock(ForecastMonthRepository.class);
   private final ForecastGridService service=new ForecastGridService(access,mock(ForecastDatasetLoader.class),store,legacy,

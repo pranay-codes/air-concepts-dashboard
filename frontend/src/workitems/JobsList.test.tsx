@@ -464,7 +464,7 @@ describe("GL-01 and GL-03 Jobs list", () => {
         onEntitiesChanged={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Quotes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quotes" }));
     expect(await screen.findByRole("heading", { name: "Quotes" })).toBeInTheDocument();
     expect(await screen.findAllByText("Q-100")).not.toHaveLength(0);
   });

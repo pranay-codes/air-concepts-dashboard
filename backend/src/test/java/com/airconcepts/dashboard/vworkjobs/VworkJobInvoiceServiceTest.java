@@ -40,12 +40,13 @@ class VworkJobInvoiceServiceTest {
   private final CompletedJobWorkflow workflow = mock(CompletedJobWorkflow.class);
   private final VworkJobNoteService notes = mock(VworkJobNoteService.class);
   private final JobSheetRepository sheets = mock(JobSheetRepository.class);
+  private final com.airconcepts.dashboard.security.ModulePermissionService permissions = mock(com.airconcepts.dashboard.security.ModulePermissionService.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC);
   private final TenantAccess access = new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic",
       Set.of("accounting.invoices.read", "accounting.invoices", "accounting.contacts.read"));
   private final CurrentUser user = new CurrentUser(actor.toString(), Role.FINANCIAL_ADMIN);
   private final VworkJobInvoiceService service = new VworkJobInvoiceService(repository, operations, staff, gateway, xero, quotes, contacts,
-      workflow, notes, sheets, Tx.template(), clock);
+      workflow, notes, sheets, Tx.template(), clock, permissions);
   private VworkJobRepository.Row job;
 
   private void job(InvoicingStatus status, boolean quote) {
@@ -541,5 +542,13 @@ class VworkJobInvoiceServiceTest {
     service.createAutomatically(entity, "55");
     verify(xero).systemAccess(entity);
     verify(xero, never()).systemAccess(argThat(other -> !entity.equals(other)));
+  }
+  @Test void def087_quoteBasedInvoiceRequiresQuoteReadAccessBeforeProviderCalls() {
+    job(InvoicingStatus.READY_TO_INVOICE, true);
+    doThrow(new AccessDeniedException("denied")).when(permissions).require(user, "quotes", false);
+    assertThatThrownBy(() -> service.review(user, entity, "55", null)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.create(user, entity, "55", 3, "a".repeat(64), null)).isInstanceOf(AccessDeniedException.class);
+    verifyNoInteractions(quotes, contacts);
+    verify(gateway, never()).create(any(), any(), any());
   }
 }

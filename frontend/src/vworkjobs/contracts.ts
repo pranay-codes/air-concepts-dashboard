@@ -34,6 +34,7 @@ export type VworkJobQuery = {
 };
 
 export const invoicingStatuses = new Set<string>([
+  "RESTRICTED",
   "NOT_COMPLETED",
   "READY_TO_INVOICE",
   "INVOICE_CREATED",

@@ -48,6 +48,9 @@ export function VworkJobs({
   onOpenInvoice,
   onOpenQuote,
   onDirty,
+  readOnly = false,
+  invoiceAccess = "READ_WRITE",
+  canReadQuotes = true,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -61,13 +64,24 @@ export function VworkJobs({
   onOpenInvoice?(invoiceId: string): void;
   onOpenQuote?(workItemId: string): void;
   onDirty?(value: boolean): void;
+  readOnly?: boolean;
+  invoiceAccess?: "NO_ACCESS" | "READ_ONLY" | "READ_WRITE";
+  canReadQuotes?: boolean;
 }) {
   void onDirty;
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const ids = useId();
-  const canManage = profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN";
+  const canReadInvoices = invoiceAccess !== "NO_ACCESS";
+  const canManage =
+    !readOnly &&
+    invoiceAccess === "READ_WRITE" &&
+    (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
   const compact = useMediaQuery("(width < 48rem)");
-  const [state, setState] = useState(() => ({ scope, query: initial(initialTab), search: "" }));
+  const [state, setState] = useState(() => ({
+    scope,
+    query: initial(canReadInvoices ? initialTab : "ALL"),
+    search: "",
+  }));
   const [picked, setPicked] = useState<{ scope: string; ids: string[] }>({ scope, ids: [] });
   const [open, setOpen] = useState<{ scope: string; id: string } | null>(
     target ? { scope, id: target } : null,
@@ -75,7 +89,7 @@ export function VworkJobs({
   const [confirming, setConfirming] = useState<VworkJob[] | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   if (state.scope !== scope) {
-    setState({ scope, query: initial(initialTab), search: "" });
+    setState({ scope, query: initial(canReadInvoices ? initialTab : "ALL"), search: "" });
     setOpen(null);
   }
   const selectedIds = picked.scope === scope ? picked.ids : [];
@@ -159,6 +173,9 @@ export function VworkJobs({
   if (shownId)
     return (
       <VworkJobPanel
+        readOnly={readOnly}
+        invoiceReadOnly={invoiceAccess !== "READ_WRITE"}
+        canReadQuotes={canReadQuotes}
         key={`${scope}:${shownId}`}
         api={api}
         profile={profile}
@@ -204,7 +221,9 @@ export function VworkJobs({
     <span
       className={`badge ${job.invoicingStatus === "INVOICED" ? "success" : job.invoicingStatus === "NEEDS_REVIEW" ? "warning" : "information"}`}
     >
-      {invoicingLabels[job.invoicingStatus as InvoicingStatus] ?? job.invoicingStatus}
+      {job.invoicingStatus === "RESTRICTED"
+        ? "Not available"
+        : (invoicingLabels[job.invoicingStatus as InvoicingStatus] ?? job.invoicingStatus)}
     </span>
   );
   const noteText = (job: VworkJob) =>
@@ -385,7 +404,7 @@ export function VworkJobs({
         </div>
       </header>
       <div role="tablist" aria-label="Job views" className="tabs">
-        {tabs.map((tab) => (
+        {(canReadInvoices ? tabs : ["ALL" as Tab]).map((tab) => (
           <button
             key={tab}
             id={`${ids}-tab-${tab}`}
@@ -427,25 +446,27 @@ export function VworkJobs({
             ))}
           </select>
         </div>
-        <div className="work-field">
-          <label htmlFor={`${ids}-invoicing`}>Invoicing status</label>
-          <select
-            id={`${ids}-invoicing`}
-            value={state.query.invoicingStatus ?? ""}
-            onChange={(event) =>
-              change({
-                invoicingStatus: (event.target.value || undefined) as InvoicingStatus | undefined,
-              })
-            }
-          >
-            <option value="">All invoicing statuses</option>
-            {(Object.keys(invoicingLabels) as InvoicingStatus[]).map((status) => (
-              <option key={status} value={status}>
-                {invoicingLabels[status]}
-              </option>
-            ))}
-          </select>
-        </div>
+        {canReadInvoices ? (
+          <div className="work-field">
+            <label htmlFor={`${ids}-invoicing`}>Invoicing status</label>
+            <select
+              id={`${ids}-invoicing`}
+              value={state.query.invoicingStatus ?? ""}
+              onChange={(event) =>
+                change({
+                  invoicingStatus: (event.target.value || undefined) as InvoicingStatus | undefined,
+                })
+              }
+            >
+              <option value="">All invoicing statuses</option>
+              {(Object.keys(invoicingLabels) as InvoicingStatus[]).map((status) => (
+                <option key={status} value={status}>
+                  {invoicingLabels[status]}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         {filtered || state.search ? (
           <button
             type="button"

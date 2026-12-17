@@ -24,6 +24,11 @@ public class WorkItemListService {
 
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public Page list(CurrentUser user, WorkItemListQuery query) {
+    return list(user, query, true, true);
+  }
+
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  public Page list(CurrentUser user, WorkItemListQuery query, boolean canReadJobs, boolean canReadRequests) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     TenantProvenance.requireValid(jdbc, query.entityId());
     var args = new ArrayList<Object>();
@@ -39,9 +44,12 @@ public class WorkItemListService {
       args.add(BusinessTime.today(clock)); args.add(query.late());
     }
     if (!query.search().isEmpty()) {
-      where.append(" and (w.job_id ilike ? escape '!' or w.quote_number ilike ? escape '!' or w.customer_name ilike ? escape '!')");
+      where.append(canReadJobs
+          ? " and (w.job_id ilike ? escape '!' or w.quote_number ilike ? escape '!' or w.customer_name ilike ? escape '!')"
+          : " and (w.quote_number ilike ? escape '!' or w.customer_name ilike ? escape '!')");
       var pattern = WorkItemListQuery.likePattern(query.search());
-      args.add(pattern); args.add(pattern); args.add(pattern);
+      if (canReadJobs) args.add(pattern);
+      args.add(pattern); args.add(pattern);
     }
     String from = " from public.work_items w join public.entities e on e.id=w.entity_id"
         + " join public.green_line_entity_settings s on s.entity_id=w.entity_id and s.enabled"
@@ -62,7 +70,7 @@ public class WorkItemListService {
             and other.id<>w.id and lower(other.job_id)=lower(w.job_id)) duplicate_job_id
         """ + from + " left join public.staff_users owner on owner.id=w.owner_id" + where
         + " order by " + sort + " " + query.direction().name() + " nulls last,w.id asc limit ? offset ?",
-        (rs, n) -> views.row(rs, user).summary(), pageArgs.toArray());
+        (rs, n) -> views.row(rs, user).summary().forModules(canReadJobs, canReadRequests), pageArgs.toArray());
     return new Page(List.copyOf(rows), query.page(), query.pageSize(), total, (total + query.pageSize() - 1) / query.pageSize());
   }
 }

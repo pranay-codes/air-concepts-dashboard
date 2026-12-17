@@ -4,6 +4,7 @@ import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
 import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.vworkjobs.*;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,9 +67,10 @@ public class VworkJobsController {
   private final VworkJobInvoiceService invoices;
   private final MarkInvoicedService marking;
   private final JobSheetRepository sheets;
+  private final ModulePermissionService permissions;
   public VworkJobsController(CurrentUserResolver users, EntityService entities, VworkJobQueries queries, VworkJobActions actions,
-      VworkJobInvoiceService invoices, MarkInvoicedService marking, JobSheetRepository sheets) {
-    this.users = users; this.entities = entities; this.queries = queries; this.actions = actions; this.invoices = invoices; this.marking = marking; this.sheets = sheets;
+      VworkJobInvoiceService invoices, MarkInvoicedService marking, JobSheetRepository sheets, ModulePermissionService permissions) {
+    this.users = users; this.entities = entities; this.queries = queries; this.actions = actions; this.invoices = invoices; this.marking = marking; this.sheets = sheets; this.permissions = permissions;
   }
 
   private CurrentUser active(Jwt jwt, UUID entity) {
@@ -88,7 +90,14 @@ public class VworkJobsController {
     return value;
   }
   private ResponseEntity<VworkJobViews.Detail> detail(CurrentUser user, UUID entity, String job) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.detail(user, entity, job));
+    var source = queries.detail(user, entity, job);
+    boolean quotes = permissions.effective(user, "quotes").allowsRead();
+    boolean invoices = permissions.effective(user, "invoices").allowsRead();
+    if (quotes && invoices) return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(source);
+    var filtered = new VworkJobViews.Detail(source.job().forModules(quotes, invoices),
+        quotes && invoices ? source.events() : List.of(), invoices ? source.notes() : List.of(),
+        invoices ? source.jobSheet() : null);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(filtered);
   }
 
   @Schema(name = "VworkJobSheetRequest")
@@ -132,7 +141,11 @@ public class VworkJobsController {
     VworkJobQueries.Query query;
     try { query = new VworkJobQueries.Query(tab, invoicingStatus, vworkStatus, ownerId, search, sort, direction, page, pageSize); }
     catch (IllegalArgumentException invalid) { throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_VWORK_JOB_QUERY", "Check the search and page limits."); }
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.list(user, entityId, query));
+    boolean quotes = permissions.effective(user, "quotes").allowsRead();
+    boolean canReadInvoices = permissions.effective(user, "invoices").allowsRead();
+    if (!canReadInvoices && (query.tab() != VworkJobQueries.Tab.ALL || query.invoicing() != null || query.ownerId() != null))
+      throw new org.springframework.security.access.AccessDeniedException("Invoice access is required for this filter.");
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.list(user, entityId, query, quotes, canReadInvoices));
   }
 
   @GetMapping("/{jobId}")

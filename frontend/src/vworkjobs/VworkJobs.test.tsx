@@ -47,6 +47,37 @@ const view = (api: ReturnType<typeof testApi>["api"], role = profile.role, extra
 const ok = (url: URL) =>
   url.pathname.endsWith("/staff") ? [{ id: uuid(30), displayName: "Finance Person" }] : null;
 
+it("DEF-087 read-only job access hides invoice modifications", async () => {
+  const { api } = testApi((url) =>
+    url.pathname.endsWith("/vwork-jobs/1") ? detail(job("1")) : (ok(url) ?? page([job("1")])),
+  );
+  render(view(api, "FINANCIAL_ADMIN", { target: "1", readOnly: true }));
+  expect(await screen.findByRole("heading", { name: /JOB-1/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /link existing invoice/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /create draft invoice/i })).not.toBeInTheDocument();
+});
+
+it("DEF-087 job access without invoices hides invoice filters and protected status", async () => {
+  const restricted = job("1", { invoicingStatus: "RESTRICTED", nextAction: undefined });
+  const { api } = testApi((url) => ok(url) ?? page([restricted]));
+  render(view(api, "STANDARD_USER", { invoiceAccess: "NO_ACCESS" }));
+  expect(await screen.findByText("Not available")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Invoicing status")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("tab")).toHaveLength(1);
+});
+
+it("DEF-087 quote linking follows quote access independently of invoice access", async () => {
+  const restricted = job("1", { invoicingStatus: "RESTRICTED", nextAction: undefined });
+  const { api } = testApi((url) =>
+    url.pathname.endsWith("/vwork-jobs/1") ? detail(restricted) : (ok(url) ?? page([restricted])),
+  );
+  render(
+    view(api, "FINANCIAL_ADMIN", { target: "1", invoiceAccess: "NO_ACCESS", canReadQuotes: true }),
+  );
+  expect(await screen.findByRole("button", { name: /link.*quote/i })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /create draft invoice/i })).not.toBeInTheDocument();
+});
+
 describe("GL-VJ-05 manual invoice selection", () => {
   it("explains when no eligible invoice matches", async () => {
     const { api } = testApi((url) => {

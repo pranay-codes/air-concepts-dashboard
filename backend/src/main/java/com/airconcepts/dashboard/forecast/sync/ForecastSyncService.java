@@ -1,7 +1,7 @@
 package com.airconcepts.dashboard.forecast.sync;
 
-import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.forecast.ForecastGridService;
+import com.airconcepts.dashboard.forecast.ForecastAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.airconcepts.dashboard.security.*;
@@ -23,16 +23,16 @@ public class ForecastSyncService {
   private final XeroForecastClient client;
   private final XeroConnectionService connections;
   private final XeroReadHealth health;
-  private final EntityService entities;
   private final Clock clock;
   private final ForecastGridService grid;
+  private final ForecastAccess forecastAccess;
   public ForecastSyncService(ForecastDocumentRepository repository,XeroForecastClient client,XeroConnectionService connections,
-      XeroReadHealth health,EntityService entities,Clock clock,ForecastGridService grid) {
-    this.repository=repository;this.client=client;this.connections=connections;this.health=health;this.entities=entities;this.clock=clock;this.grid=grid;
+      XeroReadHealth health,Clock clock,ForecastGridService grid,ForecastAccess forecastAccess) {
+    this.repository=repository;this.client=client;this.connections=connections;this.health=health;this.clock=clock;this.grid=grid;this.forecastAccess=forecastAccess;
   }
-  public List<SyncRun> history(CurrentUser user,UUID entity) { authorised(user,entity);return repository.history(entity); }
+  public List<SyncRun> history(CurrentUser user,UUID entity) { forecastAccess.requireRead(user,entity);return repository.history(entity); }
   public SyncRun runManual(CurrentUser user,UUID entity) {
-    authorised(user,entity);
+    forecastAccess.requireWrite(user,entity);
     return run(entity,"MANUAL",UUID.fromString(user.subject()),()->connections.authorisedAccess(user,entity));
   }
   /** Scheduler only. Manual requests use the independently authorised entry point above. */
@@ -45,7 +45,6 @@ public class ForecastSyncService {
       catch(RuntimeException failure) { /* Safe run diagnostics already persisted; continue with the next entity. */ }
     }
   }
-  private void authorised(CurrentUser user,UUID entity) { user.requireRole(Role.DIRECTOR,Role.FINANCIAL_ADMIN);entities.get(user,entity); }
   private SyncRun run(UUID entity,String trigger,UUID actor,Supplier<TenantAccess> resolve) {
     var started=clock.instant(); UUID run=repository.begin(entity,trigger,actor,started); TenantAccess access=null;
     try {

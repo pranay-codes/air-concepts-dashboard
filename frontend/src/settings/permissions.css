@@ -1,0 +1,47 @@
+.permissions-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.permissions-filters label {
+  display: grid;
+  gap: 0.25rem;
+}
+.permissions-scroll {
+  max-height: 65vh;
+  overflow: auto;
+  border: 1px solid var(--border, #e2e7ec);
+}
+.permissions-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+.permissions-table th,
+.permissions-table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid #e2e7ec;
+  background: white;
+  text-align: left;
+  white-space: nowrap;
+}
+.permissions-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.permissions-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.permissions-table thead tr > :first-child {
+  z-index: 3;
+}
+.permissions-table td.permission-changed {
+  background: #fff3d6;
+}
+.permissions-table select {
+  min-height: 2.75rem;
+}

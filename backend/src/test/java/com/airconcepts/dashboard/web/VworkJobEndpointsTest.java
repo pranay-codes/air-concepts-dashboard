@@ -29,6 +29,14 @@ import org.springframework.test.web.servlet.MockMvc;
 /** GL-VJ-03, GL-VJ-06: the vWork Jobs API checks role and entity on every request and validates what it accepts. */
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
 class VworkJobEndpointsTest {
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.airconcepts.dashboard.security.ModulePermissionService explicitModuleGrants;
+  @org.junit.jupiter.api.BeforeEach
+  void grantModulesForExistingWorkflowFixtures() {
+    org.mockito.Mockito.when(explicitModuleGrants.effective(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);
+  }
+
   @Autowired MockMvc mvc;
   @MockitoBean JwtDecoder jwtDecoder;
   @MockitoBean RoleLookup roles;
@@ -84,11 +92,11 @@ class VworkJobEndpointsTest {
     mvc.perform(get(base()).header("Authorization", auth())).andExpect(status().isForbidden());
     verifyNoInteractions(queries);
     as(Role.STANDARD_USER);
-    when(queries.list(any(), eq(entity), any())).thenReturn(new VworkJobViews.Page(List.of(), 1, 25, 1, 0, Instant.EPOCH));
+    when(queries.list(any(), eq(entity), any(), anyBoolean(), anyBoolean())).thenReturn(new VworkJobViews.Page(List.of(), 1, 25, 1, 0, Instant.EPOCH));
     mvc.perform(get(base()).header("Authorization", auth()).param("tab", "COMPLETED_NOT_INVOICED"))
         .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
     verify(entities).get(any(), eq(entity));
-    verify(queries).list(any(), eq(entity), argThat(query -> query.tab() == VworkJobQueries.Tab.COMPLETED_NOT_INVOICED && query.pageSize() == 25));
+    verify(queries).list(any(), eq(entity), argThat(query -> query.tab() == VworkJobQueries.Tab.COMPLETED_NOT_INVOICED && query.pageSize() == 25), eq(true), eq(true));
   }
 
   @Test void glvj03_aBadQueryIsRejectedBeforeReading() throws Exception {
@@ -210,5 +218,40 @@ class VworkJobEndpointsTest {
     mvc.perform(post(base() + "/mark-invoiced").header("Authorization", auth()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"jobIds\":[\"1\"]}")).andExpect(status().isForbidden());
     verifyNoInteractions(queries, actions, invoices, marking);
+  }
+  @Test void def087_jobInvoicingActionsRequireInvoicePermission() throws Exception {
+    as(Role.FINANCIAL_ADMIN);
+    when(explicitModuleGrants.effective(any(), eq("invoices")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_ONLY);
+    mvc.perform(post(base() + "/mark-invoiced").header("Authorization", auth())
+        .contentType(MediaType.APPLICATION_JSON).content("{\"jobIds\":[\"55\"]}"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(marking);
+    when(explicitModuleGrants.effective(any(), eq("invoices")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    mvc.perform(post(base() + "/55/refresh").header("Authorization", auth()))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(actions);
+  }
+  @Test void def087_invoiceFiltersAreDeniedWithoutInvoiceAccess() throws Exception {
+    as(Role.STANDARD_USER);
+    when(explicitModuleGrants.effective(any(),eq("invoices")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    mvc.perform(get(base()).header("Authorization",auth()).param("tab","INVOICED"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(queries);
+  }
+  @Test void def087_jobDetailHidesQuoteAndInvoiceWithoutGrants() throws Exception {
+    as(Role.STANDARD_USER);
+    when(explicitModuleGrants.effective(any(),eq("quotes"))).thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    when(explicitModuleGrants.effective(any(),eq("invoices"))).thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    var quote = new VworkJobViews.Quote(UUID.randomUUID(),UUID.randomUUID(),"Q-SECRET","SENT","QUOTED",null);
+    var invoice = new VworkJobViews.Invoice(UUID.randomUUID(),"INV-SECRET","PAID",true,"100","0",null,null,null,null,null,Instant.EPOCH);
+    var job = new VworkJobViews.Job("55",entity,"Entity","Job","Customer","Work","COMPLETED",null,null,null,false,
+        quote,invoice,"INVOICED",null,null,null,null,false,null,Instant.EPOCH,0,null);
+    when(queries.detail(any(),eq(entity),eq("55"))).thenReturn(new VworkJobViews.Detail(job,List.of(),List.of(),null));
+    mvc.perform(get(base()+"/55").header("Authorization",auth())).andExpect(status().isOk())
+        .andExpect(jsonPath("$.job.quote").doesNotExist()).andExpect(jsonPath("$.job.invoice").doesNotExist())
+        .andExpect(jsonPath("$.job.invoicingStatus").value("RESTRICTED"));
   }
 }

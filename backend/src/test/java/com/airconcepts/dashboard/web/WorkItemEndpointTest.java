@@ -30,6 +30,14 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
 class WorkItemEndpointTest {
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.airconcepts.dashboard.security.ModulePermissionService explicitModuleGrants;
+  @org.junit.jupiter.api.BeforeEach
+  void grantModulesForExistingWorkflowFixtures() {
+    org.mockito.Mockito.when(explicitModuleGrants.effective(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);
+  }
+
   private final UUID entity = UUID.randomUUID(), item = UUID.randomUUID();
   private final String subject = UUID.randomUUID().toString();
   @Autowired MockMvc mvc;
@@ -138,4 +146,27 @@ class WorkItemEndpointTest {
         .andExpect(jsonPath("$.links.xeroQuoteUrl").doesNotHaveJsonPath());
   }
 
+  @Test void def087_quoteDetailExcludesDeniedJobAndInvoiceDetails() throws Exception {
+    as(Role.STANDARD_USER);
+    when(explicitModuleGrants.effective(any(), eq("vwork_jobs")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    when(explicitModuleGrants.effective(any(), eq("invoices")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    when(explicitModuleGrants.effective(any(), eq("requests")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    var summary = new WorkItemReadService.Summary(item, entity, "Entity", UUID.randomUUID(), "Q-1", "secret-job", "123",
+        "Customer", "SENT", null, null, WorkItemStage.QUOTED, null, null, null, Instant.EPOCH, 0,
+        false, "FOLLOW_UP", Set.of(), Set.of(), 0, null, false, UUID.randomUUID());
+    var view = new WorkItemReadService.Detail(summary, null, null,
+        new WorkItemReadService.VworkPanel("123", "secret-job", "STARTED", "Worker", null, null, null, null, null),
+        new WorkItemReadService.Links("quote-url", "invoice-url", "job-url"), List.of(), List.of(),
+        Set.of(com.airconcepts.dashboard.workitems.WorkItemAction.CREATE_JOB));
+    when(reads.get(any(), eq(entity), eq(item))).thenReturn(view);
+    mvc.perform(get(path()).header("Authorization", auth())).andExpect(status().isOk())
+        .andExpect(jsonPath("$.summary.jobId").doesNotExist())
+        .andExpect(jsonPath("$.summary.serviceRequestId").doesNotExist())
+        .andExpect(jsonPath("$.vwork").doesNotExist())
+        .andExpect(jsonPath("$.links.xeroInvoiceUrl").doesNotExist())
+        .andExpect(jsonPath("$.allowedActions.length()").value(0));
+  }
 }

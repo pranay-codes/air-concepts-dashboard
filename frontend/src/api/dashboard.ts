@@ -7,6 +7,11 @@ import * as s from "../scheduling/contracts";
 import { ServiceRequestApi } from "../servicerequests/api";
 import { isOverview, type Overview } from "../workitems/overviewContracts";
 import type { components } from "./generated/schema";
+import {
+  isEffectiveModules,
+  isPermissionMatrix,
+  type PermissionChange,
+} from "../settings/permissionContracts";
 
 export type ForecastHighlightColour = "NONE" | "RED" | "YELLOW" | "GREEN";
 export type ForecastGrid = Omit<components["schemas"]["Grid"], "entityId" | "months" | "rows"> & {
@@ -1123,6 +1128,18 @@ export class DashboardApi {
   }
   users(signal?: AbortSignal) {
     return this.client.json("/api/v1/users", c.arrayOf(c.isStaff), signal);
+  }
+  permissions(signal?: AbortSignal) {
+    return this.client.json("/api/v1/permissions", isPermissionMatrix, signal);
+  }
+  effectiveModules(signal?: AbortSignal) {
+    return this.client.json("/api/v1/permissions/modules", isEffectiveModules, signal);
+  }
+  savePermissions(changes: PermissionChange[], signal?: AbortSignal) {
+    return this.client.json("/api/v1/permissions", isPermissionMatrix, signal, {
+      method: "PUT",
+      body: { changes },
+    });
   }
   createUser(body: c.CreateStaff, signal?: AbortSignal) {
     return this.client.json("/api/v1/users", c.isStaff, signal, { method: "POST", body });

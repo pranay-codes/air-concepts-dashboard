@@ -4,6 +4,7 @@ import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
 import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.workitems.WorkItemReadService;
 import com.airconcepts.dashboard.workitems.WorkItemActions;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
@@ -42,8 +43,10 @@ public class WorkItemController {
   private final EntityService entities;
   private final WorkItemReadService reads;
   private final WorkItemActions actions;
-  public WorkItemController(CurrentUserResolver users, EntityService entities, WorkItemReadService reads, WorkItemActions actions) {
-    this.users = users; this.entities = entities; this.reads = reads; this.actions = actions;
+  private final ModulePermissionService permissions;
+  public WorkItemController(CurrentUserResolver users, EntityService entities, WorkItemReadService reads, WorkItemActions actions,
+      ModulePermissionService permissions) {
+    this.users = users; this.entities = entities; this.reads = reads; this.actions = actions; this.permissions = permissions;
   }
   private CurrentUser active(Jwt jwt, UUID entity) {
     var user = users.from(jwt);
@@ -51,8 +54,11 @@ public class WorkItemController {
     entities.get(user, entity);
     return user;
   }
+  private WorkItemReadService.Detail filtered(CurrentUser user, WorkItemReadService.Detail detail) {
+    return WorkItemPermissionFilter.filter(permissions, user, detail);
+  }
   private ResponseEntity<WorkItemReadService.Detail> detail(CurrentUser user, UUID entity, UUID item) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reads.get(user, entity, item));
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(filtered(user, reads.get(user, entity, item)));
   }
   @GetMapping
   @Operation(operationId = "getWorkItem", summary = "Read an entity's work item and timeline")
@@ -72,7 +78,7 @@ public class WorkItemController {
       throw new ApiFailure(org.springframework.http.HttpStatus.BAD_REQUEST, "INVALID_WORK_ITEM_UPDATE", "Choose an owner or clear it, not both.");
     var result = actions.edit(user, entityId, itemId, request.version(), request.followUpDate() != null, request.followUpDate(),
         clear, request.notes() != null, request.notes(), request.ownerId() != null, request.ownerId(), clearOwner);
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(filtered(user, result));
   }
   @PostMapping("/close-lost")
   @Operation(operationId = "closeWorkItemLost", summary = "Close a quoted work item as lost")
@@ -83,7 +89,7 @@ public class WorkItemController {
     requireReason(request.reason());
     entities.get(user, entityId);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(actions.closeLost(user, entityId, itemId, request.version(), request.reason()));
+        .body(filtered(user, actions.closeLost(user, entityId, itemId, request.version(), request.reason())));
   }
   @PostMapping("/mark-accepted") @Operation(operationId="markQuoteAccepted",summary="Accept the quote in Xero and move the job to To schedule")
   public ResponseEntity<WorkItemReadService.Detail> markAccepted(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,
@@ -91,7 +97,7 @@ public class WorkItemController {
     var user=users.from(jwt);
     user.requireRole(Role.DIRECTOR,Role.FINANCIAL_ADMIN);
     entities.get(user,entityId);
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(actions.acceptQuote(user,entityId,itemId,request.version()));
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(filtered(user, actions.acceptQuote(user,entityId,itemId,request.version())));
   }
   private static void requireReason(String reason) {
     if (reason == null || reason.isBlank() || reason.length() > 500)

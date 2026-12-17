@@ -61,6 +61,11 @@ public class VworkJobQueries {
 
   @Transactional(readOnly = true)
   public VworkJobViews.Page list(CurrentUser user, UUID entity, Query query) {
+    return list(user, entity, query, true, true);
+  }
+
+  @Transactional(readOnly = true)
+  public VworkJobViews.Page list(CurrentUser user, UUID entity, Query query, boolean quotes, boolean invoices) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     var where = new StringBuilder(" where j.entity_id=?");
     var args = new ArrayList<Object>(List.of(entity));
@@ -76,22 +81,24 @@ public class VworkJobQueries {
     if (!query.search().isEmpty()) {
       String like = "%" + escape(query.search().toLowerCase(Locale.ROOT)) + "%";
       where.append(" and (lower(coalesce(j.reference,'')) like ? escape '\\' or lower(coalesce(j.customer_name,'')) like ? escape '\\'"
-          + " or lower(coalesce(j.description,'')) like ? escape '\\' or lower(j.vwork_job_id) like ? escape '\\'"
-          + " or lower(coalesce(w.quote_number,'')) like ? escape '\\' or lower(coalesce(j.invoice_number,'')) like ? escape '\\')");
-      for (int i = 0; i < 6; i++) args.add(like);
+          + " or lower(coalesce(j.description,'')) like ? escape '\\' or lower(j.vwork_job_id) like ? escape '\\'");
+      for (int i = 0; i < 4; i++) args.add(like);
+      if (quotes) { where.append(" or lower(coalesce(w.quote_number,'')) like ? escape '\\'"); args.add(like); }
+      if (invoices) { where.append(" or lower(coalesce(j.invoice_number,'')) like ? escape '\\'"); args.add(like); }
+      where.append(")");
     }
     int count = jdbc.queryForObject("select count(*) from public.vwork_jobs j join public.entities e on e.id=j.entity_id and e.archived_at is null"
         + " join public.green_line_entity_settings s on s.entity_id=j.entity_id and s.enabled"
         + " left join public.work_items w on w.entity_id=j.entity_id and w.vwork_job_id=j.vwork_job_id" + where, Integer.class, args.toArray());
     String column = switch (query.sort()) {
       case COMPLETED_AT -> "j.completed_at"; case SCHEDULED_START -> "j.scheduled_start"; case REFERENCE -> "lower(j.reference)";
-      case CUSTOMER -> "lower(j.customer_name)"; case UPDATED -> "j.updated_at";
+      case CUSTOMER -> "lower(j.customer_name)"; case UPDATED -> invoices ? "j.updated_at" : "j.completed_at";
     };
     var pageArgs = new ArrayList<>(args);
     pageArgs.add(query.pageSize());
     pageArgs.add((query.page() - 1) * query.pageSize());
     var items = jdbc.query(BASE + where + " order by " + column + (query.direction() == Direction.ASC ? " asc" : " desc")
-        + " nulls last,j.id limit ? offset ?", (rs, n) -> job(rs, user.role()), pageArgs.toArray());
+        + " nulls last,j.id limit ? offset ?", (rs, n) -> job(rs, user.role()).forModules(quotes, invoices), pageArgs.toArray());
     return new VworkJobViews.Page(items, query.page(), query.pageSize(), Math.max(1, (count + query.pageSize() - 1) / query.pageSize()),
         count, clock.instant());
   }

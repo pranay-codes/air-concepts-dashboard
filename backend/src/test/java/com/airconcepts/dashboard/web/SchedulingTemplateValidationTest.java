@@ -17,7 +17,8 @@ class SchedulingTemplateValidationTest {
   final CurrentUserResolver users = mock(CurrentUserResolver.class);
   final ScheduleService service = mock(ScheduleService.class);
   final VworkConnectionService vwork = mock(VworkConnectionService.class);
-  final SchedulingController controller = new SchedulingController(users, service, mock(VworkSchedulePush.class), vwork);
+  final ModulePermissionService permissions = mock(ModulePermissionService.class);
+  final SchedulingController controller = new SchedulingController(users, service, mock(VworkSchedulePush.class), vwork, permissions);
   final Jwt jwt = mock(Jwt.class);
   final UUID id = UUID.randomUUID(), entity = UUID.randomUUID();
   final CurrentUser user = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
@@ -25,6 +26,9 @@ class SchedulingTemplateValidationTest {
   @Test void def005_missingChoiceAllowsManualRecoveryWhenTemplatesAreUnavailable() {
     when(users.from(jwt)).thenReturn(user);
     var entry = mock(ScheduleEntry.class);
+    when(permissions.effective(eq(user), anyString())).thenReturn(ModulePermission.READ_WRITE);
+    when(entry.forRole(any())).thenReturn(entry);
+    when(entry.forModules(anyBoolean(), anyBoolean(), anyBoolean())).thenReturn(entry);
     when(entry.serviceRequestId()).thenReturn(UUID.randomUUID());
     when(entry.status()).thenReturn("SCHEDULED");
     when(service.get(user, id)).thenReturn(entry);

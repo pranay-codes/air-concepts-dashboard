@@ -25,6 +25,7 @@ class ForecastEndpointTest {
   @Autowired MockMvc mvc;
   @MockitoBean JwtDecoder decoder;
   @MockitoBean RoleLookup roles;
+  @MockitoBean ModulePermissionService permissions;
   @MockitoBean EntityService entities;
   @MockitoBean ForecastAssumptionRepository assumptions;
   @MockitoBean ForecastDocumentRepository documents;
@@ -39,7 +40,15 @@ class ForecastEndpointTest {
   @TestBean Clock dashboardClock;
   static Clock dashboardClock(){return Clock.fixed(Instant.parse("2026-11-10T00:00:00Z"),com.airconcepts.dashboard.time.BusinessTime.ZONE);}
   private String base(){return "/api/v1/entities/"+entity+"/forecast";}
-  private void as(Role role){when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));when(roles.findRole(subject)).thenReturn(Optional.ofNullable(role));}
+  private void as(Role role){when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));when(roles.findRole(subject)).thenReturn(Optional.ofNullable(role));when(permissions.effective(any(),anyString())).thenReturn(role==Role.FINANCIAL_ADMIN?ModulePermission.READ_WRITE:ModulePermission.NO_ACCESS);}
+  @Test void def087_standardUserWithReadOnlyForecastCanReadButCannotWrite() throws Exception {
+    as(Role.STANDARD_USER);
+    when(permissions.effective(any(),eq("forecast"))).thenReturn(ModulePermission.READ_ONLY);
+    when(assumptions.opening(entity,LocalDate.of(2026,11,1))).thenReturn(new ForecastAssumptionRepository.OpeningBalance(new BigDecimal("1000.00"),"Statement"));
+    mvc.perform(get(base()+"/periods/2026-11/opening-balance").header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isOk());
+    mvc.perform(put(base()+"/periods/2026-11/opening-balance").header("Authorization","Bearer "+TestJwts.TOKEN).contentType("application/json").content("{\"openingBalance\":\"50.00\"}")).andExpect(status().isForbidden());
+    verify(assumptions,never()).saveOpening(any(),any(),any(),any(),any());
+  }
   @Test void frUc04_07_roleMatrixOnAssumptionAndSyncRoutes() throws Exception {
     for(Role role:Arrays.asList(Role.STANDARD_USER,null)) {
       as(role);

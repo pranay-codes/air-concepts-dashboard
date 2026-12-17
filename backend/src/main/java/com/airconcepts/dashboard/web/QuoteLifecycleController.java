@@ -3,6 +3,7 @@ package com.airconcepts.dashboard.web;
 import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUserResolver;
 import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.workitems.QuoteLifecycleService;
 import com.airconcepts.dashboard.workitems.WorkItemReadService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,9 +23,10 @@ public class QuoteLifecycleController {
   private final CurrentUserResolver users;
   private final EntityService entities;
   private final QuoteLifecycleService lifecycle;
+  private final ModulePermissionService permissions;
 
-  public QuoteLifecycleController(CurrentUserResolver users, EntityService entities, QuoteLifecycleService lifecycle) {
-    this.users = users; this.entities = entities; this.lifecycle = lifecycle;
+  public QuoteLifecycleController(CurrentUserResolver users, EntityService entities, QuoteLifecycleService lifecycle, ModulePermissionService permissions) {
+    this.users = users; this.entities = entities; this.lifecycle = lifecycle; this.permissions = permissions;
   }
 
   @PostMapping("/archive")
@@ -47,6 +49,6 @@ public class QuoteLifecycleController {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     entities.get(user, entity);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(lifecycle.setArchived(user, entity, item, request.version(), archive));
+        .body(WorkItemPermissionFilter.filter(permissions, user, lifecycle.setArchived(user, entity, item, request.version(), archive)));
   }
 }

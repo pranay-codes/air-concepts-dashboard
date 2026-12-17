@@ -29,6 +29,7 @@ interface Props {
   onTargetShown?(): void;
   onRecordChange?(id: string | null): void;
   onOpenVworkJob?(vworkJobId: string): void;
+  readOnly?: boolean;
 }
 type State = {
   scope: string;
@@ -54,6 +55,7 @@ export function Invoices({
   onTargetShown,
   onRecordChange,
   onOpenVworkJob,
+  readOnly = false,
 }: Props) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const [state, setState] = useState(() => initial(scope));
@@ -148,7 +150,7 @@ export function Invoices({
     },
     [api, onAccessDenied],
   );
-  const canAssign = profile.role !== "STANDARD_USER" && type === "ACCREC";
+  const canAssign = !readOnly && profile.role !== "STANDARD_USER" && type === "ACCREC";
   const staff = useResource(`assignable:${scope}`, loadStaff, canAssign);
   const restoreAssignmentFocus = useCallback(() => {
     const target = assignmentFocus.current;

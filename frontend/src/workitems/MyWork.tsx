@@ -104,6 +104,9 @@ export function MyWork({
   onSelectEntity,
   onOpenVworkJob,
   onOpenSchedule,
+  showPreparation = true,
+  showSync = true,
+  quoteReadOnly = false,
 }: {
   api: DashboardApi;
   entity: Entity | null;
@@ -114,6 +117,9 @@ export function MyWork({
   onSelectEntity(id: string): void;
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
   onOpenSchedule?(entityId: string, entryId: string): void;
+  showPreparation?: boolean;
+  showSync?: boolean;
+  quoteReadOnly?: boolean;
 }) {
   const [selection, setSelection] = useState<{ item: WorkItem; wasAll: boolean } | null>(null);
   const [filters, setFilters] = useState<WorkFilters>(defaultFilters);
@@ -167,6 +173,7 @@ export function MyWork({
   if (selection && chosen)
     return (
       <JobDetail
+        readOnly={quoteReadOnly}
         key={`${profile.subject}:${profile.role}:${chosen.id}:${selection.item.id}`}
         api={api}
         entity={chosen}
@@ -365,7 +372,7 @@ export function MyWork({
   };
   return (
     <section aria-labelledby="mywork-heading">
-      {entity ? (
+      {entity && showSync ? (
         <SyncFreshness
           api={api}
           entity={entity}
@@ -412,7 +419,7 @@ export function MyWork({
           onAccessDenied={onAccessDenied}
         />
       ) : null}
-      {onOpenSchedule ? (
+      {onOpenSchedule && showPreparation ? (
         <PreparationWork
           api={api}
           subject={profile.subject}

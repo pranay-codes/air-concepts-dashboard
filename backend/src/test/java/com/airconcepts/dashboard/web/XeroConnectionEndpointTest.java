@@ -27,6 +27,14 @@ import org.springframework.test.web.servlet.MockMvc;
     "XERO_FRONTEND_CALLBACK_URI=https://app.example.invalid/settings/entities",
     "XERO_TOKEN_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
 class XeroConnectionEndpointTest {
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  com.airconcepts.dashboard.security.ModulePermissionService explicitModuleGrants;
+  @org.junit.jupiter.api.BeforeEach
+  void grantModulesForExistingWorkflowFixtures() {
+    org.mockito.Mockito.when(explicitModuleGrants.effective(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.READ_WRITE);
+  }
+
   private static final UUID DIRECTOR = UUID.randomUUID(), ENTITY = UUID.randomUUID(), ATTEMPT = UUID.randomUUID(), GRANT = UUID.randomUUID();
   @Autowired MockMvc mvc;
   @MockitoBean JwtDecoder decoder;

@@ -460,6 +460,13 @@ class VworkJobsPostgresTest {
       var director = new CurrentUser(world.director.toString(), Role.DIRECTOR);
       var all = queries.list(director, world.entity, new VworkJobQueries.Query(null, null, null, null, "", null, null, 1, 25));
       assertThat(all.itemCount()).isEqualTo(3);
+      var restricted = queries.list(director, world.entity,
+          new VworkJobQueries.Query(null, null, null, null, "", null, null, 1, 25), false, false);
+      assertThat(restricted.items()).hasSize(3).allSatisfy(item -> {
+        assertThat(item.quote()).isNull();
+        assertThat(item.invoice()).isNull();
+        assertThat(item.invoicingStatus()).isEqualTo("RESTRICTED");
+      });
       var notInvoiced = queries.list(director, world.entity, new VworkJobQueries.Query(VworkJobQueries.Tab.COMPLETED_NOT_INVOICED, null, null, null, "", null, null, 1, 25));
       assertThat(notInvoiced.items()).extracting(VworkJobViews.Job::id).containsExactly(ready.id());
       var done = queries.list(director, world.entity, new VworkJobQueries.Query(VworkJobQueries.Tab.INVOICED, null, null, null, "", null, null, 1, 25));

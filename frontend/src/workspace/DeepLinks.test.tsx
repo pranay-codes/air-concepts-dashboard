@@ -43,12 +43,13 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
   it("lists vWork jobs in the navigation", async () => {
     const { api } = testApi(() => new Promise(() => {}));
     render(shell(api));
-    const nav = within(screen.getByRole("navigation", { name: "Main navigation" }));
+    const nav = within(await screen.findByRole("navigation", { name: "Main navigation" }));
     expect(nav.getByRole("button", { name: "vWork jobs" })).toBeInTheDocument();
   });
 
   it("opens the job in its own entity from a My Work invoicing action", async () => {
     await import("../workitems/MyWork");
+    await import("../vworkjobs/VworkJobs");
     const { api, fetcher } = testApi((url) => {
       if (url.pathname.endsWith("/my-work"))
         return { ...empty, vworkJobs: [job(ENTITY_B, entities[1]!.displayName)] };
@@ -81,7 +82,7 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
       return new Promise(() => {});
     });
     render(shell(api));
-    fireEvent.click(screen.getByRole("button", { name: "Invoices" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Invoices" }));
     const link = (await screen.findAllByRole("button", { name: "JOB-8001" }))[0]!;
     expect(screen.getAllByText(/Quote Q-100/).length).toBeGreaterThan(0);
     fireEvent.click(link);
@@ -117,6 +118,8 @@ it("DEF-019 does not fetch a linked record for an unavailable organisation", asy
   const { api, fetcher } = testApi(() => new Promise(() => {}));
   window.history.replaceState(null, "", "/vworkjobs/unavailable/8001");
   render(shell(api));
-  expect(screen.getByText("This organisation is unavailable to your account.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("This organisation is unavailable to your account."),
+  ).toBeInTheDocument();
   expect(fetcher.mock.calls.some(([url]) => String(url).includes("/vwork-jobs/8001"))).toBe(false);
 });
