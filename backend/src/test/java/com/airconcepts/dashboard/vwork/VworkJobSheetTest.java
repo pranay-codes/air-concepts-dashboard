@@ -39,6 +39,30 @@ class VworkJobSheetTest {
     assertThat(report.lines()).extracting(VworkJobSheet.Line::value).containsExactly("completed");
   }
 
+  private static VworkLiveClient withAsset(String assetGroups, String assetCustomer) {
+    return new VworkLiveClient((uri, headers) -> {
+      String path = uri.getPath();
+      if (path.endsWith("/customers/2.xml")) return xml("<customer><id>2</id><name>Current tenant</name></customer>");
+      if (path.endsWith("/assets/9.xml")) return xml("<asset><id>9</id><name>1 Rata Avenue</name><group_ids>" + assetGroups
+          + "</group_ids><customer_id>" + assetCustomer + "</customer_id></asset>");
+      return xml("<job><id>123</id><status>completed</status><group_ids>5</group_ids><customer_id>2</customer_id>"
+          + "<asset_id>9</asset_id></job>");
+    }, Clock.systemUTC());
+  }
+
+  @Test void def085_aSiteAssetInTheEntitysGroupServesAnyCustomerAtTheSite() {
+    var credential = new VworkCredential("synthetic");
+    assertThatCode(() -> withAsset("5", "").jobSheet(credential, "123", groups -> groups.contains("5"))).doesNotThrowAnyException();
+    assertThatCode(() -> withAsset("5", "7").jobSheet(credential, "123", groups -> groups.contains("5"))).doesNotThrowAnyException();
+  }
+
+  @Test void def085_anotherEntitysOrAnUnattributableAssetIsStillRefused() {
+    var credential = new VworkCredential("synthetic");
+    for (var client : List.of(withAsset("6", "2"), withAsset("", "7"), withAsset("", "")))
+      assertThatThrownBy(() -> client.jobSheet(credential, "123", groups -> groups.contains("5")))
+          .isInstanceOfSatisfying(VworkFailure.class, failure -> assertThat(failure.code()).isEqualTo("VWORK_JOB_OWNERSHIP_CHANGED"));
+  }
+
   private static VworkLiveClient client(List<String> paths) {
     return new VworkLiveClient((uri, headers) -> {
       paths.add(uri.getPath());

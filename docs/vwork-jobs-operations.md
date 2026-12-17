@@ -95,3 +95,20 @@ The migration is forward-only and the work-item stage check now allows only Quot
 - vWork has no API for a job report PDF, so no report is attached to the invoice.
 - Xero webhooks are not used; invoice changes are found by polling, so a change in Xero normally takes up to the organisation's invoice recheck interval (Settings, Director only) to show on the job. A change Xero does not report as modified can take up to 24 hours (quotes), and an invoice that is not linked yet is only seen once Xero reports it as changed.
 - The late-quote flag, the Chase payment and Await payment actions, and the invoice cycle-time figures on Overview were removed with the invoice stages.
+
+## Site address, asset and step addresses (DEF-085, DEF-086)
+
+Every job has one site address. The dashboard reuses or creates the vWork asset for it and sends it to the En Route, Arrived on Site and Completed Job steps. Templates must use those step names.
+
+Warnings shown on the job and service request:
+
+| Warning | What to do |
+|---|---|
+| Site address missing or not physical | Correct the service request, or create the job and enter the address. |
+| Details missing | Open Create vWork job to see which. |
+| Template could not be read | Check the vWork connection, then create the job. |
+| Site asset failed | Retry from the job. A disabled asset must first be enabled in vWork. |
+| Step missing on template | Add the address to that job in vWork, then rename the template steps. |
+
+Job creation now reads the full vWork asset and customer lists, so it uses more requests than before.
+The duplicate-asset lock assumes one API instance.

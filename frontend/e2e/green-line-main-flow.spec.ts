@@ -195,7 +195,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.getByRole("button", { name: "Create vWork job" }).click();
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel("Site address").fill("Example Street");
+    await page.getByLabel("Site address", { exact: true }).fill("Example Street");
     await expect(page.getByLabel("Email address")).toHaveValue("alex@example.test");
     await page.getByText("More contact details", { exact: true }).click();
     await expect(page.getByLabel("Mobile", { exact: true })).toHaveValue("021 0012345");

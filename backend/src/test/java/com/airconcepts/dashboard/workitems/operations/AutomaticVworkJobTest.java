@@ -20,13 +20,14 @@ class AutomaticVworkJobTest {
   final UUID entity = UUID.randomUUID(), item = UUID.randomUUID(), second = UUID.randomUUID();
   final List<Template> templates = List.of(new Template("101", true), new Template("202", false));
   List<AutomaticVworkJob.Candidate> found = List.of();
-  final AutomaticVworkJob automatic = new AutomaticVworkJob(mock(JdbcTemplate.class), drafts, jobs) {
+  final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+  final AutomaticVworkJob automatic = new AutomaticVworkJob(jdbc, drafts, jobs) {
     @Override List<AutomaticVworkJob.Candidate> candidates(UUID entity) { return found; }
   };
 
   AutomaticVworkJob.Candidate candidate(UUID id, String chosen, String findings, String notes) {
     return new AutomaticVworkJob.Candidate(id, 3, "SR-0042", "Mary Munn", "02 9176665", "", "1 Request Street", "Outside unit noisy",
-        chosen, "1 Visit Street", findings, notes);
+        chosen, findings, notes);
   }
   VworkJobDraftService.Draft draft(UUID id, String person, String phone) {
     return new VworkJobDraftService.Draft(entity, id, 3, "QU-0040", "QU-0040", "Basket Case", person, phone, null,
@@ -50,10 +51,10 @@ class AutomaticVworkJobTest {
     assertThat(job.customer()).isEqualTo("Basket Case");
     assertThat(job.description()).isEqualTo("Replace outdoor fan motor");
     assertThat(job.scope()).extracting(VworkClient.ScopeLine::description).containsExactly("Replace outdoor fan motor");
-    // Missing quote contact details come from the request, and the site from the visit.
+    // Missing quote contact details come from the request, which also owns the site address (DEF-085).
     assertThat(job.contactPerson()).isEqualTo("Mary Munn");
     assertThat(job.phone()).isEqualTo("02 9176665");
-    assertThat(job.siteAddress()).isEqualTo("1 Visit Street");
+    assertThat(job.siteAddress()).isEqualTo("1 Request Street");
     assertThat(job.notes()).contains("Visit findings: Outside unit motor isn't working").contains("Appointment notes: Gate code 1234")
         .contains("SR-0042");
   }
@@ -87,13 +88,13 @@ class AutomaticVworkJobTest {
     found = List.of(candidate(item, null, "", ""));
     when(jobs.available()).thenReturn(true);
     when(drafts.systemDraft(entity, item)).thenReturn(new VworkJobDraftService.Draft(entity, item, 3, "QU-0040", "QU-0040",
-        "Basket Case", "Mary", "021", "Site", List.of(), List.of(new Template("202", false)), null, Set.of()));
+        "Basket Case", "Mary", "021", "1 Other Street", List.of(), List.of(new Template("202", false)), null, Set.of()));
     automatic.synced(entity);
     verify(jobs, never()).submitAutomatically(any(), any(), anyInt(), any());
   }
 
   @Test void def005_incompleteDetailsLeaveTheItemForTheManualAction() {
-    var noPhone = new AutomaticVworkJob.Candidate(item, 3, "SR-0042", "Mary", "", "", "Site", "Issue", null, "Visit site", "", "");
+    var noPhone = new AutomaticVworkJob.Candidate(item, 3, "SR-0042", "Mary", "", "", "1 Request Street", "Issue", null, "", "");
     found = List.of(noPhone);
     when(jobs.available()).thenReturn(true);
     when(drafts.systemDraft(entity, item)).thenReturn(draft(item, null, null));
@@ -118,6 +119,41 @@ class AutomaticVworkJobTest {
         .thenThrow(new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", "unknown"));
     assertThatCode(() -> automatic.synced(entity)).doesNotThrowAnyException();
     verify(jobs).submitAutomatically(eq(entity), eq(second), eq(3), any());
+  }
+
+  private void verifyIssue(VworkJobIssue issue) {
+    verify(jdbc).update(anyString(), eq(issue.name()), eq(entity), eq(item));
+  }
+
+  @Test void def085_theRequestAddressBeatsTheXeroStreetAddress() {
+    found = List.of(candidate(item, "202", "", ""));
+    when(jobs.available()).thenReturn(true);
+    when(drafts.systemDraft(entity, item)).thenReturn(new VworkJobDraftService.Draft(entity, item, 3, "QU-0040", "QU-0040",
+        "Basket Case", "Mary", "021", "9 Billing Road", List.of(), templates, "101", Set.of()));
+    automatic.synced(entity);
+    assertThat(submitted().siteAddress()).isEqualTo("1 Request Street");
+  }
+
+  @Test void def085_aMissingOrPostalSiteAddressBlocksTheJobAndFlagsTheItem() {
+    for (String site : new String[] {"", "PO Box 12, Auckland"}) {
+      clearInvocations(jdbc);
+      found = List.of(new AutomaticVworkJob.Candidate(item, 3, "SR-0042", "Mary", "021", "", site, "Issue", "202", "", ""));
+      when(jobs.available()).thenReturn(true);
+      when(drafts.systemDraft(entity, item)).thenReturn(draft(item, "Mary", "021"));
+      automatic.synced(entity);
+      verifyIssue(VworkJobIssue.SITE_ADDRESS_INVALID);
+    }
+    verify(jobs, never()).submitAutomatically(any(), any(), anyInt(), any());
+  }
+
+  @Test void def085_anUnreadableTemplateIsFlagged() {
+    found = List.of(candidate(item, "202", "", ""));
+    when(jobs.available()).thenReturn(true);
+    when(drafts.systemDraft(entity, item)).thenReturn(draft(item, "Mary", "021"));
+    when(jobs.submitAutomatically(any(), any(), anyInt(), any()))
+        .thenThrow(new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_TEMPLATES_UNAVAILABLE", "unavailable"));
+    automatic.synced(entity);
+    verifyIssue(VworkJobIssue.TEMPLATE_UNAVAILABLE);
   }
 
   @Test void def005_longNotesAreCutToTheJobLimitAndPointToTheRequest() {

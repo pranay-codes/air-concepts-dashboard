@@ -95,7 +95,7 @@ for (const width of [390, 1440]) {
     await page.getByRole("combobox", { name: "vWork template" }).selectOption("1");
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("button", { name: "Create job", exact: true })).toBeDisabled();
-    await page.getByLabel("Site address").fill("Example Street");
+    await page.getByLabel("Site address", { exact: true }).fill("Example Street");
     await page.getByRole("button", { name: "Create job", exact: true }).click();
     await expect(
       page.getByText("vWork job created. It is now managed on the vWork jobs page."),

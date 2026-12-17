@@ -294,6 +294,41 @@ test("SR-FR-02 choosing a Xero contact fills editable customer and site fields",
   expect(screen.getByLabelText("Site address")).toHaveValue("Unit 2, 9 Contact Road");
 });
 
+test("DEF-085 the site address can be copied from the contact's billing address", async () => {
+  const { api, raw } = fakeApi();
+  Object.assign(raw, {
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "Kiwi Cafe Ltd" }]),
+    resolveScheduleContact: vi.fn().mockResolvedValue({
+      id: "c1",
+      entityId: "a",
+      name: "Kiwi Cafe Ltd",
+      contactDetails: "Jo",
+      contactName: "Jo",
+      email: "jo@example.invalid",
+      phone: "",
+      mobile: "",
+      streetAddress: "9 Contact Road",
+      postalAddress: "4 Billing Street",
+    }),
+  });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  const same = () => screen.getByLabelText("Site address is the same as billing address");
+  expect(same()).toBeDisabled();
+  const search = screen.getByRole("combobox", { name: "Search Xero contacts (optional)" });
+  fireEvent.focus(search);
+  fireEvent.change(search, { target: { value: "Kiwi" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Kiwi Cafe Ltd" }));
+  await waitFor(() => expect(same()).toBeEnabled());
+  fireEvent.click(same());
+  await waitFor(() =>
+    expect(screen.getByLabelText("Site address")).toHaveValue("4 Billing Street"),
+  );
+  expect(screen.getByLabelText("Site address")).toHaveAttribute("readonly");
+  fireEvent.click(same());
+  expect(screen.getByLabelText("Site address")).not.toHaveAttribute("readonly");
+});
+
 const page = (items: (typeof summary)[], more = false) => ({
   items,
   page: 1,

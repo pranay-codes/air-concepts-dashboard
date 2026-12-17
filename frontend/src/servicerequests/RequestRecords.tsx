@@ -1,4 +1,5 @@
 import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
+import { vworkJobIssueText } from "../workitems/vworkJobIssue";
 import type { RecordType, RequestDetail, Timeline } from "./contracts";
 import { outcomeLabels, recordTypeLabels, sentence, statusLabels } from "./text";
 
@@ -111,6 +112,9 @@ export function RequestRecords({
                   ) : null}
                   {removeButton("QUOTE", quote.id, `quote ${quote.quoteNumber}`)}
                 </div>
+                {!quote.removed && vworkJobIssueText(quote.vworkJobIssue) ? (
+                  <p className="notice warning">{vworkJobIssueText(quote.vworkJobIssue)}</p>
+                ) : null}
                 {quote.removed ? (
                   <p className="supporting">
                     Retained here as request history. The quote remains in Xero.

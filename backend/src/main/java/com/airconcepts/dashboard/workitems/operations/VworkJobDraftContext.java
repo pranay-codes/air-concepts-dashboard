@@ -17,10 +17,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class VworkJobDraftContext {
   public record Context(UUID quoteId, String quoteNumber, String reference, int version,
-      List<VworkTemplatesRepository.Template> templates) {
+      List<VworkTemplatesRepository.Template> templates, String requestSiteAddress) {
     public Context { templates = List.copyOf(templates); }
+    public Context(UUID quoteId, String quoteNumber, String reference, int version,
+        List<VworkTemplatesRepository.Template> templates) {
+      this(quoteId, quoteNumber, reference, version, templates, null);
+    }
   }
-  private record Quote(UUID id, String number, String reference) {}
+  private record Quote(UUID id, String number, String reference, String requestSite) {}
   private final WorkItemRepository items;
   private final ExternalOperationRepository operations;
   private final VworkTemplatesRepository templates;
@@ -44,10 +48,8 @@ public class VworkJobDraftContext {
     var latest = operations.latest(entity, itemId, ExternalOperationRepository.Kind.VWORK_CREATE_JOB);
     if (latest.isPresent() && latest.get().status() != OperationState.Status.FAILED)
       throw new ApiFailure(HttpStatus.CONFLICT, "OPERATION_ALREADY_EXISTS", "Review the existing job operation first.");
-    var quote = jdbc.query("select xero_quote_id,quote_number,job_id from public.work_items where entity_id=? and id=?",
-        (r,n) -> new Quote(r.getObject("xero_quote_id", UUID.class), r.getString("quote_number"), r.getString("job_id")), entity, itemId)
-        .stream().findFirst().orElseThrow(VworkJobDraftContext::unavailable);
-    return new Context(quote.id(), quote.number(), quote.reference(), item.version(), templates.read(entity));
+    var quote = quote(entity, itemId);
+    return new Context(quote.id(), quote.number(), quote.reference(), item.version(), templates.read(entity), quote.requestSite());
   }
   /** DEF-005: the system's view of an item eligible for its automatic first job attempt; no person is acting. */
   @Transactional
@@ -58,10 +60,18 @@ public class VworkJobDraftContext {
     if (item.stage() != WorkItemStage.TO_SCHEDULE || relation.jobId() != null) throw changed();
     if (operations.latest(entity, itemId, ExternalOperationRepository.Kind.VWORK_CREATE_JOB).isPresent())
       throw new ApiFailure(HttpStatus.CONFLICT, "OPERATION_ALREADY_EXISTS", "Review the existing job operation first.");
-    var quote = jdbc.query("select xero_quote_id,quote_number,job_id from public.work_items where entity_id=? and id=?",
-        (r,n) -> new Quote(r.getObject("xero_quote_id", UUID.class), r.getString("quote_number"), r.getString("job_id")), entity, itemId)
+    var quote = quote(entity, itemId);
+    return new Context(quote.id(), quote.number(), quote.reference(), item.version(), templates.read(entity), quote.requestSite());
+  }
+  /** DEF-085: a job from a service request starts from the request's site address. */
+  private Quote quote(UUID entity, UUID itemId) {
+    return jdbc.query("""
+        select w.xero_quote_id,w.quote_number,w.job_id,sr.site_address from public.work_items w
+        left join public.service_requests sr on sr.id=w.service_request_id and sr.entity_id=w.entity_id
+        where w.entity_id=? and w.id=?""",
+        (r,n) -> new Quote(r.getObject("xero_quote_id", UUID.class), r.getString("quote_number"), r.getString("job_id"),
+            r.getString("site_address")), entity, itemId)
         .stream().findFirst().orElseThrow(VworkJobDraftContext::unavailable);
-    return new Context(quote.id(), quote.number(), quote.reference(), item.version(), templates.read(entity));
   }
   private static ApiFailure unavailable() { return new ApiFailure(HttpStatus.NOT_FOUND, "WORK_ITEM_NOT_FOUND", "This work item is unavailable."); }
   private static ApiFailure changed() { return new ApiFailure(HttpStatus.CONFLICT, "STAGE_ACTION_NOT_ALLOWED", "A job cannot be created for this item."); }

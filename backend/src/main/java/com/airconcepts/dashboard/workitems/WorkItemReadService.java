@@ -65,7 +65,12 @@ public class WorkItemReadService {
       OperationState.Result outcome, Instant requestedAt, boolean allowLookup, boolean allowRetry) {}
   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
   public record Detail(Summary summary, String notes, String closingNote, VworkPanel vwork,
-      Links links, List<EventView> events, List<OperationView> operations, Set<WorkItemAction> allowedActions) {
+      Links links, List<EventView> events, List<OperationView> operations, Set<WorkItemAction> allowedActions,
+      String vworkJobIssue) {
+    public Detail(Summary summary, String notes, String closingNote, VworkPanel vwork,
+        Links links, List<EventView> events, List<OperationView> operations, Set<WorkItemAction> allowedActions) {
+      this(summary, notes, closingNote, vwork, links, events, operations, allowedActions, null);
+    }
     public Detail forModules(boolean jobs, boolean jobsWrite, boolean requests, boolean invoices) {
       var visibleLinks = links == null ? null : new Links(links.xeroQuoteUrl(),
           invoices ? links.xeroInvoiceUrl() : null, jobs ? links.vworkJobUrl() : null);
@@ -74,7 +79,8 @@ public class WorkItemReadService {
           .collect(java.util.stream.Collectors.toUnmodifiableSet());
       // Event payloads and operation results can contain free-form job and invoice data.
       return new Detail(summary.forModules(jobs, requests), notes, closingNote, jobs ? vwork : null,
-          visibleLinks, jobs && invoices ? events : List.of(), jobs ? operations : List.of(), visibleActions);
+          visibleLinks, jobs && invoices ? events : List.of(), jobs ? operations : List.of(), visibleActions,
+          jobs ? vworkJobIssue : null);
     }
   }
   private record Loaded(Detail detail, boolean blockingOperation, boolean jobOperation, UUID serviceManagerId) {}
@@ -172,7 +178,12 @@ public class WorkItemReadService {
     }, entity, id);
     var detailLinks = new Links(links.xeroQuote(data.summary().xeroQuoteId(), user.role()), null, links.vworkJob(data.vwork().jobId()));
     return new Detail(data.summary(), data.notes(), data.closingNote(), data.vwork(),
-        detailLinks, List.copyOf(events), List.copyOf(operations), Set.copyOf(allowed));
+        detailLinks, List.copyOf(events), List.copyOf(operations), Set.copyOf(allowed), data.vworkJobIssue());
+  }
+
+  /** Once a job is linked, only a warning about that job still applies. */
+  private static String currentIssue(String issue, String vworkId) {
+    return vworkId == null || "STEP_ADDRESSES_NOT_SET".equals(issue) ? issue : null;
   }
 
   Detail row(ResultSet rs, CurrentUser user) throws SQLException {
@@ -208,7 +219,8 @@ public class WorkItemReadService {
     var vwork = new VworkPanel(vworkId, rs.getString("vwork_job_number"), rs.getString("vwork_status"),
         rs.getString("technician_name"), instant(rs,"scheduled_start"), instant(rs,"completed_at"),
         rs.getString("technician_notes"), reportStatus, rs.getString("vwork_search_state"));
-    return new Detail(summary, rs.getString("notes"), rs.getString("closing_note"), vwork, null, List.of(), List.of(), Set.copyOf(actions));
+    return new Detail(summary, rs.getString("notes"), rs.getString("closing_note"), vwork, null, List.of(), List.of(), Set.copyOf(actions),
+        currentIssue(rs.getString("vwork_job_issue"), vworkId));
   }
 
   /** GL-VJ-08: a work item's outstanding actions are Follow Up Quote and Create vWork Job. Job created is complete. */

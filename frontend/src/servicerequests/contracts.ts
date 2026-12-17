@@ -75,6 +75,7 @@ export type Appointment = {
   syncStatus: string | null;
 };
 export type LinkedQuote = {
+  vworkJobIssue?: string | null;
   id: string;
   quoteNumber: string;
   xeroStatus: string | null;

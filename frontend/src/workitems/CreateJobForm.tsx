@@ -6,6 +6,7 @@ import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
 import { Failure, Loading } from "../ui/Feedback";
 import type { CreateJobDraft, CreateJobRequest } from "./contracts";
+import { SITE_ADDRESS_HINT, validSiteAddress } from "./siteAddress";
 import "./create-job.css";
 
 type Props = Omit<
@@ -226,8 +227,25 @@ function DraftEditor({
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);
+  const [sameAsBilling, setSameAsBilling] = useState(false);
+  const billing = form.contactDetails?.billingAddress ?? "";
   const update = (patch: Partial<CreateJobRequest>) =>
-    setForm((current) => ({ ...current, ...patch }));
+    setForm((current) => {
+      const next = { ...current, ...patch };
+      return sameAsBilling
+        ? { ...next, siteAddress: next.contactDetails?.billingAddress ?? "" }
+        : next;
+    });
+  const siteInvalid = !validSiteAddress(form.siteAddress);
+  // The attempt is recorded as not created: retrying starts from the job.
+  const lookupFailed =
+    action.error instanceof ApiError &&
+    [
+      "VWORK_SEARCH_UNAVAILABLE",
+      "VWORK_CUSTOMER_FAILED",
+      "VWORK_ASSET_FAILED",
+      "VWORK_ASSET_DISABLED",
+    ].includes(action.error.code);
   const unknown =
     action.error instanceof ApiError &&
     (action.error.code === "EXTERNAL_OUTCOME_UNKNOWN" ||
@@ -235,10 +253,8 @@ function DraftEditor({
       action.error.code === "REQUEST_TIMEOUT" ||
       action.error.code === "INVALID_RESPONSE" ||
       (action.error.status >= 500 &&
-        action.error.code !== "VWORK_SEARCH_UNAVAILABLE" &&
+        !lookupFailed &&
         action.error.code !== "VWORK_TEMPLATES_UNAVAILABLE"));
-  const lookupFailed =
-    action.error instanceof ApiError && action.error.code === "VWORK_SEARCH_UNAVAILABLE";
   const valid =
     [
       form.reference,
@@ -249,6 +265,7 @@ function DraftEditor({
       form.phone,
       form.siteAddress,
     ].every((value) => value.trim().length > 0) &&
+    !siteInvalid &&
     form.scope.every((line) => line.description.trim() && line.quantity.trim());
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -336,9 +353,36 @@ function DraftEditor({
             </button>
           </div>
           {textField("Job description", "description")}
-          {textField("Site address", "siteAddress")}
-          <p className="supporting">
-            Check the site address. The Xero contact address may be a billing address.
+          <label>
+            Site address
+            <input
+              type="text"
+              value={form.siteAddress}
+              required
+              readOnly={sameAsBilling}
+              maxLength={2000}
+              aria-invalid={siteInvalid || undefined}
+              aria-describedby="create-job-site-help"
+              onChange={(event) => update({ siteAddress: event.target.value })}
+            />
+          </label>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={sameAsBilling}
+              disabled={!sameAsBilling && !validSiteAddress(billing)}
+              onChange={(event) => {
+                setSameAsBilling(event.target.checked);
+                if (event.target.checked)
+                  setForm((current) => ({ ...current, siteAddress: billing }));
+              }}
+            />
+            Site address is the same as billing address
+          </label>
+          <p id="create-job-site-help" className="supporting">
+            {siteInvalid
+              ? SITE_ADDRESS_HINT
+              : "Used for the vWork asset and the En Route, Arrived on Site and Completed Job steps."}
           </p>
         </fieldset>
         <fieldset className="card create-job-section">
