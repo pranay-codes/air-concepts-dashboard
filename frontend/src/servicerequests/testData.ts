@@ -61,7 +61,6 @@ export const settings: RequestSettings = {
   entityId: "a",
   overdueWorkingDays: 3,
   xeroShortCode: null,
-  contactCreationEnabled: false,
   canCreate: true,
   canManage: true,
   staff: [jay, sam],
@@ -98,6 +97,9 @@ export function fakeApi(overrides: Record<string, unknown> = {}) {
     reopen: vi.fn().mockResolvedValue(detail),
     createContact: vi.fn(),
     createDraftQuote: vi.fn().mockResolvedValue(detail),
+    resolveContact: vi
+      .fn()
+      .mockResolvedValue({ outcome: "LINKED_EXISTING", matches: [], contactId: "contact-1" }),
     deletion: vi
       .fn()
       .mockResolvedValue({ reference: "SR-0001", version: 3, deletable: true, blockers: [] }),

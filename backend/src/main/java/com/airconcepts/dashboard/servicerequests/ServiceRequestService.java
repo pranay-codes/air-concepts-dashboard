@@ -8,7 +8,6 @@ import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
 import com.airconcepts.dashboard.web.ApiFailure;
-import com.airconcepts.dashboard.xero.XeroSettings;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -17,7 +16,6 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +38,6 @@ public class ServiceRequestService {
   private final ExternalLinks links;
   private final Clock clock;
   private final JsonMapper json = JsonMapper.builder().build();
-  private boolean contactCreation;
 
   public ServiceRequestService(ServiceRequestRepository repo, ServiceRequestRefresher refresher, EntityService entities,
       ExternalLinks links, Clock clock) {
@@ -50,9 +47,6 @@ public class ServiceRequestService {
     this.links = links;
     this.clock = clock;
   }
-
-  @Autowired
-  void setXeroSettings(XeroSettings settings) { this.contactCreation = settings.contactWriteEnabled(); }
 
   // ---- reads
 
@@ -386,7 +380,7 @@ public class ServiceRequestService {
         row.closeReason() == null ? null : ServiceRequestCloseReason.valueOf(row.closeReason()), row.closingNote(), row.closedAt(),
         repo.appointments(row.entityId(), row.id()), quotes, jobs, history,
         new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(),
-            contactCreation && manager && !row.closed() && row.xeroContactId() == null, manager), row.contactFields());
+            manager && !row.closed() && row.xeroContactId() == null, manager), row.contactFields());
   }
 
   static ServiceRequestSummary summary(ServiceRequestRepository.Row row, LocalDate today) {

@@ -105,6 +105,7 @@ final class RequestRoutes {
       GET /api/v1/service-requests/{id}/timeline
       POST /api/v1/service-requests/{id}/unlink
       POST /api/v1/service-requests/{id}/xero-contact
+      POST /api/v1/service-requests/{id}/xero-contact/resolve
       GET /api/v1/staff
       GET,POST /api/v1/users
       GET,PATCH /api/v1/users/{userId}

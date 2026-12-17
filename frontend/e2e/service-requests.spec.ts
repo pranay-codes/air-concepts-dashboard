@@ -118,7 +118,6 @@ async function serve(page: Page) {
           entityId: ENTITY_A,
           overdueWorkingDays: 3,
           xeroShortCode: null,
-          contactCreationEnabled: false,
           canCreate: true,
           canManage: true,
           staff: [person],

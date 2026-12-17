@@ -1094,7 +1094,7 @@
     "/api/v1/service-requests/{id}/xero-contact" : {
       "post" : {
         "tags" : [ "service-request-controller" ],
-        "summary" : "Create the customer in Xero, on demand and only when enabled",
+        "summary" : "Create the customer in Xero on demand, searching Xero first",
         "operationId" : "createServiceRequestXeroContact",
         "parameters" : [ {
           "name" : "id",
@@ -1115,6 +1115,37 @@
           },
           "required" : true
         },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestContactResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/service-requests/{id}/xero-contact/resolve" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "After creating a request, link the matching Xero contact or create it; a Xero problem is reported, not raised",
+        "operationId" : "resolveServiceRequestXeroContact",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -5957,9 +5988,6 @@
           "xeroShortCode" : {
             "type" : "string"
           },
-          "contactCreationEnabled" : {
-            "type" : "boolean"
-          },
           "canCreate" : {
             "type" : "boolean"
           },
@@ -6842,7 +6870,7 @@
         "properties" : {
           "outcome" : {
             "type" : "string",
-            "enum" : [ "CREATED", "LINKED_EXISTING", "MATCHES_FOUND" ]
+            "enum" : [ "CREATED", "LINKED_EXISTING", "MATCHES_FOUND", "UNAVAILABLE" ]
           },
           "matches" : {
             "type" : "array",

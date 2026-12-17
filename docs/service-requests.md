@@ -89,7 +89,7 @@ DEF-011, DEF-012: a request's quotes and invoices show **Edit in Xero** to a Dir
 
 ### Creating a contact (off by default)
 
-`XERO_CONTACT_WRITE_ENABLED=false` hides **Create in Xero** and keeps `accounting.contacts` out of the consent request. When enabled, a Director must reconnect Xero to grant the scope.
+**Xero contact on creation (DEF-095).** Right after **Create request** saves, the dashboard looks the customer up in Xero by exact name. A contact with the same name and matching email and phones is linked; one with the same name but different details, or several, are left for the user to choose through **Create in Xero**; no match creates a new contact from the name, email, phone and mobile (never the site address). A Xero problem never fails the request: the user is told and can retry with **Create in Xero**. The `accounting.contacts` scope is always requested, so a Director must reconnect Xero once to grant it; without it the request is saved and the user is told the contact could not be checked.
 
 Creation happens only when a user asks for it:
 

@@ -123,6 +123,12 @@ export class ServiceRequestApi {
     return this.client.json(`${one(id)}/draft-quote`, c.isDetail, undefined, {
       method: "POST",
       body,
+    });
+  }
+  /** DEF-095: after creating a request, link the matching Xero contact or create it. Xero problems come back as UNAVAILABLE. */
+  resolveContact(id: string) {
+    return this.client.json(`${one(id)}/xero-contact/resolve`, c.isContactResult, undefined, {
+      method: "POST",
       timeoutMs: 45_000,
     });
   }

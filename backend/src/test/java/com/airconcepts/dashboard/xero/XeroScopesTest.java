@@ -13,7 +13,7 @@ class XeroScopesTest {
     var baseline = XeroScopes.requested(false, false);
     var quoteWorkflow = XeroScopes.requested(true, false);
     assertThat(baseline).contains("offline_access", "accounting.invoices.read", "accounting.attachments.read")
-        .contains("accounting.invoices").doesNotContain("accounting.contacts.read", "accounting.attachments");
+        .contains("accounting.invoices", "accounting.contacts.read", "accounting.contacts").doesNotContain("accounting.attachments");
     assertThat(quoteWorkflow).contains("accounting.invoices.read", "accounting.contacts.read")
         .contains("accounting.invoices").doesNotContain("accounting.attachments");
     assertThat(XeroScopes.requested(true, true)).contains("accounting.invoices", "accounting.attachments");
