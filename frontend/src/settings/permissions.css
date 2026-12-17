@@ -1,47 +1,351 @@
-.permissions-filters {
+/* DEF-087 compact permissions screen. Uses the shared design tokens from ui/styles.css. */
+.permissions .perm-intro {
+  margin: 0 0 var(--space-2);
+  color: var(--secondary);
+  font-size: var(--font-small);
+}
+.permissions-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin: 1rem 0;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
-.permissions-filters label {
-  display: grid;
-  gap: 0.25rem;
+.permissions-toolbar input,
+.permissions-toolbar select,
+.permissions-toolbar button {
+  min-height: 2rem;
+  padding: 0.15rem 0.5rem;
+  font-size: var(--font-small);
+}
+.permissions-toolbar input,
+.permissions-toolbar select {
+  width: auto;
+  flex: 0 0 auto;
+}
+.permissions-toolbar input[type="search"] {
+  flex: 1 1 14rem;
+  max-width: 20rem;
+}
+.perm-views {
+  display: inline-flex;
+  margin-left: auto;
+  gap: 0;
+}
+.perm-views button[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  font-weight: 600;
 }
 .permissions-scroll {
-  max-height: 65vh;
+  max-height: 70vh;
   overflow: auto;
-  border: 1px solid var(--border, #e2e7ec);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface);
 }
 .permissions-table {
   border-collapse: separate;
   border-spacing: 0;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
+  font-size: var(--font-small);
 }
 .permissions-table th,
 .permissions-table td {
-  padding: 0.5rem;
-  border-bottom: 1px solid #e2e7ec;
-  background: white;
+  padding: 0.25rem 0.6rem;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface);
   text-align: left;
   white-space: nowrap;
+  vertical-align: middle;
 }
 .permissions-table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
+  min-width: 9.5rem;
+  vertical-align: top;
 }
 .permissions-table tr > :first-child {
   position: sticky;
   left: 0;
   z-index: 1;
+  min-width: 11rem;
+  border-right: 1px solid var(--divider);
 }
 .permissions-table thead tr > :first-child {
   z-index: 3;
 }
-.permissions-table td.permission-changed {
-  background: #fff3d6;
+.permissions-table tbody tr:not(.perm-group):hover > * {
+  background: var(--workspace);
 }
-.permissions-table select {
-  min-height: 2.75rem;
+.permissions-table .perm-group > * {
+  background: var(--workspace);
+  padding-block: 0.15rem;
+}
+.permissions-table .perm-group > th {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+.perm-user,
+.perm-role {
+  display: block;
+}
+.perm-role {
+  color: var(--secondary);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+select.perm-bulk {
+  min-height: 1.5rem;
+  max-width: 8.5rem;
+  margin-top: 0.15rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--secondary);
+}
+/* Badges: icon + text + colour, so colour is never the only cue. */
+.perm-cell {
+  position: relative;
+  display: inline-block;
+}
+.perm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+button.perm-badge {
+  cursor: pointer;
+}
+.perm-write {
+  background: var(--success-surface);
+  border-color: #a9d7bd;
+  color: var(--success);
+}
+.perm-read {
+  background: var(--information-surface);
+  border-color: #b4cdea;
+  color: var(--information);
+}
+.perm-none {
+  background: var(--workspace);
+  border-color: var(--divider);
+  color: var(--secondary);
+}
+.perm-locked {
+  border-style: dashed;
+}
+.perm-modified {
+  outline: 2px solid #c9922a;
+  outline-offset: 1px;
+}
+.perm-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #c9922a;
+}
+.perm-icon {
+  flex: none;
+}
+.perm-menu {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  display: grid;
+  min-width: 10.5rem;
+  margin-top: 0.2rem;
+  padding: 0.25rem;
+  gap: 0.15rem;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+}
+.perm-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding: 0.1rem 0.5rem;
+  border: 0;
+  text-align: left;
+  font-size: 0.8125rem;
+}
+.perm-menu button[aria-checked="true"] {
+  font-weight: 600;
+}
+/* By user view */
+.perm-user-view {
+  display: grid;
+  gap: var(--space-3);
+}
+.perm-user-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.perm-user-head p {
+  margin: 0;
+}
+.perm-user-head label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: var(--font-small);
+}
+.perm-category {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.perm-category h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0.25rem 0.6rem;
+  background: var(--workspace);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+.perm-category ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.perm-category li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0.25rem 0.6rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--font-small);
+}
+.perm-affected {
+  max-height: 12rem;
+  overflow: auto;
+  padding-left: 1.1rem;
+  font-size: var(--font-small);
+}
+.perm-empty {
+  padding: var(--space-4);
+  border: 1px dashed var(--divider);
+  border-radius: var(--radius-control);
+  color: var(--secondary);
+}
+/* Toast and sticky save bar */
+.perm-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-control);
+  font-size: var(--font-small);
+}
+.perm-toast.success {
+  background: var(--success-surface);
+  color: var(--success);
+}
+.perm-toast.error {
+  background: var(--error-surface);
+  color: var(--error);
+}
+.perm-toast button {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.perm-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border: 1px solid var(--boundary);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+}
+.perm-savebar > span {
+  margin-right: auto;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .permissions-toolbar input[type="search"],
+  .permissions-toolbar select {
+    flex: 1 1 8rem;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    min-height: 2.5rem;
+  }
+  .perm-views {
+    margin-left: 0;
+    width: 100%;
+  }
+  .perm-views button {
+    flex: 1;
+    min-height: 2.5rem;
+  }
+  .perm-badge,
+  .perm-menu button {
+    min-height: 2.5rem;
+  }
+  select.perm-bulk {
+    min-height: 2rem;
+  }
+  .perm-savebar {
+    position: fixed;
+    inset: auto 0 0 0;
+    border-radius: 0;
+  }
+  .permissions {
+    padding-bottom: 5rem;
+  }
+}
+
+.perm-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.perm-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0.25rem 0.6rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--font-small);
+}
+.perm-list li:first-child {
+  border-top: 0;
 }

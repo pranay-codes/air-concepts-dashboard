@@ -1,189 +1,241 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiError } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
-import { Failure, Loading, Notice } from "../ui/Feedback";
+import { Failure, Loading } from "../ui/Feedback";
+import { useMediaQuery } from "../ui/useMediaQuery";
+import { BulkConfirm, type BulkRequest } from "./PermissionBulk";
+import { MatrixView, UserView } from "./PermissionViews";
 import {
-  isPermissionLevel,
+  bulkChanges,
+  pendingKey,
   type PermissionChange,
   type PermissionLevel,
+  type PermissionUser,
 } from "./permissionContracts";
 import "./permissions.css";
 
 type Props = { api: DashboardApi; onDirty(value: boolean): void };
-const labels: Record<PermissionLevel, string> = {
-  READ_WRITE: "🟢 Read & Write",
-  READ_ONLY: "🔵 Read Only",
-  NO_ACCESS: "⚪ No Access",
-};
+type Toast = { tone: "success" | "error"; text: string } | null;
+const roleOptions = ["DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER"];
 
 export function PermissionSettings({ api, onDirty }: Props) {
   const load = useCallback((signal: AbortSignal) => api.permissions(signal), [api]);
   const resource = useResource("permissions", load);
-  const [changes, setChanges] = useState<PermissionChange[]>([]);
-  const [search, setSearch] = useState("");
-  const [selectedUser, setSelectedUser] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const [failed, setFailed] = useState(false);
   const matrix = resource.data;
-  function change(
-    userId: string,
-    moduleId: string,
-    previous: PermissionLevel,
-    level: PermissionLevel,
-  ) {
-    const next = changes.filter((c) => c.userId !== userId || c.moduleId !== moduleId);
-    if (level !== previous) next.push({ userId, moduleId, previous, level });
-    setChanges(next);
-    onDirty(next.length > 0);
-    setMessage("");
+  const mobile = useMediaQuery("(max-width: 640px)");
+  const [pending, setPending] = useState<Map<string, PermissionChange>>(new Map());
+  const [viewChoice, setViewChoice] = useState<"matrix" | "user" | null>(null);
+  const [search, setSearch] = useState("");
+  const [userFilter, setUserFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<Toast>(null);
+  const [bulk, setBulk] = useState<BulkRequest | null>(null);
+  const view = viewChoice ?? (mobile ? "user" : "matrix");
+  const count = pending.size;
+
+  useEffect(() => {
+    if (toast?.tone !== "success") return;
+    const timer = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  function apply(next: Map<string, PermissionChange>) {
+    setPending(next);
+    onDirty(next.size > 0);
+    setToast(null);
+  }
+  function merge(changes: PermissionChange[]) {
+    const next = new Map(pending);
+    for (const change of changes) {
+      const key = pendingKey(change.userId, change.moduleId);
+      if (change.level === change.previous) next.delete(key);
+      else next.set(key, change);
+    }
+    apply(next);
+  }
+  function set(user: PermissionUser, moduleId: string, level: PermissionLevel) {
+    const previous = user.modules.find((entry) => entry.id === moduleId)?.level ?? "NO_ACCESS";
+    merge([{ userId: user.id, moduleId, previous, level }]);
+  }
+  function startBulk(user: PermissionUser, ids: string[], level: PermissionLevel) {
+    const changes = bulkChanges(user, ids, level, pending);
+    setBulk({
+      title: "Set all permissions",
+      scope: user.displayName,
+      level,
+      changes,
+      from: Object.fromEntries(
+        changes.map((c) => [
+          c.moduleId,
+          pending.get(pendingKey(c.userId, c.moduleId))?.level ?? c.previous,
+        ]),
+      ),
+    });
   }
   async function save() {
     setSaving(true);
-    setFailed(false);
     try {
-      await api.savePermissions(changes);
-      setChanges([]);
+      await api.savePermissions([...pending.values()]);
+      setPending(new Map());
       onDirty(false);
       resource.refresh();
-      setMessage("Permissions saved.");
-    } catch {
-      setFailed(true);
+      setToast({ tone: "success", text: "Permissions saved." });
+    } catch (error) {
+      setToast({
+        tone: "error",
+        text:
+          error instanceof ApiError && error.status === 409
+            ? "Permissions changed elsewhere. Discard your changes and refresh, then try again."
+            : "Permissions could not be saved. Your changes are kept; try again.",
+      });
     } finally {
       setSaving(false);
     }
   }
+
   const term = search.trim().toLowerCase();
-  const users = matrix?.users.filter((user) => !selectedUser || selectedUser === user.id) ?? [];
-  const modules =
-    matrix?.modules.filter(
-      (module) =>
-        !term ||
-        module.label.toLowerCase().includes(term) ||
-        module.group.toLowerCase().includes(term) ||
-        users.some((user) => user.displayName.toLowerCase().includes(term)),
-    ) ?? [];
-  const shownUsers =
-    term &&
-    !modules.some(
-      (module) =>
-        module.label.toLowerCase().includes(term) || module.group.toLowerCase().includes(term),
-    )
-      ? users.filter((user) => user.displayName.toLowerCase().includes(term))
-      : users;
+  const view$ = useMemo(() => {
+    if (!matrix) return { users: [], modules: [] };
+    const allowed = matrix.users.filter(
+      (user) =>
+        (!userFilter || user.id === userFilter) && (!roleFilter || user.role === roleFilter),
+    );
+    const inCategory = matrix.modules;
+    if (!term) return { users: allowed, modules: inCategory };
+    const moduleHits = inCategory.filter(
+      (m) => m.label.toLowerCase().includes(term) || m.group.toLowerCase().includes(term),
+    );
+    const userHits = allowed.filter((u) => u.displayName.toLowerCase().includes(term));
+    if (!moduleHits.length && !userHits.length) return { users: [], modules: [] };
+    return {
+      users: userHits.length ? userHits : allowed,
+      modules: moduleHits.length ? moduleHits : inCategory,
+    };
+  }, [matrix, term, userFilter, roleFilter]);
+  const filtered = !!(search || userFilter || roleFilter);
+  const moduleLabels = new Map(matrix?.modules.map((m) => [m.id, m.label]) ?? []);
+  const shown = { ...view$, pending, disabled: saving, onSet: set, onBulk: startBulk };
+
   return (
-    <section aria-labelledby="permissions-title">
+    <section aria-labelledby="permissions-title" className="permissions">
       <h2 id="permissions-title">Permissions</h2>
-      <p>Directors always have full access. Changes apply to each user across entities.</p>
-      <div className="permissions-filters">
-        <label>
-          Search users or modules{" "}
-          <input value={search} onChange={(event) => setSearch(event.target.value)} />
-        </label>
-        <label>
-          Show user{" "}
-          <select value={selectedUser} onChange={(event) => setSelectedUser(event.target.value)}>
-            <option value="">All users</option>
-            {matrix?.users.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.displayName}
-              </option>
-            ))}
-          </select>
-        </label>
+      <p className="perm-intro">
+        Directors always have full access, and everyone can use My Work. Scheduling is Read Only
+        unless changed. Changes apply to each user across entities.
+      </p>
+      <div className="permissions-toolbar" role="search" aria-label="Filter permissions">
+        <input
+          type="search"
+          aria-label="Search users or modules"
+          placeholder="Search users or modules"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <select
+          aria-label="Filter by user"
+          value={userFilter}
+          onChange={(e) => setUserFilter(e.target.value)}
+        >
+          <option value="">All users</option>
+          {matrix?.users.map((user) => (
+            <option key={user.id} value={user.id}>
+              {user.displayName}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by role"
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value)}
+        >
+          <option value="">All roles</option>
+          {roleOptions.map((role) => (
+            <option key={role} value={role}>
+              {role
+                .replace("_", " ")
+                .toLowerCase()
+                .replace(/(^|\s)\w/g, (c) => c.toUpperCase())}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="perm-clear"
+          disabled={!filtered}
+          onClick={() => {
+            setSearch("");
+            setUserFilter("");
+            setRoleFilter("");
+          }}
+        >
+          Clear filters
+        </button>
+        <div className="perm-views" role="group" aria-label="View">
+          {(["matrix", "user"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              onClick={() => setViewChoice(value)}
+            >
+              {value === "matrix" ? "Matrix view" : "By user view"}
+            </button>
+          ))}
+        </div>
       </div>
-      {message && <Notice tone="success">{message}</Notice>}
-      {failed && (
-        <Notice tone="warning">
-          Permissions could not be saved. Refresh and check for conflicting changes.
-        </Notice>
+      {toast && (
+        <div
+          className={`perm-toast ${toast.tone}`}
+          role={toast.tone === "error" ? "alert" : "status"}
+        >
+          <span>{toast.text}</span>
+          <button type="button" aria-label="Dismiss message" onClick={() => setToast(null)}>
+            ×
+          </button>
+        </div>
       )}
       {resource.status === "loading" && <Loading label="Loading permissions…" />}
       {resource.status === "error" && <Failure error={resource.error} onRetry={resource.refresh} />}
-      {matrix && (
-        <div
-          className="permissions-scroll"
-          role="region"
-          aria-label="Permission matrix"
-          tabIndex={0}
-        >
-          <table className="permissions-table">
-            <caption className="visually-hidden">Permissions by module and user</caption>
-            <thead>
-              <tr>
-                <th scope="col">Module</th>
-                {shownUsers.map((user) => (
-                  <th scope="col" key={user.id}>
-                    {user.displayName}
-                    {!user.active && " (Inactive)"}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {modules.map((module) => (
-                <tr key={module.id}>
-                  <th scope="row">
-                    <small>{module.group}</small>
-                    <br />
-                    {module.label}
-                  </th>
-                  {shownUsers.map((user) => {
-                    const current =
-                      user.modules.find((entry) => entry.id === module.id)?.level ?? "NO_ACCESS";
-                    const edited = changes.find(
-                      (entry) => entry.userId === user.id && entry.moduleId === module.id,
-                    );
-                    const locked = user.role === "DIRECTOR" || !user.active;
-                    return (
-                      <td key={user.id} className={edited ? "permission-changed" : undefined}>
-                        {locked ? (
-                          <span>
-                            {labels[current]} {user.role === "DIRECTOR" && "🔒"}
-                          </span>
-                        ) : (
-                          <select
-                            aria-label={`${module.label} permission for ${user.displayName}`}
-                            value={edited?.level ?? current}
-                            onChange={(event) => {
-                              if (isPermissionLevel(event.target.value))
-                                change(user.id, module.id, current, event.target.value);
-                            }}
-                          >
-                            {(Object.keys(labels) as PermissionLevel[]).map((level) => (
-                              <option key={level} value={level}>
-                                {labels[level]}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {matrix && view$.users.length > 0 && view$.modules.length > 0 ? (
+        view === "matrix" ? (
+          <MatrixView {...shown} />
+        ) : (
+          <UserView {...shown} selectedId={selectedId} onSelect={setSelectedId} />
+        )
+      ) : (
+        matrix && (
+          <p className="perm-empty">
+            No matching modules or users. <span>Use Clear filters to see everyone.</span>
+          </p>
+        )
+      )}
+      {count > 0 && (
+        <div className="perm-savebar" role="region" aria-label="Unsaved permission changes">
+          <span role="status">
+            {count} unsaved change{count === 1 ? "" : "s"}
+          </span>
+          <button type="button" disabled={saving} onClick={() => apply(new Map())}>
+            Discard
+          </button>
+          <button type="button" className="primary" disabled={saving} onClick={save}>
+            {saving ? "Saving…" : "Save changes"}
+          </button>
         </div>
       )}
-      {matrix && !modules.length && <p>No matching modules or users.</p>}
-      <div className="action-row">
-        <button type="button" disabled={!changes.length || saving} onClick={save}>
-          {saving ? "Saving…" : "Save changes"}
-        </button>
-        <button
-          type="button"
-          disabled={!changes.length || saving}
-          onClick={() => {
-            setChanges([]);
-            onDirty(false);
-            setMessage("");
+      {bulk && (
+        <BulkConfirm
+          request={bulk}
+          moduleLabels={moduleLabels}
+          onCancel={() => setBulk(null)}
+          onConfirm={() => {
+            merge(bulk.changes);
+            setBulk(null);
           }}
-        >
-          Cancel
-        </button>
-        {changes.length > 0 && <span role="status">Unsaved changes</span>}
-      </div>
+        />
+      )}
     </section>
   );
 }

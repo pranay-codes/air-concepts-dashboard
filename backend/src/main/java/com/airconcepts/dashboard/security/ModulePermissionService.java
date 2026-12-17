@@ -1,6 +1,7 @@
 package com.airconcepts.dashboard.security;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.HashSet;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +18,6 @@ public class ModulePermissionService {
   public record Change(UUID userId, String moduleId, ModulePermission previous, ModulePermission level) {}
   public static final List<Module> MODULES = List.of(
       new Module("overview", "Overview", "Workspace"),
-      new Module("mywork", "My Work", "Workspace"),
       new Module("requests", "Service Requests", "Service"),
       new Module("quotes", "Quotes", "Service"),
       new Module("vwork_jobs", "Service jobs (vWork jobs)", "Service"),
@@ -26,19 +26,25 @@ public class ModulePermissionService {
       new Module("forecast", "Financial Forecasting", "Finance"),
       new Module("settings", "Settings", "Administration"));
 
+  /** My Work is available to every active user and is not configurable, so it is not in MODULES. */
+  public static final Module MY_WORK = new Module("mywork", "My Work", "Workspace");
+  /** Grant used when a user has no stored row for the module. Modules not listed default to NO_ACCESS. */
+  static final Map<String, ModulePermission> DEFAULTS = Map.of("scheduling", ModulePermission.READ_ONLY);
+
   private final JdbcTemplate jdbc;
   public ModulePermissionService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
   public ModulePermission effective(CurrentUser user, String module) {
     if (user == null || user.role() == null) return ModulePermission.NO_ACCESS;
     if (user.role() == Role.DIRECTOR) return ModulePermission.READ_WRITE;
+    if (MY_WORK.id().equals(module)) return ModulePermission.READ_WRITE;
     if (MODULES.stream().noneMatch(m -> m.id().equals(module))) return ModulePermission.NO_ACCESS;
     final UUID id;
     try { id = UUID.fromString(user.subject()); }
     catch (IllegalArgumentException | NullPointerException invalid) { return ModulePermission.NO_ACCESS; }
     return jdbc.query("select level from public.module_permissions where user_id = ? and module_id = ?",
         (row, number) -> ModulePermission.valueOf(row.getString(1)), id, module)
-        .stream().findFirst().orElse(ModulePermission.NO_ACCESS);
+        .stream().findFirst().orElse(DEFAULTS.getOrDefault(module, ModulePermission.NO_ACCESS));
   }
 
   public void require(CurrentUser user, String module, boolean write) {
@@ -73,7 +79,8 @@ public class ModulePermissionService {
       if (previous != change.previous())
         throw new ApiFailure(HttpStatus.CONFLICT, "PERMISSION_CONFLICT", "Permissions changed. Refresh and try again.");
       if (previous == change.level()) continue;
-      if (change.level() == ModulePermission.NO_ACCESS)
+      // A module with a non-NO_ACCESS default needs an explicit NO_ACCESS row, otherwise the default would apply again.
+      if (change.level() == ModulePermission.NO_ACCESS && !DEFAULTS.containsKey(change.moduleId()))
         jdbc.update("delete from public.module_permissions where user_id = ? and module_id = ?", change.userId(), change.moduleId());
       else jdbc.update("insert into public.module_permissions(user_id, module_id, level) values (?, ?, ?) "
           + "on conflict(user_id, module_id) do update set level = excluded.level", change.userId(), change.moduleId(), change.level().name());

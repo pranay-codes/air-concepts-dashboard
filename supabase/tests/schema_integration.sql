@@ -130,4 +130,9 @@ select
     'PASS: quote retention columns required by My Work exist') as quote_retention_columns,
   coalesce((case when has_table_privilege('service_role',to_regclass('public.service_request_events'),'UPDATE,DELETE,TRUNCATE')
     then 'FAIL: service role can modify service request audit events' end)::int::text,
-    'PASS: service request audit events are append-only') as service_request_audit_security;
+    'PASS: service request audit events are append-only') as service_request_audit_security,
+  coalesce((case when not exists (select 1 from pg_constraint
+      where conrelid = to_regclass('public.module_permissions') and conname = 'module_permissions_level_check'
+        and pg_get_constraintdef(oid) like '%NO_ACCESS%')
+    then 'FAIL: module permissions cannot store an explicit NO_ACCESS' end)::int::text,
+    'PASS: module permissions can store an explicit NO_ACCESS') as module_permission_defaults;
