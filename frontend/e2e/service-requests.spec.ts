@@ -320,7 +320,7 @@ async function createRequest(page: Page) {
   const form = page.getByRole("dialog");
   await form.getByLabel("Customer name").fill("Kiwi Cafe");
   await form.getByLabel("Mobile").fill("021 000 000");
-  await form.getByLabel("Site address").fill("1 Queen Street, Auckland");
+  await form.getByLabel("Site address", { exact: true }).fill("1 Queen Street, Auckland");
   await form.getByLabel("Reported issue").fill("Heat pump is not cooling");
   return form;
 }
