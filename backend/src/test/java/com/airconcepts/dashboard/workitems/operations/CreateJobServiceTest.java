@@ -27,7 +27,8 @@ class CreateJobServiceTest {
   private final UUID contact=UUID.fromString("6f1d2a3b-0000-4000-8000-000000000001");
   /** Every test starts with the work item's Xero contact stored; individual tests override it when needed. */
   private final org.springframework.jdbc.core.JdbcTemplate jdbc=contactOn(mock(org.springframework.jdbc.core.JdbcTemplate.class));
-  private final VworkClient.NewJob sent=request.withCustomerThirdPartyId("1").withGroupId("9001");
+  private final VworkClient.NewJob sent=request.withCustomerThirdPartyId("1").withGroupId("9001")
+      .withSiteSteps(VworkJobSteps.REQUIRED).withAssetId("1");
   private final CreateJobService service=new CreateJobService(reservation,completion,outcomes,connections,jdbc,contexts,false);
 
   private org.springframework.jdbc.core.JdbcTemplate contactOn(org.springframework.jdbc.core.JdbcTemplate lookup) {
@@ -54,13 +55,13 @@ class CreateJobServiceTest {
     order.verify(client).create(eq(credential),argThat(value -> "1".equals(value.customerThirdPartyId()) && details.equals(value.contactDetails())));
     verify(client,never()).createCustomer(any(),any(VworkClient.NewJob.class));
   }
-  @Test void glVjContact02_customerUpdateTimeoutHoldsOperationWithoutCreatingJob() {
+  @Test void glVjContact02_customerUpdateTimeoutFailsRetryablyWithoutCreatingJob() {
     client.createCustomer(credential,"Synthetic customer",null,null,null,null);
     setup();
     doThrow(new VworkFailure("VWORK_UNAVAILABLE","unavailable",0,null)).when(client).updateCustomer(any(),any(),any());
     var details = new VworkContactDetails("Alex",null,"alex@example.test",null,null,null,null,null);
     assertThatThrownBy(() -> service.submit(user,entity,item,4,request.withContactDetails(details))).isInstanceOf(ApiFailure.class);
-    verify(outcomes).markUnknown(entity,item,operation);
+    verify(outcomes).markFailed(entity,item,operation,OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE,null);
     verify(client,never()).create(any(),any());
   }
   @Test void glVjContact02_createsCompleteCustomerBeforeJob() {
@@ -139,11 +140,11 @@ class CreateJobServiceTest {
     verify(client,never()).createCustomer(any(),any(),any(),any(),any(),any());
     verify(client,never()).create(any(),any());
   }
-  @Test void glCustomer_uncertainCustomerCreationHoldsTheOperationAndDoesNotCreateAJob() {
+  @Test void glCustomer_uncertainCustomerCreationFailsRetryablyAndDoesNotCreateAJob() {
     setup();
     doThrow(new VworkFailure("VWORK_UNAVAILABLE","unavailable",0,null)).when(client).createCustomer(any(),any(),any(),any(),any(),any());
     assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOf(ApiFailure.class);
-    verify(outcomes).markUnknown(entity,item,operation);
+    verify(outcomes).markFailed(entity,item,operation,OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE,null);
     verify(client,never()).create(any(),any());
   }
   @Test void gl14_existingJobIsLinkedWithoutAnotherCreate() {
@@ -239,6 +240,7 @@ class CreateJobServiceTest {
     var live=mock(VworkClient.class);
     var created=new VworkClient.Job("123","J-1",null,"1",VworkClient.Status.UNASSIGNED,null,null,null);
     when(live.create(eq(credential),any())).thenReturn(created);
+    stubSite(live);
     when(live.customers(credential)).thenReturn(List.of(new VworkClient.Customer("1", "Synthetic customer")));
     when(live.templates(credential)).thenReturn(List.of(new VworkClient.Template("1", "Installation")));
     when(connections.systemAccess()).thenReturn(new VworkConnectionService.Access("revision",credential,live,false));
@@ -251,6 +253,7 @@ class CreateJobServiceTest {
   @Test void glCustomer_jobCanUseExistingCustomerWithoutXeroContactId() {
     doReturn(List.of()).when(jdbc).query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any());
     var live=mock(VworkClient.class);
+    stubSite(live);
     setup();
     when(live.templates(credential)).thenReturn(List.of(new VworkClient.Template("1", "Installation")));
     when(live.customers(credential)).thenReturn(List.of(new VworkClient.Customer("1", "Synthetic customer")));
@@ -260,6 +263,69 @@ class CreateJobServiceTest {
     var enabled=new CreateJobService(reservation,completion,outcomes,connections,jdbc,contexts,true);
     assertThat(enabled.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
     verify(live).create(credential,sent);
+  }
+  private void stubSite(VworkClient live) {
+    when(live.templateSteps(credential,"1")).thenReturn(VworkJobSteps.REQUIRED);
+    when(live.assets(credential)).thenReturn(List.of(new VworkClient.Asset("1","Example Street","Example Street",Set.of("9001"),null,true)));
+  }
+  private void verifyIssue(VworkJobIssue issue) {
+    verify(jdbc).update(anyString(),issue==null?isNull():eq(issue.name()),eq(entity),eq(item));
+  }
+  @Test void def085_aMissingOrPostalSiteAddressNeverReservesOrCallsVwork() {
+    for (String site : new String[] {"", "PO Box 9, Auckland"}) {
+      var bad=new VworkClient.NewJob("J-1","1","Synthetic work",List.of(),"Synthetic customer","Alex","555123",site,"");
+      assertThatThrownBy(() -> service.submit(user,entity,item,4,bad)).isInstanceOf(ApiFailure.class);
+    }
+    verifyNoInteractions(reservation,completion,outcomes,connections,client);
+  }
+  @Test void def086_theJobCarriesTheSiteAssetAndAllThreeStepAddresses() {
+    setup();
+    service.submit(user,entity,item,4,request);
+    assertThat(client.assets(credential)).singleElement().satisfies(asset -> {
+      assertThat(asset.address()).isEqualTo("Example Street");
+      assertThat(asset.groupIds()).containsExactly("9001");
+    });
+    verify(client).create(eq(credential),argThat(job -> "1".equals(job.assetId()) && job.siteSteps().equals(VworkJobSteps.REQUIRED)
+        && "Example Street".equals(job.siteAddress())));
+    verifyIssue(null);
+  }
+  @Test void def085_anExistingSiteAssetIsReused() {
+    client.addAsset(new VworkClient.Asset("77","Site","example street, New Zealand",Set.of("9001"),null,true));
+    setup();
+    service.submit(user,entity,item,4,request);
+    verify(client,never()).createAsset(any(),any(),any(),any());
+    verify(client).create(eq(credential),argThat(job -> "77".equals(job.assetId())));
+  }
+  @Test void def085_assetFailureCreatesNoJobAndIsRetryableWithoutDuplicates() {
+    setup();
+    doThrow(new VworkFailure("VWORK_UNAVAILABLE","unavailable",0,null)).when(client).createAsset(any(),any(),any(),any());
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
+        failure -> assertThat(failure.code()).isEqualTo("VWORK_ASSET_FAILED"));
+    verify(outcomes).markFailed(entity,item,operation,OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE,null);
+    verify(client,never()).create(any(),any());
+    verifyNoInteractions(completion);
+    verifyIssue(VworkJobIssue.ASSET_FAILED);
+  }
+  @Test void def085_aDisabledSiteAssetBlocksTheJob() {
+    client.addAsset(new VworkClient.Asset("77","Example Street","Example Street",Set.of("9001"),null,false));
+    setup();
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
+        failure -> assertThat(failure.code()).isEqualTo("VWORK_ASSET_DISABLED"));
+    verify(client,never()).create(any(),any());
+  }
+  @Test void def086_aTemplateWithoutEveryStepStillCreatesTheJobAndFlagsIt() {
+    setup();
+    doReturn(List.of("Start","en-route","Arrived On Site")).when(client).templateSteps(credential,"1");
+    assertThat(service.submit(user,entity,item,4,request).outcome()).isEqualTo(OperationState.Result.CREATED);
+    verify(client).create(eq(credential),argThat(job -> job.siteSteps().equals(List.of("en-route","Arrived On Site"))));
+    verifyIssue(VworkJobIssue.STEP_ADDRESSES_NOT_SET);
+  }
+  @Test void def086_unreadableTemplateStepsStopBeforeAnyWrite() {
+    setup();
+    doThrow(new VworkFailure("VWORK_UNAVAILABLE","unavailable",0,null)).when(client).templateSteps(any(),any());
+    assertThatThrownBy(() -> service.submit(user,entity,item,4,request)).isInstanceOfSatisfying(ApiFailure.class,
+        failure -> assertThat(failure.code()).isEqualTo("VWORK_TEMPLATES_UNAVAILABLE"));
+    verifyNoInteractions(reservation,completion,outcomes);
   }
   @Test void gl13_mockCreationRunsThroughRealReservationAndConfirmationServices() {
     var mirror=mock(com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository.class);

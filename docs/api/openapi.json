@@ -5768,6 +5768,9 @@
           },
           "archived" : {
             "type" : "boolean"
+          },
+          "vworkJobIssue" : {
+            "type" : "string"
           }
         }
       },
@@ -7155,6 +7158,9 @@
               "enum" : [ "EDIT_NOTES", "CLOSE_LOST", "CREATE_JOB", "MARK_ACCEPTED" ]
             },
             "uniqueItems" : true
+          },
+          "vworkJobIssue" : {
+            "type" : "string"
           }
         }
       },

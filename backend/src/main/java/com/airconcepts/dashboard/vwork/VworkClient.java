@@ -37,12 +37,26 @@ public interface VworkClient {
   record Page(List<Job> jobs, int page, int perPage, int totalPages, int totalEntries) {
     public Page { jobs = List.copyOf(jobs); }
   }
+  /** DEF-085: a vWork asset is a physical site. */
+  record Asset(String id, String name, String address, Set<String> groupIds, String customerId, boolean enabled) {
+    public Asset {
+      name = name == null ? "" : name;
+      groupIds = groupIds == null ? Set.of() : Set.copyOf(groupIds);
+    }
+    @Override public String toString() { return "VworkAsset[redacted]"; }
+  }
   /** No financial fields are accepted by the job-creation boundary. */
   record ScopeLine(String description, String quantity) {}
   /** The server uses customerThirdPartyId for the Xero contact, then replaces it with the resolved vWork ID before posting. */
   record NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
       String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId,
-      VworkContactDetails contactDetails) {
+      VworkContactDetails contactDetails, String assetId, List<String> siteSteps) {
+    public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
+        String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId,
+        VworkContactDetails contactDetails) {
+      this(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId,
+          contactDetails, null, List.of());
+    }
     public NewJob(String reference, String templateId, String description, List<ScopeLine> scope,
         String customer, String contactPerson, String phone, String siteAddress, String notes, String customerThirdPartyId, String groupId) {
       this(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId, null);
@@ -58,18 +72,30 @@ public interface VworkClient {
     public NewJob(String reference, String templateId, String description, List<ScopeLine> scope) {
       this(reference, templateId, description, scope, null, null, null, null, null, null);
     }
-    public NewJob { scope = List.copyOf(scope); }
+    public NewJob { scope = List.copyOf(scope); siteSteps = List.copyOf(siteSteps); }
     public NewJob withCustomerThirdPartyId(String id) {
-      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, id, groupId, contactDetails);
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, notes, id, groupId, contactDetails, assetId, siteSteps);
     }
     public NewJob withReference(String value) {
-      return new NewJob(value, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId, contactDetails);
+      return new NewJob(value, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, notes, customerThirdPartyId, groupId, contactDetails, assetId, siteSteps);
     }
     public NewJob withGroupId(String id) {
-      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, id, contactDetails);
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, notes, customerThirdPartyId, id, contactDetails, assetId, siteSteps);
     }
     public NewJob withContactDetails(VworkContactDetails value) {
-      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone, siteAddress, notes, customerThirdPartyId, groupId, value);
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, notes, customerThirdPartyId, groupId, value, assetId, siteSteps);
+    }
+    public NewJob withAssetId(String value) {
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, notes, customerThirdPartyId, groupId, contactDetails, value, siteSteps);
+    }
+    public NewJob withSiteSteps(List<String> value) {
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, notes, customerThirdPartyId, groupId, contactDetails, assetId, value);
     }
     @Override public String toString() { return "VworkNewJob[redacted]"; }
   }
@@ -91,6 +117,17 @@ public interface VworkClient {
   }
   default void updateCustomer(VworkCredential credential, String customerId, NewJob draft) {
     throw new UnsupportedOperationException("Customer updates are unavailable");
+  }
+  /** The complete asset list; a partial or malformed list is not a negative lookup. */
+  default List<Asset> assets(VworkCredential credential) {
+    throw new UnsupportedOperationException("This vWork provider cannot list assets");
+  }
+  default Asset createAsset(VworkCredential credential, String name, String address, String groupId) {
+    throw new UnsupportedOperationException("This vWork provider cannot create assets");
+  }
+  /** The step names of one template, in order. */
+  default List<String> templateSteps(VworkCredential credential, String templateId) {
+    throw new UnsupportedOperationException("This vWork provider cannot read template steps");
   }
   List<Job> findByReference(VworkCredential credential, String reference);
   Job create(VworkCredential credential, NewJob draft);

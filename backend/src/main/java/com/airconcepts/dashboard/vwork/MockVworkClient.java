@@ -74,6 +74,24 @@ public final class MockVworkClient implements VworkClient {
     Objects.requireNonNull(credential, "credential");
     return List.of(new Template("1", "Synthetic installation"), new Template("2", "Synthetic service"));
   }
+  private final Map<String, Asset> assets = new LinkedHashMap<>();
+  @Override public synchronized List<Asset> assets(VworkCredential credential) {
+    Objects.requireNonNull(credential, "credential");
+    return List.copyOf(assets.values());
+  }
+  @Override public synchronized Asset createAsset(VworkCredential credential, String name, String address, String groupId) {
+    Objects.requireNonNull(credential, "credential");
+    if (blank(name) || blank(address)) throw failure("VWORK_INVALID_REQUEST", "Check the asset details.", 422);
+    if (assets.values().stream().anyMatch(asset -> asset.name().equalsIgnoreCase(name)))
+      throw failure("VWORK_DUPLICATE_ASSET", "An asset already uses this name.", 422);
+    return addAsset(new Asset(Integer.toString(assets.size() + 1), name, address, Set.of(groupId), null, true));
+  }
+  /** Test hook: an asset as someone set it up in vWork. */
+  public synchronized Asset addAsset(Asset asset) { assets.put(asset.id(), asset); return asset; }
+  @Override public List<String> templateSteps(VworkCredential credential, String templateId) {
+    Objects.requireNonNull(credential, "credential");
+    return VworkJobSteps.REQUIRED;
+  }
   @Override public synchronized List<Job> findByReference(VworkCredential credential, String reference) {
     Objects.requireNonNull(credential, "credential");
     return jobs.values().stream().filter(job -> Objects.equals(job.reference(), reference)).toList();

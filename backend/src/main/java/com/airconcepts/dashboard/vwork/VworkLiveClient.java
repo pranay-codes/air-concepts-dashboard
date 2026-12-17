@@ -129,9 +129,11 @@ public final class VworkLiveClient implements VworkClient {
       var asset = sheetRecord(credential, "assets", "asset", assetId);
       var assetGroups = groupIds(child(asset, "group_ids"));
       String assetCustomer = child(asset, "customer_id");
-      if ((!assetGroups.isEmpty() && !permitted.test(assetGroups))
-          || (assetCustomer != null && !assetCustomer.isBlank() && !assetCustomer.equals(customerId))
-          || (assetGroups.isEmpty() && (assetCustomer == null || assetCustomer.isBlank())))
+      // DEF-085: a site asset in this entity's group serves every customer at the site. An ungrouped asset cannot be
+      // attributed to an entity, so it must still belong to the job's customer.
+      if (assetGroups.isEmpty()
+          ? assetCustomer == null || assetCustomer.isBlank() || !assetCustomer.equals(customerId)
+          : !permitted.test(assetGroups))
         throw new VworkFailure("VWORK_JOB_OWNERSHIP_CHANGED", "Asset ownership could not be verified.", 422, null);
       report.asset(asset);
     }
@@ -258,6 +260,69 @@ public final class VworkLiveClient implements VworkClient {
       }
     }
     throw malformed();
+  }
+
+  @Override public List<Asset> assets(VworkCredential credential) {
+    var result = new ArrayList<Asset>();
+    var seen = new HashSet<String>();
+    int totalPages = -1, totalEntries = -1;
+    for (int page = 1; page <= 1000; page++) {
+      Element root = requestUrl(credential, HOST + "/assets.xml", "&page=" + page + "&per_page=50");
+      if (!"assets".equals(root.getTagName())) throw malformed();
+      int current = attribute(root, "current_page"), pages = attribute(root, "total_pages"), entries = attribute(root, "total_entries");
+      if (current != page || pages < 0 || pages > 1000 || entries < 0 || entries > 200000
+          || (page > 1 && (pages != totalPages || entries != totalEntries))) throw malformed();
+      totalPages = pages; totalEntries = entries;
+      for (var row : elements(root, "asset")) {
+        var asset = asset(row);
+        if (!seen.add(asset.id())) throw malformed();
+        result.add(asset);
+      }
+      if (page >= pages) {
+        if (result.size() != entries) throw malformed();
+        return List.copyOf(result);
+      }
+    }
+    throw malformed();
+  }
+
+  /** No customer and no coordinates: the asset is the site itself, visible to the entity's group only. */
+  @Override public Asset createAsset(VworkCredential credential, String name, String address, String groupId) {
+    if (groupId == null || !groupId.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid group ID");
+    var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><asset>");
+    element(xml, "name", required(name, 500, "asset name"));
+    element(xml, "group_ids", groupId);
+    xml.append("<location>");
+    element(xml, "formatted_address", required(address, 2000, "address"));
+    xml.append("</location></asset>");
+    URI uri = URI.create(HOST + "/assets.xml?api_key=" + encode(credential.value()));
+    Response response;
+    try { response = transport.send("POST", uri, xml.toString().getBytes(StandardCharsets.UTF_8),
+        Map.of("Accept-Encoding", "gzip", "Accept", "application/xml", "Content-Type", "application/xml; charset=utf-8")); }
+    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
+    catch (Exception failure) { throw unavailable(); }
+    if (response == null) throw unavailable();
+    if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
+    var root = document(response);
+    if (!"asset".equals(root.getTagName())) throw malformed();
+    return asset(root);
+  }
+
+  @Override public List<String> templateSteps(VworkCredential credential, String templateId) {
+    if (templateId == null || !templateId.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid template ID");
+    Element root = requestUrl(credential, HOST + "/templates/" + templateId + ".xml", "");
+    if (!"template".equals(root.getTagName()) || !templateId.equals(child(root, "id"))) throw malformed();
+    var steps = element(root, "steps");
+    if (steps == null) return List.of();
+    return elements(steps, "step").stream().map(step -> child(step, "name")).filter(Objects::nonNull).toList();
+  }
+
+  private static Asset asset(Element row) {
+    String id = child(row, "id");
+    if (id == null || !id.matches("[0-9]{1,32}")) throw rejected("asset id");
+    var location = element(row, "location");
+    return new Asset(id, child(row, "name"), location == null ? null : child(location, "formatted_address"),
+        groupIds(child(row, "group_ids")), child(row, "customer_id"), !"false".equalsIgnoreCase(child(row, "enabled")));
   }
 
   @Override public Customer createCustomer(VworkCredential credential, String name, String thirdPartyId, String contact, String phone, String address) {
@@ -415,6 +480,22 @@ public final class VworkLiveClient implements VworkClient {
     if (draft.groupId() != null) {
       if (!draft.groupId().matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid group ID");
       element(xml, "group_ids", draft.groupId());
+    }
+    if (draft.assetId() != null) {
+      if (!draft.assetId().matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid asset ID");
+      element(xml, "asset_id", draft.assetId());
+    }
+    if (!draft.siteSteps().isEmpty()) {
+      String site = required(draft.siteAddress(), 2000, "site address");
+      xml.append("<steps type=\"array\">");
+      for (var step : draft.siteSteps()) {
+        xml.append("<step>");
+        element(xml, "name", required(step, 500, "step name"));
+        xml.append("<location>");
+        element(xml, "formatted_address", site);
+        xml.append("</location></step>");
+      }
+      xml.append("</steps>");
     }
     String notes = notesText(draft);
     if (!notes.isEmpty()) {

@@ -2000,6 +2000,7 @@ export interface components {
             xeroUrl?: string;
             removed?: boolean;
             archived?: boolean;
+            vworkJobIssue?: string;
         };
         ServiceRequestSummary: {
             /** Format: uuid */
@@ -2496,6 +2497,7 @@ export interface components {
             events?: components["schemas"]["EventView"][];
             operations?: components["schemas"]["OperationView"][];
             allowedActions?: ("EDIT_NOTES" | "CLOSE_LOST" | "CREATE_JOB" | "MARK_ACCEPTED")[];
+            vworkJobIssue?: string;
         };
         EventDetails: {
             invoiceNumber?: string;

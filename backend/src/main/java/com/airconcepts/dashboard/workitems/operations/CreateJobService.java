@@ -30,6 +30,8 @@ public class CreateJobService {
   private final JdbcTemplate jdbc;
   private final VworkJobDraftContext contexts;
   private final boolean jobCreationEnabled;
+  private final VworkSiteAssets assets = new VworkSiteAssets();
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CreateJobService.class);
   public CreateJobService(VworkJobReservation reservations, VworkOperationCompletion completion,
       OperationOutcomeService outcomes, VworkConnectionService connections, JdbcTemplate jdbc, VworkJobDraftContext contexts,
       @Value("${dashboard.vwork.job-creation-enabled:false}") boolean jobCreationEnabled) {
@@ -92,6 +94,13 @@ public class CreateJobService {
     }
     if (!selectedTemplate.matches("[0-9]{1,32}") || available.stream().noneMatch(template -> selectedTemplate.equals(template.id())))
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Choose an available vWork template.");
+    VworkJobSteps.Match steps;
+    try { steps = VworkJobSteps.match(access.provider().templateSteps(access.credential(), selectedTemplate)); }
+    catch (VworkFailure failure) {
+      connections.recordRateLimit(access, failure);
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_TEMPLATES_UNAVAILABLE", "vWork templates could not be read. Try again later.");
+    }
+    request = request.withSiteSteps(steps.found());
     sameConnection(access);
     var operation = reservations.reserveGroup(user, entity, item, version, access.revision(), request.groupId(),
         request.reference(), fingerprint(request), previous).id();
@@ -114,6 +123,7 @@ public class CreateJobService {
         outcomes.markFailed(entity, item, operation, OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE, null);
         throw unavailable();
       }
+      VworkJobIssue.record(jdbc, entity, item, null);
       return new Result(operation, OperationState.Result.LINKED_EXISTING);
     }
 
@@ -138,8 +148,10 @@ public class CreateJobService {
       outcomes.markFailed(entity, item, operation, OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE, null);
       throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_CUSTOMER_MULTIPLE_MATCHES", "Multiple vWork customers have this name. Review them before creating the job.");
     }
+    // Nothing has created a job yet, and customer and site asset are both found again by search, so a retry is safe.
+    VworkClient.Customer customer;
     try {
-      var customer = matches.isEmpty() && request.contactDetails() != null
+      customer = matches.isEmpty() && request.contactDetails() != null
           ? current.provider().createCustomer(current.credential(), request)
           : matches.isEmpty()
           ? current.provider().createCustomer(current.credential(), request.customer(), request.customerThirdPartyId(),
@@ -150,11 +162,29 @@ public class CreateJobService {
         current.provider().updateCustomer(current.credential(), customer.id(), request);
         sameConnection(access);
       }
+    } catch (RuntimeException failure) {
+      notCreated(access, entity, item, operation, failure);
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_CUSTOMER_FAILED",
+          "The vWork customer could not be saved, so no job was created. Retry from the job.");
+    }
+    try {
       request = request.withCustomerThirdPartyId(customer.id());
+      request = request.withAssetId(assets.resolve(current.provider(), current.credential(), request.groupId(), customer.id(),
+          request.siteAddress(), () -> entityName(entity)));
+      sameConnection(access);
+    } catch (RuntimeException failure) {
+      notCreated(access, entity, item, operation, failure);
+      VworkJobIssue.record(jdbc, entity, item, VworkJobIssue.ASSET_FAILED);
+      log.warn("vWork job not created for work item {}: the site asset could not be resolved", item);
+      if (failure instanceof VworkSiteAssets.Disabled)
+        throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_ASSET_DISABLED", failure.getMessage());
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_ASSET_FAILED",
+          "The vWork site asset could not be checked or created, so no job was created. Retry from the job.");
+    }
+    try {
       var created = current.provider().create(current.credential(), request);
       sameConnection(access);
       completion.complete(entity, item, operation, access.revision(), created, OperationState.Result.CREATED);
-      return new Result(operation, OperationState.Result.CREATED);
     } catch (RuntimeException failure) {
       if (failure instanceof VworkFailure provider) connections.recordRateLimit(access, provider);
       // A request or local confirmation may have succeeded despite an error: never retry automatically.
@@ -164,6 +194,22 @@ public class CreateJobService {
           : "The job outcome needs review before retrying.";
       throw new ApiFailure(HttpStatus.BAD_GATEWAY, "EXTERNAL_OUTCOME_UNKNOWN", message);
     }
+    if (!steps.missing().isEmpty())
+      log.warn("vWork job created for work item {} but template {} has no step named {}", item, selectedTemplate, steps.missing());
+    VworkJobIssue.record(jdbc, entity, item, steps.missing().isEmpty() ? null : VworkJobIssue.STEP_ADDRESSES_NOT_SET);
+    return new Result(operation, OperationState.Result.CREATED);
+  }
+
+  private void notCreated(VworkConnectionService.Access access, UUID entity, UUID item, UUID operation, RuntimeException failure) {
+    boolean limited = failure instanceof VworkFailure provider && provider.upstreamStatus() == 429;
+    if (failure instanceof VworkFailure provider) connections.recordRateLimit(access, provider);
+    outcomes.markFailed(entity, item, operation, limited ? OperationOutcomeService.FailureCode.PROVIDER_RATE_LIMITED
+        : OperationOutcomeService.FailureCode.LOOKUP_UNAVAILABLE, limited ? 429 : null);
+  }
+
+  private String entityName(UUID entity) {
+    var names = jdbc.query("select display_name from public.entities where id=?", (row, index) -> row.getString(1), entity);
+    return names.isEmpty() ? entity.toString() : names.getFirst();
   }
 
   private String xeroContact(UUID entity, UUID item) {
@@ -188,6 +234,8 @@ public class CreateJobService {
         || request.scope().size() > 200
         || request.scope().stream().anyMatch(line -> line == null || !valid(line.description(), 4000) || !valid(line.quantity(), 80)))
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "CREATE_JOB_INVALID", "Complete the required job details.");
+    if (!SiteAddress.valid(request.siteAddress()))
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "SITE_ADDRESS_INVALID", SiteAddress.INVALID);
     if (request.contactDetails() != null) {
       var details=request.contactDetails();
       var values=new String[] {details.firstName(),details.lastName(),details.email(),details.mobile(),details.fax(),details.billingAddress(),details.deliveryAddress(),details.additionalDetails()};

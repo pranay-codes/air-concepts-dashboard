@@ -374,7 +374,7 @@ public class ServiceRequestService {
         q.xeroStatus(), q.stage(), q.expiry(),
         "QUOTED".equals(q.stage()) && "SENT".equals(q.xeroStatus()) && q.expiry() != null && q.expiry().isBefore(today),
         q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null,
-        links.xeroQuote(shortCode, q.xeroQuoteId(), user.role()), q.removed(), q.archived())).toList();
+        links.xeroQuote(shortCode, q.xeroQuoteId(), user.role()), q.removed(), q.archived(), q.vworkJobIssue())).toList();
     var contact = row.xeroContactId() == null ? null
         : new ServiceRequestContact(row.xeroContactId(), row.contactName(), links.xeroContact(row.shortCode(), row.xeroContactId()));
     var history = row.xeroContactId() == null ? List.<ServiceRequestHistoryItem>of()
@@ -437,10 +437,16 @@ public class ServiceRequestService {
 
   private static ServiceRequestDraft normalise(ServiceRequestDraft d) {
     return new ServiceRequestDraft(d.entityId(), required(d.customerName(), "Enter the customer name."),
-        contactDetails(d), required(d.siteAddress(), "Enter the site address."),
+        contactDetails(d), siteAddress(d.siteAddress()),
         required(d.issueDescription(), "Describe the reported issue."), text(d.notes()),
         d.source() == null ? ServiceRequestSource.PHONE : d.source(), text(d.equipmentNote()), d.preferredDate(), d.ownerId(),
         d.xeroContactId(), d.version(), d.contactFields());
+  }
+
+  private static String siteAddress(String value) {
+    String site = required(value, "Enter the site address.");
+    if (!com.airconcepts.dashboard.vwork.SiteAddress.valid(site)) throw invalid(com.airconcepts.dashboard.vwork.SiteAddress.INVALID);
+    return site;
   }
 
   private static String contactDetails(ServiceRequestDraft d) {

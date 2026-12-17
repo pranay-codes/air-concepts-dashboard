@@ -9,6 +9,13 @@ const messages = {
   VWORK_JOB_DETAILS_TOO_LONG:
     "Shorten the combined description, scope and notes before creating the job.",
   VWORK_TEMPLATES_UNAVAILABLE: "vWork templates could not be read. Try again later.",
+  SITE_ADDRESS_INVALID: "Enter the physical site address (not a PO Box or Private Bag).",
+  VWORK_CUSTOMER_FAILED:
+    "The vWork customer could not be saved, so no job was created. Go back to the job and retry.",
+  VWORK_ASSET_FAILED:
+    "The vWork site asset could not be checked or created, so no job was created. Go back to the job and retry.",
+  VWORK_ASSET_DISABLED:
+    "The vWork asset for this site is disabled. Enable it in vWork, then go back to the job and retry.",
   VWORK_CAPABILITY_UNVERIFIED: "Job creation is unavailable until vWork templates are verified.",
   VWORK_SEARCH_UNAVAILABLE:
     "The vWork job could not be checked. Return to the job before trying again.",

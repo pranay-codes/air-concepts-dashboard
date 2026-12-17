@@ -17,6 +17,7 @@ import { Failure, Notice } from "../ui/Feedback";
 import { Modal } from "../ui/Modal";
 import type { RequestDetail, RequestDraft, RequestSource } from "./contracts";
 import { sourceLabels, statusLabels } from "./text";
+import { SITE_ADDRESS_HINT, validSiteAddress } from "../workitems/siteAddress";
 import "../scheduling/scheduleForm.css";
 import "./serviceRequests.css";
 
@@ -107,6 +108,10 @@ export function ServiceRequestForm({
   }));
   const [contactName, setContactName] = useState(existing?.contact?.name ?? null);
   const [resolving, setResolving] = useState(false);
+  const [sameAsBilling, setSameAsBilling] = useState(false);
+  /** The linked contact's billing address, once read from Xero. */
+  const [billing, setBilling] = useState<{ contactId: string; address: string } | null>(null);
+  const [billingError, setBillingError] = useState("");
   const [edited, setEdited] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [emailLeft, setEmailLeft] = useState(false);
@@ -196,6 +201,8 @@ export function ServiceRequestForm({
   if (!draft.entityId) problems.entity = "Choose the entity for this request.";
   for (const key of Object.keys(required) as (keyof typeof required)[])
     if (!draft[key].trim()) problems[key] = required[key];
+  if (draft.siteAddress.trim() && !validSiteAddress(draft.siteAddress))
+    problems.siteAddress = SITE_ADDRESS_HINT;
   const { name, email, phone, mobile } = draft.contactFields;
   const reachable = [email, phone, mobile].some((value) => value.trim());
   // An older request may keep its text, but once any field is filled it needs a way to reach them.
@@ -218,6 +225,10 @@ export function ServiceRequestForm({
   function chooseContact(details: ScheduleContactDetails) {
     if (details.entityId !== draft.entityId) return;
     setContactName(details.name);
+    setBilling({ contactId: details.id, address: details.postalAddress });
+    setBillingError("");
+    const copyBilling = sameAsBilling && validSiteAddress(details.postalAddress);
+    if (!copyBilling) setSameAsBilling(false);
     change({
       xeroContactId: details.id,
       customerName: details.name,
@@ -228,8 +239,40 @@ export function ServiceRequestForm({
         phone: details.phone,
         mobile: details.mobile,
       },
-      siteAddress: details.streetAddress || draft.siteAddress,
+      siteAddress: copyBilling ? details.postalAddress : details.streetAddress || draft.siteAddress,
     });
+  }
+
+  const noBilling = "This contact has no billing address that can be a site address.";
+
+  async function toggleSameAsBilling(checked: boolean) {
+    setBillingError("");
+    const contactId = draft.xeroContactId;
+    if (!checked || !contactId) {
+      setSameAsBilling(false);
+      return;
+    }
+    let address = billing?.contactId === contactId ? billing.address : null;
+    if (address === null) {
+      setResolving(true);
+      try {
+        const details = await api.resolveScheduleContact(draft.entityId, contactId);
+        address = details.postalAddress;
+        setBilling({ contactId, address });
+      } catch (failure) {
+        if (isAccessFailure(failure)) onAccessDenied();
+        setBillingError(apiMessage(failure));
+        return;
+      } finally {
+        setResolving(false);
+      }
+    }
+    if (!validSiteAddress(address)) {
+      setBillingError(noBilling);
+      return;
+    }
+    setSameAsBilling(true);
+    change({ siteAddress: address });
   }
 
   const mayDiscard = () => !edited || window.confirm("Discard unsaved changes to this request?");
@@ -330,6 +373,7 @@ export function ServiceRequestForm({
                         value={draft.entityId}
                         onChange={(event) => {
                           setContactName(null);
+                          setSameAsBilling(false);
                           change({
                             entityId: event.target.value,
                             ownerId: null,
@@ -371,6 +415,7 @@ export function ServiceRequestForm({
                     onChoose={chooseContact}
                     onUnlink={() => {
                       setContactName(null);
+                      setSameAsBilling(false);
                       change({ xeroContactId: null });
                     }}
                     onAccessDenied={onAccessDenied}
@@ -473,10 +518,24 @@ export function ServiceRequestForm({
                       rows={2}
                       maxLength={2000}
                       value={draft.siteAddress}
+                      readOnly={sameAsBilling}
                       onChange={(event) => change({ siteAddress: event.target.value })}
                     />
                   )}
                 </Field>
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={sameAsBilling}
+                    disabled={!draft.xeroContactId || resolving}
+                    onChange={(event) => void toggleSameAsBilling(event.target.checked)}
+                  />
+                  Site address is the same as billing address
+                </label>
+                {!draft.xeroContactId ? (
+                  <p className="supporting">Link a Xero contact to copy its billing address.</p>
+                ) : null}
+                {billingError ? <p role="alert">{billingError}</p> : null}
                 {duplicates.data?.length ? (
                   <Notice tone="warning">
                     <p>Possible duplicate. Open requests for the same customer or site:</p>

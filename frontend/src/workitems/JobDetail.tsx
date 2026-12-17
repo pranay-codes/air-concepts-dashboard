@@ -12,6 +12,7 @@ import { ActivityTimeline } from "./ActivityTimeline";
 import { CreateJobForm } from "./CreateJobForm";
 import type { WorkItemDetail } from "./contracts";
 import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
+import { vworkJobIssueText } from "./vworkJobIssue";
 import { RequestChip } from "../servicerequests/RequestChip";
 import { QuoteRequestActions } from "../servicerequests/QuoteRequestActions";
 import { useRefreshOnSync } from "../sync/syncRevision";
@@ -464,6 +465,9 @@ function DetailContent({
       ) : null}
       {action.error && !notesSaveFailed && !dialog ? <Failure error={action.error} /> : null}
 
+      {vworkJobIssueText(current.vworkJobIssue) ? (
+        <p className="notice warning">{vworkJobIssueText(current.vworkJobIssue)}</p>
+      ) : null}
       {attention.length ? (
         <section className="attention-panel" aria-labelledby="job-attention-title">
           <h2 id="job-attention-title">Needs attention</h2>

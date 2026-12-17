@@ -63,7 +63,8 @@ public class VworkJobDraftService {
     var customer = contact == null ? quote.contactName() : contact.name();
     String person = contact == null ? null : person(contact);
     String phone = contact == null ? null : phone(contact);
-    String siteAddress = contact == null ? null : streetAddress(contact);
+    String siteAddress = !blank(context.requestSiteAddress()) ? context.requestSiteAddress()
+        : contact == null ? null : streetAddress(contact);
     String reference = blank(context.reference()) ? context.quoteNumber() : context.reference();
     String defaultTemplate = context.templates().stream().filter(VworkTemplatesRepository.Template::isDefault)
         .map(VworkTemplatesRepository.Template::templateRef).findFirst().orElse(null);
