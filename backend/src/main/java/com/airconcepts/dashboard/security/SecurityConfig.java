@@ -48,9 +48,15 @@ class SecurityConfig {
               var requirement = RequestAccessPolicy.classify(request.getMethod(), request.getRequestURI().substring(request.getContextPath().length()));
               if (requirement == null) return new org.springframework.security.authorization.AuthorizationDecision(false);
               if (requirement.module().equals("bootstrap")) return new org.springframework.security.authorization.AuthorizationDecision(true);
-              var effective = permissions.effective(new CurrentUser(jwt.getSubject(), role), requirement.module());
-              return new org.springframework.security.authorization.AuthorizationDecision(
-                  requirement.write() ? effective.allowsWrite() : effective.allowsRead());
+              var user = new CurrentUser(jwt.getSubject(), role);
+              var effective = permissions.effective(user, requirement.module());
+              boolean allowed = requirement.write() ? effective.allowsWrite() : effective.allowsRead();
+              var cross = RequestAccessPolicy.crossModule(request.getMethod(), request.getRequestURI().substring(request.getContextPath().length()));
+              if (allowed && cross != null) {
+                var additional = permissions.effective(user, cross.module());
+                allowed = cross.write() ? additional.allowsWrite() : additional.allowsRead();
+              }
+              return new org.springframework.security.authorization.AuthorizationDecision(allowed);
             }))
         .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
         .build();

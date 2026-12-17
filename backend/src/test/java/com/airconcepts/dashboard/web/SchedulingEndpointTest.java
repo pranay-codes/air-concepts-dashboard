@@ -90,4 +90,13 @@ class SchedulingEndpointTest {
     mvc.perform(post("/api/v1/scheduling/contacts/resolve").contentType("application/json").content("{\"entityId\":\""+entity+"\",\"contactId\":\""+contact+"\"}").header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.streetAddress").value("1 Visit Street")).andExpect(jsonPath("$.tenantId").doesNotExist()).andExpect(jsonPath("$.accessToken").doesNotExist());
     mvc.perform(post("/api/v1/scheduling/contacts/resolve").contentType("application/json").content("{}").header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isBadRequest());
   }
+  @Test void def087_linkingAppointmentQuoteRequiresQuoteReadGrant() throws Exception {
+    when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));
+    when(roles.findRole(subject)).thenReturn(Optional.of(Role.STANDARD_USER));
+    when(permissions.effective(any(),eq("scheduling"))).thenReturn(ModulePermission.READ_WRITE);
+    var path = "/api/v1/scheduling/" + UUID.randomUUID() + "/quote";
+    mvc.perform(post(path).contentType("application/json").content("{}").header("Authorization","Bearer "+TestJwts.TOKEN))
+        .andExpect(status().isForbidden());
+    verify(schedules,never()).linkQuote(any(),any(),anyInt(),any());
+  }
 }

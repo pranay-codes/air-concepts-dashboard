@@ -33,4 +33,19 @@ public final class RequestAccessPolicy {
       return new Requirement("settings", write);
     return null;
   }
+  /** Additional grants for operations that cross module boundaries. */
+  public static Requirement crossModule(String method, String path) {
+    if (method == null || path == null || !RequestRoutes.contains(method, path)) return null;
+    if (path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/quote-link") && method.equals("POST"))
+      return new Requirement("quotes", false);
+    if (path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/(invoice|job-sheet|job-sheet/retry)") && method.equals("POST"))
+      return new Requirement("invoices", true);
+    if (path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/(invoice-review|invoice-link|invoice-unlink|xero-contacts)")
+        && (method.equals("POST") || method.equals("GET"))) return new Requirement("invoices", false);
+    if (path.matches("/api/v1/entities/[^/]+/work-items/[^/]+/vwork-job") && method.equals("POST"))
+      return new Requirement("vwork_jobs", true);
+    if (path.matches("/api/v1/scheduling/[^/]+/quote") && method.equals("POST"))
+      return new Requirement("quotes", false);
+    return null;
+  }
 }

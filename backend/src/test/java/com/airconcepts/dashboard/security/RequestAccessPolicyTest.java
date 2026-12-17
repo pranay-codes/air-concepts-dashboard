@@ -34,4 +34,12 @@ class RequestAccessPolicyTest {
       }
     }
   }
+  @Test void def087_crossModuleOperationsRequireIndependentGrants() {
+    assertEquals(new RequestAccessPolicy.Requirement("invoices", true), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/invoice"));
+    assertEquals(new RequestAccessPolicy.Requirement("invoices", false), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/invoice-link"));
+    assertEquals(new RequestAccessPolicy.Requirement("quotes", false), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/quote-link"));
+    assertEquals(new RequestAccessPolicy.Requirement("vwork_jobs", true), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/work-items/q/vwork-job"));
+    assertEquals(new RequestAccessPolicy.Requirement("quotes", false), RequestAccessPolicy.crossModule("POST", "/api/v1/scheduling/a/quote"));
+    assertNull(RequestAccessPolicy.crossModule("GET", "/api/v1/scheduling"));
+  }
 }
