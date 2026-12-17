@@ -279,6 +279,8 @@ public class ServiceRequestService {
     if (row.version() != body.version()) throw changed();
     var chain = new ArrayList<ServiceRequestRepository.Linkable>();
     collect(row, target, chain);
+    if (chain.stream().anyMatch(r -> r.type() == ServiceRequestRecordType.QUOTE) && repo.quoteWritePending(id))
+      throw conflict("DRAFT_QUOTE_IN_PROGRESS", "The draft quote is being created. Wait for the result before linking another quote.");
     for (var record : chain) repo.setLink(record.type(), row.entityId(), record.id(), id);
     for (var record : chain) {
       if (record.type() == ServiceRequestRecordType.QUOTE && record.requestId() == null)

@@ -17,7 +17,7 @@ class ServiceRequestModuleAccessTest {
     var requests = mock(ServiceRequestService.class);
     var permissions = mock(ModulePermissionService.class);
     var controller = new ServiceRequestController(users, requests, mock(ServiceRequestSettingsService.class),
-        mock(ServiceRequestContactService.class), mock(ServiceRequestWorkloadService.class), permissions);
+        mock(ServiceRequestContactService.class), mock(ServiceRequestWorkloadService.class), permissions, mock(ServiceRequestQuoteService.class));
     var jwt = mock(Jwt.class);
     var user = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
     when(users.from(jwt)).thenReturn(user);
@@ -38,7 +38,7 @@ class ServiceRequestModuleAccessTest {
     var requests = mock(ServiceRequestService.class);
     var permissions = mock(ModulePermissionService.class);
     var controller = new ServiceRequestController(users, requests, mock(ServiceRequestSettingsService.class),
-        mock(ServiceRequestContactService.class), mock(ServiceRequestWorkloadService.class), permissions);
+        mock(ServiceRequestContactService.class), mock(ServiceRequestWorkloadService.class), permissions, mock(ServiceRequestQuoteService.class));
     var jwt = mock(Jwt.class);
     var user = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
     var id = UUID.randomUUID();

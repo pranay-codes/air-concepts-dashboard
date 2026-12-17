@@ -46,4 +46,12 @@ class RequestAccessPolicyTest {
     assertEquals(new RequestAccessPolicy.Requirement("invoices", false), RequestAccessPolicy.crossModule("POST", "/api/v1/entities/e/vwork-jobs/j/refresh"));
     assertNull(RequestAccessPolicy.crossModule("GET", "/api/v1/scheduling"));
   }
+
+  @Test void def096_creatingADraftQuoteNeedsQuotesWriteAndSightOfTheRequest() {
+    var path = "/api/v1/service-requests/123/draft-quote";
+    org.junit.jupiter.api.Assertions.assertEquals(new RequestAccessPolicy.Requirement("quotes", true),
+        RequestAccessPolicy.classify("POST", path));
+    org.junit.jupiter.api.Assertions.assertEquals(new RequestAccessPolicy.Requirement("requests", false),
+        RequestAccessPolicy.crossModule("POST", path));
+  }
 }

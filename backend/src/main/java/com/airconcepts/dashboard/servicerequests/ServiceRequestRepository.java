@@ -122,7 +122,9 @@ public class ServiceRequestRepository {
           (select count(*) from public.vwork_jobs j where j.entity_id=t.entity_id and j.service_request_id=t.request_id
             and (j.xero_invoice_id is not null or j.invoice_number is not null)) invoices,
           exists(select 1 from public.schedule_draft_quote_operations o where o.entity_id=t.entity_id
-            and o.request_id=t.request_id and o.status in ('QUEUED','PENDING','CONFIRMED','UNKNOWN')) draft_quote,
+            and o.request_id=t.request_id and o.status in ('QUEUED','PENDING','CONFIRMED','UNKNOWN'))
+          or exists(select 1 from public.service_request_quote_operations m where m.entity_id=t.entity_id
+            and m.request_id=t.request_id and m.status in ('PENDING','CONFIRMED','UNKNOWN')) draft_quote,
           exists(select 1 from public.service_request_operations p where p.entity_id=t.entity_id
             and p.request_id=t.request_id and p.status in ('PENDING','UNKNOWN')) contact
         from t
@@ -406,6 +408,27 @@ public class ServiceRequestRepository {
         insert into public.work_item_events(entity_id,actor_id,source,event_type,after)
         values (?,?,'USER','SERVICE_REQUEST_SETTINGS',jsonb_build_object('overdueWorkingDays',cast(? as integer)))
         """, entity, actor, days);
+  }
+
+  /** Days a new draft quote stays valid (DEF-096). */
+  public int quoteExpiryDays(UUID entity) {
+    var days = jdbc.queryForList("select request_quote_expiry_days from public.green_line_entity_settings where entity_id=?",
+        Integer.class, entity);
+    return days.isEmpty() ? 14 : days.getFirst();
+  }
+
+  public void saveQuoteExpiryDays(UUID entity, int days, UUID actor) {
+    jdbc.update("""
+        insert into public.green_line_entity_settings(entity_id,request_quote_expiry_days,updated_by) values (?,?,?)
+        on conflict(entity_id) do update set request_quote_expiry_days=excluded.request_quote_expiry_days,
+          updated_by=excluded.updated_by,updated_at=now()
+        """, entity, days, actor);
+  }
+
+  public boolean quoteWritePending(UUID request) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists(select 1 from public.service_request_quote_operations where request_id=? and status='PENDING')",
+        Boolean.class, request));
   }
 
   // ---- derivation inputs

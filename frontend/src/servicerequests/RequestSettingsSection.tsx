@@ -105,6 +105,7 @@ function SettingsForm({
   const ids = useId();
   const [days, setDays] = useState(String(initial.overdueWorkingDays));
   const [shortCode, setShortCode] = useState(initial.xeroShortCode ?? "");
+  const [expiry, setExpiry] = useState(String(initial.quoteExpiryDays));
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -115,6 +116,11 @@ function SettingsForm({
     Number.isInteger(number) && number >= 1 && number <= 60
       ? null
       : "Enter a whole number from 1 to 60.";
+  const expiryNumber = Number(expiry);
+  const expiryProblem =
+    Number.isInteger(expiryNumber) && expiryNumber >= 1 && expiryNumber <= 365
+      ? null
+      : "Enter a whole number from 1 to 365.";
   const codeProblem =
     !shortCode.trim() || shortCodePattern.test(shortCode.trim())
       ? null
@@ -131,7 +137,7 @@ function SettingsForm({
     event.preventDefault();
     if (busy) return;
     setSubmitted(true);
-    if (daysProblem || codeProblem) return;
+    if (daysProblem || codeProblem || expiryProblem) return;
     setBusy(true);
     setError("");
     try {
@@ -139,6 +145,7 @@ function SettingsForm({
         entityId: entity.id,
         overdueWorkingDays: number,
         xeroShortCode: shortCode.trim() || null,
+        quoteExpiryDays: expiryNumber,
       });
       onDirty(entity.id, false);
       setMessage("Saved.");
@@ -167,6 +174,24 @@ function SettingsForm({
         {submitted && daysProblem ? (
           <p id={`${ids}-days-error`} className="request-field-error">
             {daysProblem}
+          </p>
+        ) : null}
+      </div>
+      <div className="request-field">
+        <label htmlFor={`${ids}-expiry`}>Quote expires after (days)</label>
+        <input
+          id={`${ids}-expiry`}
+          type="number"
+          min={1}
+          max={365}
+          value={expiry}
+          aria-invalid={(submitted && !!expiryProblem) || undefined}
+          aria-describedby={submitted && expiryProblem ? `${ids}-expiry-error` : undefined}
+          onChange={(event) => edit(() => setExpiry(event.target.value))}
+        />
+        {submitted && expiryProblem ? (
+          <p id={`${ids}-expiry-error`} className="request-field-error">
+            {expiryProblem}
           </p>
         ) : null}
       </div>

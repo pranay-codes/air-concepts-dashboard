@@ -161,6 +161,7 @@ test("SR-FR-24 SR-FR-28 a Director sets the overdue threshold and Xero short cod
       entityId: "a",
       overdueWorkingDays: 5,
       xeroShortCode: null,
+      quoteExpiryDays: 14,
     }),
   );
   expect(await screen.findByText("Saved.")).toBeInTheDocument();

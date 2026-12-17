@@ -1286,6 +1286,47 @@
         } ]
       }
     },
+    "/api/v1/service-requests/{id}/draft-quote" : {
+      "post" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Create a draft Xero quote from the request",
+        "operationId" : "createServiceRequestDraftQuote",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestDraftQuoteCreate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/service-requests/{id}/close" : {
       "post" : {
         "tags" : [ "service-request-controller" ],
@@ -5678,6 +5719,34 @@
           },
           "contactFields" : {
             "$ref" : "#/components/schemas/ServiceRequestContactFields"
+          },
+          "draftQuote" : {
+            "$ref" : "#/components/schemas/ServiceRequestDraftQuote"
+          }
+        }
+      },
+      "ServiceRequestDraftQuote" : {
+        "type" : "object",
+        "properties" : {
+          "canCreate" : {
+            "type" : "boolean"
+          },
+          "blockedReason" : {
+            "type" : "string"
+          },
+          "progress" : {
+            "type" : "string",
+            "enum" : [ "NONE", "IN_PROGRESS", "FAILED", "UNCONFIRMED" ]
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "confirmationRequired" : {
+            "type" : "boolean"
+          },
+          "defaultExpiryDate" : {
+            "type" : "string",
+            "format" : "date"
           }
         }
       },
@@ -5895,6 +5964,12 @@
             "type" : "string",
             "maxLength" : 33,
             "minLength" : 0
+          },
+          "quoteExpiryDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 365,
+            "minimum" : 1
           }
         },
         "required" : [ "entityId" ]
@@ -5928,6 +6003,10 @@
           "serviceManagerId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "quoteExpiryDays" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -6833,6 +6912,55 @@
             "minimum" : 0
           }
         }
+      },
+      "ServiceRequestDraftQuoteCreate" : {
+        "type" : "object",
+        "properties" : {
+          "operationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "expiryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceRequestDraftQuoteLine"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          },
+          "confirmNoQuoteInXero" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "expiryDate", "lines", "operationId" ]
+      },
+      "ServiceRequestDraftQuoteLine" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "quantity" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          },
+          "unitAmount" : {
+            "type" : "number",
+            "minimum" : 0
+          }
+        },
+        "required" : [ "description", "quantity", "unitAmount" ]
       },
       "ServiceRequestClose" : {
         "type" : "object",

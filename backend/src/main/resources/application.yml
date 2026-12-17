@@ -43,6 +43,8 @@ dashboard:
     # Send the documented Idempotency-Key header on invoice creation only after a spike confirms it.
     invoice-idempotency-verified: ${XERO_INVOICE_IDEMPOTENCY_VERIFIED:false}
     quote-accept-mode: ${XERO_QUOTE_ACCEPT_MODE:disabled}
+    # Tax type on priced draft quote lines (DEF-096): NZ GST on Income. Not yet confirmed against the client organisation.
+    quote-sales-tax-type: OUTPUT2
   vwork:
     # mock or live; blank leaves vWork off. DASHBOARD_VWORK_MODE is the older name.
     mode: ${VWORK_MODE:${DASHBOARD_VWORK_MODE:}}

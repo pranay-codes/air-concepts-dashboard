@@ -5,7 +5,9 @@ import com.airconcepts.dashboard.web.ProviderFailure;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.*;
 import org.springframework.http.*;
 import org.springframework.web.client.RestClient;
@@ -22,6 +24,12 @@ public class XeroDraftQuoteClient {
   private record Payload(@JsonValue Map<String,Object> value) {
     @Override public String toString() { return "DraftQuotePayload[redacted]"; }
   }
+  /** A priced line. The unit amount excludes GST. */
+  public record Line(String description, BigDecimal quantity, BigDecimal unitAmount) {
+    @Override public String toString() { return "DraftQuoteLine[redacted]"; }
+  }
+  /** NZ "GST on Income". Configurable because it is not yet confirmed against the client's organisation. */
+  public static final String DEFAULT_SALES_TAX_TYPE = "OUTPUT2";
   /** Xero's quote Title limit; the title and the single line carry the same label. */
   static final int TITLE_MAX = 100;
   static final String LABEL = "Service request ";
@@ -29,11 +37,18 @@ public class XeroDraftQuoteClient {
   private final Clock clock;
   private final XeroForecastClient.Pacer pacer;
 
+  private final String salesTaxType;
+
   public XeroDraftQuoteClient(RestClient api, Clock clock, XeroForecastClient.Pacer pacer) {
+    this(api,clock,pacer,DEFAULT_SALES_TAX_TYPE);
+  }
+  public XeroDraftQuoteClient(RestClient api, Clock clock, XeroForecastClient.Pacer pacer, String salesTaxType) {
+    this.salesTaxType=Objects.requireNonNull(salesTaxType);
     this.api=Objects.requireNonNull(api); this.clock=Objects.requireNonNull(clock); this.pacer=Objects.requireNonNull(pacer);
   }
 
-  public UUID create(TenantAccess access, UUID contact, String reference, UUID operation) {
+  /** With no lines the draft carries one unpriced, description-only line (DEF-003). */
+  public UUID create(TenantAccess access, UUID contact, String reference, UUID operation, LocalDate expiry, List<Line> lines) {
     Objects.requireNonNull(access); Objects.requireNonNull(contact); Objects.requireNonNull(operation);
     if (reference==null || reference.isBlank() || reference.length()>TITLE_MAX-LABEL.length()
         || reference.chars().anyMatch(Character::isISOControl))
@@ -43,15 +58,23 @@ public class XeroDraftQuoteClient {
     // DEF-003: every value Xero validates is sent explicitly. The Test organisation rejected a quote with no Date
     // ("Date cannot be empty"; the OpenAPI default does not apply) and with no line items ("Description for line items
     // cannot be empty"). One description-only line, the documented form with no quantity or price, keeps the draft
-    // unpriced and avoids account and tax validation. Currency and line-amount type keep the organisation's defaults.
+    // unpriced and avoids account and tax validation. Currency keeps the organisation's default.
     String label = LABEL + reference;
     Map<String,Object> draft = new LinkedHashMap<>();
     draft.put("Contact", Map.of("ContactID", contact));
     draft.put("Date", BusinessTime.today(clock).toString());
+    draft.put("ExpiryDate", Objects.requireNonNull(expiry).toString());
     draft.put("Status", "DRAFT");
     draft.put("Reference", reference);
     draft.put("Title", label);
-    draft.put("LineItems", List.of(Map.of("Description", label)));
+    if (lines.isEmpty()) {
+      draft.put("LineItems", List.of(Map.of("Description", label)));
+    } else {
+      // DEF-096: prices are entered excluding GST, so Xero is told to add it.
+      draft.put("LineAmountTypes", "EXCLUSIVE");
+      draft.put("LineItems", lines.stream().map(line -> Map.of("Description", line.description(),
+          "Quantity", line.quantity(), "UnitAmount", line.unitAmount(), "TaxType", salesTaxType)).toList());
+    }
     var payload = Map.<String,Object>of("Quotes", List.of(draft));
     try {
       var response = XeroReadErrors.call(() -> api.put().uri("/api.xro/2.0/Quotes")

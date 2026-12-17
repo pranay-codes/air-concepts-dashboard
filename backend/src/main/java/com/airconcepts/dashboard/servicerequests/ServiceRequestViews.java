@@ -1,5 +1,6 @@
 package com.airconcepts.dashboard.servicerequests;
 
+import java.math.BigDecimal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
@@ -115,6 +116,20 @@ public final class ServiceRequestViews {
       boolean createContact, boolean delete) {}
 
   /** DEF-010: blockers are sentences for the person; empty when the request can be deleted. */
+  public enum ServiceRequestDraftQuoteProgress { NONE, IN_PROGRESS, FAILED, UNCONFIRMED }
+
+  /** DEF-096: whether a draft quote can be created here, and what happened to the last attempt. */
+  public record ServiceRequestDraftQuote(boolean canCreate, String blockedReason, ServiceRequestDraftQuoteProgress progress,
+      String errorCode, boolean confirmationRequired, LocalDate defaultExpiryDate) {}
+
+  /** unitAmount excludes GST. */
+  public record ServiceRequestDraftQuoteLine(@NotBlank @Size(max = 4000) String description,
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 7, fraction = 4) BigDecimal quantity,
+      @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal unitAmount) {}
+
+  public record ServiceRequestDraftQuoteCreate(@NotNull UUID operationId, @Min(0) int version, @NotNull LocalDate expiryDate,
+      @NotEmpty @Size(max = 50) List<@NotNull @Valid ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero) {}
+
   public record ServiceRequestDeletion(String reference, int version, boolean deletable, List<String> blockers) {}
 
   public record ServiceRequestDetail(ServiceRequestSummary summary, String contactDetails, String notes,
@@ -122,7 +137,18 @@ public final class ServiceRequestViews {
       ServiceRequestCloseReason closeReason, String closingNote, Instant closedAt,
       List<ServiceRequestAppointment> appointments, List<ServiceRequestQuote> quotes, List<ServiceRequestJob> jobs,
       List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities,
-      ServiceRequestContactFields contactFields) {}
+      ServiceRequestContactFields contactFields, ServiceRequestDraftQuote draftQuote) {
+    /** draftQuote is added by the controller, only for people who can read quotes. */
+    public ServiceRequestDetail(ServiceRequestSummary summary, String contactDetails, String notes,
+        ServiceRequestSource source, String equipmentNote, LocalDate preferredDate, ServiceRequestContact contact,
+        ServiceRequestCloseReason closeReason, String closingNote, Instant closedAt,
+        List<ServiceRequestAppointment> appointments, List<ServiceRequestQuote> quotes, List<ServiceRequestJob> jobs,
+        List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities,
+        ServiceRequestContactFields contactFields) {
+      this(summary, contactDetails, notes, source, equipmentNote, preferredDate, contact, closeReason, closingNote, closedAt,
+          appointments, quotes, jobs, customerHistory, capabilities, contactFields, null);
+    }
+  }
 
   /** recordType is REQUEST, APPOINTMENT, QUOTE or JOB. */
   public record ServiceRequestTimelineEntry(Instant at, String recordType, String eventType, String actorName,
@@ -160,10 +186,15 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestSettings(UUID entityId, int overdueWorkingDays, String xeroShortCode,
       boolean canCreate, boolean canManage, List<ServiceRequestPerson> staff,
-      UUID serviceManagerId) {}
+      UUID serviceManagerId, int quoteExpiryDays) {}
 
   public record ServiceRequestSettingsUpdate(@NotNull UUID entityId, @Min(1) @Max(60) int overdueWorkingDays,
-      @Size(max = 33) String xeroShortCode) {}
+      @Size(max = 33) String xeroShortCode, @Min(1) @Max(365) Integer quoteExpiryDays) {
+    /** A save without quoteExpiryDays leaves it as it is. */
+    public ServiceRequestSettingsUpdate(UUID entityId, int overdueWorkingDays, String xeroShortCode) {
+      this(entityId, overdueWorkingDays, xeroShortCode, null);
+    }
+  }
 
   /** confirmNew creates even though similar names exist. An exact name match is always offered instead. */
   public record ServiceRequestContactCreate(@Min(0) int version, boolean confirmNew) {}

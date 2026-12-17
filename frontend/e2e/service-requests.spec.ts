@@ -22,6 +22,8 @@ async function serve(page: Page) {
     jobs: [] as Record<string, unknown>[],
     completion: null as Record<string, unknown> | null,
     version: 0,
+    draftQuote: null as Record<string, unknown> | null,
+    submitted: null as Record<string, unknown> | null,
   };
   const summary = () => ({
     id: state.request!.id,
@@ -52,7 +54,9 @@ async function serve(page: Page) {
     source: "PHONE",
     equipmentNote: "",
     preferredDate: null,
-    contact: null,
+    contact: state.draftQuote
+      ? { id: "00000000-0000-4000-8000-000000000604", name: "Kiwi Cafe", xeroUrl: null }
+      : null,
     closeReason: null,
     closingNote: null,
     closedAt: null,
@@ -78,6 +82,7 @@ async function serve(page: Page) {
     quotes: state.quotes,
     jobs: state.jobs,
     customerHistory: [],
+    draftQuote: state.draftQuote,
     capabilities: {
       edit: true,
       link: true,
@@ -113,11 +118,11 @@ async function serve(page: Page) {
           entityId: ENTITY_A,
           overdueWorkingDays: 3,
           xeroShortCode: null,
-          contactCreationEnabled: false,
           canCreate: true,
           canManage: true,
           staff: [person],
           serviceManagerId: STAFF_A,
+          quoteExpiryDays: 14,
         };
       else if (path === "service-requests/duplicates") result = [];
       else if (path === "service-requests/record-link")
@@ -183,7 +188,32 @@ async function serve(page: Page) {
             : [],
         };
       else if (path.endsWith("/timeline")) result = { items: [], truncated: false };
-      else if (path.endsWith("/links")) {
+      else if (path.endsWith("/draft-quote")) {
+        state.submitted = body();
+        state.version += 1;
+        state.status = "AWAITING_QUOTE";
+        state.action = "PREPARE_QUOTE";
+        state.draftQuote = { ...state.draftQuote!, canCreate: false, progress: "NONE" };
+        state.quotes = [
+          {
+            id: QUOTE,
+            quoteNumber: "QU-0024",
+            xeroStatus: "DRAFT",
+            stage: "QUOTED",
+            expiryDate: state.submitted.expiryDate,
+            expired: false,
+            followUpDate: null,
+            owner: person,
+            total: "2875.00",
+            currency: "NZD",
+            xeroUrl: null,
+            removed: false,
+            archived: false,
+            vworkJobIssue: null,
+          },
+        ];
+        result = detail();
+      } else if (path.endsWith("/links")) {
         state.version += 1;
         if (body().type === "QUOTE") {
           state.status = "QUOTE_OUT";
@@ -476,5 +506,52 @@ for (const height of [720, 600, 480]) {
     await expect(signOut).toBeInViewport({ ratio: 1 });
     await signOut.click();
     await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  });
+}
+
+for (const [label, width, height] of [
+  ["desktop", 1280, 900],
+  ["mobile", 375, 812],
+] as const) {
+  test(`DEF-096 creates a draft quote from a request with no appointment (${label})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const state = await serve(page);
+    state.draftQuote = {
+      canCreate: true,
+      blockedReason: null,
+      progress: "NONE",
+      errorCode: null,
+      confirmationRequired: false,
+      defaultExpiryDate: "2027-01-01",
+    };
+    await signIn(page);
+    const form = await createRequest(page);
+    await form.getByRole("button", { name: "Create request" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /SR-0001/ })).toBeVisible();
+
+    const open = page.getByRole("button", { name: "Create draft quote" });
+    await checkLayout(page, `request ${label}`);
+    await shot(page, `def096-request-${label}`);
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(/^Description/).fill("Supply and install 6 kW heat pump");
+    await dialog.getByLabel(/^Quantity/).fill("1");
+    await dialog.getByLabel(/^Unit price/).fill("2500");
+    await checkLayout(page, `draft quote dialog ${label}`);
+    await page.screenshot({
+      path: `../output/playwright/service-requests/def096-dialog-${label}.png`,
+    });
+    await dialog.getByRole("button", { name: "Create draft quote" }).click();
+    await expect(page.getByText("Draft quote created in Xero.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open quote QU-0024" })).toBeVisible();
+    await expect(open).toHaveCount(0);
+    expect(state.submitted).toMatchObject({
+      expiryDate: "2027-01-01",
+      lines: [{ description: "Supply and install 6 kW heat pump", quantity: 1, unitAmount: 2500 }],
+      confirmNoQuoteInXero: false,
+    });
+    await shot(page, `def096-created-${label}`);
   });
 }

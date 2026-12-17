@@ -1,6 +1,17 @@
 import type { AuthService } from "../auth/authService";
 
 const messages = {
+  DRAFT_QUOTE_IN_PROGRESS: "A quote is already being created for this request. Reload in a moment.",
+  QUOTE_CONTACT_REQUIRED: "Link a Xero contact to this request before creating a quote.",
+  QUOTE_NOT_ENABLED: "Quotes are not set up for this organisation.",
+  SERVICE_REQUEST_HAS_QUOTE: "This request already has a quote. Reload to see it.",
+  XERO_ACCESS_REJECTED: "Xero refused access. Ask a Director to reconnect Xero.",
+  XERO_QUOTE_ATTEMPT_FAILED: "That attempt failed. Close the form and try again.",
+  XERO_QUOTE_REJECTED: "Xero rejected the quote. Check the lines, then try again.",
+  XERO_QUOTE_UNCONFIRMED:
+    "An earlier attempt may have created a quote. Check Xero before trying again.",
+  XERO_QUOTE_UNKNOWN:
+    "Xero did not confirm whether the quote was created. Check Xero before trying again.",
   SCHEDULE_CONTACT_CHANGED:
     "The linked contact is unavailable for this entity's current Xero connection. Select it again or remove the link while keeping the copied details.",
   SCHEDULE_INVALID: "Check the schedule details, active employees and connected entity.",

@@ -30,7 +30,8 @@ public class ServiceRequestSettingsService {
     entities.get(user, entity);
     var team = repo.team(entity);
     return new ServiceRequestSettings(entity, team.overdueWorkingDays(), repo.shortCode(entity),
-        ServiceRequestPolicy.manager(user), user.role() == Role.DIRECTOR, repo.staff(), team.serviceManagerId());
+        ServiceRequestPolicy.manager(user), user.role() == Role.DIRECTOR, repo.staff(), team.serviceManagerId(),
+        repo.quoteExpiryDays(entity));
   }
 
   @Transactional
@@ -39,12 +40,15 @@ public class ServiceRequestSettingsService {
     entities.get(user, body.entityId());
     if (body.overdueWorkingDays() < 1 || body.overdueWorkingDays() > 60)
       throw invalid("Choose between 1 and 60 working days.");
+    Integer expiry = body.quoteExpiryDays();
+    if (expiry != null && (expiry < 1 || expiry > 365)) throw invalid("Choose a quote expiry from 1 to 365 days.");
     String code = body.xeroShortCode() == null || body.xeroShortCode().isBlank() ? null : body.xeroShortCode().strip();
     if (code != null && !SHORT_CODE.matcher(code).matches())
       throw invalid("Enter the Xero organisation short code, for example !23abc.");
     if (!repo.saveShortCode(body.entityId(), code) && code != null)
       throw invalid("Connect this entity to Xero before saving a short code.");
     repo.saveOverdueDays(body.entityId(), body.overdueWorkingDays(), ServiceRequestService.actor(user));
+    if (expiry != null) repo.saveQuoteExpiryDays(body.entityId(), expiry, ServiceRequestService.actor(user));
     return get(user, body.entityId());
   }
 
