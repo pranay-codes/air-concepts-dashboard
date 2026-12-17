@@ -8,7 +8,6 @@ import { BulkConfirm, type BulkRequest } from "./PermissionBulk";
 import { MatrixView, UserView } from "./PermissionViews";
 import {
   bulkChanges,
-  groupModules,
   pendingKey,
   type PermissionChange,
   type PermissionLevel,
@@ -30,7 +29,6 @@ export function PermissionSettings({ api, onDirty }: Props) {
   const [search, setSearch] = useState("");
   const [userFilter, setUserFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
-  const [category, setCategory] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
@@ -62,16 +60,11 @@ export function PermissionSettings({ api, onDirty }: Props) {
     const previous = user.modules.find((entry) => entry.id === moduleId)?.level ?? "NO_ACCESS";
     merge([{ userId: user.id, moduleId, previous, level }]);
   }
-  function startBulk(
-    user: PermissionUser,
-    group: string | null,
-    ids: string[],
-    level: PermissionLevel,
-  ) {
+  function startBulk(user: PermissionUser, ids: string[], level: PermissionLevel) {
     const changes = bulkChanges(user, ids, level, pending);
     setBulk({
-      title: group ? `Set ${group} permissions` : "Set all permissions",
-      scope: group ? `${user.displayName}'s ${group} modules` : user.displayName,
+      title: "Set all permissions",
+      scope: user.displayName,
       level,
       changes,
       from: Object.fromEntries(
@@ -110,7 +103,7 @@ export function PermissionSettings({ api, onDirty }: Props) {
       (user) =>
         (!userFilter || user.id === userFilter) && (!roleFilter || user.role === roleFilter),
     );
-    const inCategory = matrix.modules.filter((m) => !category || m.group === category);
+    const inCategory = matrix.modules;
     if (!term) return { users: allowed, modules: inCategory };
     const moduleHits = inCategory.filter(
       (m) => m.label.toLowerCase().includes(term) || m.group.toLowerCase().includes(term),
@@ -121,8 +114,8 @@ export function PermissionSettings({ api, onDirty }: Props) {
       users: userHits.length ? userHits : allowed,
       modules: moduleHits.length ? moduleHits : inCategory,
     };
-  }, [matrix, term, userFilter, roleFilter, category]);
-  const filtered = !!(search || userFilter || roleFilter || category);
+  }, [matrix, term, userFilter, roleFilter]);
+  const filtered = !!(search || userFilter || roleFilter);
   const moduleLabels = new Map(matrix?.modules.map((m) => [m.id, m.label]) ?? []);
   const shown = { ...view$, pending, disabled: saving, onSet: set, onBulk: startBulk };
 
@@ -130,7 +123,8 @@ export function PermissionSettings({ api, onDirty }: Props) {
     <section aria-labelledby="permissions-title" className="permissions">
       <h2 id="permissions-title">Permissions</h2>
       <p className="perm-intro">
-        Directors always have full access. Changes apply to each user across entities.
+        Directors always have full access, and everyone can use My Work. Scheduling is Read Only
+        unless changed. Changes apply to each user across entities.
       </p>
       <div className="permissions-toolbar" role="search" aria-label="Filter permissions">
         <input
@@ -167,18 +161,6 @@ export function PermissionSettings({ api, onDirty }: Props) {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Filter by category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        >
-          <option value="">All categories</option>
-          {groupModules(matrix?.modules ?? []).map(({ group }) => (
-            <option key={group} value={group}>
-              {group}
-            </option>
-          ))}
-        </select>
         <button
           type="button"
           className="perm-clear"
@@ -187,7 +169,6 @@ export function PermissionSettings({ api, onDirty }: Props) {
             setSearch("");
             setUserFilter("");
             setRoleFilter("");
-            setCategory("");
           }}
         >
           Clear filters

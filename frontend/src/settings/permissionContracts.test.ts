@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { bulkChanges, groupModules, pendingKey, type PermissionUser } from "./permissionContracts";
+import { bulkChanges, pendingKey, type PermissionUser } from "./permissionContracts";
 
 const mod = (id: string, group: string) => ({ id, label: id, group, level: "NO_ACCESS" as const });
 const user = (role: string, active = true): PermissionUser => ({
@@ -10,17 +10,6 @@ const user = (role: string, active = true): PermissionUser => ({
   modules: [mod("a", "G1"), mod("b", "G2")],
 });
 
-it("DEF-087 groups modules by category in server order", () => {
-  expect(
-    groupModules([mod("a", "G1"), mod("b", "G2"), mod("c", "G1")]).map((g) => [
-      g.group,
-      g.items.length,
-    ]),
-  ).toEqual([
-    ["G1", 2],
-    ["G2", 1],
-  ]);
-});
 it("DEF-087 bulk changes skip Directors and inactive users", () => {
   expect(bulkChanges(user("DIRECTOR"), ["a"], "READ_ONLY", new Map())).toEqual([]);
   expect(bulkChanges(user("STANDARD_USER", false), ["a"], "READ_ONLY", new Map())).toEqual([]);

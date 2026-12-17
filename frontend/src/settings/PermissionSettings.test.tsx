@@ -72,14 +72,14 @@ it("DEF-087 saves an individual grant while Director access remains locked", asy
   expect(onDirty).toHaveBeenLastCalledWith(false);
 });
 
-it("DEF-087 groups modules under category rows and shows each user's role", async () => {
+it("DEF-087 lists modules in a flat list without category rows and shows each user's role", async () => {
   setup();
   const table = await screen.findByRole("table");
   expect(
     within(table)
       .getAllByRole("rowheader")
       .map((c) => c.textContent),
-  ).toEqual(expect.arrayContaining(["Workspace", "Service", "Finance", "Scheduling"]));
+  ).toEqual(["Overview", "Scheduling", "Quotes", "Invoices"]);
   expect(within(table).getByText("Standard User")).toBeInTheDocument();
   expect(within(table).getByText(/Inactive/)).toBeInTheDocument();
   expect(
@@ -105,13 +105,16 @@ it("DEF-087 badge menu supports keyboard use and Escape", async () => {
   expect(badge).toHaveFocus();
 });
 
-it("DEF-087 filters by search, role and category and clears them", async () => {
+it("DEF-087 filters by search and role and clears them", async () => {
   setup();
   await screen.findByRole("table");
   fireEvent.change(screen.getByLabelText("Filter by role"), { target: { value: "DIRECTOR" } });
   expect(within(screen.getByRole("table")).queryByText("Employee")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-  fireEvent.change(screen.getByLabelText("Filter by category"), { target: { value: "Finance" } });
+  expect(screen.queryByLabelText("Filter by category")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search users or modules"), {
+    target: { value: "invoic" },
+  });
   expect(screen.queryByRole("rowheader", { name: "Scheduling" })).not.toBeInTheDocument();
   expect(screen.getByRole("rowheader", { name: "Invoices" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Search users or modules"), { target: { value: "zzz" } });
@@ -136,25 +139,27 @@ it("DEF-087 keeps pending changes when switching view and filters", async () => 
   expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument();
 });
 
-it("DEF-087 bulk category change needs confirmation and never includes Directors", async () => {
+it("DEF-087 bulk set-all needs confirmation and never includes Directors", async () => {
   const { save } = setup();
   await screen.findByRole("table");
-  expect(screen.queryByLabelText(/Set Service permissions for Director/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Set all permissions for Director/)).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/Set all permissions for Former/)).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Set Service permissions for Employee"), {
+  fireEvent.change(screen.getByLabelText("Set all permissions for Employee"), {
     target: { value: "READ_ONLY" },
   });
   const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent(/Set 2 permissions for Employee.s Service modules to Read Only/);
+  expect(dialog).toHaveTextContent(/Set 4 permissions for Employee to Read Only/);
   expect(screen.queryByText("1 unsaved change")).not.toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Apply to 2 permissions" }));
-  expect(await screen.findByText("2 unsaved changes")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Apply to 4 permissions" }));
+  expect(await screen.findByText("4 unsaved changes")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   const sent = save.mock.calls[0]![0];
   expect(sent.map((c) => [c.userId, c.moduleId, c.previous, c.level])).toEqual([
+    ["user", "overview", "NO_ACCESS", "READ_ONLY"],
     ["user", "scheduling", "NO_ACCESS", "READ_ONLY"],
     ["user", "quotes", "NO_ACCESS", "READ_ONLY"],
+    ["user", "invoices", "NO_ACCESS", "READ_ONLY"],
   ]);
 });
 

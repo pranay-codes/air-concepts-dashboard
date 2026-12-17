@@ -261,6 +261,8 @@ Migration `20261208010000_gl_vj06_manual_invoiced.sql` replaces the job invoice 
 
 Migration `20261211020000_service_request_assessment.sql` replaces two check constraints with wider ones: the schedule entry status check (adds `COMPLETED`) and the work item attention codes check (adds `QUOTE_EXPIRED`). Existing rows satisfy both. Review both drops and their replacements before acknowledging a Live release; it does not delete or rewrite rows.
 
+Migration `20261217020000_module_permission_defaults.sql` replaces `module_permissions_level_check` with a wider one that also allows `NO_ACCESS`, so Scheduling can default to Read Only with an explicit No Access stored per user. Existing rows satisfy it. Review the drop and its replacement before acknowledging a Live release; it does not delete or rewrite rows, but existing non-Director users with no Scheduling row become Read Only.
+
 ### 6.3 What to watch
 The job runs, in order: confirm the target is the Live instance, check the image came from Test, copy it to the Live repository and verify the digest, list pending migrations, stop on destructive statements, apply migrations and run the read-only schema tests, record the in-flight release, deploy the backend (waits for health), build and publish the frontend, smoke test (including a 401 for an unauthenticated call), record the release. A failed step stops the run; the host restores the previous backend by itself if the new one is not healthy.
 

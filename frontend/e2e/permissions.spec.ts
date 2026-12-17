@@ -10,7 +10,6 @@ const label = process.env.PERMISSION_SHOTS;
 const dir = "../docs/ui/permissions";
 const modules = [
   ["overview", "Overview", "Workspace"],
-  ["mywork", "My Work", "Workspace"],
   ["requests", "Service Requests", "Service"],
   ["quotes", "Quotes", "Service"],
   ["vwork_jobs", "Service jobs (vWork jobs)", "Service"],
