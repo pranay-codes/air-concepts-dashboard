@@ -34,7 +34,13 @@ public final class VworkJobViews {
   public record Job(String id, UUID entityId, String entityName, String reference, String customerName, String description,
       String vworkStatus, String workerName, Instant scheduledStart, Instant completedAt, boolean deleted, Quote quote,
       Invoice invoice, String invoicingStatus, String nextAction, String reviewReason, String noInvoiceReason, StaffRef owner,
-      boolean historic, Note note, Instant syncedAt, int version, String vworkUrl) {}
+      boolean historic, Note note, Instant syncedAt, int version, String vworkUrl) {
+    public Job withoutQuote() {
+      return new Job(id, entityId, entityName, reference, customerName, description, vworkStatus, workerName,
+          scheduledStart, completedAt, deleted, null, invoice, invoicingStatus, nextAction, reviewReason,
+          noInvoiceReason, owner, historic, note, syncedAt, version, vworkUrl);
+    }
+  }
 
   @Schema(name = "VworkJobPage", requiredProperties = {"items", "page", "pageSize", "pageCount", "itemCount", "generatedAt"})
   public record Page(List<Job> items, int page, int pageSize, int pageCount, int itemCount, Instant generatedAt) {}

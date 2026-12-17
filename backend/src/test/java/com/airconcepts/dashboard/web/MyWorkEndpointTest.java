@@ -74,4 +74,19 @@ class MyWorkEndpointTest {
         .andExpect(status().isForbidden());
     verifyNoInteractions(work, entities);
   }
+  @Test void def087_jobInvoiceQueueRemainsAvailableWithoutQuoteAccess() throws Exception {
+    when(jwtDecoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));
+    when(roles.findRole(subject)).thenReturn(Optional.of(Role.STANDARD_USER));
+    when(explicitModuleGrants.effective(any(),eq("quotes")))
+        .thenReturn(com.airconcepts.dashboard.security.ModulePermission.NO_ACCESS);
+    var quote = new com.airconcepts.dashboard.vworkjobs.VworkJobViews.Quote(
+        UUID.randomUUID(), UUID.randomUUID(), "Q-SECRET", "SENT", "QUOTED", null);
+    var job = new com.airconcepts.dashboard.vworkjobs.VworkJobViews.Job("123", UUID.randomUUID(), "Entity",
+        "Job 123", "Customer", "Work", "COMPLETED", null, null, null, false, quote, null,
+        "READY_TO_INVOICE", "CREATE_INVOICE", null, null, null, false, null, Instant.EPOCH, 0, null);
+    when(work.get(any(),isNull())).thenReturn(new MyWorkService.MyWork(List.of(),List.of(),List.of(),List.of(job),Instant.EPOCH,false));
+    mvc.perform(get("/api/v1/work-items/my-work").header("Authorization","Bearer "+TestJwts.TOKEN))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.vworkJobs[0].id").value("123"))
+        .andExpect(jsonPath("$.vworkJobs[0].quote").doesNotExist());
+  }
 }

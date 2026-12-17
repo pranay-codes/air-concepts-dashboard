@@ -42,7 +42,7 @@ public class MyWorkController {
         quotes ? source.needsAction().stream().map(item -> item.forModules(jobs,requests)).toList() : java.util.List.of(),
         quotes ? source.waiting().stream().map(item -> item.forModules(jobs,requests)).toList() : java.util.List.of(),
         quotes ? source.needsAttention().stream().map(item -> item.forModules(jobs,requests)).toList() : java.util.List.of(),
-        jobs && invoices && quotes ? source.vworkJobs() : java.util.List.of(),
+        jobs && invoices ? source.vworkJobs().stream().map(job -> quotes ? job : job.withoutQuote()).toList() : java.util.List.of(),
         source.generatedAt(),source.truncated());
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(filtered);
   }

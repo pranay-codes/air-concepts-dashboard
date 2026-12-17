@@ -130,7 +130,11 @@ export function Workspace(props: Props) {
         </button>
       </main>
     );
-  return <WorkspaceContent {...props} modules={resource.data} />;
+  // Remount screen state when grants change so previously loaded protected data is discarded.
+  const permissionKey = JSON.stringify(
+    [...resource.data].sort((a, b) => a.id.localeCompare(b.id)).map(({ id, level }) => [id, level]),
+  );
+  return <WorkspaceContent key={permissionKey} {...props} modules={resource.data} />;
 }
 function WorkspaceContent({
   api,
