@@ -289,3 +289,21 @@
 .request-progress p {
   margin: 0 0 var(--space-2);
 }
+
+.request-quote-create {
+  margin-top: var(--space-2);
+}
+.request-quote-line {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--divider);
+  min-width: 0;
+}
+.request-quote-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-2);
+}
+.request-quote-subtotal {
+  margin-top: var(--space-3);
+}

@@ -27,10 +27,12 @@ public class ServiceRequestController {
   private final ServiceRequestContactService contacts;
   private final ServiceRequestWorkloadService workload;
   private final ModulePermissionService permissions;
+  private final ServiceRequestQuoteService draftQuotes;
 
   public ServiceRequestController(CurrentUserResolver users, ServiceRequestService requests,
       ServiceRequestSettingsService settings, ServiceRequestContactService contacts, ServiceRequestWorkloadService workload,
-      ModulePermissionService permissions) {
+      ModulePermissionService permissions, ServiceRequestQuoteService draftQuotes) {
+    this.draftQuotes = draftQuotes;
     this.users = users; this.requests = requests; this.settings = settings; this.contacts = contacts; this.workload = workload;
     this.permissions = permissions;
   }
@@ -77,7 +79,7 @@ public class ServiceRequestController {
     return new ServiceRequestDetail(detail.summary(), detail.contactDetails(), detail.notes(), detail.source(),
         detail.equipmentNote(), detail.preferredDate(), detail.contact(), detail.closeReason(), detail.closingNote(),
         detail.closedAt(), appointments, quotes ? detail.quotes() : List.of(), visibleJobs, detail.customerHistory(),
-        detail.capabilities(), detail.contactFields());
+        detail.capabilities(), detail.contactFields(), quotes ? draftQuotes.state(user, detail.summary().id()) : null);
   }
 
   private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
@@ -225,6 +227,15 @@ public class ServiceRequestController {
     var user = current(jwt);
     requireRecordAccess(user, body.type());
     return ok(filtered(user, requests.unlink(user, id, body)));
+  }
+
+  @PostMapping("/{id}/draft-quote")
+  @Operation(operationId = "createServiceRequestDraftQuote", summary = "Create a draft Xero quote from the request")
+  public ResponseEntity<ServiceRequestDetail> draftQuote(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+      @Valid @RequestBody ServiceRequestDraftQuoteCreate body) {
+    var user = current(jwt);
+    draftQuotes.create(user, id, body);
+    return ok(filtered(user, requests.get(user, id)));
   }
 
   @PostMapping("/{id}/xero-contact")

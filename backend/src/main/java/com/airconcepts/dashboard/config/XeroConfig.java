@@ -39,10 +39,10 @@ public class XeroConfig {
         : new XeroQuoteClient(xeroAccountingRestClient, clock, pacer);
   }
   @Bean XeroDraftQuoteClient xeroDraftQuoteClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer,
-      XeroQuoteClient quotes) {
+      XeroQuoteClient quotes, @Value("${dashboard.xero.quote-sales-tax-type:OUTPUT2}") String salesTaxType) {
     return quotes instanceof MockXeroQuoteClient mock
         ? new MockXeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer,mock)
-        : new XeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer);
+        : new XeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer,salesTaxType);
   }
   @Bean XeroContactClient xeroContactClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer, InvoiceGateway gateway) {
     return gateway instanceof MockInvoiceGateway ? new MockXeroContactClient(xeroAccountingRestClient,clock,pacer)

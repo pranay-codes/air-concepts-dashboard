@@ -15,6 +15,7 @@ import { AssigneePicker } from "./AssigneePicker";
 import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { CloseRequestDialog, LinkRecordDialog } from "./RecordDialogs";
 import { RequestDetails } from "./RequestDetails";
+import { DraftQuoteActions } from "./DraftQuote";
 import { RequestRecords } from "./RequestRecords";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { actionLabels, closeReasonLabels, daysText, flagLabels, statusLabels, who } from "./text";
@@ -413,6 +414,17 @@ export function ServiceRequestDetail({
         onOpenVworkJob={onOpenVworkJob}
         onOpenSchedule={onOpenSchedule}
         onOpenRequest={onOpenRequest}
+        // Creating a quote follows Quotes access, not request editing: the server sets canCreate.
+        quoteAction={
+          <DraftQuoteActions
+            api={api}
+            detail={detail}
+            onDirty={onDirty}
+            onAccessDenied={onAccessDenied}
+            onStale={resource.revalidate}
+            onCreated={() => done("Draft quote created in Xero.")}
+          />
+        }
       />
 
       {!readOnly && dialog === "edit" ? (

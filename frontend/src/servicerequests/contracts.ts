@@ -143,6 +143,23 @@ export type RequestDetail = {
   jobs: LinkedJob[];
   customerHistory: HistoryItem[];
   capabilities: RequestCapabilities;
+  /** Absent for people without access to quotes. */
+  draftQuote?: DraftQuoteState | null;
+};
+export type DraftQuoteState = {
+  canCreate: boolean;
+  blockedReason: string | null;
+  progress: "NONE" | "IN_PROGRESS" | "FAILED" | "UNCONFIRMED";
+  errorCode: string | null;
+  confirmationRequired: boolean;
+  defaultExpiryDate: string;
+};
+export type DraftQuoteCreate = {
+  operationId: string;
+  version: number;
+  expiryDate: string;
+  lines: { description: string; quantity: number; unitAmount: number }[];
+  confirmNoQuoteInXero: boolean;
 };
 export type TimelineEntry = {
   at: string;
@@ -185,6 +202,7 @@ export type RequestSettings = {
   canManage: boolean;
   staff: Person[];
   serviceManagerId: string | null;
+  quoteExpiryDays: number;
 };
 export type ContactResult = {
   outcome: "CREATED" | "LINKED_EXISTING" | "MATCHES_FOUND";

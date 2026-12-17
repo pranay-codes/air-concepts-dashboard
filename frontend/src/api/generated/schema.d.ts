@@ -375,6 +375,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests/{id}/draft-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a draft Xero quote from the request */
+        post: operations["createServiceRequestDraftQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-requests/{id}/close": {
         parameters: {
             query?: never;
@@ -1953,6 +1970,17 @@ export interface components {
             customerHistory?: components["schemas"]["ServiceRequestHistoryItem"][];
             capabilities?: components["schemas"]["ServiceRequestCapabilities"];
             contactFields?: components["schemas"]["ServiceRequestContactFields"];
+            draftQuote?: components["schemas"]["ServiceRequestDraftQuote"];
+        };
+        ServiceRequestDraftQuote: {
+            canCreate?: boolean;
+            blockedReason?: string;
+            /** @enum {string} */
+            progress?: "NONE" | "IN_PROGRESS" | "FAILED" | "UNCONFIRMED";
+            errorCode?: string;
+            confirmationRequired?: boolean;
+            /** Format: date */
+            defaultExpiryDate?: string;
         };
         ServiceRequestHistoryItem: {
             /** Format: uuid */
@@ -2038,6 +2066,8 @@ export interface components {
             /** Format: int32 */
             overdueWorkingDays?: number;
             xeroShortCode?: string;
+            /** Format: int32 */
+            quoteExpiryDays?: number;
         };
         ServiceRequestSettings: {
             /** Format: uuid */
@@ -2051,6 +2081,8 @@ export interface components {
             staff?: components["schemas"]["ServiceRequestPerson"][];
             /** Format: uuid */
             serviceManagerId?: string;
+            /** Format: int32 */
+            quoteExpiryDays?: number;
         };
         ScheduleDraft: {
             /** Format: uuid */
@@ -2388,6 +2420,21 @@ export interface components {
         ServiceRequestReopen: {
             /** Format: int32 */
             version?: number;
+        };
+        ServiceRequestDraftQuoteCreate: {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date */
+            expiryDate: string;
+            lines: components["schemas"]["ServiceRequestDraftQuoteLine"][];
+            confirmNoQuoteInXero?: boolean;
+        };
+        ServiceRequestDraftQuoteLine: {
+            description: string;
+            quantity: number;
+            unitAmount: number;
         };
         ServiceRequestClose: {
             /** Format: int32 */
@@ -4490,6 +4537,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ServiceRequestLinkAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    createServiceRequestDraftQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestDraftQuoteCreate"];
             };
         };
         responses: {

@@ -76,6 +76,7 @@ export class ServiceRequestApi {
     entityId: string;
     overdueWorkingDays: number;
     xeroShortCode: string | null;
+    quoteExpiryDays: number;
   }) {
     return this.client.json(`${base}/settings`, c.isSettings, undefined, { method: "PUT", body });
   }
@@ -115,6 +116,13 @@ export class ServiceRequestApi {
     return this.client.json(`${one(id)}/xero-contact`, c.isContactResult, undefined, {
       method: "POST",
       body: { version, confirmNew },
+      timeoutMs: 45_000,
+    });
+  }
+  createDraftQuote(id: string, body: c.DraftQuoteCreate) {
+    return this.client.json(`${one(id)}/draft-quote`, c.isDetail, undefined, {
+      method: "POST",
+      body,
       timeoutMs: 45_000,
     });
   }

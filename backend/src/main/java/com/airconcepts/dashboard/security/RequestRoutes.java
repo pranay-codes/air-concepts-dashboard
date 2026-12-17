@@ -98,6 +98,7 @@ final class RequestRoutes {
       DELETE,GET,PUT /api/v1/service-requests/{id}
       POST /api/v1/service-requests/{id}/assignee
       POST /api/v1/service-requests/{id}/close
+      POST /api/v1/service-requests/{id}/draft-quote
       GET /api/v1/service-requests/{id}/deletion
       POST /api/v1/service-requests/{id}/links
       POST /api/v1/service-requests/{id}/reopen

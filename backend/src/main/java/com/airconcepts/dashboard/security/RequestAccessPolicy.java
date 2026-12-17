@@ -16,6 +16,8 @@ public final class RequestAccessPolicy {
     if (path.equals("/api/v1/permissions") || path.startsWith("/api/v1/users")
         || path.startsWith("/api/v1/xero/") || path.startsWith("/api/v1/vwork-connection")
         || path.equals("/api/v1/vwork/groups")) return new Requirement("settings", write);
+    // DEF-096: creating a draft quote is a quotes write; seeing the request is checked as a cross-module grant.
+    if (path.matches("/api/v1/service-requests/[^/]+/draft-quote")) return new Requirement("quotes", true);
     if (path.startsWith("/api/v1/service-requests")) return new Requirement("requests", write);
     if (path.startsWith("/api/v1/scheduling"))
       return new Requirement("scheduling", write && !path.equals("/api/v1/scheduling/contacts/resolve"));
@@ -36,6 +38,8 @@ public final class RequestAccessPolicy {
   /** Additional grants for operations that cross module boundaries. */
   public static Requirement crossModule(String method, String path) {
     if (method == null || path == null || !RequestRoutes.contains(method, path)) return null;
+    if (method.equals("POST") && path.matches("/api/v1/service-requests/[^/]+/draft-quote"))
+      return new Requirement("requests", false);
     if (method.equals("POST") && (path.matches("/api/v1/entities/[^/]+/vwork-jobs/mark-invoiced")
         || path.matches("/api/v1/entities/[^/]+/vwork-jobs/[^/]+/(no-invoice-needed|reopen-invoicing)")))
       return new Requirement("invoices", true);

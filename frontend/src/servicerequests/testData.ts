@@ -66,6 +66,7 @@ export const settings: RequestSettings = {
   canManage: true,
   staff: [jay, sam],
   serviceManagerId: "jay",
+  quoteExpiryDays: 14,
 };
 
 /** A synthetic API holding only the calls the service request screens make. */
@@ -96,6 +97,7 @@ export function fakeApi(overrides: Record<string, unknown> = {}) {
     close: vi.fn().mockResolvedValue(detail),
     reopen: vi.fn().mockResolvedValue(detail),
     createContact: vi.fn(),
+    createDraftQuote: vi.fn().mockResolvedValue(detail),
     deletion: vi
       .fn()
       .mockResolvedValue({ reference: "SR-0001", version: 3, deletable: true, blockers: [] }),

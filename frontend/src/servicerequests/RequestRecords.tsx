@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
 import { vworkJobIssueText } from "../workitems/vworkJobIssue";
 import type { RecordType, RequestDetail, Timeline } from "./contracts";
@@ -13,6 +14,7 @@ export function RequestRecords({
   onOpenVworkJob,
   onOpenSchedule,
   onOpenRequest,
+  quoteAction,
 }: {
   detail: RequestDetail;
   timeline: Timeline;
@@ -22,6 +24,7 @@ export function RequestRecords({
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
   onOpenSchedule(entityId: string, entryId: string): void;
   onOpenRequest(id: string): void;
+  quoteAction?: ReactNode;
 }) {
   const entityId = detail.summary.entityId;
   const removeButton = (type: RecordType, recordId: string, label: string) =>
@@ -148,6 +151,7 @@ export function RequestRecords({
             No active quote shown. Removed quotes remain available in Xero.
           </p>
         )}
+        {quoteAction}
       </section>
 
       <section className="card request-section" aria-labelledby="request-jobs-heading">

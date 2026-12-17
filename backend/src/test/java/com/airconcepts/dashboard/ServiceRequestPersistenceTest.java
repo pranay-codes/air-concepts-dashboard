@@ -664,8 +664,61 @@ class ServiceRequestPersistenceTest {
     assertThat(workload.people()).containsKey(STAFF);
   }
 
+  @Test void def096_handMadeQuoteReservationsAreSingleAndBlockDeletionAndTheAutomaticPath() {
+    UUID request = UUID.randomUUID();
+    var created = create(A, request, "96 Synthetic Road").summary();
+    var operations = new com.airconcepts.dashboard.servicerequests.ServiceRequestQuoteRepository(jdbc);
+    UUID tenant = operations.connectedTenant(A).orElseThrow(), contact = UUID.randomUUID(), first = UUID.randomUUID();
+    var operation = new com.airconcepts.dashboard.servicerequests.ServiceRequestQuoteRepository.Operation(first, A, request,
+        STAFF, "PENDING", tenant, contact, created.reference(), null);
+    tx.executeWithoutResult(s -> {
+      assertThat(repo.quoteExpiryDays(A)).isEqualTo(14);
+      repo.saveQuoteExpiryDays(A, 30, STAFF);
+      assertThat(repo.quoteExpiryDays(A)).isEqualTo(30);
+      repo.saveQuoteExpiryDays(A, 14, STAFF);
+    });
+    operations.reserve(operation);
+    assertThatThrownBy(() -> operations.reserve(new com.airconcepts.dashboard.servicerequests.ServiceRequestQuoteRepository.Operation(
+        UUID.randomUUID(), A, request, STAFF, "PENDING", tenant, contact, created.reference(), null)))
+        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    assertThat(repo.quoteWritePending(request)).isTrue();
+    assertThat(repo.usage(A, request).draftQuotePending()).isTrue();
+    operations.fail(first, "XERO_OUTCOME_UNKNOWN", true);
+    assertThat(operations.attempts(A, request)).extracting(a -> a.status()).containsExactly("UNKNOWN");
+    tx.executeWithoutResult(s -> operations.supersedeUnconfirmed(A, request));
+    assertThat(operations.attempts(A, request)).extracting(a -> a.status()).containsExactly("FAILED");
+
+    UUID second = UUID.randomUUID(), providerQuote = UUID.randomUUID(), item = UUID.randomUUID();
+    operations.reserve(new com.airconcepts.dashboard.servicerequests.ServiceRequestQuoteRepository.Operation(second, A, request,
+        STAFF, "PENDING", tenant, contact, created.reference(), null));
+    operations.confirmed(second, providerQuote);
+    assertThat(operations.find(second).orElseThrow().externalId()).isEqualTo(providerQuote);
+    assertThat(operations.awaitingLink()).isEmpty();
+    jdbc.update("update public.service_request_quote_operations set updated_at=now()-interval '1 minute' where operation_id=?", second);
+    assertThat(operations.awaitingLink()).extracting(o -> o.operationId()).contains(second);
+    assertThat(operations.hasLiveQuote(A, request)).isFalse();
+    jdbc.update("""
+        insert into public.work_items(id,entity_id,xero_tenant_id,xero_quote_id,quote_number,xero_quote_status,stage,customer_name)
+        values (?,?,?,?,?,'DRAFT','QUOTED','Synthetic customer')
+        """, item, A, tenant, providerQuote, "QU-DEF096");
+    tx.executeWithoutResult(s -> {
+      var pending = operations.find(second).orElseThrow();
+      assertThat(operations.linkableItem(pending)).contains(item);
+      repo.setLink(ServiceRequestRecordType.QUOTE, A, item, request);
+      operations.linked(second);
+    });
+    assertThat(operations.hasLiveQuote(A, request)).isTrue();
+    jdbc.update("update public.work_items set xero_quote_status='DECLINED' where id=?", item);
+    assertThat(operations.hasLiveQuote(A, request)).isFalse();
+    for (var role : List.of("authenticated", "anon")) {
+      assertThat(jdbc.queryForObject("select has_table_privilege(?,'public.service_request_quote_operations','SELECT')",
+          Boolean.class, role)).isFalse();
+    }
+  }
+
   @Test void srInt07_newTablesAreClosedToBrowserRolesAndEventsAreAppendOnly() {
-    for (var table : List.of("service_requests", "service_request_counters", "service_request_events", "service_request_operations")) {
+    for (var table : List.of("service_requests", "service_request_counters", "service_request_events", "service_request_operations",
+        "service_request_quote_operations")) {
       assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid=cast(? as regclass)", Boolean.class,
           "public." + table)).isTrue();
       assertThat(jdbc.queryForObject("select has_table_privilege('authenticated',?,'SELECT')", Boolean.class, "public." + table)).isFalse();

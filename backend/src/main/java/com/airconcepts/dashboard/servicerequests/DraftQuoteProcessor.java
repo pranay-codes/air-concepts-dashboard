@@ -4,6 +4,8 @@ import com.airconcepts.dashboard.workitems.sync.QuoteMirrorService;
 import com.airconcepts.dashboard.xero.*;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.web.ProviderFailure;
+import com.airconcepts.dashboard.time.BusinessTime;
+import java.time.Clock;
 import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,10 +24,12 @@ public class DraftQuoteProcessor {
   private final QuoteMirrorService mirror;
   private final ServiceRequestRefresher refresher;
   private final TransactionTemplate tx;
+  private final Clock clock;
 
   public DraftQuoteProcessor(DraftQuoteOperationRepository operations, XeroConnectionService connections,
       XeroDraftQuoteClient writer, XeroQuoteClient quotes, QuoteMirrorService mirror,
-      ServiceRequestRefresher refresher, TransactionTemplate tx) {
+      ServiceRequestRefresher refresher, TransactionTemplate tx, Clock clock) {
+    this.clock=clock;
     this.operations=operations; this.connections=connections; this.writer=writer; this.quotes=quotes;
     this.mirror=mirror; this.refresher=refresher; this.tx=tx;
   }
@@ -65,7 +69,8 @@ public class DraftQuoteProcessor {
     }
     UUID id;
     try {
-      id=writer.create(access,op.contactId(),op.reference(),op.operationId());
+      var expiry=BusinessTime.today(clock).plusDays(operations.expiryDays(op.entityId()));
+      id=writer.create(access,op.contactId(),op.reference(),op.operationId(),expiry,List.of());
     } catch (RuntimeException uncertain) {
       if (uncertain instanceof ApiFailure failure && "XERO_DAILY_BUDGET_RESERVED".equals(failure.code())) {
         tx.executeWithoutResult(s -> operations.requeueBudget(op));

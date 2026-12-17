@@ -44,7 +44,11 @@ public class DraftQuoteOperationRepository {
           join public.xero_entity_connections c on c.entity_id=s.entity_id
           join public.green_line_entity_settings g on g.entity_id=s.entity_id and g.enabled
           where s.id=? and s.entity_id=? and s.service_request_id=? and s.status='AWAITING_QUOTE'
-            and r.status<>'CLOSED' and r.xero_contact_id=? and r.contact_tenant_id=? and c.tenant_id=?)
+            and r.status<>'CLOSED' and r.xero_contact_id=? and r.contact_tenant_id=? and c.tenant_id=?
+            and not exists(select 1 from public.service_request_quote_operations m where m.request_id=r.id
+              and (m.status in ('PENDING','CONFIRMED','UNKNOWN') or (m.status='LINKED' and exists(select 1 from public.work_items w
+                where w.entity_id=m.entity_id and w.xero_quote_id=m.external_id and w.xero_quote_status='DRAFT'
+                  and w.dashboard_removed_at is null)))))
         """,Boolean.class,op.entryId(),op.entityId(),op.requestId(),op.contactId(),tenant,tenant));
   }
   public boolean financeAvailable(UUID entity) {
@@ -53,6 +57,10 @@ public class DraftQuoteOperationRepository {
           where g.entity_id=? and u.active and u.role='FINANCIAL_ADMIN')
           or (select count(*)=1 from public.staff_users where active and role='FINANCIAL_ADMIN')
         """,Boolean.class,entity));
+  }
+  public int expiryDays(UUID entity) {
+    var days=jdbc.queryForList("select request_quote_expiry_days from public.green_line_entity_settings where entity_id=?",Integer.class,entity);
+    return days.isEmpty()?14:days.getFirst();
   }
   public boolean setTenant(Operation op, UUID tenant) {
     return jdbc.update("update public.schedule_draft_quote_operations set tenant_id=?,contact_id=?,request_reference=?,updated_at=now() where entry_id=? and status='PENDING'",tenant,op.contactId(),op.reference(),op.entryId())==1;
@@ -89,7 +97,7 @@ public class DraftQuoteOperationRepository {
           where s.id=? and s.entity_id=? and s.service_request_id=? and s.status='QUOTED'
             and w.id=? and w.service_request_id=?)
         """,Boolean.class,op.entryId(),op.entityId(),op.requestId(),item,op.requestId()))) {
-      assignFinance(op,item);
+      assignFinance(op.entityId(),item);
       jdbc.update("update public.schedule_draft_quote_operations set status='LINKED',error_code=null,updated_at=now() where entry_id=? and status='CONFIRMED'",op.entryId());
       return true;
     }
@@ -109,7 +117,7 @@ public class DraftQuoteOperationRepository {
           values (?,?,null,'SYSTEM','LINKED','{}'::jsonb,jsonb_build_object('type','QUOTE','recordId',cast(? as text)))
           """,op.entityId(),op.requestId(),item);
     }
-    assignFinance(op,item);
+    assignFinance(op.entityId(),item);
     jdbc.update("update public.schedule_entries set status='QUOTED',quote_item_id=?,version=version+1,updated_at=now() where id=?",item,op.entryId());
     jdbc.update("update public.schedule_preparation_tasks set status='COMPLETED',closed_at=now() where entry_id=? and status='OUTSTANDING'",op.entryId());
     jdbc.update("""
@@ -120,8 +128,9 @@ public class DraftQuoteOperationRepository {
     jdbc.update("update public.schedule_draft_quote_operations set status='LINKED',error_code=null,updated_at=now() where entry_id=? and status='CONFIRMED'",op.entryId());
     return true;
   }
-  private void assignFinance(Operation op,UUID item) {
-    UUID previousOwner=jdbc.queryForObject("select owner_id from public.work_items where id=? and entity_id=?",UUID.class,item,op.entityId());
+  /** Also used by quotes created by hand (DEF-096). */
+  void assignFinance(UUID entity,UUID item) {
+    UUID previousOwner=jdbc.queryForObject("select owner_id from public.work_items where id=? and entity_id=?",UUID.class,item,entity);
     // Prefer the entity's configured Financial Admin; if absent, use the sole active Financial Admin.
     jdbc.update("""
         with choice as (select coalesce(
@@ -136,12 +145,12 @@ public class DraftQuoteOperationRepository {
             when resolved.owner is null then array_append(array_remove(array_remove(w.attention_codes,'OWNER_INACTIVE'),'NO_DEFAULT_OWNER'),'NO_DEFAULT_OWNER')
             else array_remove(array_remove(w.attention_codes,'OWNER_INACTIVE'),'NO_DEFAULT_OWNER') end,
           version=w.version+1,updated_at=now() from resolved where w.id=? and w.entity_id=? and w.owner_id is distinct from resolved.owner
-        """,op.entityId(),item,op.entityId(),item,op.entityId());
+        """,entity,item,entity,item,entity);
     jdbc.update("""
         insert into public.work_item_events(entity_id,work_item_id,source,event_type,from_owner_id,to_owner_id)
         select entity_id,id,'SYSTEM','OWNER_ASSIGNED',cast(? as uuid),owner_id from public.work_items
         where id=? and entity_id=? and owner_id is distinct from cast(? as uuid)
-        """,previousOwner,item,op.entityId(),previousOwner);
+        """,previousOwner,item,entity,previousOwner);
   }
   public void needsReview(Operation op) {
     jdbc.update("update public.schedule_draft_quote_operations set error_code='QUOTE_LINK_REVIEW_REQUIRED',updated_at=now() where entry_id=? and status='CONFIRMED'",op.entryId());

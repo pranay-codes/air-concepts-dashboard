@@ -54,7 +54,20 @@ Deletion is soft: `deleted_at` and `deleted_by` are set and a `DELETED` event is
 
 **Open in Xero** links to `https://go.xero.com/app/{shortcode}/contacts/contact/{contactId}`. It appears when the request has a linked contact and a Director has entered the entity's short code. The short code is cleared if the entity is connected to a different Xero organisation. The link format comes from Xero's documentation and has not been tried against the client's organisations.
 
-Xero documents no link that starts a new quote, so quotes are created and sent in Xero by hand.
+A draft quote can be created from the request (below). Quotes are always sent from Xero.
+
+### Creating a draft quote (DEF-096)
+
+**Create draft quote** appears on an open request with no live quote, whether or not it has an appointment. It needs write access to Quotes and a linked contact from the connected Xero organisation. Declined, deleted and dashboard-removed quotes do not count as live.
+
+- Each line has a description, quantity and unit price excluding GST. Xero adds GST (`dashboard.xero.quote-sales-tax-type`, default `OUTPUT2`).
+- The expiry date defaults to 14 days ahead. A Director sets the number per organisation in Settings, Service requests. The automatic draft after an assessment uses the same number.
+- The quote is mirrored, linked to the request and assigned to the Financial Admin. It is linked to an appointment only when exactly one is waiting for a quote.
+- The write happens once. A reservation in `service_request_quote_operations` is committed first, and a repeated submit returns the first result. If only the local linking fails, linking alone is retried.
+- If the outcome is unknown, the user must check Xero and confirm that no quote exists before another attempt.
+- While a hand-made quote is being written or is still an unsent draft, completing an assessment does not create a second one.
+
+The priced payload has not been verified against a Xero organisation; see [the spike note](spikes/def-096-xero-priced-draft-quote.md).
 
 DEF-005 (13 December 2026): a visit completed as "Quote needed" records a vWork job type selected from all available vWork templates. After the linked quote is accepted, automatic creation uses that choice; older visits with no recorded choice retain the entity-default fallback.
 
@@ -102,6 +115,7 @@ All paths are under `/api/v1/service-requests`, authenticated, and return `Cache
 | `POST /{id}/assignee` | Change who the request is with (the Assignee). Any role that can see the request may do this; the choice holds until the request moves to its next step, then the workflow holder applies again |
 | `POST /{id}/links`, `POST /{id}/unlink` | Link or remove an appointment, quote or job |
 | `POST /{id}/xero-contact` | Create the Xero contact (flagged) |
+| `POST /{id}/draft-quote` | Create a draft Xero quote; needs Quotes write and sight of the request |
 | `GET /choices`, `GET /duplicates`, `GET /record-link` | Linkable records, likely duplicates, the request holding a record |
 | `GET /settings`, `PUT /settings` | Entity settings; saving is Director only |
 | `GET /workload` | Director only |
@@ -115,6 +129,7 @@ All paths are under `/api/v1/service-requests`, authenticated, and return `Cache
 | `20261211030000_service_request_xero_settings.sql` | Xero short code per entity connection |
 | `20261212010000_service_request_assignee.sql` | Nullable assignee override and the step it was set on; additive |
 | `20261214010000_service_request_soft_delete.sql` | Nullable `deleted_at` and `deleted_by`; additive |
+| `20261218010000_service_request_quote_operations.sql` | DEF-096: quote reservation table with RLS and service-role grants; quote expiry days (default 14); additive |
 
 All are forward-only. The constraint replacements need human approval before they run; see [the Live runbook](live-environment-runbook.md).
 
@@ -132,6 +147,7 @@ Redeploy the previous API and frontend and leave the schema in place; the new co
 
 | Requirement | Tests |
 |---|---|
+| DEF-096 draft quote from a request | `ServiceRequestQuoteServiceTest`, `XeroDraftQuoteClientTest`, `RequestAccessPolicyTest`, `ServiceRequestPersistenceTest`, `DraftQuote.test.tsx`, `service-requests.spec.ts` |
 | SR-FR-01, 03, 04 record, reference, owner | `ServiceRequestServiceTest`, `ServiceRequestPolicyTest`, `ServiceRequests.test.tsx` |
 | SR-FR-02 contact copy | `ServiceRequests.test.tsx` |
 | SR-FR-05, 06, 07 linking and inheritance | `ServiceRequestServiceTest`, `ServiceRequestScheduleHooksTest`, `ServiceRequestPersistenceTest` (CI) |

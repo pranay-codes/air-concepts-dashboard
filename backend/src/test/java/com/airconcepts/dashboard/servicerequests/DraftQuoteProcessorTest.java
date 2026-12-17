@@ -30,9 +30,12 @@ class DraftQuoteProcessorTest {
     protected void doCommit(DefaultTransactionStatus status) {}
     protected void doRollback(DefaultTransactionStatus status) {}
   });
-  final DraftQuoteProcessor processor=new DraftQuoteProcessor(operations,connections,writer,quotes,mirror,refresher,tx);
+  final java.time.Clock clock=java.time.Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"),java.time.ZoneId.of("Pacific/Auckland"));
+  final java.time.LocalDate expiry=java.time.LocalDate.parse("2026-12-14");
+  final DraftQuoteProcessor processor=new DraftQuoteProcessor(operations,connections,writer,quotes,mirror,refresher,tx,clock);
 
   private void ready() {
+    when(operations.expiryDays(entity)).thenReturn(14);
     when(operations.claim()).thenReturn(Optional.of(op),Optional.empty());
     when(connections.systemAccess(entity)).thenReturn(access);
     when(operations.stillEligible(op,tenant)).thenReturn(true);
@@ -44,26 +47,26 @@ class DraftQuoteProcessorTest {
 
   @Test void def003_reservesBeforeWritingAndRecordsTheConfirmedId() {
     ready(); UUID quote=UUID.randomUUID();
-    when(writer.create(access,contact,"SR-0001",op.operationId())).thenReturn(quote);
+    when(writer.create(access,contact,"SR-0001",op.operationId(),expiry,List.of())).thenReturn(quote);
     processor.process();
     var order=inOrder(operations,writer);
     order.verify(operations).claim();
     order.verify(operations).setTenant(op,tenant);
-    order.verify(writer).create(access,contact,"SR-0001",op.operationId());
+    order.verify(writer).create(access,contact,"SR-0001",op.operationId(),expiry,List.of());
     order.verify(operations).confirmed(op,quote);
-    verify(writer,times(1)).create(any(),any(),any(),any());
+    verify(writer,times(1)).create(any(),any(),any(),any(),any(),any());
   }
 
   @Test void def003_uncertainWriteIsNeverRetriedAutomatically() {
-    ready(); when(writer.create(any(),any(),any(),any())).thenThrow(new IllegalStateException("timeout"));
+    ready(); when(writer.create(any(),any(),any(),any(),any(),any())).thenThrow(new IllegalStateException("timeout"));
     processor.process();
     verify(operations).fail(op,"XERO_OUTCOME_UNKNOWN",true);
-    verify(writer,times(1)).create(any(),any(),any(),any());
+    verify(writer,times(1)).create(any(),any(),any(),any(),any(),any());
   }
 
   @Test void def003_localBudgetRefusalIsSafelyRequeuedWithoutClaimingAProviderWrite() {
     ready();
-    when(writer.create(any(),any(),any(),any())).thenThrow(new ApiFailure(HttpStatus.TOO_MANY_REQUESTS,
+    when(writer.create(any(),any(),any(),any(),any(),any())).thenThrow(new ApiFailure(HttpStatus.TOO_MANY_REQUESTS,
         "XERO_DAILY_BUDGET_RESERVED","Background updates paused"));
     processor.process();
     verify(operations).requeueBudget(op);
@@ -71,7 +74,7 @@ class DraftQuoteProcessorTest {
   }
 
   @Test void def003_explicitXeroValidationRejectionIsShownAsFailure() {
-    ready(); when(writer.create(any(),any(),any(),any())).thenThrow(new ProviderFailure("XERO_PROVIDER_FAILED","Rejected",400));
+    ready(); when(writer.create(any(),any(),any(),any(),any(),any())).thenThrow(new ProviderFailure("XERO_PROVIDER_FAILED","Rejected",400));
     processor.process();
     verify(operations).fail(op,"XERO_QUOTE_REJECTED",false);
     verify(operations,never()).fail(eq(op),eq("XERO_OUTCOME_UNKNOWN"),anyBoolean());
@@ -93,10 +96,10 @@ class DraftQuoteProcessorTest {
 
   @Test void def003_databaseFailureAfterConfirmationNeverRetriesTheProviderWrite() {
     ready(); UUID quote=UUID.randomUUID();
-    when(writer.create(access,contact,"SR-0001",op.operationId())).thenReturn(quote);
+    when(writer.create(access,contact,"SR-0001",op.operationId(),expiry,List.of())).thenReturn(quote);
     when(operations.confirmed(op,quote)).thenThrow(new IllegalStateException("database unavailable"));
     processor.process();
-    verify(writer,times(1)).create(access,contact,"SR-0001",op.operationId());
+    verify(writer,times(1)).create(access,contact,"SR-0001",op.operationId(),expiry,List.of());
     verify(operations,never()).fail(eq(op),eq("XERO_OUTCOME_UNKNOWN"),anyBoolean());
   }
 
