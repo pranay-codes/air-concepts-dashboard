@@ -78,6 +78,7 @@ export default function Scheduling({
   booking,
   onBookingShown,
   readOnly = false,
+  canPrepareQuote = true,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -92,6 +93,7 @@ export default function Scheduling({
   booking?: RequestBooking | null;
   onBookingShown?(): void;
   readOnly?: boolean;
+  canPrepareQuote?: boolean;
 }) {
   const mobile = useMediaQuery(MOBILE);
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -875,6 +877,7 @@ export default function Scheduling({
           onDirty={setPageDirty}
           onOpenJob={onOpenJob}
           serviceManagerEntityIds={serviceManagerEntityIds}
+          canPrepareQuote={canPrepareQuote}
         />
       ) : null}
     </section>

@@ -130,6 +130,7 @@ export function ScheduleForm({
   onDirty,
   onOpenJob,
   serviceManagerEntityIds,
+  canPrepareQuote = true,
 }: {
   api: DashboardApi;
   profile: Profile;
@@ -138,6 +139,7 @@ export function ScheduleForm({
   /** Entries already on screen, used to default a job to the worker it already has. */
   knownEntries?: ScheduleEntry[];
   selection: ScheduleSelection;
+  canPrepareQuote?: boolean;
   onClose(): void;
   onSaved(): HTMLElement | null | void;
   /** Some, but not all, work periods were saved and the form stays open. */
@@ -992,6 +994,7 @@ export function ScheduleForm({
                     {entry.serviceRequestId ? (
                       <VisitOutcome
                         value={assessment}
+                        canPrepareQuote={canPrepareQuote}
                         templates={jobTypes}
                         templatesFailed={jobTypesOwner === jobTypesFor && jobTypesFailed}
                         onRetryTemplates={() => {
@@ -1007,9 +1010,14 @@ export function ScheduleForm({
                         }}
                       />
                     ) : null}
+                    {!entry.serviceRequestId && !canPrepareQuote ? (
+                      <p className="supporting">
+                        Completing this visit requires Quotes write access.
+                      </p>
+                    ) : null}
                     <button
                       type="button"
-                      disabled={frozen || edited}
+                      disabled={frozen || edited || (!entry.serviceRequestId && !canPrepareQuote)}
                       onClick={() => void action("complete")}
                     >
                       Mark visit complete

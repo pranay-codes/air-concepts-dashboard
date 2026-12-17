@@ -621,6 +621,9 @@ function WorkspaceContent({
               ) : currentRoute === "scheduling" ? (
                 <Suspense fallback={<Loading label="Opening scheduling…" />}>
                   <Scheduling
+                    canPrepareQuote={
+                      modules.find((module) => module.id === "quotes")?.level === "READ_WRITE"
+                    }
                     readOnly={
                       modules.find((module) => module.id === "scheduling")?.level !== "READ_WRITE"
                     }

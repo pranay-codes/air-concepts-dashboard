@@ -99,4 +99,15 @@ class SchedulingEndpointTest {
         .andExpect(status().isForbidden());
     verify(schedules,never()).linkQuote(any(),any(),anyInt(),any());
   }
+  @Test void def087_quoteNeededRequiresQuoteWriteBeforeCompletion() throws Exception {
+    when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));
+    when(roles.findRole(subject)).thenReturn(Optional.of(Role.STANDARD_USER));
+    when(permissions.effective(any(),eq("scheduling"))).thenReturn(ModulePermission.READ_WRITE);
+    doThrow(new org.springframework.security.access.AccessDeniedException("denied"))
+        .when(permissions).require(any(), eq("quotes"), eq(true));
+    mvc.perform(post("/api/v1/scheduling/" + UUID.randomUUID() + "/complete")
+        .contentType("application/json").content("{\"version\":0,\"outcome\":\"QUOTE_NEEDED\"}")
+        .header("Authorization", "Bearer " + TestJwts.TOKEN)).andExpect(status().isForbidden());
+    verify(schedules,never()).complete(any(),any(),anyInt(),any(),any(),anyBoolean(),any());
+  }
 }

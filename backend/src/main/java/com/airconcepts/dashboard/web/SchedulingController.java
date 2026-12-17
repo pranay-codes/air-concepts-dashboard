@@ -49,6 +49,7 @@ public class SchedulingController {
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
   public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) {
     var user=current(jwt);
+    if (body.outcome() == null || "QUOTE_NEEDED".equals(body.outcome())) permissions.require(user,"quotes",true);
     if (body.vworkTemplateRef()!=null && !body.vworkTemplateRef().isBlank()) {
       var entry=service.get(user,id);
       var templates=service.vworkTemplates(user,entry.entityId(),this::providerTemplates);
