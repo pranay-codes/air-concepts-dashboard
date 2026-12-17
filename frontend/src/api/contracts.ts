@@ -282,6 +282,7 @@ export function isAuthorization(value: unknown): value is Authorization {
           "accounting.invoices.read",
           "accounting.attachments.read",
           "accounting.contacts.read",
+          "accounting.contacts",
           "accounting.invoices",
           "accounting.attachments",
         ].includes(scope),
