@@ -348,7 +348,9 @@ async function nativeDrag(
   source: ReturnType<Page["locator"]>,
   target: ReturnType<Page["locator"]>,
 ) {
-  await target.scrollIntoViewIfNeeded();
+  // Keep the drop point clear of the sticky calendar header, which can cover
+  // an element that is technically in the viewport after a minimal scroll.
+  await target.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
   await expect(source).toBeInViewport();
   await expect(target).toBeInViewport();
   const box = await target.boundingBox();
