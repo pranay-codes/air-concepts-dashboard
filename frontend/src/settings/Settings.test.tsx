@@ -415,9 +415,17 @@ describe("UC5 Director settings", () => {
     renderSettings(api);
     expect(await screen.findByText("b41e…7c21")).toBeInTheDocument();
     expect(screen.getByText("Not recorded", { selector: "dd" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Connect First entity/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reconnect First entity" })).toBeInTheDocument();
   });
-  it("FR-UC15-18 offers Connect and Reconnect only where the entity needs them", async () => {
+  it("FR-UC15-18 offers reconnection for a connected entity and identifies its organisation", async () => {
+    const { api } = testApi((url) => (url.pathname.endsWith("/xero") ? connected : notConnected));
+    renderSettings(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Reconnect First entity" }));
+    const dialog = screen.getByRole("dialog", { name: "Reconnect First entity to Xero" });
+    expect(dialog).toHaveTextContent("Air Concepts Service Ltd");
+    expect(dialog).toHaveTextContent("First entity");
+  });
+  it("FR-UC15-18 offers reconnect when the entity needs reconnection", async () => {
     const { api } = testApi((url) =>
       url.pathname.endsWith("/xero")
         ? { entityId: entities[0]!.id, status: "NEEDS_RECONNECTION" }
