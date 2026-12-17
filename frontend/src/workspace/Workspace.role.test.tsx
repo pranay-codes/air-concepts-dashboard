@@ -59,3 +59,32 @@ it("DEF-087 hides restricted destinations even when a direct URL is requested", 
   );
   window.history.replaceState({}, "", "/");
 });
+
+it("DEF-087 independently shows only the two example read-only pages", async () => {
+  const { api } = testApi(() => new Promise(() => {}));
+  vi.spyOn(api, "effectiveModules").mockResolvedValue([
+    { id: "forecast", label: "Forecast", group: "Finance", level: "READ_ONLY" },
+    { id: "scheduling", label: "Scheduling", group: "Service", level: "READ_ONLY" },
+    ...["requests", "invoices", "quotes", "vwork_jobs"].map((id) => ({
+      id,
+      label: id,
+      group: "Test",
+      level: "NO_ACCESS" as const,
+    })),
+  ]);
+  render(
+    <Workspace
+      api={api}
+      entities={entities}
+      profile={{ ...profile, role: "STANDARD_USER" }}
+      onSignOut={vi.fn()}
+      onAccessDenied={vi.fn()}
+      onEntitiesChanged={vi.fn()}
+    />,
+  );
+  const nav = within(await screen.findByRole("navigation", { name: "Main navigation" }));
+  expect(nav.getByRole("button", { name: "Forecast" })).toBeInTheDocument();
+  expect(nav.getByRole("button", { name: "Scheduling" })).toBeInTheDocument();
+  for (const label of ["Requests", "Invoices", "Quotes", "vWork jobs"])
+    expect(nav.queryByRole("button", { name: label })).not.toBeInTheDocument();
+});

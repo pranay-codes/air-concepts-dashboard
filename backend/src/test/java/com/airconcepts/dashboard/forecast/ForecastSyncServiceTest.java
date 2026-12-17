@@ -43,7 +43,7 @@ class ForecastSyncServiceTest {
   private final EntityService entities = mock(EntityService.class);
   private final ForecastGridService grid = mock(ForecastGridService.class);
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-10T00:00:00Z"), ZoneOffset.UTC);
-  private final ForecastSyncService service = new ForecastSyncService(repository, client, connections, health, entities, clock, grid);
+  private final ForecastSyncService service = new ForecastSyncService(repository, client, connections, health, clock, grid, ForecastAccessFixtures.roleBased(entities));
   private final UUID entity = UUID.randomUUID(), run = UUID.randomUUID();
   private final CurrentUser user = new CurrentUser(UUID.randomUUID().toString(), Role.FINANCIAL_ADMIN);
   private final TenantAccess access = new TenantAccess(entity, UUID.randomUUID(), UUID.randomUUID(), "synthetic");

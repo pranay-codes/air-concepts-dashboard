@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- DEF-087 screen permissions are independent; read-only Forecast and Scheduling with no access to other screens is an example, not a fixed user profile (human clarification, 17 December 2026).
 - For DEF-087, the supplied named permissions matrix is illustrative; Directors configure permissions per individual and names must not determine access (human clarification, 17 December 2026).
 - When asked to review UAT defects, check the local UAT workbook defect register for their records (human correction, 17 December 2026).
 - Standard Users may link appointments to service requests with the same linking capability as the entity Service Manager (human clarification, 16 December 2026).

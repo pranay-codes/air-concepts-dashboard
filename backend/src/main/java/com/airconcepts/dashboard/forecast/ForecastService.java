@@ -45,8 +45,8 @@ public class ForecastService {
     return notes.stream().filter(n->keys.contains(n.source()+":"+n.sourceId())).toList();
   }
   public CombinedView combined(CurrentUser user,List<UUID> ids,String financialYear){
-    // Recheck role before even validating the requested entity set.
-    user.requireRole(com.airconcepts.dashboard.security.Role.DIRECTOR,com.airconcepts.dashboard.security.Role.FINANCIAL_ADMIN);
+    // Check module access before validating the requested entity set.
+    access.requireModuleRead(user);
     if(ids==null||ids.isEmpty()||new HashSet<>(ids).size()!=ids.size())throw ForecastValidation.invalid("entityIds","Choose distinct authorised entities.");
     var start=calendar.financialYearStart(financialYear);
     List<ForecastView> views=ids.stream().map(id->view(access.requireRead(user,id),start)).toList();List<MonthRow> months=new ArrayList<>();

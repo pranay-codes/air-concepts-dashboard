@@ -351,6 +351,10 @@ describe("GL-24 Director overview", () => {
     "GL-DIR-06 hides Overview navigation from %s",
     async (role) => {
       const { api } = testApi(() => new Promise(() => {}));
+      vi.spyOn(api, "effectiveModules").mockResolvedValue([
+        { id: "mywork", label: "My Work", group: "Test", level: "READ_ONLY" },
+        { id: "overview", label: "Overview", group: "Test", level: "NO_ACCESS" },
+      ]);
       render(
         <Workspace
           api={api}
@@ -361,7 +365,8 @@ describe("GL-24 Director overview", () => {
           onEntitiesChanged={vi.fn()}
         />,
       );
-      expect(screen.queryByRole("button", { name: "Overview" })).not.toBeInTheDocument();
+      const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+      expect(within(nav).queryByRole("button", { name: "Overview" })).not.toBeInTheDocument();
     },
   );
 
@@ -379,7 +384,7 @@ describe("GL-24 Director overview", () => {
         onEntitiesChanged={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Overview" }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Entity"), { target: { value: "__all__" } });
     await waitFor(() =>

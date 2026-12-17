@@ -36,6 +36,7 @@ class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/api/v1/xero/callback").permitAll()
             // vWork webhooks carry no bearer token. The controller authenticates each request by its HMAC signature.
             .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/vwork").permitAll()
+            .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**").authenticated()
             .anyRequest().access((authentication, context) -> {
               var caller = authentication.get();
               if (caller == null || !(caller.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt))

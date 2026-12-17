@@ -54,6 +54,15 @@ class SchedulingEndpointTest {
     mvc.perform(get("/api/v1/scheduling").param("from","2026-12-07").param("to","2026-12-14").header("Authorization","Bearer first-token")).andExpect(status().isOk());
     mvc.perform(get("/api/v1/scheduling").param("from","2026-12-07").param("to","2026-12-14").header("Authorization","Bearer second-token")).andExpect(status().isForbidden());
   }
+  @Test void def087_scheduleAndForecastGrantsDoNotGrantOtherScreens() throws Exception {
+    when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));
+    when(roles.findRole(subject)).thenReturn(Optional.of(Role.STANDARD_USER));
+    when(permissions.effective(any(),eq("forecast"))).thenReturn(ModulePermission.READ_ONLY);
+    when(permissions.effective(any(),eq("scheduling"))).thenReturn(ModulePermission.READ_ONLY);
+    String entity=UUID.randomUUID().toString();
+    for (String path : List.of("/api/v1/service-requests", "/api/v1/work-items", "/api/v1/entities/"+entity+"/invoices", "/api/v1/entities/"+entity+"/vwork-jobs"))
+      mvc.perform(get(path).header("Authorization","Bearer "+TestJwts.TOKEN)).andExpect(status().isForbidden());
+  }
   @Test void ac01_localCalendarIsAuthenticatedNoStoreAndUsesAucklandDates() throws Exception {
     when(decoder.decode(TestJwts.TOKEN)).thenReturn(TestJwts.forSubject(subject));when(roles.findRole(subject)).thenReturn(Optional.of(Role.STANDARD_USER));
     when(permissions.effective(any(),eq("scheduling"))).thenReturn(ModulePermission.READ_WRITE);
