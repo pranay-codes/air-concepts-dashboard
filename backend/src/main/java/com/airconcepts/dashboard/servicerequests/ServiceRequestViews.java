@@ -27,7 +27,7 @@ public final class ServiceRequestViews {
   public enum ServiceRequestSort { WAITING, CUSTOMER, REFERENCE }
   public enum ServiceRequestSortDirection { ASC, DESC }
   public enum ServiceRequestTaskKind { REQUEST, QUOTE_FOLLOW_UP, JOB, INVOICE }
-  public enum ServiceRequestContactOutcome { CREATED, LINKED_EXISTING, MATCHES_FOUND }
+  public enum ServiceRequestContactOutcome { CREATED, LINKED_EXISTING, MATCHES_FOUND, UNAVAILABLE }
 
   public record ServiceRequestPerson(UUID id, String name, boolean active) {}
 
@@ -159,7 +159,7 @@ public final class ServiceRequestViews {
       boolean truncated) {}
 
   public record ServiceRequestSettings(UUID entityId, int overdueWorkingDays, String xeroShortCode,
-      boolean contactCreationEnabled, boolean canCreate, boolean canManage, List<ServiceRequestPerson> staff,
+      boolean canCreate, boolean canManage, List<ServiceRequestPerson> staff,
       UUID serviceManagerId) {}
 
   public record ServiceRequestSettingsUpdate(@NotNull UUID entityId, @Min(1) @Max(60) int overdueWorkingDays,

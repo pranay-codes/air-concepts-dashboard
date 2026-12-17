@@ -228,9 +228,16 @@ public class ServiceRequestController {
   }
 
   @PostMapping("/{id}/xero-contact")
-  @Operation(operationId = "createServiceRequestXeroContact", summary = "Create the customer in Xero, on demand and only when enabled")
+  @Operation(operationId = "createServiceRequestXeroContact", summary = "Create the customer in Xero on demand, searching Xero first")
   public ResponseEntity<ServiceRequestContactResult> contact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
       @Valid @RequestBody ServiceRequestContactCreate body) {
     return ok(contacts.create(current(jwt), id, body));
+  }
+
+  @PostMapping("/{id}/xero-contact/resolve")
+  @Operation(operationId = "resolveServiceRequestXeroContact",
+      summary = "After creating a request, link the matching Xero contact or create it; a Xero problem is reported, not raised")
+  public ResponseEntity<ServiceRequestContactResult> resolveContact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return ok(contacts.resolveOnCreate(current(jwt), id));
   }
 }

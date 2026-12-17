@@ -496,7 +496,69 @@ test("SR-UX-10 names the default owner and confirms the new request", async () =
   ).toBeInTheDocument();
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(
+    await screen.findByText("SR-0001 created. Linked to the existing Xero contact."),
+  ).toBeInTheDocument();
+});
+
+const unlinked = { ...detail, contact: null };
+
+test("DEF-095 creating a request finds or creates the customer in Xero and says so", async () => {
+  const { api, serviceRequests } = fakeApi({ save: vi.fn().mockResolvedValue(unlinked) });
+  serviceRequests.resolveContact.mockResolvedValue({
+    outcome: "CREATED",
+    matches: [],
+    contactId: "c1",
+  });
+  show(api);
+  await openForm();
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(
+    await screen.findByText("SR-0001 created. Customer created in Xero and linked."),
+  ).toBeInTheDocument();
+  expect(serviceRequests.save.mock.invocationCallOrder[0]).toBeLessThan(
+    serviceRequests.resolveContact.mock.invocationCallOrder[0]!,
+  );
+  expect(serviceRequests.resolveContact).toHaveBeenCalledTimes(1);
+});
+
+test("DEF-095 a same-name Xero contact with different details is left for the user to choose", async () => {
+  const { api, serviceRequests } = fakeApi({ save: vi.fn().mockResolvedValue(unlinked) });
+  serviceRequests.resolveContact.mockResolvedValue({
+    outcome: "MATCHES_FOUND",
+    matches: [{ id: "c9", name: "Kiwi Cafe" }],
+    contactId: null,
+  });
+  show(api);
+  await openForm();
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(await screen.findByText(/already exists with different details/)).toBeInTheDocument();
+});
+
+test("DEF-095 a Xero failure never fails the request being created", async () => {
+  const { api, serviceRequests } = fakeApi({ save: vi.fn().mockResolvedValue(unlinked) });
+  serviceRequests.resolveContact.mockRejectedValue(new Error("network"));
+  show(api);
+  await openForm();
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(
+    await screen.findByText(/SR-0001 created\. The Xero contact could not be checked/),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("DEF-095 a request created with a Xero contact already chosen makes no extra Xero call", async () => {
+  const linked = { ...detail, contact: { id: "c1", name: "Kiwi Cafe", xeroUrl: null } };
+  const { api, serviceRequests } = fakeApi({ save: vi.fn().mockResolvedValue(linked) });
+  show(api);
+  await openForm();
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   expect(await screen.findByText("SR-0001 created.")).toBeInTheDocument();
+  expect(serviceRequests.resolveContact).not.toHaveBeenCalled();
 });
 
 test("SR-UX-11 warns before the tab is closed with typed details", async () => {

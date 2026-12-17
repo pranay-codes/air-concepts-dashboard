@@ -15,7 +15,7 @@ import { ScheduleContactPicker } from "../scheduling/ScheduleContactPicker";
 import type { ScheduleContactDetails } from "../scheduling/contracts";
 import { Failure, Notice } from "../ui/Feedback";
 import { Modal } from "../ui/Modal";
-import type { RequestDetail, RequestDraft, RequestSource } from "./contracts";
+import type { ContactResult, RequestDetail, RequestDraft, RequestSource } from "./contracts";
 import { sourceLabels, statusLabels } from "./text";
 import { SITE_ADDRESS_HINT, validSiteAddress } from "../workitems/siteAddress";
 import "../scheduling/scheduleForm.css";
@@ -60,6 +60,15 @@ const required = {
   issueDescription: "Describe the reported issue.",
 } as const;
 
+const contactMessages: Record<ContactResult["outcome"], string> = {
+  CREATED: "Customer created in Xero and linked.",
+  LINKED_EXISTING: "Linked to the existing Xero contact.",
+  MATCHES_FOUND:
+    "A Xero contact with this name already exists with different details. Use Create in Xero on the request to choose one.",
+  UNAVAILABLE:
+    "The Xero contact could not be checked or created. Use Create in Xero on the request to try again.",
+};
+
 export function ServiceRequestForm({
   api,
   entities,
@@ -78,7 +87,8 @@ export function ServiceRequestForm({
   entityId: string;
   existing?: RequestDetail;
   onClose(): void;
-  onSaved(saved: RequestDetail): void;
+  /** `note` says what happened to the customer's Xero contact, when the request was created. */
+  onSaved(saved: RequestDetail, note?: string): void;
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   /** Opens a possible duplicate in place of this form. */
@@ -287,6 +297,16 @@ export function ServiceRequestForm({
     onOpenRequest?.(other, draft.entityId);
   }
 
+  const contactNote = useRef("");
+  async function resolveContact(requestId: string) {
+    try {
+      return contactMessages[(await api.serviceRequests!.resolveContact(requestId)).outcome];
+    } catch (failure) {
+      // A user who may not create Xero contacts simply has nothing to report.
+      return isAccessFailure(failure) ? "" : contactMessages.UNAVAILABLE;
+    }
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || resolving) return;
@@ -300,6 +320,9 @@ export function ServiceRequestForm({
     let requestCreated = createdRequest;
     try {
       const saved = createdRequest ?? (await api.serviceRequests!.save(id, draft));
+      // DEF-095: the request exists now, so a Xero problem is reported but never fails the save.
+      if (!existing && !contactNote.current && !saved.contact)
+        contactNote.current = await resolveContact(id);
       if (quoteSource) {
         requestCreated = saved;
         setCreatedRequest(saved);
@@ -319,7 +342,7 @@ export function ServiceRequestForm({
         }
       }
       onDirty(false);
-      onSaved(saved);
+      onSaved(saved, contactNote.current || undefined);
     } catch (failure) {
       if (isAccessFailure(failure)) onAccessDenied();
       setError(

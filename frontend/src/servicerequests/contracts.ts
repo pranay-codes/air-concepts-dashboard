@@ -180,14 +180,13 @@ export type RequestSettings = {
   entityId: string;
   overdueWorkingDays: number;
   xeroShortCode: string | null;
-  contactCreationEnabled: boolean;
   canCreate: boolean;
   canManage: boolean;
   staff: Person[];
   serviceManagerId: string | null;
 };
 export type ContactResult = {
-  outcome: "CREATED" | "LINKED_EXISTING" | "MATCHES_FOUND";
+  outcome: "CREATED" | "LINKED_EXISTING" | "MATCHES_FOUND" | "UNAVAILABLE";
   matches: { id: string; name: string }[];
   contactId: string | null;
 };

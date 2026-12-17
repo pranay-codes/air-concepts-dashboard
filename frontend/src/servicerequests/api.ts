@@ -118,6 +118,13 @@ export class ServiceRequestApi {
       timeoutMs: 45_000,
     });
   }
+  /** DEF-095: after creating a request, link the matching Xero contact or create it. Xero problems come back as UNAVAILABLE. */
+  resolveContact(id: string) {
+    return this.client.json(`${one(id)}/xero-contact/resolve`, c.isContactResult, undefined, {
+      method: "POST",
+      timeoutMs: 45_000,
+    });
+  }
   private command(id: string, name: string, body: unknown) {
     return this.client.json(`${one(id)}/${name}`, c.isDetail, undefined, { method: "POST", body });
   }

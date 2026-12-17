@@ -10,31 +10,24 @@ import org.springframework.web.util.UriComponentsBuilder;
 public final class XeroSettings {
   private final String clientId, clientSecret, redirectUri, frontendCallback;
   private final Set<String> requestedScopes;
-  private final boolean quoteWorkflow, contactWrite;
+  private final boolean quoteWorkflow;
 
   public XeroSettings(String clientId, String clientSecret, String redirectUri, String frontendCallback) {
     this(clientId, clientSecret, redirectUri, frontendCallback, false, false);
   }
   public XeroSettings(String clientId, String clientSecret, String redirectUri, String frontendCallback,
       boolean quoteWorkflow, boolean attachmentWrite) {
-    this(clientId, clientSecret, redirectUri, frontendCallback, quoteWorkflow, attachmentWrite, false);
-  }
-  public XeroSettings(String clientId, String clientSecret, String redirectUri, String frontendCallback,
-      boolean quoteWorkflow, boolean attachmentWrite, boolean contactWrite) {
     this.quoteWorkflow = quoteWorkflow;
-    this.contactWrite = contactWrite;
     this.clientId = clientId;
     this.clientSecret = clientSecret;
     this.redirectUri = redirectUri;
     this.frontendCallback = frontendCallback;
-    this.requestedScopes = XeroScopes.requested(quoteWorkflow, attachmentWrite, contactWrite);
+    this.requestedScopes = XeroScopes.requested(quoteWorkflow, attachmentWrite);
   }
   public String clientId() { return clientId; }
   public String clientSecret() { return clientSecret; }
   public String redirectUri() { return redirectUri; }
   public boolean quoteWorkflowEnabled() { return quoteWorkflow; }
-  /** SR-INT-06: false unless XERO_CONTACT_WRITE_ENABLED is true. */
-  public boolean contactWriteEnabled() { return contactWrite; }
 
   public void requireConfigured() {
     if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()

@@ -6,10 +6,8 @@ import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.web.ApiFailure;
-import com.airconcepts.dashboard.xero.XeroSettings;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,22 +18,18 @@ public class ServiceRequestSettingsService {
   private static final Pattern SHORT_CODE = Pattern.compile("!?[A-Za-z0-9_-]{1,32}");
   private final ServiceRequestRepository repo;
   private final EntityService entities;
-  private boolean contactCreation;
 
   public ServiceRequestSettingsService(ServiceRequestRepository repo, EntityService entities) {
     this.repo = repo;
     this.entities = entities;
   }
 
-  @Autowired
-  void setXeroSettings(XeroSettings settings) { this.contactCreation = settings.contactWriteEnabled(); }
-
   @Transactional(readOnly = true)
   public ServiceRequestSettings get(CurrentUser user, UUID entity) {
     ServiceRequestPolicy.view(user);
     entities.get(user, entity);
     var team = repo.team(entity);
-    return new ServiceRequestSettings(entity, team.overdueWorkingDays(), repo.shortCode(entity), contactCreation,
+    return new ServiceRequestSettings(entity, team.overdueWorkingDays(), repo.shortCode(entity),
         ServiceRequestPolicy.manager(user), user.role() == Role.DIRECTOR, repo.staff(), team.serviceManagerId());
   }
 
