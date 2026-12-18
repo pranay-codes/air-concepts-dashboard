@@ -11,7 +11,10 @@ describe("UC5 authorised entity selector", () => {
     for (const entity of entities)
       expect(screen.getByRole("option", { name: entity.displayName })).toBeInTheDocument();
     expect(screen.getByLabelText("Entity")).toHaveValue(entities[0]!.id);
-    expect(screen.getByRole("option", { name: entities[0]!.displayName })).toHaveProperty("selected", true);
+    expect(screen.getByRole("option", { name: entities[0]!.displayName })).toHaveProperty(
+      "selected",
+      true,
+    );
     fireEvent.change(screen.getByLabelText("Entity"), { target: { value: entities[1]!.id } });
     expect(select).toHaveBeenCalledWith(entities[1]!.id);
   });
