@@ -165,7 +165,11 @@ export function isInvoice(value: unknown): value is Invoice {
         /^[A-Za-z0-9_-]{1,120}$/.test(value.linkedJob.vworkJobId) &&
         optionalText(value.linkedJob.reference) &&
         optionalText(value.linkedJob.quoteNumber) &&
-        optionalText(value.linkedJob.invoicingStatus)))
+        optionalText(value.linkedJob.invoicingStatus) &&
+        (value.linkedJob.quoteItemId === undefined || isUuid(value.linkedJob.quoteItemId)) &&
+        (value.linkedJob.serviceRequestId === undefined ||
+          isUuid(value.linkedJob.serviceRequestId)) &&
+        optionalText(value.linkedJob.serviceRequestReference)))
   );
 }
 export function isPage(value: unknown): value is InvoicePage {
@@ -221,7 +225,9 @@ export function isDetail(value: unknown): value is InvoiceDetail {
     (value.taxBasis === undefined ||
       value.taxBasis === "EXCLUSIVE" ||
       value.taxBasis === "INCLUSIVE" ||
-      value.taxBasis === "NO_TAX")
+      value.taxBasis === "NO_TAX") &&
+    (value.xeroUrl === undefined ||
+      (typeof value.xeroUrl === "string" && value.xeroUrl.startsWith("https://go.xero.com/")))
   );
 }
 export function isAssignment(value: unknown): value is Assignment {

@@ -2074,6 +2074,8 @@ export interface components {
             invoiceNumber?: string;
             invoiceStatus?: string;
             invoiceUrl?: string;
+            /** Format: uuid */
+            invoiceId?: string;
         };
         ServiceRequestPerson: {
             /** Format: uuid */
@@ -3207,6 +3209,8 @@ export interface components {
             historic?: boolean;
             owner?: components["schemas"]["StaffRef"];
             invoiceNumber?: string;
+            /** Format: uuid */
+            invoiceId?: string;
         };
         OverviewMoney: {
             currency?: string;
@@ -3531,6 +3535,11 @@ export interface components {
             reference?: string;
             quoteNumber?: string;
             invoicingStatus?: string;
+            /** Format: uuid */
+            quoteItemId?: string;
+            /** Format: uuid */
+            serviceRequestId?: string;
+            serviceRequestReference?: string;
         };
         InvoicePage: {
             items: components["schemas"]["InvoiceSummary"][];
@@ -3580,6 +3589,7 @@ export interface components {
             payments: components["schemas"]["InvoicePayment"][];
             /** @enum {string} */
             taxBasis?: "EXCLUSIVE" | "INCLUSIVE" | "NO_TAX";
+            xeroUrl?: string;
         };
         InvoiceLine: {
             description?: string;

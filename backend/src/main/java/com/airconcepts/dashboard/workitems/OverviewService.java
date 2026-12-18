@@ -28,7 +28,8 @@ public class OverviewService {
   /** A completed vWork job waiting on finance (GL-VJ-03). It may have no quote, so it is not a work-item summary. */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record OverviewJob(UUID entityId, String entityName, String vworkJobId, String reference, String customerName,
-      Instant completedAt, String invoicingStatus, boolean historic, WorkItemReadService.StaffRef owner, String invoiceNumber) {}
+      Instant completedAt, String invoicingStatus, boolean historic, WorkItemReadService.StaffRef owner, String invoiceNumber,
+      UUID invoiceId) {}
   /** A null id is the "Unattributed" owner, or a technician, who is identified by name only. */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record OverviewPersonCount(UUID id, String name, int count) {}
@@ -112,7 +113,7 @@ public class OverviewService {
     var waiting = new HashMap<String, List<OverviewJob>>();
     jdbc.query("""
         select j.entity_id,e.display_name entity_name,j.vwork_job_id,j.reference,j.customer_name,j.completed_at,j.invoicing_status,
-          j.historic,j.invoice_number,o.id owner_id,o.display_name owner_name
+          j.historic,j.invoice_number,case when c.tenant_id=j.invoice_tenant_id then j.xero_invoice_id end xero_invoice_id,o.id owner_id,o.display_name owner_name
         from public.vwork_jobs j
         join public.entities e on e.id=j.entity_id and e.archived_at is null
         join public.green_line_entity_settings s on s.entity_id=j.entity_id and s.enabled
@@ -126,7 +127,8 @@ public class OverviewService {
           var job = new OverviewJob(rs.getObject("entity_id", UUID.class), rs.getString("entity_name"), rs.getString("vwork_job_id"),
               rs.getString("reference"), rs.getString("customer_name"), ts == null ? null : ts.toInstant(),
               rs.getString("invoicing_status"), rs.getBoolean("historic"),
-              ownerId == null ? null : new WorkItemReadService.StaffRef(ownerId, rs.getString("owner_name")), rs.getString("invoice_number"));
+              ownerId == null ? null : new WorkItemReadService.StaffRef(ownerId, rs.getString("owner_name")), rs.getString("invoice_number"),
+              rs.getObject("xero_invoice_id", UUID.class));
           waiting.computeIfAbsent(job.invoicingStatus(), key -> new ArrayList<>()).add(job);
         }, entity, entity);
     var byTechnician = new TreeMap<String, Integer>();

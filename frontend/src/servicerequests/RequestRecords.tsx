@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { InvoiceLink } from "../invoices/InvoiceLink";
 import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
 import { vworkJobIssueText } from "../workitems/vworkJobIssue";
 import type { RecordType, RequestDetail, Timeline } from "./contracts";
@@ -182,13 +183,24 @@ export function RequestRecords({
                     {job.workerName ?? "No worker"} ·{" "}
                     {job.scheduled ? "Scheduled" : "Not scheduled"}
                   </p>
-                  <p>
-                    {job.invoiceNumber
-                      ? `Invoice ${job.invoiceNumber}${job.invoiceStatus ? ` · ${sentence(job.invoiceStatus)}` : ""}`
-                      : job.invoicingStatus
-                        ? sentence(job.invoicingStatus)
-                        : "No invoice yet"}
-                  </p>
+                  {job.invoiceNumber ? (
+                    <p className="request-record-head">
+                      <span>
+                        Invoice{" "}
+                        <InvoiceLink
+                          entityId={entityId}
+                          invoiceId={job.invoiceId}
+                          number={job.invoiceNumber}
+                          className="row-title"
+                        />
+                      </span>
+                      {job.invoiceStatus ? (
+                        <span className="badge neutral">{sentence(job.invoiceStatus)}</span>
+                      ) : null}
+                    </p>
+                  ) : (
+                    <p>{job.invoicingStatus ? sentence(job.invoicingStatus) : "No invoice yet"}</p>
+                  )}
                   {job.invoiceUrl ? (
                     <p>
                       <a href={job.invoiceUrl} target="_blank" rel="noreferrer">

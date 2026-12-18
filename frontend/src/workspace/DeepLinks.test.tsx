@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
-import { ENTITY_B, entities, invoice, profile } from "../test/fixtures";
+import { ENTITY_B, INVOICE_A, entities, invoice, profile } from "../test/fixtures";
 import { Workspace } from "./Workspace";
 
 const job = (entityId: string, entityName: string) => ({
@@ -87,6 +87,103 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
     expect(screen.getAllByText(/Quote Q-100/).length).toBeGreaterThan(0);
     fireEvent.click(link);
     expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
+  });
+});
+
+describe("INV-NAV invoice details navigation", () => {
+  beforeEach(() => localStorage.clear());
+  const QUOTE_ITEM = "00000000-0000-4000-8000-0000000000b1";
+  const REQUEST = "00000000-0000-4000-8000-0000000000c1";
+  const detailFor = (xeroUrl?: string) => ({
+    invoice: {
+      ...invoice({ number: "INV-0081", status: "DRAFT", overdue: false }),
+      linkedJob: {
+        vworkJobId: "8001",
+        reference: "JOB-8001",
+        quoteNumber: "QU-0064",
+        quoteItemId: QUOTE_ITEM,
+        serviceRequestId: REQUEST,
+        serviceRequestReference: "SR-0007",
+      },
+    },
+    subtotal: "100.00",
+    tax: "15.00",
+    amountPaid: "0.00",
+    amountCredited: "0.00",
+    lines: [],
+    payments: [],
+    ...(xeroUrl ? { xeroUrl } : {}),
+  });
+
+  it("INV-NAV-02 shows links to the service request, quote, job and Xero, and opens the quote", async () => {
+    const { api, fetcher } = testApi((url) => {
+      if (url.pathname.endsWith(`/invoices/${INVOICE_A}`))
+        return detailFor("https://go.xero.com/app/!abc12/invoicing/edit/" + INVOICE_A);
+      return new Promise(() => {});
+    });
+    window.history.replaceState(null, "", `/invoices/${entities[0]!.id}/${INVOICE_A}`);
+    render(shell(api));
+    expect(await screen.findByRole("heading", { name: "Invoice INV-0081" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Open service request SR-0007/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open job JOB-8001" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Edit in Xero/ })).toHaveAttribute("target", "_blank");
+    fireEvent.click(screen.getByRole("button", { name: "Open quote QU-0064" }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/jobs/${entities[0]!.id}/${QUOTE_ITEM}`),
+    );
+    expect(fetcher.mock.calls.every(([url]) => !String(url).includes(`/${ENTITY_B}/`))).toBe(true);
+  });
+
+  it("INV-NAV-03 offers no Xero link when the server gives none, and stays read-only", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith(`/invoices/${INVOICE_A}`)) return detailFor();
+      return new Promise(() => {});
+    });
+    window.history.replaceState(null, "", `/invoices/${entities[0]!.id}/${INVOICE_A}`);
+    render(shell(api));
+    expect(await screen.findByRole("heading", { name: "Invoice INV-0081" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Xero/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Read-only Xero record/)).toBeInTheDocument();
+  });
+
+  it("INV-NAV-04 explains an invoice that is no longer available and still offers Back", async () => {
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith(`/invoices/${INVOICE_A}`))
+        return new Response(JSON.stringify({ code: "NOT_FOUND" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      return new Promise(() => {});
+    });
+    window.history.replaceState(null, "", `/invoices/${entities[0]!.id}/${INVOICE_A}`);
+    render(shell(api));
+    expect(await screen.findByRole("button", { name: "Back to invoices" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("INV-NAV-02 Back returns to the page the invoice was opened from", async () => {
+    const entity = entities[0]!.id;
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith(`/invoices/${INVOICE_A}`)) return detailFor();
+      if (url.pathname.includes("/vwork-jobs/8001"))
+        return {
+          job: {
+            ...job(entity, entities[0]!.displayName),
+            invoice: { xeroInvoiceId: INVOICE_A, number: "INV-0081", status: "DRAFT" },
+          },
+          notes: [],
+          events: [],
+        };
+      return new Promise(() => {});
+    });
+    window.history.replaceState({ workspaceIndex: 0 }, "", `/vworkjobs/${entity}/8001`);
+    render(shell(api));
+    fireEvent.click(await screen.findByRole("button", { name: "INV-0081" }));
+    expect(await screen.findByRole("heading", { name: "Invoice INV-0081" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to vWork jobs" }));
+    await waitFor(() => expect(window.location.pathname).toBe(`/vworkjobs/${entity}/8001`));
   });
 });
 

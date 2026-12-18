@@ -78,7 +78,8 @@ public class ServiceRequestController {
         a.findings(), a.chargeable(), quotes ? a.quoteItemId() : null, jobs ? a.jobId() : null, a.syncStatus())).toList() : List.<ServiceRequestAppointment>of();
     var visibleJobs = jobs ? detail.jobs().stream().map(j -> new ServiceRequestJob(j.id(), j.vworkJobId(), j.reference(),
         j.vworkStatus(), invoices ? j.invoicingStatus() : null, j.scheduled(), j.workerName(),
-        invoices ? j.invoiceNumber() : null, invoices ? j.invoiceStatus() : null, invoices ? j.invoiceUrl() : null)).toList() : List.<ServiceRequestJob>of();
+        invoices ? j.invoiceNumber() : null, invoices ? j.invoiceStatus() : null, invoices ? j.invoiceUrl() : null,
+        invoices ? j.invoiceId() : null)).toList() : List.<ServiceRequestJob>of();
     return new ServiceRequestDetail(detail.summary(), detail.contactDetails(), detail.notes(), detail.source(),
         detail.equipmentNote(), detail.preferredDate(), detail.contact(), detail.closeReason(), detail.closingNote(),
         detail.closedAt(), appointments, quotes ? detail.quotes() : List.of(), visibleJobs, detail.customerHistory(),
