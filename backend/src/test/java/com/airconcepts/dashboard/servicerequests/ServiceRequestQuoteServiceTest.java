@@ -245,4 +245,46 @@ class ServiceRequestQuoteServiceTest {
     verifyNoInteractions(writer);
     verify(operations, never()).reserve(any());
   }
+
+  ServiceRequestDraftQuoteCreate bodyWithTemplate(String template) {
+    return new ServiceRequestDraftQuoteCreate(operationId, 2, TODAY.plusDays(14),
+        List.of(new ServiceRequestDraftQuoteLine("Heat pump", line.quantity(), line.unitAmount())), false, List.of(), template);
+  }
+
+  @Test void def097_theChosenVworkTemplateIsKeptWithTheQuoteButNeverSentToXero() {
+    service.create(user, id, bodyWithTemplate(" 4821 "));
+    var order = inOrder(operations, writer);
+    order.verify(operations).reserve(any());
+    order.verify(operations).vworkTemplate(operationId, "4821");
+    order.verify(writer).create(access, contact, "SR-0007", operationId, TODAY.plusDays(14), List.of(line));
+  }
+
+  @Test void def097_noTemplateLeavesTheVisitChoiceOrEntityDefaultInForce() {
+    create();
+    verify(operations, never()).vworkTemplate(any(), any());
+    service.create(user, id, bodyWithTemplate("  "));
+    verify(operations, never()).vworkTemplate(any(), any());
+  }
+
+  @Test void def097_aMalformedTemplateStopsBeforeAnyReservationOrXeroWrite() {
+    assertThatThrownBy(() -> service.create(user, id, bodyWithTemplate("12;drop")))
+        .isInstanceOfSatisfying(ApiFailure.class, e -> assertThat(e.code()).isEqualTo("SERVICE_REQUEST_INVALID"));
+    verify(operations, never()).reserve(any());
+    verifyNoInteractions(writer);
+  }
+
+  @Test void def097_theFormOffersTheTemplateFromTheLatestQuotingVisit() {
+    when(operations.visitTemplate(entity, id)).thenReturn(Optional.of("4821"));
+    assertThat(service.state(user, id).suggestedVworkTemplateRef()).isEqualTo("4821");
+  }
+
+  @Test void def097_theFormWarnsWhatTheAutomaticJobWillLackFromTheRequest() {
+    // The fixture has a street address but no contact phone or mobile on the request.
+    assertThat(service.state(user, id).jobReadiness()).containsExactly("PHONE");
+    when(requests.find(id)).thenReturn(Optional.of(new ServiceRequestRepository.Row(id, entity, "Services", "SR-0007",
+        "Synthetic", "021", "PO Box 12", "No cooling", "", "PHONE", "", null, contact, tenant, null, null,
+        null, null, "NEW", "ARRANGE_ASSESSMENT", Set.of(), 0, 0, NOW, null, null, null, null, NOW, 2,
+        new ServiceRequestContactFields("A", "", "", "021 555 0100"))));
+    assertThat(service.state(user, id).jobReadiness()).containsExactly("SITE_ADDRESS");
+  }
 }

@@ -96,8 +96,20 @@ public class ServiceRequestQuoteService {
         && progress != ServiceRequestDraftQuoteProgress.IN_PROGRESS;
     return new ServiceRequestDraftQuote(offered, blocked, progress, code,
         progress == ServiceRequestDraftQuoteProgress.UNCONFIRMED,
-        today().plusDays(requests.quoteExpiryDays(row.entityId())), salesTaxRate);
+        today().plusDays(requests.quoteExpiryDays(row.entityId())), salesTaxRate,
+        operations.visitTemplate(row.entityId(), id).orElse(null), jobReadiness(row));
   }
+
+  /** DEF-097: what the automatic vWork job will need from the request itself. A phone may still come from the Xero contact. */
+  private static List<String> jobReadiness(ServiceRequestRepository.Row row) {
+    var missing = new ArrayList<String>();
+    if (!com.airconcepts.dashboard.vwork.SiteAddress.valid(row.siteAddress())) missing.add("SITE_ADDRESS");
+    var fields = row.contactFields();
+    if (fields == null || (blank(fields.phone()) && blank(fields.mobile()))) missing.add("PHONE");
+    return missing;
+  }
+
+  private static boolean blank(String value) { return value == null || value.isBlank(); }
 
   public void create(CurrentUser user, UUID id, ServiceRequestDraftQuoteCreate body) {
     permissions.require(user, "quotes", true);
@@ -130,7 +142,9 @@ public class ServiceRequestQuoteService {
     var visits = body.preparationEntryIds() == null ? List.<UUID>of() : body.preparationEntryIds().stream().distinct().toList();
     if (!visits.isEmpty() && !preparations.forRequest(row.entityId(), id).stream().map(p -> p.entryId()).toList().containsAll(visits))
       throw invalid("Reload the request; a visit's quote details are no longer available.");
-    reserve(operation, body, visits);
+    String template = body.vworkTemplateRef() == null || body.vworkTemplateRef().isBlank() ? null : body.vworkTemplateRef().strip();
+    if (template != null && !template.matches("[0-9]{1,32}")) throw invalid("Choose an available vWork job template.");
+    reserve(operation, body, visits, template);
 
     UUID quote = write(access, operation, body.expiryDate(), lines);
     // Recorded on its own first, so the new ID is kept even if linking fails.
@@ -153,7 +167,7 @@ public class ServiceRequestQuoteService {
   }
 
   private void reserve(ServiceRequestQuoteRepository.Operation operation, ServiceRequestDraftQuoteCreate body,
-      List<UUID> visits) {
+      List<UUID> visits, String template) {
     try {
       tx.executeWithoutResult(s -> {
         // The automatic path claims its work under the same lock, so only one of the two can write.
@@ -172,6 +186,7 @@ public class ServiceRequestQuoteService {
         }
         operations.cancelQueuedAutomatic(operation.entityId(), operation.requestId());
         operations.reserve(operation);
+        if (template != null) operations.vworkTemplate(operation.operationId(), template);
         if (!visits.isEmpty()) operations.preparationVisits(operation.operationId(), visits);
       });
     } catch (DuplicateKeyException concurrent) {

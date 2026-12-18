@@ -127,7 +127,12 @@ public final class ServiceRequestViews {
 
   /** DEF-096: whether a draft quote can be created here, and what happened to the last attempt. */
   public record ServiceRequestDraftQuote(boolean canCreate, String blockedReason, ServiceRequestDraftQuoteProgress progress,
-      String errorCode, boolean confirmationRequired, LocalDate defaultExpiryDate, BigDecimal salesTaxRate) {}
+      String errorCode, boolean confirmationRequired, LocalDate defaultExpiryDate, BigDecimal salesTaxRate,
+      String suggestedVworkTemplateRef, List<String> jobReadiness) {
+    /** DEF-097: suggestedVworkTemplateRef is the template chosen on the request's latest quoting visit; jobReadiness lists
+     * SITE_ADDRESS or PHONE when the request lacks what the automatic vWork job needs. */
+    public ServiceRequestDraftQuote { jobReadiness = jobReadiness == null ? List.of() : List.copyOf(jobReadiness); }
+  }
 
   /** unitAmount excludes GST. */
   public record ServiceRequestDraftQuoteLine(@NotBlank @Size(max = 4000) String description,
@@ -136,10 +141,15 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestDraftQuoteCreate(@NotNull UUID operationId, @Min(0) int version, @NotNull LocalDate expiryDate,
       @NotEmpty @Size(max = 50) List<@NotNull @Valid ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero,
-      @Size(max = 100) List<@NotNull UUID> preparationEntryIds) {
+      @Size(max = 100) List<@NotNull UUID> preparationEntryIds,
+      @Size(max = 32) @Pattern(regexp = "[0-9]{1,32}") String vworkTemplateRef) {
     public ServiceRequestDraftQuoteCreate(UUID operationId, int version, LocalDate expiryDate,
         List<ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero) {
-      this(operationId, version, expiryDate, lines, confirmNoQuoteInXero, List.of());
+      this(operationId, version, expiryDate, lines, confirmNoQuoteInXero, List.of(), null);
+    }
+    public ServiceRequestDraftQuoteCreate(UUID operationId, int version, LocalDate expiryDate,
+        List<ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero, List<UUID> preparationEntryIds) {
+      this(operationId, version, expiryDate, lines, confirmNoQuoteInXero, preparationEntryIds, null);
     }
   }
 

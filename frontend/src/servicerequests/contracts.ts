@@ -160,6 +160,10 @@ export type DraftQuoteState = {
   defaultExpiryDate: string;
   /** GST percentage for the on-screen estimate. Xero calculates the real tax. */
   salesTaxRate?: number;
+  /** DEF-097: the template chosen on the request's latest quoting visit. */
+  suggestedVworkTemplateRef?: string | null;
+  /** DEF-097: what the automatic vWork job will lack from the request. */
+  jobReadiness?: ("SITE_ADDRESS" | "PHONE")[];
 };
 export type DraftQuoteCreate = {
   operationId: string;
@@ -168,6 +172,7 @@ export type DraftQuoteCreate = {
   lines: { description: string; quantity: number; unitAmount: number }[];
   confirmNoQuoteInXero: boolean;
   preparationEntryIds?: string[];
+  vworkTemplateRef?: string;
 };
 export type TimelineEntry = {
   at: string;
