@@ -5989,6 +5989,10 @@
           },
           "invoiceUrl" : {
             "type" : "string"
+          },
+          "invoiceId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -9071,6 +9075,10 @@
           },
           "invoiceNumber" : {
             "type" : "string"
+          },
+          "invoiceId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -9963,6 +9971,17 @@
           },
           "invoicingStatus" : {
             "type" : "string"
+          },
+          "quoteItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serviceRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serviceRequestReference" : {
+            "type" : "string"
           }
         },
         "required" : [ "vworkJobId" ]
@@ -10087,6 +10106,9 @@
           "taxBasis" : {
             "type" : "string",
             "enum" : [ "EXCLUSIVE", "INCLUSIVE", "NO_TAX" ]
+          },
+          "xeroUrl" : {
+            "type" : "string"
           }
         },
         "required" : [ "invoice", "lines", "payments" ]

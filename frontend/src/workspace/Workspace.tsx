@@ -13,6 +13,7 @@ import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { EntitySelector } from "./EntitySelector";
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
+import { InvoiceNavigationContext } from "../invoices/navigation";
 import type { EffectiveModule } from "../settings/permissionContracts";
 
 const Settings = lazy(() => import("../settings/Settings"));
@@ -222,6 +223,7 @@ function WorkspaceContent({
   const [dirty, setDirty] = useState(false);
   const [startRequest, setStartRequest] = useState(false);
   const [requestLaunch, setRequestLaunch] = useState(0);
+  const [origin, setOrigin] = useState<{ route: Route; index: number } | null>(null);
 
   const [booking, setBooking] = useState<RequestBooking | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
@@ -362,6 +364,12 @@ function WorkspaceContent({
     if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
     setDirty(false);
     go(next);
+    // Remember where an invoice was opened from, so its page can return there rather than to the invoice list.
+    setOrigin(
+      next.route === "invoices" && next.route !== route
+        ? { route, index: Number(window.history.state?.workspaceIndex ?? 0) }
+        : null,
+    );
     document.getElementById("workspace-main")?.focus();
   }
   function recordChanged(id: string | null, entity: string | undefined) {
@@ -388,6 +396,18 @@ function WorkspaceContent({
             openTarget({ route: "jobs", entityId: entity, id }),
         }
       : null;
+  const invoiceNavigation = permitted.some(([key]) => key === "invoices")
+    ? {
+        openInvoice: (entity: string, id: string) =>
+          openTarget({ route: "invoices", entityId: entity, id }),
+      }
+    : null;
+  const originLabel = origin ? destinations.find(([key]) => key === origin.route)?.[1] : undefined;
+  // Only while the invoice opened from another page is still the current history entry.
+  const returnTo =
+    origin && originLabel && origin.index === Number(window.history.state?.workspaceIndex ?? 0)
+      ? { label: `Back to ${originLabel}`, go: () => window.history.back() }
+      : undefined;
   function changeChoice(id: string) {
     go({ route, entityId: id });
     setChoice((current) => ({ ...current, id, generation: current.generation + 1 }));
@@ -401,6 +421,24 @@ function WorkspaceContent({
       /* The current selection remains valid when storage is unavailable. */
     }
   }
+  const requestQuickAction =
+    (currentRoute !== "requests" || Boolean(pending?.id)) &&
+    !unavailable &&
+    api.serviceRequests &&
+    entities.length > 0 &&
+    profile.role !== "STANDARD_USER" &&
+    modules.some((module) => module.id === "requests" && module.level === "READ_WRITE") ? (
+      <NewRequestButton
+        onClick={() => {
+          if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
+          setDirty(false);
+          setMore(false);
+          setStartRequest(true);
+          setRequestLaunch((value) => value + 1);
+          go({ route: "requests", entityId: activeChoice ?? undefined });
+        }}
+      />
+    ) : null;
   return (
     <div ref={shell} className={`workspace-shell${collapsed ? " navigation-collapsed" : ""}`}>
       <a className="skip-link" href="#workspace-main">
@@ -583,208 +621,222 @@ function WorkspaceContent({
             ) : null}
           </div>
           {canSync && <SyncWorkflowsControl sync={sync} />}
-          {(currentRoute !== "requests" || Boolean(pending?.id)) &&
-          !unavailable &&
-          api.serviceRequests &&
-          entities.length > 0 &&
-          profile.role !== "STANDARD_USER" &&
-          modules.some((module) => module.id === "requests" && module.level === "READ_WRITE") ? (
-            <NewRequestButton
-              onClick={() => {
-                if (dirty && !window.confirm("Discard unsaved changes before leaving this page?"))
-                  return;
-                setDirty(false);
-                setMore(false);
-                setStartRequest(true);
-                setRequestLaunch((value) => value + 1);
-                go({ route: "requests", entityId: activeChoice ?? undefined });
-              }}
-            />
-          ) : null}
+          {!mobile && requestQuickAction}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>
-            <main id="workspace-main" className="workspace-main" tabIndex={-1}>
-              <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
-              {accessError ? (
-                <Failure error={accessError} onRetry={onAccessDenied} label="Check access again" />
-              ) : null}
-              {unavailable ? (
-                <Notice>This organisation is unavailable to your account.</Notice>
-              ) : currentRoute === "requests" && entities.length ? (
-                <Suspense fallback={<Loading label="Opening requests…" />}>
-                  <ServiceRequests
+            <InvoiceNavigationContext.Provider value={invoiceNavigation}>
+              <main id="workspace-main" className="workspace-main" tabIndex={-1}>
+                {mobile && requestQuickAction}
+                <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
+                {accessError ? (
+                  <Failure
+                    error={accessError}
+                    onRetry={onAccessDenied}
+                    label="Check access again"
+                  />
+                ) : null}
+                {unavailable ? (
+                  <Notice>This organisation is unavailable to your account.</Notice>
+                ) : currentRoute === "requests" && entities.length ? (
+                  <Suspense fallback={<Loading label="Opening requests…" />}>
+                    <ServiceRequests
+                      readOnly={
+                        modules.find((module) => module.id === "requests")?.level !== "READ_WRITE"
+                      }
+                      key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}:${requestLaunch}`}
+                      api={api}
+                      profile={profile}
+                      initialCreate={startRequest}
+                      onCreateShown={() => setStartRequest(false)}
+                      entity={selected ?? null}
+                      entities={entities}
+                      target={pending?.route === "requests" ? pending.id : null}
+                      onRecordChange={(id, entity) => recordChanged(id, entity)}
+                      onDirty={setDirty}
+                      onAccessDenied={onAccessDenied}
+                      onOpenQuote={(entity, id) =>
+                        openTarget({ route: "jobs", entityId: entity, id })
+                      }
+                      onOpenVworkJob={openVworkJob}
+                      onOpenSchedule={(entity, id) =>
+                        openTarget({ route: "scheduling", entityId: entity, id })
+                      }
+                      onBookVisit={(next) => {
+                        setBooking(next);
+                        navigate("scheduling");
+                      }}
+                    />
+                  </Suspense>
+                ) : currentRoute === "scheduling" ? (
+                  <Suspense fallback={<Loading label="Opening scheduling…" />}>
+                    <Scheduling
+                      canPrepareQuote={
+                        modules.find((module) => module.id === "quotes")?.level === "READ_WRITE"
+                      }
+                      readOnly={
+                        modules.find((module) => module.id === "scheduling")?.level !== "READ_WRITE"
+                      }
+                      key={`${profile.subject}:${profile.role}:${entities.map((e) => e.id).join(",")}`}
+                      api={api}
+                      profile={profile}
+                      entities={entities}
+                      onDirty={setDirty}
+                      onAccessDenied={onAccessDenied}
+                      onOpenJob={openVworkJob}
+                      target={pending?.route === "scheduling" ? pending.id : null}
+                      onRecordChange={(id, entity) => recordChanged(id, entity)}
+                      booking={booking}
+                      onBookingShown={() => setBooking(null)}
+                    />
+                  </Suspense>
+                ) : currentRoute === "settings" && profile.role === "DIRECTOR" ? (
+                  <Suspense fallback={<Loading label="Opening Settings…" />}>
+                    <Settings
+                      api={api}
+                      profile={profile}
+                      entities={entities}
+                      onDirty={setDirty}
+                      onEntitiesChanged={() => {
+                        onEntitiesChanged();
+                        connection.refresh();
+                      }}
+                      onAccessDenied={onAccessDenied}
+                    />
+                  </Suspense>
+                ) : currentRoute === "overview" && entities.length ? (
+                  <Suspense fallback={<Loading label="Opening Overview…" />}>
+                    <DirectorOverview
+                      key={`${profile.subject}:${profile.role}`}
+                      api={api}
+                      profile={profile}
+                      entity={selected ?? null}
+                      entities={entities}
+                      onDirty={setDirty}
+                      onAccessDenied={onAccessDenied}
+                      onOpenVworkJob={openVworkJob}
+                      onSelectEntity={(id) => {
+                        setDirty(false);
+                        changeChoice(id);
+                      }}
+                    />
+                  </Suspense>
+                ) : currentRoute === "mywork" && entities.length ? (
+                  <Suspense fallback={<Loading label="Opening My Work…" />}>
+                    <MyWork
+                      key={`${profile.subject}:${profile.role}`}
+                      api={api}
+                      profile={profile}
+                      entity={selected ?? null}
+                      entities={entities}
+                      onDirty={setDirty}
+                      onAccessDenied={onAccessDenied}
+                      onOpenVworkJob={openVworkJob}
+                      onOpenSchedule={
+                        permitted.some(([key]) => key === "scheduling")
+                          ? (entityId, id) => openTarget({ route: "scheduling", entityId, id })
+                          : undefined
+                      }
+                      showPreparation={
+                        permitted.some(([key]) => key === "requests") &&
+                        permitted.some(([key]) => key === "jobs")
+                      }
+                      showSync={canSeeConnections}
+                      quoteReadOnly={
+                        modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
+                      }
+                      onSelectEntity={(id) => {
+                        setDirty(false);
+                        changeChoice(id);
+                      }}
+                    />
+                  </Suspense>
+                ) : currentRoute === "forecast" ? (
+                  <Suspense fallback={<Loading label="Opening Forecast…" />}>
+                    <Forecast
+                      readOnly={
+                        modules.find((module) => module.id === "forecast")?.level !== "READ_WRITE"
+                      }
+                      key={`${profile.subject}:${profile.role}:${aggregate ? "all" : selected?.id}:${choice.generation}`}
+                      api={api}
+                      profile={profile}
+                      entity={selected ?? null}
+                      entities={entities}
+                      combined={aggregate}
+                      onDirty={setDirty}
+                      onAccessDenied={onAccessDenied}
+                    />
+                  </Suspense>
+                ) : currentRoute === "jobs" && selected ? (
+                  <Suspense fallback={<Loading label="Opening quotes…" />}>
+                    <JobsList
+                      showSync={canSeeConnections}
+                      readOnly={
+                        modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
+                      }
+                      key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
+                      api={api}
+                      entity={selected}
+                      profile={profile}
+                      onAccessDenied={onAccessDenied}
+                      onDirty={setDirty}
+                      target={targetFor("jobs")}
+                      onRecordChange={(id) => recordChanged(id, entityId)}
+                      onOpenVworkJob={
+                        permitted.some(([key]) => key === "vworkjobs")
+                          ? (id) => openVworkJob(selected.id, id)
+                          : undefined
+                      }
+                    />
+                  </Suspense>
+                ) : currentRoute === "vworkjobs" && selected ? (
+                  <Suspense fallback={<Loading label="Opening vWork jobs…" />}>
+                    <VworkJobs
+                      canReadQuotes={modules.some(
+                        (module) => module.id === "quotes" && module.level !== "NO_ACCESS",
+                      )}
+                      invoiceAccess={
+                        modules.find((module) => module.id === "invoices")?.level ?? "NO_ACCESS"
+                      }
+                      readOnly={
+                        modules.find((module) => module.id === "vwork_jobs")?.level !== "READ_WRITE"
+                      }
+                      key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
+                      api={api}
+                      entity={selected}
+                      profile={profile}
+                      target={targetFor("vworkjobs")}
+                      onRecordChange={(id) => recordChanged(id, entityId)}
+                      onAccessDenied={onAccessDenied}
+                      onDirty={setDirty}
+                      onOpenInvoice={
+                        permitted.some(([key]) => key === "invoices")
+                          ? (id) => openTarget({ route: "invoices", entityId: selected.id, id })
+                          : undefined
+                      }
+                      onOpenQuote={
+                        permitted.some(([key]) => key === "jobs")
+                          ? (id) => openTarget({ route: "jobs", entityId: selected.id, id })
+                          : undefined
+                      }
+                    />
+                  </Suspense>
+                ) : selected ? (
+                  <Invoices
                     readOnly={
-                      modules.find((module) => module.id === "requests")?.level !== "READ_WRITE"
-                    }
-                    key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}:${requestLaunch}`}
-                    api={api}
-                    profile={profile}
-                    initialCreate={startRequest}
-                    onCreateShown={() => setStartRequest(false)}
-                    entity={selected ?? null}
-                    entities={entities}
-                    target={pending?.route === "requests" ? pending.id : null}
-                    onRecordChange={(id, entity) => recordChanged(id, entity)}
-                    onDirty={setDirty}
-                    onAccessDenied={onAccessDenied}
-                    onOpenQuote={(entity, id) =>
-                      openTarget({ route: "jobs", entityId: entity, id })
-                    }
-                    onOpenVworkJob={openVworkJob}
-                    onOpenSchedule={(entity, id) =>
-                      openTarget({ route: "scheduling", entityId: entity, id })
-                    }
-                    onBookVisit={(next) => {
-                      setBooking(next);
-                      navigate("scheduling");
-                    }}
-                  />
-                </Suspense>
-              ) : currentRoute === "scheduling" ? (
-                <Suspense fallback={<Loading label="Opening scheduling…" />}>
-                  <Scheduling
-                    canPrepareQuote={
-                      modules.find((module) => module.id === "quotes")?.level === "READ_WRITE"
-                    }
-                    readOnly={
-                      modules.find((module) => module.id === "scheduling")?.level !== "READ_WRITE"
-                    }
-                    key={`${profile.subject}:${profile.role}:${entities.map((e) => e.id).join(",")}`}
-                    api={api}
-                    profile={profile}
-                    entities={entities}
-                    onDirty={setDirty}
-                    onAccessDenied={onAccessDenied}
-                    onOpenJob={openVworkJob}
-                    target={pending?.route === "scheduling" ? pending.id : null}
-                    onRecordChange={(id, entity) => recordChanged(id, entity)}
-                    booking={booking}
-                    onBookingShown={() => setBooking(null)}
-                  />
-                </Suspense>
-              ) : currentRoute === "settings" && profile.role === "DIRECTOR" ? (
-                <Suspense fallback={<Loading label="Opening Settings…" />}>
-                  <Settings
-                    api={api}
-                    profile={profile}
-                    entities={entities}
-                    onDirty={setDirty}
-                    onEntitiesChanged={() => {
-                      onEntitiesChanged();
-                      connection.refresh();
-                    }}
-                    onAccessDenied={onAccessDenied}
-                  />
-                </Suspense>
-              ) : currentRoute === "overview" && entities.length ? (
-                <Suspense fallback={<Loading label="Opening Overview…" />}>
-                  <DirectorOverview
-                    key={`${profile.subject}:${profile.role}`}
-                    api={api}
-                    profile={profile}
-                    entity={selected ?? null}
-                    entities={entities}
-                    onDirty={setDirty}
-                    onAccessDenied={onAccessDenied}
-                    onOpenVworkJob={openVworkJob}
-                    onSelectEntity={(id) => {
-                      setDirty(false);
-                      changeChoice(id);
-                    }}
-                  />
-                </Suspense>
-              ) : currentRoute === "mywork" && entities.length ? (
-                <Suspense fallback={<Loading label="Opening My Work…" />}>
-                  <MyWork
-                    key={`${profile.subject}:${profile.role}`}
-                    api={api}
-                    profile={profile}
-                    entity={selected ?? null}
-                    entities={entities}
-                    onDirty={setDirty}
-                    onAccessDenied={onAccessDenied}
-                    onOpenVworkJob={openVworkJob}
-                    onOpenSchedule={
-                      permitted.some(([key]) => key === "scheduling")
-                        ? (entityId, id) => openTarget({ route: "scheduling", entityId, id })
-                        : undefined
-                    }
-                    showPreparation={
-                      permitted.some(([key]) => key === "requests") &&
-                      permitted.some(([key]) => key === "jobs")
-                    }
-                    showSync={canSeeConnections}
-                    quoteReadOnly={
-                      modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
-                    }
-                    onSelectEntity={(id) => {
-                      setDirty(false);
-                      changeChoice(id);
-                    }}
-                  />
-                </Suspense>
-              ) : currentRoute === "forecast" ? (
-                <Suspense fallback={<Loading label="Opening Forecast…" />}>
-                  <Forecast
-                    readOnly={
-                      modules.find((module) => module.id === "forecast")?.level !== "READ_WRITE"
-                    }
-                    key={`${profile.subject}:${profile.role}:${aggregate ? "all" : selected?.id}:${choice.generation}`}
-                    api={api}
-                    profile={profile}
-                    entity={selected ?? null}
-                    entities={entities}
-                    combined={aggregate}
-                    onDirty={setDirty}
-                    onAccessDenied={onAccessDenied}
-                  />
-                </Suspense>
-              ) : currentRoute === "jobs" && selected ? (
-                <Suspense fallback={<Loading label="Opening quotes…" />}>
-                  <JobsList
-                    showSync={canSeeConnections}
-                    readOnly={
-                      modules.find((module) => module.id === "quotes")?.level !== "READ_WRITE"
+                      modules.find((module) => module.id === "invoices")?.level !== "READ_WRITE"
                     }
                     key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
                     api={api}
                     entity={selected}
                     profile={profile}
                     onAccessDenied={onAccessDenied}
-                    onDirty={setDirty}
-                    target={targetFor("jobs")}
+                    onSettings={() => navigate("settings")}
+                    target={targetFor("invoices")}
                     onRecordChange={(id) => recordChanged(id, entityId)}
                     onOpenVworkJob={
                       permitted.some(([key]) => key === "vworkjobs")
                         ? (id) => openVworkJob(selected.id, id)
-                        : undefined
-                    }
-                  />
-                </Suspense>
-              ) : currentRoute === "vworkjobs" && selected ? (
-                <Suspense fallback={<Loading label="Opening vWork jobs…" />}>
-                  <VworkJobs
-                    canReadQuotes={modules.some(
-                      (module) => module.id === "quotes" && module.level !== "NO_ACCESS",
-                    )}
-                    invoiceAccess={
-                      modules.find((module) => module.id === "invoices")?.level ?? "NO_ACCESS"
-                    }
-                    readOnly={
-                      modules.find((module) => module.id === "vwork_jobs")?.level !== "READ_WRITE"
-                    }
-                    key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
-                    api={api}
-                    entity={selected}
-                    profile={profile}
-                    target={targetFor("vworkjobs")}
-                    onRecordChange={(id) => recordChanged(id, entityId)}
-                    onAccessDenied={onAccessDenied}
-                    onDirty={setDirty}
-                    onOpenInvoice={
-                      permitted.some(([key]) => key === "invoices")
-                        ? (id) => openTarget({ route: "invoices", entityId: selected.id, id })
                         : undefined
                     }
                     onOpenQuote={
@@ -792,53 +844,40 @@ function WorkspaceContent({
                         ? (id) => openTarget({ route: "jobs", entityId: selected.id, id })
                         : undefined
                     }
+                    onOpenRequest={
+                      api.serviceRequests && permitted.some(([key]) => key === "requests")
+                        ? (id) => openTarget({ route: "requests", entityId: selected.id, id })
+                        : undefined
+                    }
+                    returnTo={returnTo}
                   />
-                </Suspense>
-              ) : selected ? (
-                <Invoices
-                  readOnly={
-                    modules.find((module) => module.id === "invoices")?.level !== "READ_WRITE"
-                  }
-                  key={`${profile.subject}:${profile.role}:${selected.id}:${choice.generation}`}
-                  api={api}
-                  entity={selected}
-                  profile={profile}
-                  onAccessDenied={onAccessDenied}
-                  onSettings={() => navigate("settings")}
-                  target={targetFor("invoices")}
-                  onRecordChange={(id) => recordChanged(id, entityId)}
-                  onOpenVworkJob={
-                    permitted.some(([key]) => key === "vworkjobs")
-                      ? (id) => openVworkJob(selected.id, id)
-                      : undefined
-                  }
-                />
-              ) : (
-                <>
-                  <h1>
-                    {currentRoute === "jobs"
-                      ? "Quotes"
-                      : currentRoute === "vworkjobs"
-                        ? "vWork jobs"
-                        : currentRoute === "mywork"
-                          ? "My Work"
-                          : currentRoute === "overview"
-                            ? "Overview"
-                            : "Invoices"}
-                  </h1>
-                  <Notice>
-                    No entities are available.{" "}
-                    {profile.role === "DIRECTOR" ? (
-                      <button type="button" onClick={() => navigate("settings")}>
-                        Add an entity in Settings
-                      </button>
-                    ) : (
-                      "Ask a Director to configure your entities."
-                    )}
-                  </Notice>
-                </>
-              )}
-            </main>
+                ) : (
+                  <>
+                    <h1>
+                      {currentRoute === "jobs"
+                        ? "Quotes"
+                        : currentRoute === "vworkjobs"
+                          ? "vWork jobs"
+                          : currentRoute === "mywork"
+                            ? "My Work"
+                            : currentRoute === "overview"
+                              ? "Overview"
+                              : "Invoices"}
+                    </h1>
+                    <Notice>
+                      No entities are available.{" "}
+                      {profile.role === "DIRECTOR" ? (
+                        <button type="button" onClick={() => navigate("settings")}>
+                          Add an entity in Settings
+                        </button>
+                      ) : (
+                        "Ask a Director to configure your entities."
+                      )}
+                    </Notice>
+                  </>
+                )}
+              </main>
+            </InvoiceNavigationContext.Provider>
           </RequestNavigationContext.Provider>
         </SyncRevisionContext.Provider>
       </div>

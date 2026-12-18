@@ -1033,20 +1033,6 @@ label {
     gap: var(--space-1) var(--space-2);
     font-size: var(--font-small);
   }
-  .context-bar:has(> .new-request-button) .connection-info {
-    grid-column: 1;
-    grid-row: 2;
-    min-width: 0;
-  }
-  .context-bar > .new-request-button {
-    grid-column: 2;
-    grid-row: 2;
-    padding-inline: var(--space-2);
-    font-size: var(--font-small);
-  }
-  .context-bar:has(> .new-request-button) .connection-details summary::after {
-    content: " \25be";
-  }
   .connection-info p {
     overflow-wrap: anywhere;
   }
@@ -1116,6 +1102,9 @@ label {
   .mobile-sync-panel p {
     margin-top: var(--space-2);
     overflow-wrap: anywhere;
+  }
+  .workspace-main > .new-request-button {
+    margin-bottom: var(--space-3);
   }
   .workspace-main {
     padding: var(--space-3) var(--space-4) calc(6rem + env(safe-area-inset-bottom));

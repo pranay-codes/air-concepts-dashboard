@@ -99,11 +99,18 @@ public final class ServiceRequestViews {
       boolean removed, boolean archived, String vworkJobIssue) {}
 
   public record ServiceRequestJob(UUID id, String vworkJobId, String reference, String vworkStatus, String invoicingStatus,
-      boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus, String invoiceUrl) {
+      boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus, String invoiceUrl, UUID invoiceId) {
 
-    ServiceRequestJob withInvoiceUrl(String url) {
+    public ServiceRequestJob(UUID id, String vworkJobId, String reference, String vworkStatus, String invoicingStatus,
+        boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus, String invoiceUrl) {
+      this(id, vworkJobId, reference, vworkStatus, invoicingStatus, scheduled, workerName, invoiceNumber, invoiceStatus,
+          invoiceUrl, null);
+    }
+
+    /** The invoice ID is the entity's own current Xero invoice for the job, so the dashboard page can open it (INV-NAV-01). */
+    ServiceRequestJob withInvoice(String url, UUID invoice) {
       return new ServiceRequestJob(id, vworkJobId, reference, vworkStatus, invoicingStatus, scheduled, workerName,
-          invoiceNumber, invoiceStatus, url);
+          invoiceNumber, invoiceStatus, url, invoice);
     }
   }
 

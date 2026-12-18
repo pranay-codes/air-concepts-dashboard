@@ -17,10 +17,12 @@ public class InvoiceService {
   private final InvoiceAssignmentRepository assignments;
   private final InvoiceJobLinks jobLinks;
   private final Clock clock;
+  private final com.airconcepts.dashboard.vworkjobs.ExternalLinks links;
   public InvoiceService(XeroConnectionService connections, XeroInvoiceClient provider, XeroReadHealth health,
-      InvoiceAssignmentRepository assignments, InvoiceJobLinks jobLinks, Clock clock) {
+      InvoiceAssignmentRepository assignments, InvoiceJobLinks jobLinks, Clock clock,
+      com.airconcepts.dashboard.vworkjobs.ExternalLinks links) {
     this.connections = connections; this.provider = provider; this.health = health; this.assignments = assignments;
-    this.jobLinks = jobLinks; this.clock = clock;
+    this.jobLinks = jobLinks; this.clock = clock; this.links = links;
   }
 
   public InvoiceViews.Page list(CurrentUser user, UUID entity, InvoiceQuery query) {
@@ -44,7 +46,8 @@ public class InvoiceService {
       var owner = assignments.owners(entity, java.util.List.of(id)).get(id);
       var job = jobLinks.forInvoices(entity, java.util.List.of(id)).get(id);
       return new InvoiceViews.Detail(detail.invoice().withOwner(owner).withLinkedJob(job), detail.subtotal(), detail.tax(),
-          detail.amountPaid(), detail.amountCredited(), detail.lines(), detail.payments(), detail.taxBasis());
+          detail.amountPaid(), detail.amountCredited(), detail.lines(), detail.payments(), detail.taxBasis(),
+          links.xeroInvoice(jobLinks.shortCode(entity), id, user.role()));
     });
   }
 

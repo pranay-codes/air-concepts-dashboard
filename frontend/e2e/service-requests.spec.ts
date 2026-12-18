@@ -411,7 +411,9 @@ test("a request goes from first call to invoice, and shows in the Director's wor
     await dialog.getByRole("button", { name: "Link record" }).click();
     await expect(dialog).toBeHidden();
   }
-  await expect(page.getByText("Invoice INV-0104 · Authorised")).toBeVisible();
+  const jobsSection = page.getByRole("region", { name: "Jobs and invoices" });
+  await expect(jobsSection.getByText(/Invoice\s+INV-0104/)).toBeVisible();
+  await expect(jobsSection.getByText("Authorised", { exact: true })).toBeVisible();
   await expect(page.getByText("Waiting for payment")).toBeVisible();
   await checkLayout(page, "request detail");
   await shot(page, "04-detail-invoiced");

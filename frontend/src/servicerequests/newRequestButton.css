@@ -6,7 +6,8 @@
   min-height: 2.75rem;
   padding-inline: var(--space-4);
   font-weight: 600;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
 }
 .new-request-button span {
   font-size: 1.35rem;

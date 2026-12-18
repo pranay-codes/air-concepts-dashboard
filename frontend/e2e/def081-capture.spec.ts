@@ -23,7 +23,7 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
       const actionBox = await action.boundingBox();
       const connectionBox = await connection.boundingBox();
       expect(actionBox!.height).toBeGreaterThanOrEqual(44);
-      expect(connectionBox!.x + connectionBox!.width).toBeLessThanOrEqual(actionBox!.x);
+      expect(connectionBox!.y + connectionBox!.height).toBeLessThanOrEqual(actionBox!.y);
       await page.getByText("Sync", { exact: true }).click();
       await expect(page.getByText(/Last successful sync:/).filter({ visible: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Sync Workflows" })).toBeVisible();

@@ -379,6 +379,22 @@ class ServiceRequestServiceTest {
     assertThat(hidden.invoiceUrl()).isNull();
   }
 
+  @Test void invNav01_jobsCarryTheEntitysCurrentInvoiceIdForEveryRoleButNeverAnotherOrganisations() {
+    existing("INVOICE_DRAFT", 0);
+    var job = UUID.randomUUID();
+    var otherOrganisation = UUID.randomUUID();
+    var invoice = UUID.randomUUID();
+    when(repo.jobs(entity, id)).thenReturn(List.of(
+        new ServiceRequestJob(job, "8001", "104", "completed", "INVOICE_CREATED", true, "Jay", "INV-7", "DRAFT", null),
+        new ServiceRequestJob(otherOrganisation, "8002", "105", "completed", "INVOICE_CREATED", true, "Jay", "INV-8", "DRAFT", null)));
+    when(repo.currentInvoiceIds(entity, id)).thenReturn(Map.of(job, invoice)); // the repository drops other organisations' invoices
+    for (var user : List.of(director, finance, standard)) {
+      var jobs = service.get(user, id).jobs();
+      assertThat(jobs.get(0).invoiceId()).isEqualTo(invoice);
+      assertThat(jobs.get(1).invoiceId()).isNull();
+    }
+  }
+
   @Test void srFr08_capabilitiesFollowTheRoleAndStatus() {
     existing("NEW", 0);
     var view = service.get(standard, id).capabilities();

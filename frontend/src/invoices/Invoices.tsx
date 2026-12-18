@@ -29,6 +29,10 @@ interface Props {
   onTargetShown?(): void;
   onRecordChange?(id: string | null): void;
   onOpenVworkJob?(vworkJobId: string): void;
+  onOpenQuote?(quoteItemId: string): void;
+  onOpenRequest?(requestId: string): void;
+  /** Set when the invoice was opened from another page: Back returns there. */
+  returnTo?: { label: string; go(): void };
   readOnly?: boolean;
 }
 type State = {
@@ -55,6 +59,9 @@ export function Invoices({
   onTargetShown,
   onRecordChange,
   onOpenVworkJob,
+  onOpenQuote,
+  onOpenRequest,
+  returnTo,
   readOnly = false,
 }: Props) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
@@ -445,7 +452,8 @@ export function Invoices({
             profile={profile}
             type={type}
             invoiceId={selected}
-            onBack={back}
+            onBack={returnTo && target ? returnTo.go : back}
+            backLabel={returnTo && target ? returnTo.label : undefined}
             onAccessDenied={onAccessDenied}
             assignmentVersion={assignmentVersion}
             assignmentOptions={staff.data ?? []}
@@ -453,6 +461,8 @@ export function Invoices({
             onAssign={canAssign ? (id, target) => void assign(id, target) : undefined}
             onReady={restoreAssignmentFocus}
             onOpenVworkJob={onOpenVworkJob}
+            onOpenQuote={onOpenQuote}
+            onOpenRequest={onOpenRequest}
           />
         ) : null}
       </div>

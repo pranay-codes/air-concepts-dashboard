@@ -103,6 +103,8 @@ export type LinkedJob = {
   invoiceStatus: string | null;
   /** Given only to a Director or Financial Admin (DEF-011). */
   invoiceUrl: string | null;
+  /** The entity's own Xero invoice, so the invoice page can open; null when there is none to open. */
+  invoiceId?: string | null;
 };
 export type RequestContact = { id: string; name: string | null; xeroUrl: string | null };
 export type HistoryItem = {

@@ -1,6 +1,7 @@
 import { Notice } from "../ui/Feedback";
 import { formatDate } from "../ui/format";
 import type { WorkItem } from "./contracts";
+import { InvoiceLink } from "../invoices/InvoiceLink";
 import { Bar, Records, Section, type Column } from "./OverviewParts";
 import type {
   Overview,
@@ -258,7 +259,16 @@ function Waiting({
               ? [
                   {
                     header: "Invoice",
-                    cell: (job: OverviewJob) => job.invoiceNumber ?? "Not recorded",
+                    cell: (job: OverviewJob) =>
+                      job.invoiceNumber ? (
+                        <InvoiceLink
+                          entityId={job.entityId}
+                          invoiceId={job.invoiceId}
+                          number={job.invoiceNumber}
+                        />
+                      ) : (
+                        "Not recorded"
+                      ),
                   },
                 ]
               : []),
