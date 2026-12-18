@@ -8,7 +8,7 @@ const ATTEMPT = "00000000-0000-4000-8000-000000000090";
 const NEW_ENTITY = "00000000-0000-4000-8000-000000000099";
 const authorization = {
   attemptId: ATTEMPT,
-  authorizationUrl: `https://login.xero.com/identity/connect/authorize?response_type=code&client_id=synthetic&redirect_uri=https%3A%2F%2Fapi.example.invalid%2Fapi%2Fv1%2Fxero%2Fcallback&scope=offline_access%20accounting.invoices.read%20accounting.attachments.read&state=${"a".repeat(43)}`,
+  authorizationUrl: `https://login.xero.com/identity/connect/authorize?response_type=code&client_id=synthetic&redirect_uri=https%3A%2F%2Fapi.example.invalid%2Fapi%2Fv1%2Fxero%2Fcallback&scope=offline_access%20accounting.invoices.read%20accounting.attachments.read%20accounting.contacts.read%20accounting.contacts%20accounting.invoices%20accounting.attachments&state=${"a".repeat(43)}`,
   expiresAt: "2030-01-01T00:00:00Z",
 };
 const connected = {

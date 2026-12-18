@@ -138,19 +138,41 @@ describe("UC5 generated-contract feature adapters", () => {
       code: "INVALID_RESPONSE",
     });
   });
-  it("GL-T08 accepts the documented quote workflow permissions in Xero authorisation", async () => {
+  it.each([
+    [
+      "GL-T08 quote workflow",
+      "offline_access accounting.invoices.read accounting.attachments.read accounting.contacts.read",
+    ],
+    [
+      "DEF-095 contact write",
+      "offline_access accounting.invoices.read accounting.attachments.read accounting.contacts.read accounting.contacts accounting.invoices accounting.attachments",
+    ],
+  ])("accepts %s permissions in Xero authorisation", async (_requirement, scope) => {
     const url = new URL("https://login.xero.com/identity/connect/authorize");
     url.searchParams.set("response_type", "code");
     url.searchParams.set("state", "a".repeat(43));
-    url.searchParams.set(
-      "scope",
-      "offline_access accounting.invoices.read accounting.attachments.read accounting.contacts.read",
-    );
+    url.searchParams.set("scope", scope);
     const body = {
       attemptId: entity,
       authorizationUrl: url.toString(),
       expiresAt: "2026-11-07T00:10:00Z",
     };
     await expect(setup(body).api.startConnection(entity)).resolves.toEqual(body);
+  });
+  it("FR-UC15-10 rejects an unexpected authorisation scope", async () => {
+    const url = new URL("https://login.xero.com/identity/connect/authorize");
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("state", "a".repeat(43));
+    url.searchParams.set(
+      "scope",
+      "offline_access accounting.invoices.read accounting.attachments.read unexpected.scope",
+    );
+    await expect(
+      setup({
+        attemptId: entity,
+        authorizationUrl: url.toString(),
+        expiresAt: "2026-11-07T00:10:00Z",
+      }).api.startConnection(entity),
+    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
 });
