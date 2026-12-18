@@ -581,3 +581,41 @@ test("DEF-021 displays the current progress stage on the request detail", async 
   expect(within(progress).getByText("Job").closest("li")).toHaveAttribute("aria-current", "step");
   expect(screen.getByText("Job to schedule")).toBeInTheDocument();
 });
+
+test("QV-01 offers View and Edit on a draft quote only with Quotes write access", async () => {
+  show({ ...detail, quotes: [{ ...linkedQuote, xeroStatus: "DRAFT" }] });
+  await loaded();
+  expect(screen.getByRole("button", { name: "View quote QU-0023" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Edit quote QU-0023" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Quote details" })).not.toBeInTheDocument();
+});
+
+test("QV-01 an accepted quote is view only", async () => {
+  show({ ...detail, quotes: [{ ...linkedQuote, xeroStatus: "ACCEPTED" }] });
+  await loaded();
+  expect(screen.getByRole("button", { name: "View quote QU-0023" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Edit in Xero.*quote/ })).not.toBeInTheDocument();
+});
+
+const preparation = {
+  entryId: "v1",
+  visitStartsAt: "2026-12-11T00:00:00Z",
+  lines: [{ description: "Captured on site", quantity: 1, unitAmount: null }],
+  version: 0,
+};
+
+test("QV-02 before a quote, visit details open on their own view and not on the request", async () => {
+  show({ ...detail, quotePreparations: [preparation] });
+  await loaded();
+  expect(screen.queryByText("Captured on site")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Edit quote details" }));
+  expect(await screen.findByText("Captured on site")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Back to SR-0001/ }));
+  expect(await screen.findByRole("button", { name: "Edit quote details" })).toBeInTheDocument();
+});
+
+test("QV-05 details of a quoted request are not edited from the request", async () => {
+  show({ ...detail, quotePreparations: [{ ...preparation, quoted: true }] });
+  await loaded();
+  expect(screen.queryByRole("button", { name: "Edit quote details" })).not.toBeInTheDocument();
+});

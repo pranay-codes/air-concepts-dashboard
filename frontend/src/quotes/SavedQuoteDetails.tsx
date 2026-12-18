@@ -18,6 +18,10 @@ export type QuotePreparation = {
   lines: QuoteLineDraft[];
   version: number;
   updatedAt?: string | null;
+  /** QV-05: a live quote exists, so these details are no longer edited. */
+  quoted?: boolean;
+  quoteItemId?: string | null;
+  quoteNumber?: string | null;
 };
 
 /** QP-03: what one visit recorded, with editing for people allowed to. Saving never writes to Xero. */

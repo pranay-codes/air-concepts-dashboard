@@ -236,6 +236,7 @@ export function JobsList({
   onOpenVworkJob,
   showSync = true,
   readOnly = false,
+  editTarget,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -249,6 +250,8 @@ export function JobsList({
   onOpenVworkJob?(vworkJobId: string): void;
   showSync?: boolean;
   readOnly?: boolean;
+  /** A quote record to open in its editor. */
+  editTarget?: string | null;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const ids = useId();
@@ -382,6 +385,7 @@ export function JobsList({
     return (
       <JobDetail
         readOnly={readOnly}
+        startEditing={editTarget === selected}
         key={`${scope}:${selected}`}
         api={api}
         entity={entity}

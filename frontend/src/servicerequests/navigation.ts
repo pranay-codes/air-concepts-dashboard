@@ -19,6 +19,7 @@ export type RequestBooking = {
 export type RequestNavigation = {
   openRequest(entityId: string, requestId: string): void;
   openQuote(entityId: string, itemId: string): void;
+  openSchedule?(entityId: string, entryId: string): void;
 };
 
 export const RequestNavigationContext = createContext<RequestNavigation | null>(null);

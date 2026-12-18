@@ -8,17 +8,29 @@ import { JobsList } from "./JobsList";
 
 const testApi = (handler: Parameters<typeof createTestApi>[0]) =>
   createTestApi((url, init) =>
-    url.pathname.endsWith("/service-requests/record-link")
+    url.pathname.endsWith("/quote-document")
       ? {
-          recordId: "00000000-0000-4000-8000-000000000010",
-          externalId: "quote",
-          type: "QUOTE",
-          requestId: "request",
-          reference: "SR-0001",
-          customerName: "Example customer",
-          canLink: false,
+          itemId: "00000000-0000-4000-8000-000000000010",
+          number: "Q-100",
+          status: "SENT",
+          revision: "2026-11-19T00:00:00Z",
+          editable: false,
+          addressesUnavailable: false,
+          lines: [],
+          appointments: [],
+          visits: [],
         }
-      : handler(url, init),
+      : url.pathname.endsWith("/service-requests/record-link")
+        ? {
+            recordId: "00000000-0000-4000-8000-000000000010",
+            externalId: "quote",
+            type: "QUOTE",
+            requestId: "request",
+            reference: "SR-0001",
+            customerName: "Example customer",
+            canLink: false,
+          }
+        : handler(url, init),
   );
 
 const financeOwner = { id: "00000000-0000-4000-8000-000000000020", displayName: "Finance Person" };

@@ -24,7 +24,10 @@ import { actionLabels, closeReasonLabels, daysText, flagLabels, statusLabels, wh
 import "./serviceRequests.css";
 
 export type RequestRecordHandlers = {
-  onOpenQuote(entityId: string, itemId: string): void;
+  /** edit opens the quote in its editor. */
+  onOpenQuote(entityId: string, itemId: string, edit?: boolean): void;
+  /** Quotes write access: offers Edit on a draft quote. */
+  canEditQuotes?: boolean;
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
   onOpenSchedule(entityId: string, entryId: string): void;
   onBookVisit(booking: RequestBooking): void;
@@ -45,6 +48,7 @@ export function ServiceRequestDetail({
   onOpenVworkJob,
   onOpenSchedule,
   onBookVisit,
+  canEditQuotes = false,
   readOnly = false,
 }: {
   api: DashboardApi;
@@ -61,6 +65,8 @@ export function ServiceRequestDetail({
   readOnly?: boolean;
 } & RequestRecordHandlers) {
   const [dialog, setDialog] = useState<"edit" | "link" | "close" | "delete" | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [preparingDirty, setPreparingDirty] = useState(false);
   const [jobQuote, setJobQuote] = useState<string | null>(null);
   const [jobDirty, setJobDirty] = useState(false);
   const changeJobDirty = useCallback(
@@ -156,6 +162,51 @@ export function ServiceRequestDetail({
           resource.refresh();
         }}
       />
+    );
+  }
+
+  // QV-02: the visit details are edited on their own view, only until a live quote exists (QV-05).
+  const preparations = (detail.quotePreparations ?? []).filter((visit) => !visit.quoted);
+  if (preparing) {
+    const leave = () => {
+      if (preparingDirty && !window.confirm("Discard unsaved quote details?")) return;
+      onDirty(false);
+      setPreparingDirty(false);
+      setPreparing(false);
+      resource.refresh();
+    };
+    return (
+      <section aria-labelledby="request-quote-details-heading">
+        <button type="button" className="text-button" onClick={leave}>
+          ← Back to {summary.reference}
+        </button>
+        <PageHeader
+          title="Quote details"
+          headingId="request-quote-details-heading"
+          context={`${summary.reference} · ${summary.customerName} · ${summary.siteAddress}`}
+        />
+        {preparations.map((visit) => (
+          <div key={visit.entryId} className="card request-section">
+            <h2>Visit on {dateLabel(localInput(visit.visitStartsAt).slice(0, 10))}</h2>
+            <SavedQuoteDetails
+              value={visit}
+              canEdit={!readOnly && !closed}
+              onSave={(version, lines) =>
+                api.serviceRequests!.saveQuotePreparation(summary.id, visit.entryId, {
+                  version,
+                  lines,
+                })
+              }
+              onSaved={resource.revalidate}
+              onDirty={(value) => {
+                setPreparingDirty(value);
+                onDirty(value);
+              }}
+              onAccessDenied={onAccessDenied}
+            />
+          </div>
+        ))}
+      </section>
     );
   }
 
@@ -407,29 +458,6 @@ export function ServiceRequestDetail({
         onCreateContact={createContact}
         onLinkMatch={linkMatch}
       />
-      {detail.quotePreparations?.length ? (
-        <section className="card request-section" aria-labelledby="request-quote-details-heading">
-          <h2 id="request-quote-details-heading">Quote details</h2>
-          {detail.quotePreparations.map((visit) => (
-            <div key={visit.entryId}>
-              <h3>Visit on {dateLabel(localInput(visit.visitStartsAt).slice(0, 10))}</h3>
-              <SavedQuoteDetails
-                value={visit}
-                canEdit={!readOnly && detail.summary.status !== "CLOSED"}
-                onSave={(version, lines) =>
-                  api.serviceRequests!.saveQuotePreparation(detail.summary.id, visit.entryId, {
-                    version,
-                    lines,
-                  })
-                }
-                onSaved={resource.revalidate}
-                onDirty={onDirty}
-                onAccessDenied={onAccessDenied}
-              />
-            </div>
-          ))}
-        </section>
-      ) : null}
       <RequestRecords
         detail={detail}
         timeline={timeline}
@@ -439,6 +467,10 @@ export function ServiceRequestDetail({
         onOpenVworkJob={onOpenVworkJob}
         onOpenSchedule={onOpenSchedule}
         onOpenRequest={onOpenRequest}
+        canEditQuotes={canEditQuotes}
+        {...(preparations.length && !readOnly && !closed
+          ? { onEditPreparation: () => setPreparing(true) }
+          : {})}
         // Creating a quote follows Quotes access, not request editing: the server sets canCreate.
         quoteAction={
           <DraftQuoteActions

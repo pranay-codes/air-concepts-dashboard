@@ -141,6 +141,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/work-items/{itemId}/quote-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a quote and its lines from Xero */
+        get: operations["getQuoteDocument"];
+        /** Change the lines and expiry date of a draft quote in Xero */
+        put: operations["saveQuoteDocument"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-templates": {
         parameters: {
             query?: never;
@@ -1981,6 +1999,10 @@ export interface components {
             version?: number;
             /** Format: date-time */
             updatedAt?: string;
+            quoted?: boolean;
+            /** Format: uuid */
+            quoteItemId?: string;
+            quoteNumber?: string;
         };
         ServiceRequestAppointment: {
             /** Format: uuid */
@@ -2290,6 +2312,83 @@ export interface components {
             role?: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
             active?: boolean;
             modules?: components["schemas"]["EffectiveModule"][];
+        };
+        LineSave: {
+            /** Format: uuid */
+            lineItemId?: string;
+            description: string;
+            quantity?: number;
+            unitAmount?: number;
+        };
+        QuoteDocumentSave: {
+            /** Format: uuid */
+            operationId: string;
+            revision: string;
+            /** Format: date */
+            expiryDate: string;
+            lines: components["schemas"]["LineSave"][];
+        };
+        Appointment: {
+            /** Format: uuid */
+            id?: string;
+            kind?: string;
+            status?: string;
+            /** Format: date-time */
+            startsAt?: string;
+        };
+        Line: {
+            /** Format: uuid */
+            lineItemId?: string;
+            description?: string;
+            quantity?: number;
+            unitAmount?: number;
+            lineAmount?: number;
+        };
+        LinkedInvoice: {
+            /** Format: uuid */
+            id?: string;
+            number?: string;
+            status?: string;
+        };
+        LinkedJob: {
+            vworkJobId?: string;
+            reference?: string;
+            status?: string;
+        };
+        LinkedRequest: {
+            /** Format: uuid */
+            id?: string;
+            reference?: string;
+        };
+        QuoteDocument: {
+            /** Format: uuid */
+            itemId?: string;
+            number?: string;
+            status?: string;
+            customerName?: string;
+            billingAddress?: string;
+            streetAddress?: string;
+            siteAddress?: string;
+            addressesUnavailable?: boolean;
+            /** Format: date */
+            date?: string;
+            /** Format: date */
+            expiryDate?: string;
+            assignedUser?: string;
+            request?: components["schemas"]["LinkedRequest"];
+            appointments?: components["schemas"]["Appointment"][];
+            job?: components["schemas"]["LinkedJob"];
+            invoice?: components["schemas"]["LinkedInvoice"];
+            currency?: string;
+            lineAmountTypes?: string;
+            lines?: components["schemas"]["Line"][];
+            subTotal?: number;
+            totalTax?: number;
+            total?: number;
+            revision?: string;
+            editable?: boolean;
+            blockedReason?: string;
+            visits?: components["schemas"]["QuotePreparation"][];
         };
         EntityVworkTemplateInput: {
             templateRef: string;
@@ -4182,6 +4281,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Matrix"];
+                };
+            };
+        };
+    };
+    getQuoteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteDocument"];
+                };
+            };
+        };
+    };
+    saveQuoteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteDocumentSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteDocument"];
                 };
             };
         };

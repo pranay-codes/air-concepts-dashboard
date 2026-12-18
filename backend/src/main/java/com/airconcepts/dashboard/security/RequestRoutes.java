@@ -68,6 +68,7 @@ final class RequestRoutes {
       POST /api/v1/entities/{entityId}/work-items/{itemId}/mark-accepted
       POST /api/v1/entities/{entityId}/work-items/{itemId}/operations/{operationId}/lookup
       POST /api/v1/entities/{entityId}/work-items/{itemId}/operations/{operationId}/retry
+      GET,PUT /api/v1/entities/{entityId}/work-items/{itemId}/quote-document
       POST /api/v1/entities/{entityId}/work-items/{itemId}/restore
       POST /api/v1/entities/{entityId}/work-items/{itemId}/vwork-job
       GET /api/v1/entities/{entityId}/work-items/{itemId}/vwork-templates

@@ -84,7 +84,7 @@ public class ServiceRequestController {
         detail.equipmentNote(), detail.preferredDate(), detail.contact(), detail.closeReason(), detail.closingNote(),
         detail.closedAt(), appointments, quotes ? detail.quotes() : List.of(), visibleJobs, detail.customerHistory(),
         detail.capabilities(), detail.contactFields(), quotes ? draftQuotes.state(user, detail.summary().id()) : null,
-        preparations.forRequest(user, detail.summary().id()));
+        preparations.forRequest(user, detail.summary().id()).stream().map(p -> p.forQuoteAccess(quotes)).toList());
   }
 
   private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }

@@ -16,19 +16,24 @@ export function RequestRecords({
   onOpenSchedule,
   onOpenRequest,
   quoteAction,
+  canEditQuotes = false,
+  onEditPreparation,
 }: {
   detail: RequestDetail;
   timeline: Timeline;
   busy: boolean;
   onUnlink(type: RecordType, recordId: string, label: string): void;
-  onOpenQuote(entityId: string, itemId: string): void;
+  onOpenQuote(entityId: string, itemId: string, edit?: boolean): void;
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
   onOpenSchedule(entityId: string, entryId: string): void;
   onOpenRequest(id: string): void;
   quoteAction?: ReactNode;
+  canEditQuotes?: boolean;
+  /** Present while visit details can still be edited, before a quote exists. */
+  onEditPreparation?(): void;
 }) {
   const entityId = detail.summary.entityId;
-  const removeButton = (type: RecordType, recordId: string, label: string) =>
+  const removeButton = (type: RecordType, recordId: string, label: string, text = "Remove") =>
     detail.capabilities.unlink ? (
       <button
         type="button"
@@ -37,7 +42,7 @@ export function RequestRecords({
         aria-label={`Remove ${label} from request`}
         onClick={() => onUnlink(type, recordId, label)}
       >
-        Remove
+        {text}
       </button>
     ) : null;
 
@@ -114,7 +119,6 @@ export function RequestRecords({
                   {!quote.removed && quote.expired ? (
                     <span className="badge warning">Expired</span>
                   ) : null}
-                  {removeButton("QUOTE", quote.id, `quote ${quote.quoteNumber}`)}
                 </div>
                 {!quote.removed && vworkJobIssueText(quote.vworkJobIssue) ? (
                   <p className="notice warning">{vworkJobIssueText(quote.vworkJobIssue)}</p>
@@ -130,20 +134,50 @@ export function RequestRecords({
                       quote.total ? formatMoney(quote.total, quote.currency) : null,
                       quote.expiryDate ? `Expires ${formatDate(quote.expiryDate)}` : null,
                       quote.followUpDate ? `Follow up ${formatDate(quote.followUpDate)}` : null,
-                      quote.owner ? quote.owner.name : "No quote owner",
+                      quote.owner ? `Assigned to ${quote.owner.name}` : "No quote owner",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
                 ) : null}
-                {quote.xeroUrl ? (
-                  <p>
+                <div className="request-record-actions">
+                  {quote.removed ? null : (
+                    <button
+                      type="button"
+                      aria-label={`View quote ${quote.quoteNumber}`}
+                      onClick={() => onOpenQuote(entityId, quote.id)}
+                    >
+                      View
+                    </button>
+                  )}
+                  {canEditQuotes &&
+                  !quote.removed &&
+                  !quote.archived &&
+                  quote.xeroStatus === "DRAFT" ? (
+                    <button
+                      type="button"
+                      aria-label={`Edit quote ${quote.quoteNumber}`}
+                      onClick={() => onOpenQuote(entityId, quote.id, true)}
+                    >
+                      Edit
+                    </button>
+                  ) : null}
+                  {quote.xeroUrl &&
+                  (quote.xeroStatus === "DRAFT" || quote.xeroStatus === "SENT") ? (
                     <a href={quote.xeroUrl} target="_blank" rel="noreferrer">
                       Edit in Xero
                       <span className="visually-hidden"> (quote {quote.quoteNumber}, new tab)</span>
                     </a>
-                  </p>
-                ) : null}
+                  ) : null}
+                  {detail.capabilities.unlink ? (
+                    <details className="record-menu">
+                      <summary aria-label={`More actions for quote ${quote.quoteNumber}`}>
+                        ⋯
+                      </summary>
+                      {removeButton("QUOTE", quote.id, `quote ${quote.quoteNumber}`, "Remove link")}
+                    </details>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
@@ -152,6 +186,13 @@ export function RequestRecords({
             No active quote shown. Removed quotes remain available in Xero.
           </p>
         )}
+        {onEditPreparation ? (
+          <div className="request-quote-create">
+            <button type="button" onClick={onEditPreparation}>
+              Edit quote details
+            </button>
+          </div>
+        ) : null}
         {quoteAction}
       </section>
 

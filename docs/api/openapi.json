@@ -522,6 +522,92 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/work-items/{itemId}/quote-document" : {
+      "get" : {
+        "tags" : [ "quote-document-controller" ],
+        "summary" : "Read a quote and its lines from Xero",
+        "operationId" : "getQuoteDocument",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuoteDocument"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "quote-document-controller" ],
+        "summary" : "Change the lines and expiry date of a draft quote in Xero",
+        "operationId" : "saveQuoteDocument",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuoteDocumentSave"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuoteDocument"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-templates" : {
       "get" : {
         "tags" : [ "vwork-templates-controller" ],
@@ -5731,6 +5817,16 @@
           "updatedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "quoted" : {
+            "type" : "boolean"
+          },
+          "quoteItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quoteNumber" : {
+            "type" : "string"
           }
         }
       },
@@ -6572,6 +6668,229 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/EffectiveModule"
+            }
+          }
+        }
+      },
+      "LineSave" : {
+        "type" : "object",
+        "properties" : {
+          "lineItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "quantity" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          },
+          "unitAmount" : {
+            "type" : "number",
+            "minimum" : 0
+          }
+        },
+        "required" : [ "description" ]
+      },
+      "QuoteDocumentSave" : {
+        "type" : "object",
+        "properties" : {
+          "operationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "revision" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "expiryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LineSave"
+            },
+            "maxItems" : 50,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "expiryDate", "lines", "operationId", "revision" ]
+      },
+      "Appointment" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Line" : {
+        "type" : "object",
+        "properties" : {
+          "lineItemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "number"
+          },
+          "unitAmount" : {
+            "type" : "number"
+          },
+          "lineAmount" : {
+            "type" : "number"
+          }
+        }
+      },
+      "LinkedInvoice" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LinkedJob" : {
+        "type" : "object",
+        "properties" : {
+          "vworkJobId" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LinkedRequest" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reference" : {
+            "type" : "string"
+          }
+        }
+      },
+      "QuoteDocument" : {
+        "type" : "object",
+        "properties" : {
+          "itemId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "billingAddress" : {
+            "type" : "string"
+          },
+          "streetAddress" : {
+            "type" : "string"
+          },
+          "siteAddress" : {
+            "type" : "string"
+          },
+          "addressesUnavailable" : {
+            "type" : "boolean"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "expiryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "assignedUser" : {
+            "type" : "string"
+          },
+          "request" : {
+            "$ref" : "#/components/schemas/LinkedRequest"
+          },
+          "appointments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Appointment"
+            }
+          },
+          "job" : {
+            "$ref" : "#/components/schemas/LinkedJob"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/LinkedInvoice"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "lineAmountTypes" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Line"
+            }
+          },
+          "subTotal" : {
+            "type" : "number"
+          },
+          "totalTax" : {
+            "type" : "number"
+          },
+          "total" : {
+            "type" : "number"
+          },
+          "revision" : {
+            "type" : "string"
+          },
+          "editable" : {
+            "type" : "boolean"
+          },
+          "blockedReason" : {
+            "type" : "string"
+          },
+          "visits" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuotePreparation"
             }
           }
         }

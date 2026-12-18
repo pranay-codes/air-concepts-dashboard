@@ -14,6 +14,7 @@ import type { WorkItemDetail } from "./contracts";
 import { attentionLabel, flagLabel, quoteStatusLabels, stageLabels } from "./stageText";
 import { vworkJobIssueText } from "./vworkJobIssue";
 import { RequestChip } from "../servicerequests/RequestChip";
+import { QuoteDocument } from "../quotes/QuoteDocument";
 import { QuoteRequestActions } from "../servicerequests/QuoteRequestActions";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import { businessToday } from "./myWorkModel";
@@ -36,6 +37,7 @@ export function JobDetail({
   focusFollowUp = false,
   onOpenVworkJob,
   readOnly = false,
+  startEditing = false,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -49,6 +51,8 @@ export function JobDetail({
   focusFollowUp?: boolean;
   onOpenVworkJob?(vworkJobId: string): void;
   readOnly?: boolean;
+  /** Open the quote editor on arrival. */
+  startEditing?: boolean;
 }) {
   const scope = `${profile.subject}:${profile.role}:${entity.id}:${itemId}`;
   const load = useCallback(
@@ -80,6 +84,7 @@ export function JobDetail({
       ) : null}
       {resource.data ? (
         <DetailContent
+          startEditing={startEditing}
           readOnly={readOnly}
           api={api}
           entity={entity}
@@ -115,6 +120,7 @@ function DetailContent({
   focusFollowUp,
   onOpenVworkJob,
   readOnly,
+  startEditing,
 }: {
   api: DashboardApi;
   entity: Entity;
@@ -130,6 +136,7 @@ function DetailContent({
   focusFollowUp: boolean;
   onOpenVworkJob?(vworkJobId: string): void;
   readOnly: boolean;
+  startEditing: boolean;
 }) {
   const [saved, setSaved] = useState<WorkItemDetail | null>(null);
   const current = saved && saved.summary.version >= value.summary.version ? saved : value;
@@ -144,6 +151,7 @@ function DetailContent({
   const [retryOperationId, setRetryOperationId] = useState<string | undefined>();
   const [jobFormDirty, setJobFormDirty] = useState(false);
   const [jobSubmitted, setJobSubmitted] = useState(false);
+  const [quoteDirty, setQuoteDirty] = useState(false);
   // A failed notes save is reported beside the form; every other failure is reported at the top.
   const [notesSaveFailed, setNotesSaveFailed] = useState(false);
   const action = useAction(`${entity.id}:${itemId}`);
@@ -158,11 +166,15 @@ function DetailContent({
     target?.focus();
   }, [focusFollowUp]);
   useEffect(() => {
-    onDirty(dirty || jobFormDirty);
+    onDirty(dirty || jobFormDirty || quoteDirty);
     return () => onDirty(false);
-  }, [dirty, jobFormDirty, onDirty]);
+  }, [dirty, jobFormDirty, quoteDirty, onDirty]);
   function back() {
-    if (dirty && !window.confirm("Discard unsaved changes before returning to jobs?")) return;
+    if (
+      (dirty || quoteDirty) &&
+      !window.confirm("Discard unsaved changes before returning to jobs?")
+    )
+      return;
     onDirty(false);
     onBack();
   }
@@ -518,6 +530,18 @@ function DetailContent({
 
       <div className="job-layout">
         <div className="job-main">
+          {current.summary.archived ? null : (
+            <QuoteDocument
+              api={api}
+              entityId={entity.id}
+              itemId={itemId}
+              subject={`${profile.subject}:${profile.role}`}
+              startEditing={startEditing && !readOnly}
+              onDirty={setQuoteDirty}
+              onSaved={onReload}
+              onAccessDenied={onAccessDenied}
+            />
+          )}
           <section className="card" aria-labelledby="job-notes-title">
             <h2 id="job-notes-title">Follow-up and notes</h2>
             {allowed.has("EDIT_NOTES") ? (
