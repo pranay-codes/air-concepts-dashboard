@@ -64,6 +64,21 @@ public class ServiceRequestQuoteRepository {
         """, op.operationId(), op.entityId(), op.requestId(), op.actorId(), op.tenantId(), op.contactId(), op.reference());
   }
 
+  /** DEF-097: the vWork template chosen with the quote; null leaves the visit's choice or the entity default. */
+  public void vworkTemplate(UUID operation, String templateRef) {
+    jdbc.update("update public.service_request_quote_operations set vwork_template_ref=? where operation_id=?",
+        templateRef, operation);
+  }
+
+  /** DEF-097: the template chosen on the request's latest quoting visit, to pre-fill the draft quote. */
+  public Optional<String> visitTemplate(UUID entity, UUID request) {
+    return jdbc.query("""
+        select vwork_template_ref from public.schedule_entries
+        where entity_id=? and service_request_id=? and vwork_template_ref is not null and status<>'CANCELLED'
+        order by updated_at desc,id limit 1
+        """, (r, n) -> r.getString(1), entity, request).stream().findFirst();
+  }
+
   public void preparationVisits(UUID operation, List<UUID> visits) {
     jdbc.update(connection -> {
       var statement = connection.prepareStatement(

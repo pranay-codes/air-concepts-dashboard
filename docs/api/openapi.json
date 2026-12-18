@@ -6026,6 +6026,15 @@
           },
           "salesTaxRate" : {
             "type" : "number"
+          },
+          "suggestedVworkTemplateRef" : {
+            "type" : "string"
+          },
+          "jobReadiness" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },
@@ -7483,6 +7492,12 @@
             },
             "maxItems" : 100,
             "minItems" : 0
+          },
+          "vworkTemplateRef" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0,
+            "pattern" : "[0-9]{1,32}"
           }
         },
         "required" : [ "expiryDate", "lines", "operationId" ]
@@ -10144,6 +10159,9 @@
             "items" : {
               "$ref" : "#/components/schemas/VworkAvailableTemplate"
             }
+          },
+          "preferredTemplate" : {
+            "type" : "string"
           }
         },
         "required" : [ "templates" ]

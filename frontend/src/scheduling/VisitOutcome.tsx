@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { ScheduleVworkTemplate, VisitAssessment } from "./contracts";
 import { outcomeLabels } from "../servicerequests/text";
+import { VworkTemplateSelect } from "./VworkTemplateSelect";
 import { QuoteLineEditor } from "../quotes/QuoteLineEditor";
 import { hasProblems } from "../quotes/lines";
 import "../servicerequests/serviceRequests.css";
@@ -82,46 +83,18 @@ export function VisitOutcome({
           />
         </div>
         {value.outcome === "QUOTE_NEEDED" ? (
-          <div className="request-field">
-            <label htmlFor={`${id}-job-type`}>vWork job type</label>
-            <select
-              id={`${id}-job-type`}
-              value={jobType ?? ""}
-              disabled={!templates?.length}
-              aria-describedby={`${id}-job-type-help`}
-              onChange={(event) =>
-                onChange({ ...value, vworkTemplateRef: event.target.value || undefined })
-              }
-            >
-              <option value="">Choose a job type</option>
-              {templates?.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                  {template.isDefault ? " (default)" : ""}
-                </option>
-              ))}
-            </select>
-            <p id={`${id}-job-type-help`} className="supporting">
-              When the quote is accepted, the vWork job is created from this template with these
-              findings and the appointment notes.
-            </p>
-            {templatesFailed ? (
-              <p>
-                Templates could not be loaded. You can complete the visit, but the job may need to
-                be created manually.{" "}
-                <button type="button" onClick={onRetryTemplates}>
-                  Try again
-                </button>
-              </p>
-            ) : templates === null || templates === undefined ? (
-              <p role="status">Loading vWork templates…</p>
-            ) : !templates.length ? (
-              <p>
-                No vWork templates are available. You can complete the visit, but the job may need
-                to be created manually. Ask a Director to check the vWork connection and templates.
-              </p>
-            ) : null}
-          </div>
+          <VworkTemplateSelect
+            value={jobType ?? ""}
+            templates={templates}
+            templatesFailed={templatesFailed}
+            help="When the quote is accepted, the vWork job is created from this template with these findings and the appointment notes."
+            failedText="Templates could not be loaded. You can complete the visit, but the job may need to be created manually."
+            emptyText="No vWork templates are available. You can complete the visit, but the job may need to be created manually. Ask a Director to check the vWork connection and templates."
+            onRetryTemplates={onRetryTemplates}
+            onChange={(templateId) =>
+              onChange({ ...value, vworkTemplateRef: templateId || undefined })
+            }
+          />
         ) : null}
         <label>
           <input

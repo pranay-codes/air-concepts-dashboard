@@ -1,7 +1,9 @@
-import { useId, useState, type FormEvent } from "react";
+import { useCallback, useId, useState, type FormEvent } from "react";
 import { ApiError, apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
+import { useResource } from "../api/useResource";
 import { Modal } from "../ui/Modal";
+import { VworkTemplateSelect } from "../scheduling/VworkTemplateSelect";
 import { QuoteLineEditor } from "../quotes/QuoteLineEditor";
 import {
   fromSaved,
@@ -22,6 +24,11 @@ const attemptProblems: Record<string, string> = {
   XERO_CONNECTION_UNAVAILABLE: "Xero was not connected.",
   FINANCIAL_ADMIN_NOT_CONFIGURED: "No Financial Admin is set for this organisation.",
   QUOTE_DETAILS_REQUIRE_REVIEW: "The customer or request details need checking.",
+};
+
+const readinessText: Record<"SITE_ADDRESS" | "PHONE", string> = {
+  SITE_ADDRESS: "a physical site address (not a PO Box)",
+  PHONE: "a phone or mobile number on the request (the Xero contact's phone is used if it has one)",
 };
 
 /** DEF-096: what happened to the last draft quote, and the way to create one. */
@@ -134,6 +141,29 @@ function DraftQuoteDialog({
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [templateRef, setTemplateRef] = useState(state.suggestedVworkTemplateRef ?? "");
+  const [templateAttempt, setTemplateAttempt] = useState(0);
+  const entityId = detail.summary.entityId;
+  const loadTemplates = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        return await api.scheduleVworkTemplates(entityId, signal);
+      } catch (failure) {
+        if (!signal.aborted && isAccessFailure(failure)) onAccessDenied();
+        throw failure;
+      }
+    },
+    [api, entityId, onAccessDenied],
+  );
+  const templateResource = useResource(
+    JSON.stringify(["draft-quote-templates", entityId, templateAttempt]),
+    loadTemplates,
+  );
+  const templates = templateResource.data ?? null;
+  const templatesFailed = templateResource.status === "error";
+  // A suggestion that is no longer an available template is not sent.
+  const chosenTemplate = templates?.some((t) => t.id === templateRef) ? templateRef : "";
+  const readiness = state.jobReadiness ?? [];
 
   const incomplete = lines.filter((line) => Object.values(lineProblems(line, true)).some(Boolean));
   const captured = preparations.reduce((count, visit) => count + visit.lines.length, 0);
@@ -160,6 +190,14 @@ function DraftQuoteDialog({
     if (busy) return;
     setSubmitted(true);
     if (incomplete.length || !expiryDate) return;
+    if (templates?.length && !chosenTemplate) {
+      setError("Choose a vWork job template before creating the quote.");
+      return;
+    }
+    if (templates === null && !templatesFailed) {
+      setError("Wait for the vWork templates to finish loading.");
+      return;
+    }
     if (state.confirmationRequired && !confirmed) {
       setError("Confirm that you checked Xero before creating another quote.");
       return;
@@ -177,6 +215,7 @@ function DraftQuoteDialog({
           unitAmount: Number(line.unitAmount),
         })),
         confirmNoQuoteInXero: state.confirmationRequired && confirmed,
+        ...(chosenTemplate ? { vworkTemplateRef: chosenTemplate } : {}),
         ...(lines.some((line) => line.visitId)
           ? {
               preparationEntryIds: [
@@ -245,6 +284,31 @@ function DraftQuoteDialog({
           visitLabel={visitLabel}
           onChange={(next) => edit(() => setLines(next))}
         />
+        <h3>vWork job</h3>
+        <VworkTemplateSelect
+          label="vWork job template"
+          value={chosenTemplate}
+          templates={templates}
+          templatesFailed={templatesFailed}
+          disabled={busy}
+          invalid={submitted && !!templates?.length && !chosenTemplate}
+          help="When the quote is accepted, the vWork job is created from this template with the request details and any visit findings. It is kept in the dashboard and is not added to the Xero quote."
+          failedText="Templates could not be loaded. You can still create the quote, but the job may need to be created manually."
+          emptyText="No vWork templates are available. You can still create the quote, but the job may need to be created manually. Ask a Director to check the vWork connection and templates."
+          onRetryTemplates={() => setTemplateAttempt((attempt) => attempt + 1)}
+          onChange={(value) =>
+            edit(() => {
+              setTemplateRef(value);
+            })
+          }
+        />
+        {readiness.length ? (
+          <p className="notice warning">
+            The vWork job cannot be created automatically until the request has{" "}
+            {readiness.map((item) => readinessText[item]).join(" and ")}. Edit the request to add
+            it; you can still create the quote.
+          </p>
+        ) : null}
         <div className="request-field quote-expiry">
           <label htmlFor={`${ids}-expiry`}>Expiry date</label>
           <input

@@ -21,7 +21,7 @@ export function CreateJobForm(props: Props) {
 
 function TemplatePicker(props: Props) {
   const { api, entity, itemId, onAccessDenied, onCancel } = props;
-  const [selected, setSelected] = useState("");
+  const [picked, setSelected] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -38,6 +38,11 @@ function TemplatePicker(props: Props) {
     `job-templates:${props.profile.subject}:${entity.id}:${itemId}`,
     load,
   );
+  // DEF-097: the template already chosen for this quote is preselected; the person can change it.
+  const preferred = resource.data?.templates.some((t) => t.id === resource.data?.preferredTemplate)
+    ? (resource.data?.preferredTemplate ?? "")
+    : "";
+  const selected = picked ?? preferred;
   if (confirmed)
     return (
       <>

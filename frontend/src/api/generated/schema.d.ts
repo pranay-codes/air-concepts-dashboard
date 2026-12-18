@@ -2073,6 +2073,8 @@ export interface components {
             /** Format: date */
             defaultExpiryDate?: string;
             salesTaxRate?: number;
+            suggestedVworkTemplateRef?: string;
+            jobReadiness?: string[];
         };
         ServiceRequestHistoryItem: {
             /** Format: uuid */
@@ -2609,6 +2611,7 @@ export interface components {
             lines: components["schemas"]["ServiceRequestDraftQuoteLine"][];
             confirmNoQuoteInXero?: boolean;
             preparationEntryIds?: string[];
+            vworkTemplateRef?: string;
         };
         ServiceRequestDraftQuoteLine: {
             description: string;
@@ -3583,6 +3586,7 @@ export interface components {
         };
         VworkJobTemplates: {
             templates: components["schemas"]["VworkAvailableTemplate"][];
+            preferredTemplate?: string;
         };
         CreateJobDraft: {
             /** Format: uuid */

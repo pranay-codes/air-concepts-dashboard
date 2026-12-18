@@ -70,11 +70,11 @@ public class AutomaticVworkJob implements AfterSync {
     log.warn("Automatic vWork job blocked for work item {}: {}", candidate.itemId(), issue);
   }
 
-  /** Accepted quotes on a service request with no job and no job operation yet, oldest first. */
+  /** Accepted quotes on a service request with no job and no job operation yet, oldest first. DEF-097: a template chosen on the hand-made draft quote wins over the visit's. */
   List<Candidate> candidates(UUID entity) {
     return jdbc.query("""
         select w.id,w.version,sr.reference,sr.contact_name,sr.contact_phone,sr.contact_mobile,sr.site_address,sr.issue_description,
-          visit.vwork_template_ref,coalesce(visit.findings,'') findings,coalesce(visit.notes,'') visit_notes
+          coalesce(quote_choice.vwork_template_ref,visit.vwork_template_ref) vwork_template_ref,coalesce(visit.findings,'') findings,coalesce(visit.notes,'') visit_notes
         from public.work_items w
         join public.service_requests sr on sr.id=w.service_request_id and sr.entity_id=w.entity_id
         left join lateral (
@@ -82,6 +82,11 @@ public class AutomaticVworkJob implements AfterSync {
           where s.entity_id=w.entity_id and s.quote_item_id=w.id and s.status='QUOTED'
           order by (s.vwork_template_ref is null),s.updated_at desc,s.id limit 1
         ) visit on true
+        left join lateral (
+          select o.vwork_template_ref from public.service_request_quote_operations o
+          where o.entity_id=w.entity_id and o.external_id=w.xero_quote_id and o.vwork_template_ref is not null
+          order by o.updated_at desc limit 1
+        ) quote_choice on true
         where w.entity_id=? and w.stage='TO_SCHEDULE' and w.vwork_job_id is null and w.xero_quote_status='ACCEPTED'
           and not exists(select 1 from public.external_operations op where op.entity_id=w.entity_id and op.work_item_id=w.id
             and op.kind='VWORK_CREATE_JOB')
