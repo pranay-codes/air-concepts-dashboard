@@ -273,14 +273,12 @@ export function ServiceRequestForm({
       return;
     }
     if (!contactId) {
-      // A new customer: the billing address typed below is the one to copy.
-      if (billingText.length < 5 || billingProblem) {
-        setBillingError("Enter the billing address first.");
-      } else if (!validSiteAddress(billingText)) {
-        setBillingError(noBilling);
+      // A new customer: the site address typed above is the one to copy into billing.
+      if (draft.siteAddress.trim().length < 5) {
+        setBillingError("Enter the site address first.");
       } else {
         setSameAsBilling(true);
-        change({ siteAddress: billingText });
+        setBillingAddress(draft.siteAddress);
       }
       return;
     }
@@ -565,8 +563,13 @@ export function ServiceRequestForm({
                       rows={2}
                       maxLength={2000}
                       value={draft.siteAddress}
-                      readOnly={sameAsBilling}
-                      onChange={(event) => change({ siteAddress: event.target.value })}
+                      readOnly={sameAsBilling && !!draft.xeroContactId}
+                      onChange={(event) => {
+                        change({ siteAddress: event.target.value });
+                        // A new customer's billing address follows the site address while the box is ticked.
+                        if (sameAsBilling && !draft.xeroContactId)
+                          setBillingAddress(event.target.value);
+                      }}
                     />
                   )}
                 </Field>
@@ -587,10 +590,10 @@ export function ServiceRequestForm({
                         rows={2}
                         maxLength={2000}
                         value={billingAddress}
+                        readOnly={sameAsBilling}
                         onChange={(event) => {
                           setBillingAddress(event.target.value);
                           setBillingError("");
-                          if (sameAsBilling) change({ siteAddress: event.target.value });
                         }}
                       />
                     )}
