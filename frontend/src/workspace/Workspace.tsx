@@ -422,7 +422,6 @@ function WorkspaceContent({
     }
   }
   const requestQuickAction =
-    (currentRoute !== "requests" || Boolean(pending?.id)) &&
     !unavailable &&
     api.serviceRequests &&
     entities.length > 0 &&
@@ -582,9 +581,8 @@ function WorkspaceContent({
             {connection.data ? (
               <details
                 className="connection-details"
-                open={!mobile}
                 onKeyDown={(event) => {
-                  if (mobile && event.key === "Escape") {
+                  if (event.key === "Escape") {
                     event.currentTarget.open = false;
                     event.currentTarget.querySelector("summary")?.focus();
                   }
@@ -603,7 +601,9 @@ function WorkspaceContent({
                     }`}
                   >
                     {connection.data.status === "CONNECTED"
-                      ? "Connected to Xero"
+                      ? connection.data.errorCode
+                        ? "Xero needs attention"
+                        : "Connected to Xero"
                       : connection.data.status === "NEEDS_RECONNECTION"
                         ? "Needs reconnection"
                         : "Not connected"}
@@ -621,13 +621,12 @@ function WorkspaceContent({
             ) : null}
           </div>
           {canSync && <SyncWorkflowsControl sync={sync} />}
-          {!mobile && requestQuickAction}
+          {requestQuickAction}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>
             <InvoiceNavigationContext.Provider value={invoiceNavigation}>
               <main id="workspace-main" className="workspace-main" tabIndex={-1}>
-                {mobile && requestQuickAction}
                 <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
                 {accessError ? (
                   <Failure
@@ -647,6 +646,7 @@ function WorkspaceContent({
                       key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}:${requestLaunch}`}
                       api={api}
                       profile={profile}
+                      globalCreateAction
                       initialCreate={startRequest}
                       onCreateShown={() => setStartRequest(false)}
                       entity={selected ?? null}

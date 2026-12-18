@@ -823,34 +823,57 @@ label {
 .connection-info p {
   margin: 0;
 }
-.connection-details {
-  display: contents;
+.connection-details,
+.sync-details {
+  position: relative;
 }
-.connection-details summary {
-  display: block;
-}
-.connection-details-panel {
-  display: contents;
-}
-
-.sync-workflows {
+.connection-details summary,
+.sync-details summary {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-1);
-  margin-left: auto;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
 }
-.mobile-sync {
-  display: none;
+.connection-details summary::after {
+  content: " \25be";
+  color: var(--secondary);
 }
+.connection-details-panel,
+.sync-details-panel {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  width: min(18rem, calc(100vw - 2rem));
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--boundary);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 12px #0003;
+}
+.sync-workflows,
 .desktop-sync {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-2);
 }
 .sync-workflows p {
   margin: 0;
+}
+.desktop-sync > .sync-time {
+  display: none;
+}
+.sync-details summary {
+  color: var(--accent);
+  font-size: var(--font-small);
+}
+.sync-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.mobile-sync {
+  display: none;
 }
 .sync-spinner {
   display: inline-block;
@@ -1027,49 +1050,25 @@ label {
     min-height: 44px;
     text-overflow: ellipsis;
   }
+  .context-bar > .new-request-button {
+    grid-column: 2;
+    grid-row: 1;
+  }
   .connection-info {
-    grid-column: 1 / -1;
+    grid-column: 1;
+    grid-row: 2;
     justify-content: flex-start;
-    gap: var(--space-1) var(--space-2);
     font-size: var(--font-small);
   }
-  .connection-info p {
-    overflow-wrap: anywhere;
-  }
-  .connection-details {
-    display: block;
-    position: relative;
-    max-width: 100%;
-  }
-  .connection-details summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    min-height: 44px;
-    cursor: pointer;
-  }
-  .connection-details summary::after {
-    content: "  Details";
-    color: var(--secondary);
-  }
   .connection-details-panel {
-    display: block;
-    position: absolute;
-    z-index: 6;
     left: 0;
-    width: min(18rem, calc(100vw - 2rem));
-    padding: var(--space-3);
-    background: var(--surface);
-    border: 1px solid var(--boundary);
-    box-shadow: 0 4px 12px #0003;
-  }
-  .connection-details-panel p + p {
-    margin-top: var(--space-1);
+    right: auto;
   }
   .sync-workflows {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
     margin: 0;
+    justify-content: flex-end;
   }
   .desktop-sync {
     display: none;
@@ -1086,7 +1085,7 @@ label {
     min-width: 64px;
     padding: 0 var(--space-2);
     border: 1px solid var(--boundary);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     cursor: pointer;
   }
   .mobile-sync-panel {

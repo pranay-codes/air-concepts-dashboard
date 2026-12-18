@@ -40,11 +40,6 @@ export function EntitySelector({
           </option>
         ))}
       </select>
-      {current ? (
-        <p className="entity-current">
-          <strong>{current.displayName}</strong>
-        </p>
-      ) : null}
     </div>
   );
 }
