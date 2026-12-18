@@ -76,6 +76,7 @@ export function ServiceRequestForm({
   entityId,
   existing,
   onClose,
+  returnFocusTo,
   onSaved,
   onDirty,
   onAccessDenied,
@@ -88,6 +89,7 @@ export function ServiceRequestForm({
   entityId: string;
   existing?: RequestDetail;
   onClose(): void;
+  returnFocusTo?(): HTMLElement | null;
   /** `note` says what happened to the customer's Xero contact, when the request was created. */
   onSaved(saved: RequestDetail, note?: string): void;
   onDirty(value: boolean): void;
@@ -440,6 +442,7 @@ export function ServiceRequestForm({
       title={existing ? `Edit ${existing.summary.reference}` : "New service request"}
       className="schedule-modal request-drawer"
       onClose={close}
+      returnFocusTo={returnFocusTo}
     >
       <section className="schedule-editor" aria-label="Request fields">
         <button

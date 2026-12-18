@@ -1,3 +1,4 @@
+import { NewRequestButton } from "../servicerequests/NewRequestButton";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -219,6 +220,8 @@ function WorkspaceContent({
     return () => observer.disconnect();
   }, [mobile]);
   const [dirty, setDirty] = useState(false);
+  const [startRequest, setStartRequest] = useState(false);
+  const [requestLaunch, setRequestLaunch] = useState(0);
 
   const [booking, setBooking] = useState<RequestBooking | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
@@ -580,6 +583,24 @@ function WorkspaceContent({
             ) : null}
           </div>
           {canSync && <SyncWorkflowsControl sync={sync} />}
+          {(currentRoute !== "requests" || Boolean(pending?.id)) &&
+          !unavailable &&
+          api.serviceRequests &&
+          entities.length > 0 &&
+          profile.role !== "STANDARD_USER" &&
+          modules.some((module) => module.id === "requests" && module.level === "READ_WRITE") ? (
+            <NewRequestButton
+              onClick={() => {
+                if (dirty && !window.confirm("Discard unsaved changes before leaving this page?"))
+                  return;
+                setDirty(false);
+                setMore(false);
+                setStartRequest(true);
+                setRequestLaunch((value) => value + 1);
+                go({ route: "requests", entityId: activeChoice ?? undefined });
+              }}
+            />
+          ) : null}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>
@@ -596,9 +617,11 @@ function WorkspaceContent({
                     readOnly={
                       modules.find((module) => module.id === "requests")?.level !== "READ_WRITE"
                     }
-                    key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}`}
+                    key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}:${requestLaunch}`}
                     api={api}
                     profile={profile}
+                    initialCreate={startRequest}
+                    onCreateShown={() => setStartRequest(false)}
                     entity={selected ?? null}
                     entities={entities}
                     target={pending?.route === "requests" ? pending.id : null}

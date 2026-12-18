@@ -100,7 +100,7 @@ test("SR-FR-01 creates a request with a client ID, so a retry cannot duplicate i
   const { api, serviceRequests } = fakeApi();
   serviceRequests.save.mockRejectedValueOnce(new Error("offline"));
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   await screen.findByRole("alert");
@@ -148,7 +148,7 @@ test("QUOTE-UER-01 creates a request for the selected quote and retries linking 
 test("SR-FR-01 does not send a request with required fields missing", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   expect(await screen.findByText("Enter the customer name.")).toBeInTheDocument();
   expect(screen.getByLabelText("Customer name")).toHaveAttribute("aria-invalid", "true");
@@ -158,7 +158,7 @@ test("SR-FR-01 does not send a request with required fields missing", async () =
 test("SR-FR-01 sends the contact name, email, phone and mobile separately", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fill("Contact name (optional)", "Jo");
   fill("Email", "jo@example.invalid");
@@ -179,7 +179,7 @@ test("SR-FR-01 sends the contact name, email, phone and mobile separately", asyn
 test("SR-FR-01 needs an email, phone or mobile, and a usable email", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fill("Mobile", "");
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
@@ -226,7 +226,7 @@ test("SR-FR-11 warns about a likely duplicate without blocking the save", async 
     ]),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   expect(await screen.findByText(/SR-0009/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
@@ -237,7 +237,7 @@ test("closing the form with typed details asks first", async () => {
   const { api } = fakeApi();
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fill("Customer name", "Kiwi Cafe");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(confirm).toHaveBeenCalled();
@@ -250,7 +250,7 @@ test("SR-FR-01 a Standard User is not offered request creation", async () => {
   const { api } = fakeApi();
   show(api, standard);
   await screen.findByRole("button", { name: "Open SR-0001" });
-  expect(screen.queryByRole("button", { name: "New request" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
 });
 
 test("a failed load offers a retry", async () => {
@@ -279,7 +279,7 @@ test("SR-FR-02 choosing a Xero contact fills editable customer and site fields",
     }),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   const search = screen.getByRole("combobox", { name: "Search Xero contacts (optional)" });
   fireEvent.focus(search);
   fireEvent.change(search, { target: { value: "Kiwi" } });
@@ -312,7 +312,7 @@ test("DEF-085 the site address can be copied from the contact's billing address"
     }),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   const same = () => screen.getByLabelText("Site address is the same as billing address");
   expect(same()).toBeEnabled();
   const search = screen.getByRole("combobox", { name: "Search Xero contacts (optional)" });
@@ -332,7 +332,7 @@ test("DEF-085 the site address can be copied from the contact's billing address"
 test("SR-BILL-01 the same-as-billing box is always available and copies the typed site address into billing", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   const same = () => screen.getByLabelText("Site address is the same as billing address");
   expect(same()).toBeEnabled();
   expect(screen.queryByText(/Link a Xero contact to copy/)).not.toBeInTheDocument();
@@ -356,7 +356,7 @@ test("SR-BILL-01 the same-as-billing box is always available and copies the type
 test("SR-BILL-02 a billing address that cannot be used blocks the request", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fill("Billing address (optional)", "x");
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
@@ -384,7 +384,7 @@ test("SR-CONTACT-01 existing Xero contacts are offered while creating, and the c
     resolveScheduleContact: vi.fn().mockResolvedValue(kiwiDetails),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   const dialog = await screen.findByRole("dialog", { name: "Xero already has this customer" });
@@ -405,7 +405,7 @@ test("SR-CONTACT-01 a new contact can be created when none has the same name", a
     searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c2", name: "Kiwi Cafe Albany" }]),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   fireEvent.click(await screen.findByRole("button", { name: "Create a new contact" }));
@@ -419,7 +419,7 @@ test("SR-CONTACT-01 an exact-name contact cannot be created again, and cancellin
     searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "kiwi cafe" }]),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   const dialog = await screen.findByRole("dialog", { name: "Xero already has this customer" });
@@ -434,7 +434,7 @@ test("SR-CONTACT-01 a failed contact check does not block the request", async ()
   const { api, raw, serviceRequests } = fakeApi();
   Object.assign(raw, { searchScheduleContacts: vi.fn().mockRejectedValue(new Error("offline")) });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
@@ -447,7 +447,7 @@ test("SR-CONTACT-01 an error while linking stays in the popup", async () => {
     resolveScheduleContact: vi.fn().mockRejectedValue(new Error("Xero is unavailable")),
   });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   fillRequired();
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   fireEvent.click(await screen.findByRole("button", { name: "Use Kiwi Cafe Ltd" }));
@@ -463,7 +463,7 @@ const page = (items: (typeof summary)[], more = false) => ({
 });
 
 const openForm = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
   return screen.getByRole("dialog");
 };
 
@@ -740,4 +740,20 @@ test("DEF-010 a Standard User is not offered delete in the list", async () => {
   show(api, standard);
   await screen.findByRole("button", { name: "Open SR-0001" });
   expect(screen.queryByRole("button", { name: "Delete SR-0001" })).not.toBeInTheDocument();
+});
+
+test("SR-ACTION-01 offers one creation action in the empty state", async () => {
+  const { api } = fakeApi({
+    list: vi.fn().mockResolvedValue({
+      items: [],
+      page: 1,
+      more: false,
+      counts: { open: 0, needsMe: 0, unassigned: 0, overdue: 0 },
+    }),
+  });
+  show(api);
+  expect(await screen.findByText("No open requests.")).toBeInTheDocument();
+  const action = screen.getByRole("button", { name: "New Request" });
+  fireEvent.click(action);
+  expect(await screen.findByRole("dialog", { name: "New service request" })).toBeInTheDocument();
 });

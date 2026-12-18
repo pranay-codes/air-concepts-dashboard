@@ -123,3 +123,26 @@ it("DEF-019 does not fetch a linked record for an unavailable organisation", asy
   ).toBeInTheDocument();
   expect(fetcher.mock.calls.some(([url]) => String(url).includes("/vwork-jobs/8001"))).toBe(false);
 });
+
+it("SR-ACTION-02 opens the existing creation form for the selected entity", async () => {
+  window.history.replaceState(null, "", "/invoices");
+  localStorage.clear();
+  const { api } = testApi(() => new Promise(() => {}));
+  render(shell(api));
+  fireEvent.change(await screen.findByLabelText("Entity"), { target: { value: ENTITY_B } });
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
+  const dialog = await screen.findByRole("dialog", { name: "New service request" });
+  expect(within(dialog).getByLabelText("Entity")).toHaveValue(ENTITY_B);
+});
+
+it("SR-ACTION-02 hides the global action for read-only request access", async () => {
+  window.history.replaceState(null, "", "/invoices");
+  const { api } = testApi(() => new Promise(() => {}));
+  vi.mocked(api.effectiveModules).mockResolvedValue([
+    { id: "invoices", label: "Invoices", group: "Test", level: "READ_ONLY" },
+    { id: "requests", label: "Requests", group: "Test", level: "READ_ONLY" },
+  ]);
+  render(shell(api));
+  await screen.findByRole("navigation", { name: "Main navigation" });
+  expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
+});
