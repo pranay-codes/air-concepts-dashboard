@@ -559,6 +559,67 @@ test("QUOTE-UER-04 a removed quote can be unlinked from request history", async 
   ).toBeInTheDocument();
 });
 
+test("SR-FR-09 lists the quote actions in one row without an overflow menu", async () => {
+  show({ ...detail, quotes: [{ ...linkedQuote, xeroStatus: "DRAFT" }] });
+  await loaded();
+  const remove = screen.getByRole("button", { name: "Remove quote QU-0023 from request" });
+  expect(remove).toHaveTextContent("Remove Quote");
+  expect(remove).toHaveClass("text-button", "destructive");
+  expect(remove.parentElement).toContainElement(
+    screen.getByRole("button", { name: "View quote QU-0023" }),
+  );
+  expect(remove.parentElement).toContainElement(
+    screen.getByRole("link", { name: /Edit in Xero.*quote QU-0023/ }),
+  );
+  expect(screen.queryByText("⋯")).not.toBeInTheDocument();
+});
+
+test("SR-FR-09 offers no quote removal without the permission", async () => {
+  show({
+    ...detail,
+    quotes: [linkedQuote],
+    capabilities: { ...detail.capabilities, unlink: false },
+  });
+  await loaded();
+  expect(screen.queryByRole("button", { name: /Remove quote/ })).not.toBeInTheDocument();
+});
+
+test("SR-FR-09 confirms before removing a quote, then refreshes the request", async () => {
+  const { serviceRequests } = show({ ...detail, quotes: [linkedQuote] });
+  await loaded();
+  const remove = screen.getByRole("button", { name: "Remove quote QU-0023 from request" });
+
+  fireEvent.click(remove);
+  const dialog = screen.getByRole("dialog", { name: "Remove quote QU-0023" });
+  expect(dialog).toHaveAccessibleDescription(/removes the link.*SR-0001.*not deleted in Xero/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(serviceRequests.unlink).not.toHaveBeenCalled();
+
+  const reads = vi.mocked(serviceRequests.get).mock.calls.length;
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Quote" }));
+  expect(await screen.findByText("Removed quote QU-0023 from the request.")).toBeInTheDocument();
+  expect(serviceRequests.unlink).toHaveBeenCalledWith("r1", 3, "QUOTE", "q1");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(vi.mocked(serviceRequests.get).mock.calls.length).toBeGreaterThan(reads),
+  );
+});
+
+test("SR-FR-09 keeps the dialog open and explains a failed quote removal", async () => {
+  show(
+    { ...detail, quotes: [linkedQuote] },
+    { unlink: vi.fn().mockRejectedValue(new ApiError(409, "SERVICE_REQUEST_CHANGED")) },
+  );
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Remove quote QU-0023 from request" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove Quote" }));
+  expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Remove Quote" })).toBeEnabled();
+});
+
 test("DEF-011 the invoice on a request links to Xero when the server gives a link", async () => {
   show({ ...detail, jobs: [invoicedJob] });
   await loaded();

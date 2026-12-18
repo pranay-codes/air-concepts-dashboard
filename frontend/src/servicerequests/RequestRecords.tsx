@@ -33,11 +33,17 @@ export function RequestRecords({
   onEditPreparation?(): void;
 }) {
   const entityId = detail.summary.entityId;
-  const removeButton = (type: RecordType, recordId: string, label: string, text = "Remove") =>
+  const removeButton = (
+    type: RecordType,
+    recordId: string,
+    label: string,
+    text = "Remove",
+    className = "text-button",
+  ) =>
     detail.capabilities.unlink ? (
       <button
         type="button"
-        className="text-button"
+        className={className}
         disabled={busy}
         aria-label={`Remove ${label} from request`}
         onClick={() => onUnlink(type, recordId, label)}
@@ -144,6 +150,7 @@ export function RequestRecords({
                   {quote.removed ? null : (
                     <button
                       type="button"
+                      className="text-button"
                       aria-label={`View quote ${quote.quoteNumber}`}
                       onClick={() => onOpenQuote(entityId, quote.id)}
                     >
@@ -156,6 +163,7 @@ export function RequestRecords({
                   quote.xeroStatus === "DRAFT" ? (
                     <button
                       type="button"
+                      className="text-button"
                       aria-label={`Edit quote ${quote.quoteNumber}`}
                       onClick={() => onOpenQuote(entityId, quote.id, true)}
                     >
@@ -169,14 +177,13 @@ export function RequestRecords({
                       <span className="visually-hidden"> (quote {quote.quoteNumber}, new tab)</span>
                     </a>
                   ) : null}
-                  {detail.capabilities.unlink ? (
-                    <details className="record-menu">
-                      <summary aria-label={`More actions for quote ${quote.quoteNumber}`}>
-                        ⋯
-                      </summary>
-                      {removeButton("QUOTE", quote.id, `quote ${quote.quoteNumber}`, "Remove link")}
-                    </details>
-                  ) : null}
+                  {removeButton(
+                    "QUOTE",
+                    quote.id,
+                    `quote ${quote.quoteNumber}`,
+                    "Remove Quote",
+                    "text-button destructive",
+                  )}
                 </div>
               </li>
             ))}
