@@ -317,11 +317,14 @@
   gap: var(--space-2) var(--space-4);
   margin-top: var(--space-2);
 }
-.record-menu summary {
-  cursor: pointer;
-  min-width: 2.75rem;
+.request-record-actions > a,
+.request-record-actions > .text-button {
+  display: inline-flex;
+  align-items: center;
   min-height: 2.75rem;
-  display: grid;
-  place-items: center;
-  list-style: none;
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+}
+.request-record-actions > .text-button.destructive {
+  color: var(--error);
 }

@@ -13,7 +13,7 @@ import type { ContactResult, RecordType } from "./contracts";
 import type { RequestBooking } from "./navigation";
 import { AssigneePicker } from "./AssigneePicker";
 import { DeleteRequestDialog } from "./DeleteRequestDialog";
-import { CloseRequestDialog, LinkRecordDialog } from "./RecordDialogs";
+import { CloseRequestDialog, LinkRecordDialog, RemoveQuoteDialog } from "./RecordDialogs";
 import { RequestDetails } from "./RequestDetails";
 import { DraftQuoteActions } from "./DraftQuote";
 import { SavedQuoteDetails } from "../quotes/SavedQuoteDetails";
@@ -80,6 +80,7 @@ export function ServiceRequestDetail({
   const [error, setError] = useState("");
   const [message, setMessage] = useState(notice ?? "");
   const [matches, setMatches] = useState<ContactResult["matches"] | null>(null);
+  const [removingQuote, setRemovingQuote] = useState<{ id: string; label: string } | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -245,6 +246,12 @@ export function ServiceRequestDetail({
     });
 
   const unlink = (type: RecordType, recordId: string, label: string) => {
+    if (type === "QUOTE") {
+      setMessage("");
+      setError("");
+      setRemovingQuote({ id: recordId, label });
+      return;
+    }
     if (!window.confirm(`Remove ${label} from ${summary.reference}? The record itself is kept.`))
       return;
     void run(async () => {
@@ -507,6 +514,20 @@ export function ServiceRequestDetail({
           appointmentsOnly={!capabilities.link}
           onClose={() => setDialog(null)}
           onLinked={() => done("Record linked.")}
+          onAccessDenied={onAccessDenied}
+        />
+      ) : null}
+      {!readOnly && removingQuote ? (
+        <RemoveQuoteDialog
+          api={api}
+          request={detail}
+          quote={removingQuote}
+          onClose={() => setRemovingQuote(null)}
+          onRemoved={() => {
+            setRemovingQuote(null);
+            done(`Removed ${removingQuote.label} from the request.`);
+          }}
+          onFailed={resource.revalidate}
           onAccessDenied={onAccessDenied}
         />
       ) : null}

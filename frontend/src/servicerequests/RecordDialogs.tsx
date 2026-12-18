@@ -183,6 +183,73 @@ export function LinkRecordDialog({
   );
 }
 
+/** Confirms taking a quote off a request. Only the link goes: the quote stays in Xero. */
+export function RemoveQuoteDialog({
+  api,
+  request,
+  quote,
+  onClose,
+  onRemoved,
+  onFailed,
+  onAccessDenied,
+}: {
+  api: DashboardApi;
+  request: RequestDetail;
+  quote: { id: string; label: string };
+  onClose(): void;
+  onRemoved(): void;
+  onFailed(): void;
+  onAccessDenied(): void;
+}) {
+  const ids = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { id, reference, version } = request.summary;
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.serviceRequests!.unlink(id, version, "QUOTE", quote.id);
+      onRemoved();
+    } catch (failure) {
+      if (isAccessFailure(failure)) onAccessDenied();
+      setError(apiMessage(failure));
+      setBusy(false);
+      // The request may have changed, so a retry needs its latest version.
+      onFailed();
+    }
+  }
+
+  return (
+    <Modal
+      title={`Remove ${quote.label}`}
+      className="request-modal"
+      describedBy={`${ids}-effect`}
+      onClose={() => !busy && onClose()}
+    >
+      <p id={`${ids}-effect`}>
+        This removes the link between {quote.label} and service request {reference}. The quote is
+        not deleted in Xero.
+      </p>
+      {error ? (
+        <p role="alert" className="request-field-error">
+          {error}
+        </p>
+      ) : null}
+      <div className="dialog-actions">
+        <button type="button" data-autofocus disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
+          {busy ? "Removing…" : "Remove Quote"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /** SR-FR-24: closing needs a reason and note; unfinished work needs a Director to confirm. */
 export function CloseRequestDialog({
   api,
