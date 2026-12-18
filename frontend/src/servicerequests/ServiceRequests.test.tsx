@@ -364,6 +364,97 @@ test("SR-BILL-02 a billing address that cannot be used blocks the request", asyn
   expect(serviceRequests.save).not.toHaveBeenCalled();
 });
 
+const kiwiDetails = {
+  id: "c1",
+  entityId: "a",
+  name: "Kiwi Cafe Ltd",
+  contactDetails: "",
+  contactName: "",
+  email: "",
+  phone: "",
+  mobile: "",
+  streetAddress: "",
+  postalAddress: "4 Billing Street",
+};
+
+test("SR-CONTACT-01 existing Xero contacts are offered while creating, and the chosen one is linked", async () => {
+  const { api, raw, serviceRequests } = fakeApi();
+  Object.assign(raw, {
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "Kiwi Cafe Ltd" }]),
+    resolveScheduleContact: vi.fn().mockResolvedValue(kiwiDetails),
+  });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  const dialog = await screen.findByRole("dialog", { name: "Xero already has this customer" });
+  expect(serviceRequests.save).not.toHaveBeenCalled();
+  expect(within(dialog).getByText("Kiwi Cafe Ltd")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Use Kiwi Cafe Ltd" }));
+  await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
+  expect(serviceRequests.save.mock.calls[0]?.[1]).toMatchObject({
+    customerName: "Kiwi Cafe",
+    xeroContactId: "c1",
+  });
+  expect(serviceRequests.resolveContact).not.toHaveBeenCalled();
+});
+
+test("SR-CONTACT-01 a new contact can be created when none has the same name", async () => {
+  const { api, raw, serviceRequests } = fakeApi();
+  Object.assign(raw, {
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c2", name: "Kiwi Cafe Albany" }]),
+  });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create a new contact" }));
+  await waitFor(() => expect(serviceRequests.resolveContact).toHaveBeenCalled());
+  expect(serviceRequests.save.mock.calls[0]?.[1]).toMatchObject({ xeroContactId: null });
+});
+
+test("SR-CONTACT-01 an exact-name contact cannot be created again, and cancelling keeps the form", async () => {
+  const { api, raw, serviceRequests } = fakeApi();
+  Object.assign(raw, {
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "kiwi cafe" }]),
+  });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  const dialog = await screen.findByRole("dialog", { name: "Xero already has this customer" });
+  expect(within(dialog).queryByRole("button", { name: "Create a new contact" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Xero already has this customer" })).toBeNull();
+  expect(screen.getByLabelText("Customer name")).toHaveValue("Kiwi Cafe");
+  expect(serviceRequests.save).not.toHaveBeenCalled();
+});
+
+test("SR-CONTACT-01 a failed contact check does not block the request", async () => {
+  const { api, raw, serviceRequests } = fakeApi();
+  Object.assign(raw, { searchScheduleContacts: vi.fn().mockRejectedValue(new Error("offline")) });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  await waitFor(() => expect(serviceRequests.save).toHaveBeenCalled());
+});
+
+test("SR-CONTACT-01 an error while linking stays in the popup", async () => {
+  const { api, raw, serviceRequests } = fakeApi();
+  Object.assign(raw, {
+    searchScheduleContacts: vi.fn().mockResolvedValue([{ id: "c1", name: "Kiwi Cafe Ltd" }]),
+    resolveScheduleContact: vi.fn().mockRejectedValue(new Error("Xero is unavailable")),
+  });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fillRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Use Kiwi Cafe Ltd" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(serviceRequests.save).not.toHaveBeenCalled();
+});
+
 const page = (items: (typeof summary)[], more = false) => ({
   items,
   page: 1,
