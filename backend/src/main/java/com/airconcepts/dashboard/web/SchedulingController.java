@@ -62,7 +62,7 @@ public class SchedulingController {
     return ok(view(user,service.complete(user,id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()),body.vworkTemplateRef(),body.quoteLines())));
   }
   @GetMapping("/{id}/quote-preparation") @Operation(operationId="getVisitQuotePreparation",summary="Read the quote details saved for a visit")
-  public ResponseEntity<QuotePreparation> preparation(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { return ok(preparations.forVisit(current(jwt),id)); }
+  public ResponseEntity<QuotePreparation> preparation(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { var user=current(jwt); return ok(preparations.forVisit(user,id).forQuoteAccess(permissions.effective(user,"quotes").allowsRead())); }
   @PutMapping("/{id}/quote-preparation") @Operation(operationId="saveVisitQuotePreparation",summary="Save the quote details of a completed visit; never writes to Xero")
   public ResponseEntity<QuotePreparation> savePreparation(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody QuotePreparationSave body) { return ok(preparations.saveForVisit(current(jwt),id,body)); }
   @PostMapping("/{id}/quote") @Operation(operationId="linkAppointmentQuote",summary="Link a current same-entity quote and complete the preparation task")

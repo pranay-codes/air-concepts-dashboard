@@ -10,6 +10,12 @@ const messages = {
   XERO_QUOTE_REJECTED: "Xero rejected the quote. Check the lines, then try again.",
   XERO_QUOTE_UNCONFIRMED:
     "An earlier attempt may have created a quote. Check Xero before trying again.",
+  QUOTE_ALREADY_IN_XERO: "This request has a quote. Edit the quote instead.",
+  QUOTE_CHANGED_IN_XERO: "This quote changed in Xero. Reload it before saving.",
+  QUOTE_INVALID: "Check the lines and expiry date, then try again.",
+  QUOTE_NOT_EDITABLE: "This quote can no longer be edited here. Reload it to see why.",
+  XERO_QUOTE_UPDATE_UNKNOWN:
+    "Xero did not confirm the change. Reload the quote and check it before saving again.",
   XERO_QUOTE_UNKNOWN:
     "Xero did not confirm whether the quote was created. Check Xero before trying again.",
   SCHEDULE_CONTACT_CHANGED:

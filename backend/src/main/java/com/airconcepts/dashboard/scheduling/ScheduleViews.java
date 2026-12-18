@@ -87,7 +87,15 @@ public final class ScheduleViews {
   }
   /** QP-03: what one visit recorded for its quote. version is -1 when nothing has been saved yet. */
   public record QuotePreparation(UUID entryId, Instant visitStartsAt, List<QuoteLineDraft> lines, int version,
-      Instant updatedAt) {}
+      Instant updatedAt, boolean quoted, UUID quoteItemId, String quoteNumber) {
+    public QuotePreparation(UUID entryId, Instant visitStartsAt, List<QuoteLineDraft> lines, int version, Instant updatedAt) {
+      this(entryId,visitStartsAt,lines,version,updatedAt,false,null,null);
+    }
+    /** QV-05: without Quotes access the visit is still known to be quoted, but the quote is not identified. */
+    public QuotePreparation forQuoteAccess(boolean quotes) {
+      return quotes ? this : new QuotePreparation(entryId,visitStartsAt,lines,version,updatedAt,quoted,null,null);
+    }
+  }
   public record QuotePreparationSave(@Min(-1) int version,
       @NotNull @Size(max=50) List<@NotNull @Valid QuoteLineDraft> lines) {}
   public record ScheduleAction(@Min(0) int version, UUID quoteItemId, @Size(max=40) String outcome,

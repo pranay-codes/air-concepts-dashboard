@@ -44,6 +44,13 @@ public class XeroConfig {
         ? new MockXeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer,mock)
         : new XeroDraftQuoteClient(xeroAccountingRestClient,clock,pacer,salesTaxType);
   }
+  /** QV-04: follows the quote reader, so the mock profile never writes to Xero. */
+  @Bean XeroQuoteUpdateClient xeroQuoteUpdateClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer,
+      XeroQuoteClient quotes, @Value("${dashboard.xero.quote-sales-tax-type:OUTPUT2}") String salesTaxType) {
+    return quotes instanceof MockXeroQuoteClient mock
+        ? new MockXeroQuoteUpdateClient(xeroAccountingRestClient,clock,pacer,mock)
+        : new XeroQuoteUpdateClient(xeroAccountingRestClient,clock,pacer,salesTaxType);
+  }
   @Bean XeroContactClient xeroContactClient(RestClient xeroAccountingRestClient, Clock clock, ForecastRequestPacer pacer, InvoiceGateway gateway) {
     return gateway instanceof MockInvoiceGateway ? new MockXeroContactClient(xeroAccountingRestClient,clock,pacer)
         : new XeroContactClient(xeroAccountingRestClient, clock, pacer);

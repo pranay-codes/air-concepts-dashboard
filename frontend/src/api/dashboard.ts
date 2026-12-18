@@ -1,4 +1,5 @@
 import { isPreparation } from "../servicerequests/contracts";
+import { isQuoteDocument, type QuoteDocumentSave } from "../quotes/document";
 import type { QuoteLineDraft } from "../quotes/lines";
 import { ApiClient, ApiError, isRecord } from "./client";
 import * as c from "./contracts";
@@ -204,6 +205,23 @@ export class DashboardApi {
     return this.client.json(
       `/api/v1/scheduling/${encodeURIComponent(id)}/quote-preparation`,
       isPreparation,
+      undefined,
+      { method: "PUT", body },
+    );
+  }
+  /** QV-03: the quote and its lines, read from Xero. */
+  quoteDocument(entity: string, item: string, signal?: AbortSignal) {
+    return this.client.json(
+      `/api/v1/entities/${encodeURIComponent(entity)}/work-items/${encodeURIComponent(item)}/quote-document`,
+      isQuoteDocument,
+      signal,
+    );
+  }
+  /** QV-04: writes a draft quote's lines and expiry date to Xero. */
+  saveQuoteDocument(entity: string, item: string, body: QuoteDocumentSave) {
+    return this.client.json(
+      `/api/v1/entities/${encodeURIComponent(entity)}/work-items/${encodeURIComponent(item)}/quote-document`,
+      isQuoteDocument,
       undefined,
       { method: "PUT", body },
     );

@@ -36,6 +36,7 @@ export function QuoteLineEditor({
   minimum = 0,
   taxRate,
   visitLabel,
+  basis = "EXCLUSIVE",
 }: {
   lines: LineValue[];
   onChange(lines: LineValue[]): void;
@@ -46,7 +47,10 @@ export function QuoteLineEditor({
   minimum?: number;
   taxRate?: number;
   visitLabel?(visitId: string): string | undefined;
+  /** How the quote states its prices; new quotes are priced excluding GST. */
+  basis?: "EXCLUSIVE" | "INCLUSIVE" | "NOTAX";
 }) {
+  const suffix = basis === "EXCLUSIVE" ? " excl. GST" : basis === "INCLUSIVE" ? " incl. GST" : "";
   const ids = useId();
   const sums = totals(lines, taxRate);
   const full = lines.length >= MAX_LINES;
@@ -133,9 +137,9 @@ export function QuoteLineEditor({
             </div>
             <div className="quote-amounts">
               {amount("quantity", "Quantity")}
-              {amount("unitAmount", "Unit price excl. GST")}
+              {amount("unitAmount", `Unit price${suffix}`)}
               <p className="quote-line-total">
-                <span className="supporting">Line total excl. GST</span>
+                <span className="supporting">Line total{suffix}</span>
                 <strong>{cents === null ? "Not yet priced" : money(cents)}</strong>
               </p>
             </div>
@@ -166,7 +170,13 @@ export function QuoteLineEditor({
                 disabled={disabled || full}
                 onClick={() => {
                   const next = [...lines];
-                  next.splice(index + 1, 0, { ...line, key: nextKey(lines) });
+                  // A copy is a new line: it must not claim the original's identity in Xero.
+                  const copy: LineValue & { lineItemId?: string } = {
+                    ...line,
+                    key: nextKey(lines),
+                  };
+                  delete copy.lineItemId;
+                  next.splice(index + 1, 0, copy);
                   onChange(next);
                 }}
 
@@ -200,8 +210,12 @@ export function QuoteLineEditor({
       {lines.length ? (
         <div className="quote-totals">
           <p>
-            <strong>Subtotal excl. GST: {money(sums.subtotal)}</strong>
-            {taxRate === undefined ? <span className="supporting"> Xero adds GST.</span> : null}
+            <strong>
+              Subtotal{suffix}: {money(sums.subtotal)}
+            </strong>
+            {taxRate === undefined && basis === "EXCLUSIVE" ? (
+              <span className="supporting"> Xero adds GST.</span>
+            ) : null}
           </p>
           {taxRate !== undefined ? (
             <>

@@ -205,8 +205,7 @@ for (const [name, width, height] of sizes) {
       .getByRole("button", { name: /SR-0001/ })
       .first()
       .click();
-    await expect(page.getByRole("heading", { name: "Quote details", exact: true })).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/request-${name}.png`, fullPage: true });
+    await expect(page.getByRole("button", { name: "Edit quote details" })).toBeVisible();
     await page.getByRole("button", { name: "Create draft quote" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("textbox", { name: /^Description \(line 1\)/ })).toHaveValue(

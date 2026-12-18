@@ -56,7 +56,9 @@ public class QuotePreparationService {
 
   private QuotePreparation save(CurrentUser user, UUID entity, UUID request, UUID entry, QuotePreparationSave body) {
     // Proves the visit belongs to this request and entity, and needs a quote.
-    find(entity, request, entry);
+    // QV-05: once a live quote exists, Xero is the record and the visit's details are no longer edited.
+    if (find(entity, request, entry).quoted())
+      throw new ApiFailure(HttpStatus.CONFLICT, "QUOTE_ALREADY_IN_XERO", "This request has a quote. Edit the quote instead.");
     if (!preparations.save(entry, entity, request, body.version(), ScheduleService.quoteLines(body.lines()),
         UUID.fromString(user.subject())))
       throw new ApiFailure(HttpStatus.CONFLICT, "QUOTE_DETAILS_CHANGED", "These quote details changed. Reload before saving.");

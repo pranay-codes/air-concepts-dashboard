@@ -35,6 +35,20 @@ public class XeroQuoteClient {
     public Quote { lines = lines == null ? null : List.copyOf(lines); }
     @Override public String toString() { return "XeroQuote[redacted]"; }
   }
+  /** QV-03: one line as the quote page shows it and as an update must send it back. */
+  public record DocumentLine(UUID lineItemId, String description, BigDecimal quantity, BigDecimal unitAmount,
+      BigDecimal lineAmount, String taxType, String accountCode, String itemCode, BigDecimal discountRate,
+      BigDecimal discountAmount, List<Tracking> tracking) {
+    public DocumentLine { tracking = tracking == null ? null : List.copyOf(tracking); }
+    @Override public String toString() { return "QuoteDocumentLine[redacted]"; }
+  }
+  /** A whole quote: what the list reads plus the header fields an update must preserve. */
+  public record Document(Quote quote, BigDecimal subTotal, BigDecimal totalTax, BigDecimal currencyRate, String title,
+      String summary, String terms, List<DocumentLine> lines) {
+    public Document { lines = lines == null ? List.of() : List.copyOf(lines); }
+    @Override public String toString() { return "XeroQuoteDocument[redacted]"; }
+  }
+
   @JsonIgnoreProperties(ignoreUnknown = true)
   private record Envelope(@JsonProperty("Quotes") List<Body> quotes) {}
   @JsonIgnoreProperties(ignoreUnknown = true)
@@ -48,7 +62,8 @@ public class XeroQuoteClient {
       @JsonProperty("UnitAmount") BigDecimal unitAmount, @JsonProperty("LineAmount") BigDecimal lineAmount,
       @JsonProperty("TaxAmount") BigDecimal taxAmount, @JsonProperty("ItemCode") String itemCode,
       @JsonProperty("AccountCode") String accountCode, @JsonProperty("TaxType") String taxType,
-      @JsonProperty("DiscountRate") BigDecimal discountRate, @JsonProperty("Tracking") List<TrackBody> tracking) {}
+      @JsonProperty("DiscountRate") BigDecimal discountRate, @JsonProperty("Tracking") List<TrackBody> tracking,
+      @JsonProperty("LineItemID") UUID lineItemId, @JsonProperty("DiscountAmount") BigDecimal discountAmount) {}
   @JsonIgnoreProperties(ignoreUnknown = true)
   private record Body(@JsonProperty("QuoteID") UUID id, @JsonProperty("QuoteNumber") String number,
       @JsonProperty("Reference") String reference, @JsonProperty("Status") Status status,
@@ -57,7 +72,9 @@ public class XeroQuoteClient {
       @JsonProperty("ExpiryDate") String expiry, @JsonProperty("UpdatedDateUTC") String updated,
       @JsonProperty("Total") BigDecimal total, @JsonProperty("CurrencyCode") String currency,
       @JsonProperty("LineAmountTypes") String lineAmountTypes, @JsonProperty("LineItems") List<LineBody> lines,
-      @JsonProperty("BrandingThemeID") UUID brandingThemeId) {}
+      @JsonProperty("BrandingThemeID") UUID brandingThemeId, @JsonProperty("SubTotal") BigDecimal subTotal,
+      @JsonProperty("TotalTax") BigDecimal totalTax, @JsonProperty("CurrencyRate") BigDecimal currencyRate,
+      @JsonProperty("Title") String title, @JsonProperty("Summary") String summary, @JsonProperty("Terms") String terms) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
   private record HistoryEnvelope(@JsonProperty("HistoryRecords") List<History> records) {}
@@ -112,6 +129,23 @@ public class XeroQuoteClient {
     var result = quote(rows.getFirst());
     if (!quoteId.equals(result.id())) throw XeroReadErrors.malformed("quote detail returned a different QuoteID");
     return result;
+  }
+
+  /** QV-03: the quote page reads one quote in full, straight from Xero. */
+  public Document document(TenantAccess access, UUID quoteId) {
+    XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
+    var rows = call(api.get().uri("/api.xro/2.0/Quotes/{id}", quoteId), access);
+    if (rows.size() != 1) throw XeroReadErrors.malformed("quote detail did not return exactly one record");
+    var row = rows.getFirst();
+    var header = quote(row);
+    if (!quoteId.equals(header.id())) throw XeroReadErrors.malformed("quote detail returned a different QuoteID");
+    var lines = row.lines() == null ? List.<DocumentLine>of() : row.lines().stream().map(l -> {
+      var line = line(l);
+      return new DocumentLine(l.lineItemId(), line.description(), line.quantity(), line.unitAmount(), line.lineAmount(),
+          line.taxType(), line.accountCode(), line.itemCode(), line.discountRate(), l.discountAmount(), line.tracking());
+    }).toList();
+    return new Document(header, row.subTotal(), row.totalTax(), row.currencyRate(), row.title(), row.summary(),
+        row.terms(), lines);
   }
 
   private List<Body> call(RestClient.RequestHeadersSpec<?> request, TenantAccess access) {

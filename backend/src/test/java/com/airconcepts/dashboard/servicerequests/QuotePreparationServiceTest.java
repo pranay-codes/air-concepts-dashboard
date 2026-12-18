@@ -47,4 +47,11 @@ class QuotePreparationServiceTest {
     assertThatThrownBy(() -> service.saveForRequest(user, request, visit, body)).hasMessageContaining("closed");
     verify(preparations, never()).save(any(), any(), any(), anyInt(), any(), any());
   }
+
+  @Test void qv05_detailsAreLockedOnceTheRequestHasAQuote() {
+    when(preparations.forRequest(entity, request)).thenReturn(List.of(new QuotePreparation(visit, Instant.EPOCH, List.of(), 0,
+        Instant.EPOCH, true, UUID.randomUUID(), "QU-1")));
+    assertThatThrownBy(() -> service.saveForRequest(user, request, visit, body)).hasMessageContaining("has a quote");
+    verify(preparations, never()).save(any(), any(), any(), anyInt(), any(), any());
+  }
 }

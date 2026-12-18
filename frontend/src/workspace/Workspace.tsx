@@ -226,6 +226,8 @@ function WorkspaceContent({
   const [origin, setOrigin] = useState<{ route: Route; index: number } | null>(null);
 
   const [booking, setBooking] = useState<RequestBooking | null>(null);
+  // The quote "Edit" was chosen for, so its page opens in the editor.
+  const [editQuote, setEditQuote] = useState<string | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
   const aggregate =
     route === "scheduling" ||
@@ -360,9 +362,10 @@ function WorkspaceContent({
   }
   const currentRoute = route;
   function openTarget(next: Target) {
-    if (!entities.some((entity) => entity.id === next.entityId)) return;
-    if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
+    if (!entities.some((entity) => entity.id === next.entityId)) return false;
+    if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return false;
     setDirty(false);
+    setEditQuote(null);
     go(next);
     // Remember where an invoice was opened from, so its page can return there rather than to the invoice list.
     setOrigin(
@@ -371,8 +374,13 @@ function WorkspaceContent({
         : null,
     );
     document.getElementById("workspace-main")?.focus();
+    return true;
+  }
+  function openQuote(entity: string, id: string, edit = false) {
+    if (openTarget({ route: "jobs", entityId: entity, id }) && edit) setEditQuote(id);
   }
   function recordChanged(id: string | null, entity: string | undefined) {
+    if (!id) setEditQuote(null);
     go(
       {
         route,
@@ -392,8 +400,13 @@ function WorkspaceContent({
       ? {
           openRequest: (entity: string, id: string) =>
             openTarget({ route: "requests", entityId: entity, id }),
-          openQuote: (entity: string, id: string) =>
-            openTarget({ route: "jobs", entityId: entity, id }),
+          openQuote: (entity: string, id: string) => openQuote(entity, id),
+          ...(permitted.some(([key]) => key === "scheduling")
+            ? {
+                openSchedule: (entity: string, id: string) =>
+                  void openTarget({ route: "scheduling", entityId: entity, id }),
+              }
+            : {}),
         }
       : null;
   const invoiceNavigation = permitted.some(([key]) => key === "invoices")
@@ -655,8 +668,9 @@ function WorkspaceContent({
                       onRecordChange={(id, entity) => recordChanged(id, entity)}
                       onDirty={setDirty}
                       onAccessDenied={onAccessDenied}
-                      onOpenQuote={(entity, id) =>
-                        openTarget({ route: "jobs", entityId: entity, id })
+                      onOpenQuote={openQuote}
+                      canEditQuotes={
+                        modules.find((module) => module.id === "quotes")?.level === "READ_WRITE"
                       }
                       onOpenVworkJob={openVworkJob}
                       onOpenSchedule={(entity, id) =>
@@ -781,6 +795,7 @@ function WorkspaceContent({
                       onAccessDenied={onAccessDenied}
                       onDirty={setDirty}
                       target={targetFor("jobs")}
+                      editTarget={editQuote}
                       onRecordChange={(id) => recordChanged(id, entityId)}
                       onOpenVworkJob={
                         permitted.some(([key]) => key === "vworkjobs")

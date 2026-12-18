@@ -674,6 +674,7 @@ export function ScheduleForm({
             {entry?.outcome === "QUOTE_NEEDED" && entry.serviceRequestId ? (
               <VisitQuoteDetails
                 api={api}
+                entityId={entry.entityId}
                 entryId={entry.id}
                 onDirty={onDirty}
                 onAccessDenied={onAccessDenied}
@@ -701,6 +702,17 @@ export function ScheduleForm({
             {!editable ? (
               <p>
                 Schedule times and assignments are read-only for your role or this terminal record.
+              </p>
+            ) : null}
+            {entry?.quoteItemId && requestNavigation ? (
+              <p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => requestNavigation.openQuote(entry.entityId, entry.quoteItemId!)}
+                >
+                  View quote {entry.quoteNumber}
+                </button>
               </p>
             ) : null}
             {entry?.xeroQuoteId && profile.role !== "STANDARD_USER" ? (

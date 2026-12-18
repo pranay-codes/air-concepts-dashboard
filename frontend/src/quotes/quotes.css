@@ -138,3 +138,24 @@
     flex: 1;
   }
 }
+.quote-document h3 {
+  margin: var(--space-4) 0 var(--space-2);
+}
+.quote-document .quote-saved li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+.quote-document .quote-saved-text {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.quote-document .quote-actions {
+  margin-top: var(--space-4);
+}
+.quote-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

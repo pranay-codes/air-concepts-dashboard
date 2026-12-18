@@ -25,8 +25,12 @@ public class QuotePreparationRepository {
   /** The visits of a request that need a quote, oldest first, whether or not lines were saved. */
   public List<QuotePreparation> forRequest(UUID entity, UUID request) {
     return jdbc.query("""
-        select s.id,s.starts_at,p.lines::text lines,coalesce(p.version,-1) version,p.updated_at
+        select s.id,s.starts_at,p.lines::text lines,coalesce(p.version,-1) version,p.updated_at,q.id quote_id,q.quote_number
         from public.schedule_entries s
+        left join lateral (select w.id,w.quote_number from public.work_items w
+          where w.entity_id=s.entity_id and w.service_request_id=s.service_request_id
+            and coalesce(w.xero_quote_status,'') not in ('DELETED','DECLINED') and w.dashboard_removed_at is null
+          order by (w.id=s.quote_item_id) desc nulls last,w.quote_date desc nulls last,w.id limit 1) q on true
         left join public.service_request_quote_preparations p
           on p.entry_id=s.id and p.entity_id=s.entity_id and p.request_id=s.service_request_id
         where s.entity_id=? and s.service_request_id=? and s.kind='QUOTING' and s.outcome='QUOTE_NEEDED'
@@ -34,7 +38,9 @@ public class QuotePreparationRepository {
         order by s.starts_at,s.id
         """, (r, n) -> new QuotePreparation(r.getObject("id", UUID.class), r.getTimestamp("starts_at").toInstant(),
         read(r.getString("lines")), r.getInt("version"),
-        r.getTimestamp("updated_at") == null ? null : r.getTimestamp("updated_at").toInstant()), entity, request);
+        r.getTimestamp("updated_at") == null ? null : r.getTimestamp("updated_at").toInstant(),
+        r.getObject("quote_id", UUID.class) != null, r.getObject("quote_id", UUID.class), r.getString("quote_number")),
+        entity, request);
   }
 
   /** False when someone else saved first. */
