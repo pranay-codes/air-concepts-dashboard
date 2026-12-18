@@ -182,8 +182,25 @@ public class ScheduleRepository {
         """,entity,id);
   }
   public void queueDraftQuote(UUID entry,UUID entity,UUID request) {
-    jdbc.update("insert into public.schedule_draft_quote_operations(entry_id,entity_id,request_id,operation_id,status) values (?,?,?,?,'QUEUED') on conflict(entry_id) do nothing",
-        entry,entity,request,UUID.randomUUID());
+    // QP decision 4: one quote per request. A later visit keeps its details but queues no second draft.
+    jdbc.update("""
+        insert into public.schedule_draft_quote_operations(entry_id,entity_id,request_id,operation_id,status)
+        select ?,?,?,?,'QUEUED' where not exists(
+          select 1 from public.work_items w where w.entity_id=? and w.service_request_id=?
+            and coalesce(w.xero_quote_status,'') not in ('DELETED','DECLINED') and w.dashboard_removed_at is null)
+          and not exists(select 1 from public.schedule_draft_quote_operations o where o.entity_id=? and o.request_id=?
+            and o.status in ('QUEUED','PENDING','UNKNOWN','CONFIRMED'))
+          and not exists(select 1 from public.service_request_quote_operations m where m.entity_id=? and m.request_id=?
+            and m.status in ('PENDING','UNKNOWN','CONFIRMED'))
+        on conflict(entry_id) do nothing
+        """,entry,entity,request,UUID.randomUUID(),entity,request,entity,request,entity,request);
+  }
+  /** QP-02: written in the completion transaction, so the draft never runs without its lines. */
+  public void createQuotePreparation(UUID entry,UUID entity,UUID request,List<QuoteLineDraft> lines,UUID actor) {
+    jdbc.update("""
+        insert into public.service_request_quote_preparations(entry_id,entity_id,request_id,lines,updated_by)
+        values (?,?,?,cast(? as jsonb),?) on conflict(entry_id) do nothing
+        """,entry,entity,request,QuotePreparationRepository.write(lines),actor);
   }
   public boolean draftQuoteInFlight(UUID entry) {
     return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_draft_quote_operations where entry_id=? and (status='PENDING' or (status='CONFIRMED' and (error_code is null or error_code in ('QUOTE_LINK_RETRY','QUOTE_LINK_BUDGET_PAUSED')))))",Boolean.class,entry));
@@ -223,7 +240,7 @@ public class ScheduleRepository {
         left join public.service_requests r on r.id=s.service_request_id and r.entity_id=s.entity_id
         left join public.work_items w on w.entity_id=o.entity_id and w.xero_tenant_id=o.tenant_id and w.xero_quote_id=o.external_id
         where t.employee_id=? and t.status='OUTSTANDING' order by t.created_at,t.entry_id limit 501
-        """,(r,n)->new PreparationTask(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("entity_name"),r.getString("customer_name"),r.getString("description"),instant(r,"starts_at"),r.getString("draft_quote_status"),r.getString("draft_quote_error"),r.getString("request_reference"),r.getString("draft_quote_number")),actor);
+        """,(r,n)->new PreparationTask(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("entity_name"),r.getString("customer_name"),r.getString("description"),instant(r,"starts_at"),r.getString("draft_quote_status"),r.getString("draft_quote_error"),r.getString("request_reference"),r.getString("draft_quote_number"),r.getObject("service_request_id",UUID.class)),actor);
   }
   /** Open commitments (visits and work periods) the person is assigned to or responsible for, oldest first. Done or cancelled ones drop out. */
   public List<ScheduleEntry> assigned(UUID actor) {

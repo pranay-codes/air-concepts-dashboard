@@ -16,6 +16,8 @@ import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { CloseRequestDialog, LinkRecordDialog } from "./RecordDialogs";
 import { RequestDetails } from "./RequestDetails";
 import { DraftQuoteActions } from "./DraftQuote";
+import { SavedQuoteDetails } from "../quotes/SavedQuoteDetails";
+import { dateLabel, localInput } from "../scheduling/calendarModel";
 import { RequestRecords } from "./RequestRecords";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { actionLabels, closeReasonLabels, daysText, flagLabels, statusLabels, who } from "./text";
@@ -405,6 +407,29 @@ export function ServiceRequestDetail({
         onCreateContact={createContact}
         onLinkMatch={linkMatch}
       />
+      {detail.quotePreparations?.length ? (
+        <section className="card request-section" aria-labelledby="request-quote-details-heading">
+          <h2 id="request-quote-details-heading">Quote details</h2>
+          {detail.quotePreparations.map((visit) => (
+            <div key={visit.entryId}>
+              <h3>Visit on {dateLabel(localInput(visit.visitStartsAt).slice(0, 10))}</h3>
+              <SavedQuoteDetails
+                value={visit}
+                canEdit={!readOnly && detail.summary.status !== "CLOSED"}
+                onSave={(version, lines) =>
+                  api.serviceRequests!.saveQuotePreparation(detail.summary.id, visit.entryId, {
+                    version,
+                    lines,
+                  })
+                }
+                onSaved={resource.revalidate}
+                onDirty={onDirty}
+                onAccessDenied={onAccessDenied}
+              />
+            </div>
+          ))}
+        </section>
+      ) : null}
       <RequestRecords
         detail={detail}
         timeline={timeline}

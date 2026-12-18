@@ -28,11 +28,14 @@ public class ServiceRequestController {
   private final ServiceRequestWorkloadService workload;
   private final ModulePermissionService permissions;
   private final ServiceRequestQuoteService draftQuotes;
+  private final com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations;
 
   public ServiceRequestController(CurrentUserResolver users, ServiceRequestService requests,
       ServiceRequestSettingsService settings, ServiceRequestContactService contacts, ServiceRequestWorkloadService workload,
-      ModulePermissionService permissions, ServiceRequestQuoteService draftQuotes) {
+      ModulePermissionService permissions, ServiceRequestQuoteService draftQuotes,
+      com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations) {
     this.draftQuotes = draftQuotes;
+    this.preparations = preparations;
     this.users = users; this.requests = requests; this.settings = settings; this.contacts = contacts; this.workload = workload;
     this.permissions = permissions;
   }
@@ -79,7 +82,8 @@ public class ServiceRequestController {
     return new ServiceRequestDetail(detail.summary(), detail.contactDetails(), detail.notes(), detail.source(),
         detail.equipmentNote(), detail.preferredDate(), detail.contact(), detail.closeReason(), detail.closingNote(),
         detail.closedAt(), appointments, quotes ? detail.quotes() : List.of(), visibleJobs, detail.customerHistory(),
-        detail.capabilities(), detail.contactFields(), quotes ? draftQuotes.state(user, detail.summary().id()) : null);
+        detail.capabilities(), detail.contactFields(), quotes ? draftQuotes.state(user, detail.summary().id()) : null,
+        preparations.forRequest(user, detail.summary().id()));
   }
 
   private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
@@ -227,6 +231,14 @@ public class ServiceRequestController {
     var user = current(jwt);
     requireRecordAccess(user, body.type());
     return ok(filtered(user, requests.unlink(user, id, body)));
+  }
+
+  @PutMapping("/{id}/quote-preparations/{entryId}")
+  @Operation(operationId = "saveServiceRequestQuotePreparation", summary = "Save a visit's quote details; never writes to Xero")
+  public ResponseEntity<com.airconcepts.dashboard.scheduling.ScheduleViews.QuotePreparation> savePreparation(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID entryId,
+      @Valid @RequestBody com.airconcepts.dashboard.scheduling.ScheduleViews.QuotePreparationSave body) {
+    return ok(preparations.saveForRequest(current(jwt), id, entryId, body));
   }
 
   @PostMapping("/{id}/draft-quote")

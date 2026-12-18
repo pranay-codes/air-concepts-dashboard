@@ -222,6 +222,55 @@
         } ]
       }
     },
+    "/api/v1/service-requests/{id}/quote-preparations/{entryId}" : {
+      "put" : {
+        "tags" : [ "service-request-controller" ],
+        "summary" : "Save a visit's quote details; never writes to Xero",
+        "operationId" : "saveServiceRequestQuotePreparation",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "entryId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuotePreparationSave"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuotePreparation"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/service-requests/settings" : {
       "get" : {
         "tags" : [ "service-request-controller" ],
@@ -343,6 +392,76 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ScheduleSave"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/scheduling/{id}/quote-preparation" : {
+      "get" : {
+        "tags" : [ "scheduling-controller" ],
+        "summary" : "Read the quote details saved for a visit",
+        "operationId" : "getVisitQuotePreparation",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuotePreparation"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "scheduling-controller" ],
+        "summary" : "Save the quote details of a completed visit; never writes to Xero",
+        "operationId" : "saveVisitQuotePreparation",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuotePreparationSave"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuotePreparation"
                 }
               }
             }
@@ -5569,6 +5688,52 @@
         },
         "required" : [ "entityId" ]
       },
+      "QuoteLineDraft" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "quantity" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          },
+          "unitAmount" : {
+            "type" : "number",
+            "minimum" : 0
+          }
+        },
+        "required" : [ "description" ]
+      },
+      "QuotePreparation" : {
+        "type" : "object",
+        "properties" : {
+          "entryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "visitStartsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuoteLineDraft"
+            }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "ServiceRequestAppointment" : {
         "type" : "object",
         "properties" : {
@@ -5731,6 +5896,12 @@
           },
           "draftQuote" : {
             "$ref" : "#/components/schemas/ServiceRequestDraftQuote"
+          },
+          "quotePreparations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuotePreparation"
+            }
           }
         }
       },
@@ -5756,6 +5927,9 @@
           "defaultExpiryDate" : {
             "type" : "string",
             "format" : "date"
+          },
+          "salesTaxRate" : {
+            "type" : "number"
           }
         }
       },
@@ -5955,6 +6129,25 @@
             "format" : "int32"
           }
         }
+      },
+      "QuotePreparationSave" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : -1
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuoteLineDraft"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "lines" ]
       },
       "ServiceRequestSettingsUpdate" : {
         "type" : "object",
@@ -6958,6 +7151,15 @@
           },
           "confirmNoQuoteInXero" : {
             "type" : "boolean"
+          },
+          "preparationEntryIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 100,
+            "minItems" : 0
           }
         },
         "required" : [ "expiryDate", "lines", "operationId" ]
@@ -7048,6 +7250,14 @@
             "type" : "string",
             "maxLength" : 32,
             "minLength" : 0
+          },
+          "quoteLines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuoteLineDraft"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
           }
         }
       },
@@ -9396,6 +9606,10 @@
           },
           "draftQuoteNumber" : {
             "type" : "string"
+          },
+          "serviceRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },

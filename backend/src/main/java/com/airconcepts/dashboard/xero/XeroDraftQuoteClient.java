@@ -24,7 +24,7 @@ public class XeroDraftQuoteClient {
   private record Payload(@JsonValue Map<String,Object> value) {
     @Override public String toString() { return "DraftQuotePayload[redacted]"; }
   }
-  /** A priced line. The unit amount excludes GST. */
+  /** A line. The unit amount excludes GST. Quantity and amount are null when not yet known (QP-04). */
   public record Line(String description, BigDecimal quantity, BigDecimal unitAmount) {
     @Override public String toString() { return "DraftQuoteLine[redacted]"; }
   }
@@ -72,8 +72,7 @@ public class XeroDraftQuoteClient {
     } else {
       // DEF-096: prices are entered excluding GST, so Xero is told to add it.
       draft.put("LineAmountTypes", "EXCLUSIVE");
-      draft.put("LineItems", lines.stream().map(line -> Map.of("Description", line.description(),
-          "Quantity", line.quantity(), "UnitAmount", line.unitAmount(), "TaxType", salesTaxType)).toList());
+      draft.put("LineItems", lines.stream().map(this::item).toList());
     }
     var payload = Map.<String,Object>of("Quotes", List.of(draft));
     try {
@@ -92,5 +91,17 @@ public class XeroDraftQuoteClient {
       throw new ProviderFailure(failure.code(), "Xero did not confirm the draft quote. Review the outcome before retrying.",
           failure.upstreamStatus(), failure.retryAfterSeconds());
     }
+  }
+
+  /** Unknown values are left out, never sent as zero, so they are finished in Xero. */
+  private Map<String,Object> item(Line line) {
+    Map<String,Object> item = new LinkedHashMap<>();
+    item.put("Description", line.description());
+    if (line.quantity()!=null) item.put("Quantity", line.quantity());
+    if (line.unitAmount()!=null) {
+      item.put("UnitAmount", line.unitAmount());
+      item.put("TaxType", salesTaxType);
+    }
+    return item;
   }
 }

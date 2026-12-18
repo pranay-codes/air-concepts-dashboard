@@ -120,7 +120,7 @@ public final class ServiceRequestViews {
 
   /** DEF-096: whether a draft quote can be created here, and what happened to the last attempt. */
   public record ServiceRequestDraftQuote(boolean canCreate, String blockedReason, ServiceRequestDraftQuoteProgress progress,
-      String errorCode, boolean confirmationRequired, LocalDate defaultExpiryDate) {}
+      String errorCode, boolean confirmationRequired, LocalDate defaultExpiryDate, BigDecimal salesTaxRate) {}
 
   /** unitAmount excludes GST. */
   public record ServiceRequestDraftQuoteLine(@NotBlank @Size(max = 4000) String description,
@@ -128,7 +128,13 @@ public final class ServiceRequestViews {
       @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal unitAmount) {}
 
   public record ServiceRequestDraftQuoteCreate(@NotNull UUID operationId, @Min(0) int version, @NotNull LocalDate expiryDate,
-      @NotEmpty @Size(max = 50) List<@NotNull @Valid ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero) {}
+      @NotEmpty @Size(max = 50) List<@NotNull @Valid ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero,
+      @Size(max = 100) List<@NotNull UUID> preparationEntryIds) {
+    public ServiceRequestDraftQuoteCreate(UUID operationId, int version, LocalDate expiryDate,
+        List<ServiceRequestDraftQuoteLine> lines, boolean confirmNoQuoteInXero) {
+      this(operationId, version, expiryDate, lines, confirmNoQuoteInXero, List.of());
+    }
+  }
 
   public record ServiceRequestDeletion(String reference, int version, boolean deletable, List<String> blockers) {}
 
@@ -137,8 +143,9 @@ public final class ServiceRequestViews {
       ServiceRequestCloseReason closeReason, String closingNote, Instant closedAt,
       List<ServiceRequestAppointment> appointments, List<ServiceRequestQuote> quotes, List<ServiceRequestJob> jobs,
       List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities,
-      ServiceRequestContactFields contactFields, ServiceRequestDraftQuote draftQuote) {
-    /** draftQuote is added by the controller, only for people who can read quotes. */
+      ServiceRequestContactFields contactFields, ServiceRequestDraftQuote draftQuote,
+      List<com.airconcepts.dashboard.scheduling.ScheduleViews.QuotePreparation> quotePreparations) {
+    /** draftQuote and quotePreparations are added by the controller, according to the caller's access. */
     public ServiceRequestDetail(ServiceRequestSummary summary, String contactDetails, String notes,
         ServiceRequestSource source, String equipmentNote, LocalDate preferredDate, ServiceRequestContact contact,
         ServiceRequestCloseReason closeReason, String closingNote, Instant closedAt,
@@ -146,7 +153,7 @@ public final class ServiceRequestViews {
         List<ServiceRequestHistoryItem> customerHistory, ServiceRequestCapabilities capabilities,
         ServiceRequestContactFields contactFields) {
       this(summary, contactDetails, notes, source, equipmentNote, preferredDate, contact, closeReason, closingNote, closedAt,
-          appointments, quotes, jobs, customerHistory, capabilities, contactFields, null);
+          appointments, quotes, jobs, customerHistory, capabilities, contactFields, null, List.of());
     }
   }
 

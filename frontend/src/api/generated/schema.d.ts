@@ -54,6 +54,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests/{id}/quote-preparations/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a visit's quote details; never writes to Xero */
+        put: operations["saveServiceRequestQuotePreparation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-requests/settings": {
         parameters: {
             query?: never;
@@ -83,6 +100,24 @@ export interface paths {
         get: operations["getScheduleEntry"];
         /** Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally */
         put: operations["saveScheduleEntry"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scheduling/{id}/quote-preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the quote details saved for a visit */
+        get: operations["getVisitQuotePreparation"];
+        /** Save the quote details of a completed visit; never writes to Xero */
+        put: operations["saveVisitQuotePreparation"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1931,6 +1966,22 @@ export interface components {
             version?: number;
             contactFields?: components["schemas"]["ServiceRequestContactFields"];
         };
+        QuoteLineDraft: {
+            description: string;
+            quantity?: number;
+            unitAmount?: number;
+        };
+        QuotePreparation: {
+            /** Format: uuid */
+            entryId?: string;
+            /** Format: date-time */
+            visitStartsAt?: string;
+            lines?: components["schemas"]["QuoteLineDraft"][];
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         ServiceRequestAppointment: {
             /** Format: uuid */
             id?: string;
@@ -1988,6 +2039,7 @@ export interface components {
             capabilities?: components["schemas"]["ServiceRequestCapabilities"];
             contactFields?: components["schemas"]["ServiceRequestContactFields"];
             draftQuote?: components["schemas"]["ServiceRequestDraftQuote"];
+            quotePreparations?: components["schemas"]["QuotePreparation"][];
         };
         ServiceRequestDraftQuote: {
             canCreate?: boolean;
@@ -1998,6 +2050,7 @@ export interface components {
             confirmationRequired?: boolean;
             /** Format: date */
             defaultExpiryDate?: string;
+            salesTaxRate?: number;
         };
         ServiceRequestHistoryItem: {
             /** Format: uuid */
@@ -2076,6 +2129,11 @@ export interface components {
             createdAt?: string;
             /** Format: int32 */
             version?: number;
+        };
+        QuotePreparationSave: {
+            /** Format: int32 */
+            version?: number;
+            lines: components["schemas"]["QuoteLineDraft"][];
         };
         ServiceRequestSettingsUpdate: {
             /** Format: uuid */
@@ -2449,6 +2507,7 @@ export interface components {
             expiryDate: string;
             lines: components["schemas"]["ServiceRequestDraftQuoteLine"][];
             confirmNoQuoteInXero?: boolean;
+            preparationEntryIds?: string[];
         };
         ServiceRequestDraftQuoteLine: {
             description: string;
@@ -2478,6 +2537,7 @@ export interface components {
             findings?: string;
             chargeable?: boolean;
             vworkTemplateRef?: string;
+            quoteLines?: components["schemas"]["QuoteLineDraft"][];
         };
         Resolve: {
             /** Format: uuid */
@@ -3342,6 +3402,8 @@ export interface components {
             draftQuoteError?: string;
             requestReference?: string;
             draftQuoteNumber?: string;
+            /** Format: uuid */
+            serviceRequestId?: string;
         };
         ScheduleContactOption: {
             /** Format: uuid */
@@ -3901,6 +3963,33 @@ export interface operations {
             };
         };
     };
+    saveServiceRequestQuotePreparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotePreparationSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotePreparation"];
+                };
+            };
+        };
+    };
     getServiceRequestSettings: {
         parameters: {
             query: {
@@ -3991,6 +4080,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleSave"];
+                };
+            };
+        };
+    };
+    getVisitQuotePreparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotePreparation"];
+                };
+            };
+        };
+    };
+    saveVisitQuotePreparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotePreparationSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotePreparation"];
                 };
             };
         };

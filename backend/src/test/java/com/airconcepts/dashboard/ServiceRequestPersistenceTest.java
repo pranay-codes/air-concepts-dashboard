@@ -252,9 +252,9 @@ class ServiceRequestPersistenceTest {
       for (var pair:List.of(Map.entry(first,start),Map.entry(second,start.plusSeconds(7200))))
         scheduling.save(DIRECTOR,pair.getKey(),new ScheduleViews.ScheduleDraft(A,"QUOTING",null,"Synthetic customer","021","Site","Visit","",
             pair.getValue(),pair.getValue().plusSeconds(3600),List.of(MANAGER),MANAGER,-1,null,null,request));
+      scheduling.complete(DIRECTOR,second,0,"QUOTE_NEEDED","Inspection",false);
       UUID item=quote(A,"DRAFT","QUOTED",null,null);
       jdbc.update("update public.schedule_entries set status='QUOTED',quote_item_id=? where id=?",item,first);
-      scheduling.complete(DIRECTOR,second,0,"QUOTE_NEEDED","Inspection",false);
       repo.lockScheduling();
       repo.matchOnlyAwaitingVisit(A,request,item,STAFF);
       assertThat(jdbc.queryForObject("select status from public.schedule_entries where id=?",String.class,second)).isEqualTo("AWAITING_QUOTE");
@@ -610,6 +610,43 @@ class ServiceRequestPersistenceTest {
       assertThat(visit.quoteItemId()).isNull();
       assertThat(visit.outcome()).isEqualTo("QUOTE_NEEDED");
     });
+  }
+
+  @Test void qp03_qp05_eachVisitKeepsItsOwnLinesAndOnlyIncludedVisitsAreLinked() {
+    UUID id = UUID.randomUUID();
+    create(A, id, "9c Quote details Street");
+    var preparations = new QuotePreparationRepository(jdbc);
+    var scheduling = new ScheduleService(new ScheduleRepository(jdbc), new EntityService(new EntityRepository(jdbc)), CLOCK,
+        new ServiceRequestScheduleHooks(repo, new ServiceRequestRefresher(repo, CLOCK)));
+    var visits = new ArrayList<UUID>();
+    for (int n = 0; n < 3; n++) {
+      UUID visit = UUID.randomUUID();
+      visits.add(visit);
+      Instant start = NOW.plusSeconds(86400L * (n + 950));
+      tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
+          "021 000", "9c Quote details Street", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
+          -1, null, null, id)));
+      var line = new ScheduleViews.QuoteLineDraft("Unit " + n + "\nsecond paragraph", null, null);
+      tx.execute(s -> scheduling.complete(STANDARD, visit, 0, "QUOTE_NEEDED", "Inspection", false, null, List.of(line)));
+    }
+    var saved = preparations.forRequest(A, id);
+    assertThat(saved).extracting(ScheduleViews.QuotePreparation::entryId).containsExactlyElementsOf(visits);
+    assertThat(saved.getFirst().lines().getFirst().description()).isEqualTo("Unit 0\nsecond paragraph");
+    assertThat(preparations.forRequest(B, id)).isEmpty();
+    // One quote per request: only the first visit queued an automatic draft.
+    assertThat(jdbc.queryForObject("select count(*) from public.schedule_draft_quote_operations where request_id=?",
+        Integer.class, id)).isEqualTo(1);
+    var edit = List.of(new ScheduleViews.QuoteLineDraft("Edited", java.math.BigDecimal.ONE, java.math.BigDecimal.TEN));
+    assertThat(preparations.save(visits.getFirst(), A, id, 0, edit, STAFF)).isTrue();
+    assertThat(preparations.save(visits.getFirst(), A, id, 0, edit, STAFF)).isFalse();
+    assertThat(preparations.save(visits.getFirst(), B, id, 1, edit, STAFF)).isFalse();
+
+    UUID quote = quote(A, "DRAFT", "QUOTED", null, null);
+    tx.executeWithoutResult(s -> repo.matchAwaitingVisits(A, id, quote, STAFF, visits.subList(0, 2)));
+    assertThat(jdbc.queryForList("select id from public.schedule_entries where quote_item_id=?", UUID.class, quote))
+        .containsExactlyInAnyOrderElementsOf(visits.subList(0, 2));
+    assertThat(jdbc.queryForObject("select relrowsecurity from pg_class where oid='public.service_request_quote_preparations'::regclass",
+        Boolean.class)).isTrue();
   }
 
   @Test void srFr13_aVisitThatNeedsNoQuoteCompletesAndWaitsForClosure() {

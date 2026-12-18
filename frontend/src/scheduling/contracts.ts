@@ -1,3 +1,4 @@
+import type { LineValue, QuoteLineDraft } from "../quotes/lines";
 import type { components } from "../api/generated/schema";
 import { isRecord } from "../api/client";
 
@@ -65,6 +66,12 @@ export type VisitAssessment = {
   chargeable: boolean;
   /** DEF-005: with "Quote needed", the vWork job type the job is created from once the quote is accepted. */
   vworkTemplateRef?: string;
+  /** QP-02: quote lines as typed on site. */
+  quoteLines?: LineValue[];
+};
+/** What is sent when a visit is completed. */
+export type VisitCompletion = Omit<VisitAssessment, "quoteLines"> & {
+  quoteLines?: QuoteLineDraft[];
 };
 /** DEF-005: a vWork template assigned to the entity, offered as the job type. */
 export type ScheduleVworkTemplate = { id: string; name: string; isDefault: boolean };

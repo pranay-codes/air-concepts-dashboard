@@ -3,6 +3,7 @@ package com.airconcepts.dashboard.scheduling;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 /** Local calendar contracts. No financial values or provider credentials. */
@@ -75,10 +76,26 @@ public final class ScheduleViews {
   public record ScheduleChoice(UUID id, UUID entityId, String label, String customerName, String description, String schedulingStatus) {}
   public record ScheduleChoices(List<ScheduleChoice> items, int page, boolean more) {}
   public record PreparationTask(UUID entryId, UUID entityId, String entityName, String customerName, String description,
-      Instant startsAt, String draftQuoteStatus, String draftQuoteError, String requestReference, String draftQuoteNumber) {}
+      Instant startsAt, String draftQuoteStatus, String draftQuoteError, String requestReference, String draftQuoteNumber,
+      UUID serviceRequestId) {}
   /** outcome, findings and chargeable apply to completing a visit; the outcome is required for a visit on a request. */
+  /** QP-02: a quote line captured on site. Quantity and price may be unknown until review; the price excludes GST. */
+  public record QuoteLineDraft(@NotBlank @Size(max=4000) String description,
+      @DecimalMin(value="0",inclusive=false) @Digits(integer=7,fraction=4) java.math.BigDecimal quantity,
+      @DecimalMin("0") @Digits(integer=10,fraction=2) java.math.BigDecimal unitAmount) {
+    @Override public String toString() { return "QuoteLineDraft[redacted]"; }
+  }
+  /** QP-03: what one visit recorded for its quote. version is -1 when nothing has been saved yet. */
+  public record QuotePreparation(UUID entryId, Instant visitStartsAt, List<QuoteLineDraft> lines, int version,
+      Instant updatedAt) {}
+  public record QuotePreparationSave(@Min(-1) int version,
+      @NotNull @Size(max=50) List<@NotNull @Valid QuoteLineDraft> lines) {}
   public record ScheduleAction(@Min(0) int version, UUID quoteItemId, @Size(max=40) String outcome,
-      @Size(max=4000) String findings, Boolean chargeable, @Size(max=32) String vworkTemplateRef) {
+      @Size(max=4000) String findings, Boolean chargeable, @Size(max=32) String vworkTemplateRef,
+      @Size(max=50) List<@NotNull @Valid QuoteLineDraft> quoteLines) {
+    public ScheduleAction(int version, UUID quoteItemId, String outcome, String findings, Boolean chargeable, String vworkTemplateRef) {
+      this(version,quoteItemId,outcome,findings,chargeable,vworkTemplateRef,null);
+    }
     public ScheduleAction(int version, UUID quoteItemId) { this(version,quoteItemId,null,null,null,null); }
     public ScheduleAction(int version, UUID quoteItemId, String outcome, String findings, Boolean chargeable) {
       this(version,quoteItemId,outcome,findings,chargeable,null);

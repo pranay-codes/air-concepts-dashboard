@@ -88,6 +88,7 @@ final class RequestRoutes {
       POST /api/v1/scheduling/{id}/cancel
       POST /api/v1/scheduling/{id}/complete
       POST /api/v1/scheduling/{id}/quote
+      GET,PUT /api/v1/scheduling/{id}/quote-preparation
       GET /api/v1/service-requests
       GET /api/v1/service-requests/choices
       GET /api/v1/service-requests/duplicates
@@ -99,6 +100,7 @@ final class RequestRoutes {
       POST /api/v1/service-requests/{id}/assignee
       POST /api/v1/service-requests/{id}/close
       POST /api/v1/service-requests/{id}/draft-quote
+      PUT /api/v1/service-requests/{id}/quote-preparations/{entryId}
       GET /api/v1/service-requests/{id}/deletion
       POST /api/v1/service-requests/{id}/links
       POST /api/v1/service-requests/{id}/reopen

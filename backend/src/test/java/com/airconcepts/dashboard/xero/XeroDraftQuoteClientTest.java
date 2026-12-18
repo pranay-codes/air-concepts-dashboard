@@ -99,4 +99,17 @@ class XeroDraftQuoteClientTest {
     assertThat(client.create(access, contact, "SR-123", operation, expiry, List.of(line))).isEqualTo(quote);
     server.verify();
   }
+
+  @Test void qp04_unknownQuantityAndPriceAreLeftOutRatherThanSentAsZero() {
+    server.expect(requestTo("https://api.xero.com/api.xro/2.0/Quotes"))
+        .andExpect(content().json("{\"Quotes\":[{\"Contact\":{\"ContactID\":\"" + contact
+            + "\"},\"Date\":\"2026-12-14\",\"ExpiryDate\":\"2026-12-28\",\"Reference\":\"SR-123\",\"Status\":\"DRAFT\","
+            + "\"Title\":\"Service request SR-123\",\"LineAmountTypes\":\"EXCLUSIVE\",\"LineItems\":["
+            + "{\"Description\":\"First\\n\\nSecond\"},{\"Description\":\"Cable\",\"Quantity\":3}]}]}", true))
+        .andRespond(withSuccess("{\"Quotes\":[{\"QuoteID\":\"" + quote + "\",\"Status\":\"DRAFT\"}]}", MediaType.APPLICATION_JSON));
+    var lines = List.of(new XeroDraftQuoteClient.Line("First\n\nSecond", null, null),
+        new XeroDraftQuoteClient.Line("Cable", new java.math.BigDecimal("3"), null));
+    assertThat(client.create(access, contact, "SR-123", operation, expiry, lines)).isEqualTo(quote);
+    server.verify();
+  }
 }

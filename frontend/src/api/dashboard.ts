@@ -1,3 +1,5 @@
+import { isPreparation } from "../servicerequests/contracts";
+import type { QuoteLineDraft } from "../quotes/lines";
 import { ApiClient, ApiError, isRecord } from "./client";
 import * as c from "./contracts";
 import * as f from "../forecast/contracts";
@@ -181,13 +183,29 @@ export class DashboardApi {
     action: "complete" | "quote" | "cancel",
     version: number,
     quoteItemId?: string,
-    assessment?: s.VisitAssessment,
+    assessment?: s.VisitCompletion,
   ) {
     return this.client.json(
       `/api/v1/scheduling/${encodeURIComponent(id)}/${action}`,
       s.isEntry,
       undefined,
       { method: "POST", body: { version, quoteItemId, ...assessment } },
+    );
+  }
+  /** QP-03: the quote details saved for a visit on a service request. */
+  visitQuotePreparation(id: string, signal?: AbortSignal) {
+    return this.client.json(
+      `/api/v1/scheduling/${encodeURIComponent(id)}/quote-preparation`,
+      isPreparation,
+      signal,
+    );
+  }
+  saveVisitQuotePreparation(id: string, body: { version: number; lines: QuoteLineDraft[] }) {
+    return this.client.json(
+      `/api/v1/scheduling/${encodeURIComponent(id)}/quote-preparation`,
+      isPreparation,
+      undefined,
+      { method: "PUT", body },
     );
   }
   /** DEF-005: the entity's vWork templates, offered as the job type when a visit needs a quote. */

@@ -105,9 +105,11 @@ class SchedulingEndpointTest {
     when(permissions.effective(any(),eq("scheduling"))).thenReturn(ModulePermission.READ_WRITE);
     doThrow(new org.springframework.security.access.AccessDeniedException("denied"))
         .when(permissions).require(any(), eq("quotes"), eq(true));
+    // QP-02: only a visit without a service request still needs Quotes write.
+    when(schedules.get(any(),any())).thenReturn(mock(com.airconcepts.dashboard.scheduling.ScheduleViews.ScheduleEntry.class));
     mvc.perform(post("/api/v1/scheduling/" + UUID.randomUUID() + "/complete")
         .contentType("application/json").content("{\"version\":0,\"outcome\":\"QUOTE_NEEDED\"}")
         .header("Authorization", "Bearer " + TestJwts.TOKEN)).andExpect(status().isForbidden());
-    verify(schedules,never()).complete(any(),any(),anyInt(),any(),any(),anyBoolean(),any());
+    verify(schedules,never()).complete(any(),any(),anyInt(),any(),any(),anyBoolean(),any(),any());
   }
 }

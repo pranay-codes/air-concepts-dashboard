@@ -58,6 +58,13 @@ A draft quote can be created from the request (below). Quotes are always sent fr
 
 ### Creating a draft quote (DEF-096)
 
+**Quote details (QP).** Completing a visit as "Quote needed" shows **Quote details**: lines with a description, quantity and unit price excluding GST. Quantity and price may be left blank. It needs Scheduling write and the right to complete that visit, not Quotes write (a visit with no request still needs Quotes write).
+
+- Each visit keeps its own lines. They show on the request and on the visit, and people with Requests write (request page) or Scheduling write (visit) can edit them. Editing never writes to Xero.
+- Completion queues the automatic draft, which carries that visit's lines. A missing quantity or price is left out, to be finished in Xero. With no lines, the draft has the single "Service request SR-xxxx" line.
+- There is one quote per request: a later visit saves its lines but queues no second draft.
+- **Create draft quote** prefills every visit's lines in visit order. Visits whose lines are on the quote are marked quoted. The vWork job created later takes its findings from one of them.
+
 **Create draft quote** appears on an open request with no live quote, whether or not it has an appointment. It needs write access to Quotes and a linked contact from the connected Xero organisation. Declined, deleted and dashboard-removed quotes do not count as live.
 
 - Each line has a description, quantity and unit price excluding GST. Xero adds GST (`dashboard.xero.quote-sales-tax-type`, default `OUTPUT2`).

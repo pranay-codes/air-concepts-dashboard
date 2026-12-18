@@ -25,6 +25,8 @@ import {
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
 import { outcomeLabels } from "../servicerequests/text";
 import { assessmentProblem, chosenTemplate, emptyAssessment, VisitOutcome } from "./VisitOutcome";
+import { VisitQuoteDetails } from "./VisitQuoteDetails";
+import { toDrafts } from "../quotes/lines";
 import {
   commitmentRanges,
   durationLabel,
@@ -188,6 +190,7 @@ export function ScheduleForm({
   const [contactBusy, setContactBusy] = useState(false);
   const [description, setDescription] = useState(entry?.description ?? booking?.description ?? "");
   const [assessment, setAssessment] = useState(emptyAssessment);
+  const [assessmentChecked, setAssessmentChecked] = useState(false);
   // DEF-005: the entity's vWork templates, offered as the job type for a visit that needs a quote.
   const [loadedJobTypes, setJobTypes] = useState<ScheduleVworkTemplate[] | null>(null);
   const [jobTypesOwner, setJobTypesOwner] = useState<string | null>(null);
@@ -411,6 +414,7 @@ export function ScheduleForm({
     // A visit on a service request records what it found; other appointments complete as before.
     const records = name === "complete" && !!entry.serviceRequestId;
     if (records) {
+      setAssessmentChecked(true);
       const problem = assessmentProblem(assessment);
       if (problem) {
         setError(problem);
@@ -443,13 +447,16 @@ export function ScheduleForm({
     setBusy(true);
     setError("");
     try {
-      if (records)
+      if (records) {
+        const { quoteLines = [], ...recorded } = assessment;
+        const captured = assessment.outcome === "QUOTE_NEEDED" ? toDrafts(quoteLines) : [];
         await api.scheduleAction(entry.id, name, entry.version, quote, {
-          ...assessment,
+          ...recorded,
           findings: assessment.findings.trim(),
           vworkTemplateRef: chosenTemplate(assessment, jobTypes),
+          ...(captured.length ? { quoteLines: captured } : {}),
         });
-      else await api.scheduleAction(entry.id, name, entry.version, quote);
+      } else await api.scheduleAction(entry.id, name, entry.version, quote);
       onDirty(false);
       savedFocus.current = onSaved() ?? null;
     } catch (e) {
@@ -463,7 +470,10 @@ export function ScheduleForm({
     event.preventDefault();
     if (saving.current || contactBusy) return;
     if (
-      (assessment.outcome || assessment.findings || assessment.chargeable) &&
+      (assessment.outcome ||
+        assessment.findings ||
+        assessment.chargeable ||
+        toDrafts(assessment.quoteLines ?? []).length > 0) &&
       !window.confirm(
         "Visit outcome details are only recorded when you mark the visit complete. Save the schedule and discard these details?",
       )
@@ -660,6 +670,14 @@ export function ScheduleForm({
                 {entry.chargeable ? " · Chargeable visit" : ""}
                 {entry.findings ? `. ${entry.findings}` : ""}
               </p>
+            ) : null}
+            {entry?.outcome === "QUOTE_NEEDED" && entry.serviceRequestId ? (
+              <VisitQuoteDetails
+                api={api}
+                entryId={entry.id}
+                onDirty={onDirty}
+                onAccessDenied={onAccessDenied}
+              />
             ) : null}
             {entry?.syncStatus ? (
               <p
@@ -994,7 +1012,7 @@ export function ScheduleForm({
                     {entry.serviceRequestId ? (
                       <VisitOutcome
                         value={assessment}
-                        canPrepareQuote={canPrepareQuote}
+                        submitted={assessmentChecked}
                         templates={jobTypes}
                         templatesFailed={jobTypesOwner === jobTypesFor && jobTypesFailed}
                         onRetryTemplates={() => {

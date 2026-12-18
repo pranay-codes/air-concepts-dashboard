@@ -64,6 +64,21 @@ public class ServiceRequestQuoteRepository {
         """, op.operationId(), op.entityId(), op.requestId(), op.actorId(), op.tenantId(), op.contactId(), op.reference());
   }
 
+  public void preparationVisits(UUID operation, List<UUID> visits) {
+    jdbc.update(connection -> {
+      var statement = connection.prepareStatement(
+          "update public.service_request_quote_operations set preparation_entry_ids=? where operation_id=?");
+      statement.setArray(1, connection.createArrayOf("uuid", visits.toArray()));
+      statement.setObject(2, operation);
+      return statement;
+    });
+  }
+
+  public List<UUID> preparationVisits(UUID operation) {
+    return jdbc.query("select unnest(preparation_entry_ids) id from public.service_request_quote_operations where operation_id=?",
+        (r, n) -> r.getObject("id", UUID.class), operation);
+  }
+
   /** The person has taken over: a queued automatic write must not also run. */
   public void cancelQueuedAutomatic(UUID entity, UUID request) {
     jdbc.update("""

@@ -53,7 +53,11 @@ class ServiceRequestQuoteServiceTest {
       Set.of(XeroScopes.INVOICES_WRITE));
   final XeroDraftQuoteClient.Line line = new XeroDraftQuoteClient.Line("Heat pump", new BigDecimal("1"), new BigDecimal("2500.00"));
 
+  final com.airconcepts.dashboard.scheduling.QuotePreparationRepository preparations =
+      mock(com.airconcepts.dashboard.scheduling.QuotePreparationRepository.class);
+
   @BeforeEach void ready() {
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "preparations", preparations);
     stored(contact, tenant, "NEW");
     when(permissions.effective(user, "quotes")).thenReturn(ModulePermission.READ_WRITE);
     when(connections.authorisedAccess(user, entity)).thenReturn(access);
@@ -218,5 +222,27 @@ class ServiceRequestQuoteServiceTest {
     stored(contact, tenant, "NEW");
     when(permissions.effective(user, "quotes")).thenReturn(ModulePermission.READ_ONLY);
     assertThat(service.state(user, id).canCreate()).isFalse();
+  }
+
+  ServiceRequestDraftQuoteCreate withVisits(List<UUID> visits) {
+    return new ServiceRequestDraftQuoteCreate(operationId, 2, TODAY.plusDays(14),
+        List.of(new ServiceRequestDraftQuoteLine("Heat pump", line.quantity(), line.unitAmount())), false, visits);
+  }
+
+  @Test void qp05_visitsWhoseLinesAreOnTheQuoteAreRecordedAndLinked() {
+    UUID visit = UUID.randomUUID();
+    when(preparations.forRequest(entity, id)).thenReturn(List.of(
+        new com.airconcepts.dashboard.scheduling.ScheduleViews.QuotePreparation(visit, NOW, List.of(), 0, NOW)));
+    when(operations.preparationVisits(operationId)).thenReturn(List.of(visit));
+    service.create(user, id, withVisits(List.of(visit)));
+    verify(operations).preparationVisits(operationId, List.of(visit));
+    verify(requests).matchAwaitingVisits(entity, id, item, UUID.fromString(user.subject()), List.of(visit));
+    verify(requests, never()).matchOnlyAwaitingVisit(any(), any(), any(), any());
+  }
+
+  @Test void qp05_aVisitOfAnotherRequestIsRefusedBeforeAnythingIsSent() {
+    failsWith("SERVICE_REQUEST_INVALID", () -> service.create(user, id, withVisits(List.of(UUID.randomUUID()))));
+    verifyNoInteractions(writer);
+    verify(operations, never()).reserve(any());
   }
 }
