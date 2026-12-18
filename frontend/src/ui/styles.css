@@ -1033,6 +1033,20 @@ label {
     gap: var(--space-1) var(--space-2);
     font-size: var(--font-small);
   }
+  .context-bar:has(> .new-request-button) .connection-info {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .context-bar > .new-request-button {
+    grid-column: 2;
+    grid-row: 2;
+    padding-inline: var(--space-2);
+    font-size: var(--font-small);
+  }
+  .context-bar:has(> .new-request-button) .connection-details summary::after {
+    content: " \25be";
+  }
   .connection-info p {
     overflow-wrap: anywhere;
   }
