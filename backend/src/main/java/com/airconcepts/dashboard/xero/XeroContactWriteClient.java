@@ -15,7 +15,9 @@ import org.springframework.web.client.RestClient;
  * is an unknown outcome. Not verified against a Xero organisation (docs/spikes/sr-xero-contact-create.md).
  */
 public class XeroContactWriteClient {
-  public record NewContact(String name, String email, String phone, String mobile) {
+  /** `person` is the contact person's name and `address` the site address, written as the STREET address; both optional. */
+  public record NewContact(String name, String email, String phone, String mobile, String person, String address) {
+    public NewContact(String name, String email, String phone, String mobile) { this(name, email, phone, mobile, null, null); }
     @Override public String toString() { return "NewContact[redacted]"; }
   }
 
@@ -51,6 +53,24 @@ public class XeroContactWriteClient {
     if (contact.phone() != null) phones.add(Map.of("PhoneType", "DEFAULT", "PhoneNumber", contact.phone()));
     if (contact.mobile() != null) phones.add(Map.of("PhoneType", "MOBILE", "PhoneNumber", contact.mobile()));
     if (!phones.isEmpty()) fields.put("Phones", phones);
+    if (contact.person() != null || contact.email() != null) {
+      var person = new LinkedHashMap<String, Object>();
+      if (contact.person() != null) {
+        String[] words = contact.person().strip().split("\\s+", 2);
+        person.put("FirstName", words[0]);
+        if (words.length > 1) person.put("LastName", words[1]);
+      }
+      if (contact.email() != null) person.put("EmailAddress", contact.email());
+      person.put("IncludeInEmails", contact.email() != null);
+      fields.put("ContactPersons", List.of(person));
+    }
+    if (contact.address() != null) {
+      var lines = contact.address().strip().split("\\R+");
+      var street = new LinkedHashMap<String, Object>();
+      street.put("AddressType", "STREET");
+      for (int i = 0; i < Math.min(lines.length, 4); i++) street.put("AddressLine" + (i + 1), lines[i].strip());
+      fields.put("Addresses", List.of(street));
+    }
     pacer.await(access.tenantId());
     try {
       var response = XeroReadErrors.call(() -> api.put().uri("/api.xro/2.0/Contacts")
