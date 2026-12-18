@@ -16,6 +16,7 @@ import type { ScheduleContactDetails } from "../scheduling/contracts";
 import { Failure, Notice } from "../ui/Feedback";
 import { Modal } from "../ui/Modal";
 import type { ContactResult, RequestDetail, RequestDraft, RequestSource } from "./contracts";
+import { ContactMatchDialog, type ContactChoice } from "./ContactMatchDialog";
 import { sourceLabels, statusLabels } from "./text";
 import { SITE_ADDRESS_HINT, validSiteAddress } from "../workitems/siteAddress";
 import "../scheduling/scheduleForm.css";
@@ -126,6 +127,10 @@ export function ServiceRequestForm({
   const [billingAddress, setBillingAddress] = useState("");
   const [edited, setEdited] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  /** SR-CONTACT-01: existing Xero contacts found for the customer, waiting for the user's choice. */
+  const [found, setFound] = useState<ContactChoice[] | null>(null);
+  const [foundError, setFoundError] = useState("");
+  const matchesChecked = useRef(false);
   const [emailLeft, setEmailLeft] = useState(false);
   const [invalidAttempt, setInvalidAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -337,13 +342,66 @@ export function ServiceRequestForm({
       setInvalidAttempt((attempt) => attempt + 1);
       return;
     }
+    if (!existing && !createdRequest && !draft.xeroContactId && !matchesChecked.current) {
+      setBusy(true);
+      setError("");
+      const entity = draft.entityId;
+      const name = draft.customerName.trim();
+      let matches: ContactChoice[] = [];
+      try {
+        if (name.length >= 2) matches = await api.searchScheduleContacts(entity, name);
+      } catch (failure) {
+        // A failed check never blocks the request; the contact is resolved after it is created.
+        if (isAccessFailure(failure)) onAccessDenied();
+      }
+      setBusy(false);
+      if (matches.length) {
+        setFoundError("");
+        setFound(matches);
+        return;
+      }
+      matchesChecked.current = true;
+    }
+    await persist(draft);
+  }
+
+  async function linkFound(contact: ContactChoice) {
+    const entity = draft.entityId;
+    setBusy(true);
+    setFoundError("");
+    try {
+      // Resolving first records the contact against this entity's current Xero connection.
+      const details = await api.resolveScheduleContact(entity, contact.id);
+      if (details.entityId !== entity) throw new Error("The contact belongs to another entity.");
+      const linked = { ...draft, xeroContactId: contact.id };
+      setContactName(contact.name);
+      setBilling({ contactId: contact.id, address: details.postalAddress });
+      setDraft(linked);
+      setFound(null);
+      matchesChecked.current = true;
+      setBusy(false);
+      await persist(linked);
+    } catch (failure) {
+      if (isAccessFailure(failure)) onAccessDenied();
+      setFoundError(apiMessage(failure));
+      setBusy(false);
+    }
+  }
+
+  function createFound() {
+    setFound(null);
+    matchesChecked.current = true;
+    void persist(draft);
+  }
+
+  async function persist(toSave: RequestDraft) {
     setBusy(true);
     setError("");
     let requestCreated = createdRequest;
     try {
-      const saved = createdRequest ?? (await api.serviceRequests!.save(id, draft));
+      const saved = createdRequest ?? (await api.serviceRequests!.save(id, toSave));
       // DEF-095: the request exists now, so a Xero problem is reported but never fails the save.
-      if (!existing && !contactNote.current && !saved.contact)
+      if (!existing && !contactNote.current && !saved.contact && !toSave.xeroContactId)
         contactNote.current = await resolveContact(id, billingText || undefined);
       if (quoteSource) {
         requestCreated = saved;
@@ -744,6 +802,18 @@ export function ServiceRequestForm({
           </div>
         </form>
       </section>
+      {found ? (
+        <ContactMatchDialog
+          customerName={draft.customerName}
+          entityName={entities.find((e) => e.id === draft.entityId)?.displayName ?? "This entity"}
+          matches={found}
+          busy={busy}
+          error={foundError}
+          onUse={(contact) => void linkFound(contact)}
+          onCreate={createFound}
+          onCancel={() => setFound(null)}
+        />
+      ) : null}
     </Modal>
   );
 }

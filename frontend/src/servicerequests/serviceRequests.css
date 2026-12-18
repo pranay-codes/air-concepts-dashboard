@@ -307,3 +307,20 @@
 .request-quote-subtotal {
   margin-top: var(--space-3);
 }
+
+.request-contact-matches {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.request-contact-matches li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border, #d0d7de);
+}
