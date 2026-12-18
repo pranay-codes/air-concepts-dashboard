@@ -74,6 +74,19 @@ class XeroContactWriteClientTest {
     server.verify();
   }
 
+  @Test void scBilling_sendsTheBillingAddressAsThePoBoxAddressBesideTheStreetAddress() {
+    var both = new XeroContactWriteClient.NewContact("Kiwi", null, null, null, null, "1 Site Road", "9 Billing Street\nAuckland");
+    server.expect(method(HttpMethod.PUT))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[0].AddressType").value("STREET"))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[0].AddressLine1").value("1 Site Road"))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[1].AddressType").value("POBOX"))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[1].AddressLine1").value("9 Billing Street"))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[1].AddressLine2").value("Auckland"))
+        .andRespond(withSuccess("{\"Contacts\":[{\"ContactID\":\"" + contact + "\"}]}", MediaType.APPLICATION_JSON));
+    client.create(access, both, operation);
+    server.verify();
+  }
+
   @Test void srInt05_onlyABadRequestIsAConfirmedRejection() {
     server.expect(method(HttpMethod.PUT)).andRespond(withBadRequest());
     assertThatThrownBy(() -> client.create(access, kiwi, operation)).isInstanceOf(XeroContactWriteClient.Rejected.class);

@@ -126,9 +126,10 @@ export class ServiceRequestApi {
     });
   }
   /** DEF-095: after creating a request, link the matching Xero contact or create it. Xero problems come back as UNAVAILABLE. */
-  resolveContact(id: string) {
+  resolveContact(id: string, billingAddress?: string) {
     return this.client.json(`${one(id)}/xero-contact/resolve`, c.isContactResult, undefined, {
       method: "POST",
+      ...(billingAddress ? { body: { billingAddress } } : {}),
       timeoutMs: 45_000,
     });
   }

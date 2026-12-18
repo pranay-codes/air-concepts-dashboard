@@ -2425,6 +2425,9 @@ export interface components {
             /** Format: uuid */
             contactId?: string;
         };
+        ServiceRequestContactResolve: {
+            billingAddress?: string;
+        };
         ServiceRequestLinkAction: {
             /** Format: int32 */
             version?: number;
@@ -4498,7 +4501,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ServiceRequestContactResolve"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

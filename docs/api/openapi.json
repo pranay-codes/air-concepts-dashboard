@@ -1146,6 +1146,15 @@
             "format" : "uuid"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceRequestContactResolve"
+              }
+            }
+          }
+        },
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -6881,6 +6890,16 @@
           "contactId" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "ServiceRequestContactResolve" : {
+        "type" : "object",
+        "properties" : {
+          "billingAddress" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
           }
         }
       },

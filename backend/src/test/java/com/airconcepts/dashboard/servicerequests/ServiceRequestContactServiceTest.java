@@ -126,6 +126,14 @@ class ServiceRequestContactServiceTest {
         "09 000 0000", "021 000 000", "Jo", "1 Queen Street")), any());
   }
 
+  @Test void scBilling_aBillingAddressEnteredOnTheFormIsSentWithTheNewContact() {
+    fields = new ServiceRequestContactFields("Jo", "jo@example.invalid", "09 000 0000", "021 000 000");
+    stored(null);
+    service().resolveOnCreate(finance, id, "9 Billing Street");
+    verify(writer).create(eq(access), eq(new XeroContactWriteClient.NewContact("Kiwi Cafe", "jo@example.invalid",
+        "09 000 0000", "021 000 000", "Jo", "1 Queen Street", "9 Billing Street")), any());
+  }
+
   @Test void srInt05_aRejectionIsRecordedAsFailed() {
     when(writer.create(eq(access), any(), any())).thenThrow(new XeroContactWriteClient.Rejected());
     failsWithCode("XERO_CONTACT_REJECTED", () -> create(false));
@@ -187,7 +195,7 @@ class ServiceRequestContactServiceTest {
 
   // ---- DEF-095: automatic find-or-create after a request is created
 
-  ServiceRequestContactResult resolve() { return service().resolveOnCreate(finance, id); }
+  ServiceRequestContactResult resolve() { return service().resolveOnCreate(finance, id, null); }
 
   static XeroContactClient.Contact existing(String name, String email, String phone) {
     return new XeroContactClient.Contact(UUID.randomUUID(), name, null, null, email, null,
@@ -283,7 +291,7 @@ class ServiceRequestContactServiceTest {
 
   @Test void def095_aStandardUserCannotTriggerAXeroWrite() {
     var standard = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
-    assertThatThrownBy(() -> service().resolveOnCreate(standard, id)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service().resolveOnCreate(standard, id, null)).isInstanceOf(AccessDeniedException.class);
     verifyNoInteractions(connections, contacts, writer);
   }
 
