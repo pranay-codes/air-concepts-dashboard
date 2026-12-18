@@ -65,7 +65,7 @@ public class ServiceRequestContactService {
     String name = row.customerName().strip();
     if (name.length() < 2 || name.length() > 255)
       throw new ApiFailure(HttpStatus.BAD_REQUEST, "SERVICE_REQUEST_INVALID", "A Xero contact name needs 2 to 255 characters.");
-    return findOrCreate(user, row, access(user, row), name, body.confirmNew(), false);
+    return findOrCreate(user, row, access(user, row), name, body.confirmNew(), false, null);
   }
 
   /**
@@ -73,13 +73,13 @@ public class ServiceRequestContactService {
    * details differ, or several, are left for the user to choose (Xero names are unique); otherwise the contact is created.
    * The request already exists, so a Xero problem never fails the caller: it comes back as UNAVAILABLE.
    */
-  public ServiceRequestContactResult resolveOnCreate(CurrentUser user, UUID id) {
+  public ServiceRequestContactResult resolveOnCreate(CurrentUser user, UUID id, String billingAddress) {
     var row = load(user, id);
     if (row.xeroContactId() != null) return result(ServiceRequestContactOutcome.LINKED_EXISTING, List.of(), row.xeroContactId());
     String name = row.customerName().strip();
     if (row.closed() || name.length() < 2 || name.length() > 255) return result(ServiceRequestContactOutcome.UNAVAILABLE, List.of(), null);
     try {
-      return findOrCreate(user, row, access(user, row), name, true, true);
+      return findOrCreate(user, row, access(user, row), name, true, true, bounded(billingAddress, 2000));
     } catch (RuntimeException unavailable) {
       return result(ServiceRequestContactOutcome.UNAVAILABLE, List.of(), null);
     }
@@ -103,14 +103,14 @@ public class ServiceRequestContactService {
   }
 
   private ServiceRequestContactResult findOrCreate(CurrentUser user, ServiceRequestRepository.Row row, TenantAccess access,
-      String name, boolean confirmNew, boolean automatic) {
+      String name, boolean confirmNew, boolean automatic, String billing) {
     UUID id = row.id();
     var active = operations.active(id);
     var matches = contacts.search(access, name.substring(0, Math.min(name.length(), 100)));
     var exact = matches.stream().filter(c -> c.name().strip().equalsIgnoreCase(name)).toList();
     if (!exact.isEmpty()) {
       if (active.isEmpty()) {
-        if (automatic && exact.size() == 1 && sameDetails(contacts.detail(access, exact.getFirst().id()), newContact(name, row))) {
+        if (automatic && exact.size() == 1 && sameDetails(contacts.detail(access, exact.getFirst().id()), newContact(name, row, billing))) {
           link(user, row, access, exact.getFirst().id(), name);
           return result(ServiceRequestContactOutcome.LINKED_EXISTING, List.of(), exact.getFirst().id());
         }
@@ -146,7 +146,7 @@ public class ServiceRequestContactService {
 
     UUID contact;
     try {
-      contact = writer.create(access, newContact(name, row), operation);
+      contact = writer.create(access, newContact(name, row, billing), operation);
     } catch (XeroContactWriteClient.Rejected refused) {
       tx.executeWithoutResult(s -> operations.fail(operation, "XERO_REJECTED", 400, clock.instant()));
       throw conflict("XERO_CONTACT_REJECTED",
@@ -181,13 +181,13 @@ public class ServiceRequestContactService {
   }
 
   /** Older requests hold one block of text, so their email and phone are picked out of it. */
-  private static XeroContactWriteClient.NewContact newContact(String name, ServiceRequestRepository.Row row) {
+  private static XeroContactWriteClient.NewContact newContact(String name, ServiceRequestRepository.Row row, String billing) {
     var fields = row.contactFields();
     String address = bounded(row.siteAddress(), 2000);
     if (fields.empty())
-      return new XeroContactWriteClient.NewContact(name, email(row.contactDetails()), phone(row.contactDetails()), null, null, address);
+      return new XeroContactWriteClient.NewContact(name, email(row.contactDetails()), phone(row.contactDetails()), null, null, address, billing);
     return new XeroContactWriteClient.NewContact(name, present(fields.email()), present(fields.phone()), present(fields.mobile()),
-        present(fields.name()), address);
+        present(fields.name()), address, billing);
   }
 
   /** Every email or phone the user entered must already be on the Xero contact; nothing entered means the name decides. */

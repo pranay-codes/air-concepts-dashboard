@@ -198,6 +198,8 @@ public final class ServiceRequestViews {
 
   /** confirmNew creates even though similar names exist. An exact name match is always offered instead. */
   public record ServiceRequestContactCreate(@Min(0) int version, boolean confirmNew) {}
+  /** The billing address typed on the new-request form for a customer that has no Xero contact yet; optional. */
+  public record ServiceRequestContactResolve(@Size(max = 2000) String billingAddress) {}
 
   public record ServiceRequestContactMatch(UUID id, String name) {}
 

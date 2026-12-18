@@ -248,7 +248,8 @@ public class ServiceRequestController {
   @PostMapping("/{id}/xero-contact/resolve")
   @Operation(operationId = "resolveServiceRequestXeroContact",
       summary = "After creating a request, link the matching Xero contact or create it; a Xero problem is reported, not raised")
-  public ResponseEntity<ServiceRequestContactResult> resolveContact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-    return ok(contacts.resolveOnCreate(current(jwt), id));
+  public ResponseEntity<ServiceRequestContactResult> resolveContact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+      @Valid @RequestBody(required = false) ServiceRequestContactResolve body) {
+    return ok(contacts.resolveOnCreate(current(jwt), id, body == null ? null : body.billingAddress()));
   }
 }

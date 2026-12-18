@@ -15,9 +15,16 @@ import org.springframework.web.client.RestClient;
  * is an unknown outcome. Not verified against a Xero organisation (docs/spikes/sr-xero-contact-create.md).
  */
 public class XeroContactWriteClient {
-  /** `person` is the contact person's name and `address` the site address, written as the STREET address; both optional. */
-  public record NewContact(String name, String email, String phone, String mobile, String person, String address) {
-    public NewContact(String name, String email, String phone, String mobile) { this(name, email, phone, mobile, null, null); }
+  /**
+   * `person` is the contact person's name and `address` the site address, written as the STREET address; `billingAddress` is
+   * written as the POBOX address, which Xero uses for billing. All optional.
+   */
+  public record NewContact(String name, String email, String phone, String mobile, String person, String address,
+      String billingAddress) {
+    public NewContact(String name, String email, String phone, String mobile, String person, String address) {
+      this(name, email, phone, mobile, person, address, null);
+    }
+    public NewContact(String name, String email, String phone, String mobile) { this(name, email, phone, mobile, null, null, null); }
     @Override public String toString() { return "NewContact[redacted]"; }
   }
 
@@ -64,13 +71,10 @@ public class XeroContactWriteClient {
       person.put("IncludeInEmails", contact.email() != null);
       fields.put("ContactPersons", List.of(person));
     }
-    if (contact.address() != null) {
-      var lines = contact.address().strip().split("\\R+");
-      var street = new LinkedHashMap<String, Object>();
-      street.put("AddressType", "STREET");
-      for (int i = 0; i < Math.min(lines.length, 4); i++) street.put("AddressLine" + (i + 1), lines[i].strip());
-      fields.put("Addresses", List.of(street));
-    }
+    var addresses = new ArrayList<Map<String, Object>>();
+    if (contact.address() != null) addresses.add(address("STREET", contact.address()));
+    if (contact.billingAddress() != null) addresses.add(address("POBOX", contact.billingAddress()));
+    if (!addresses.isEmpty()) fields.put("Addresses", addresses);
     pacer.await(access.tenantId());
     try {
       var response = XeroReadErrors.call(() -> api.put().uri("/api.xro/2.0/Contacts")
@@ -88,5 +92,13 @@ public class XeroContactWriteClient {
       if (failure.upstreamStatus() == 400) throw new Rejected();
       throw failure;
     }
+  }
+
+  private static Map<String, Object> address(String type, String text) {
+    var lines = text.strip().split("\\R+");
+    var address = new LinkedHashMap<String, Object>();
+    address.put("AddressType", type);
+    for (int i = 0; i < Math.min(lines.length, 4); i++) address.put("AddressLine" + (i + 1), lines[i].strip());
+    return address;
   }
 }

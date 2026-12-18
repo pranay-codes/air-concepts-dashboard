@@ -31,3 +31,7 @@ Not confirmed:
 ## Evidence
 - https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/master/xero_accounting.yaml (read 11 December 2026)
 - https://developer.xero.com/documentation/api/accounting/contacts and https://developer.xero.com/documentation/guides/idempotent-requests/idempotency/ (11 December 2026: title only, no content retrievable)
+
+## Billing address on contact create (SR-BILL)
+- Not verified against a Xero organisation. The new-request form can send a billing address; it is written as the contact's `POBOX` address (Xero's billing address) beside the `STREET` site address, per Xero's documented Contacts address types. Tested with mocks only.
+- The billing address is not stored on the request, so a later manual "Create in Xero" retry sends the site address only.
