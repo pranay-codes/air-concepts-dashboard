@@ -243,3 +243,15 @@ it("SR-ACTION-02 hides the global action for read-only request access", async ()
   await screen.findByRole("navigation", { name: "Main navigation" });
   expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
 });
+
+it("HEADER-01 keeps one global request action on the Requests page", async () => {
+  window.history.replaceState(null, "", "/requests");
+  const { api } = testApi(() => new Promise(() => {}));
+  render(shell(api));
+  expect(await screen.findByRole("heading", { name: "Requests" })).toBeInTheDocument();
+  const buttons = screen.getAllByRole("button", { name: "New Request" });
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0]!.closest("header.context-bar")).not.toBeNull();
+  fireEvent.click(buttons[0]!);
+  expect(await screen.findByRole("dialog", { name: "New service request" })).toBeInTheDocument();
+});

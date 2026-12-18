@@ -116,6 +116,8 @@ describe("GL-SYNC-10 global Sync Workflows", () => {
   it("shows one control with the last successful sync time", async () => {
     open();
     expect(await button()).toBeEnabled();
+    expect(await button()).not.toHaveClass("primary");
+    fireEvent.click(screen.getByText("Sync details"));
     await waitFor(() =>
       expect(header()).toHaveTextContent(/Last successful sync: 20 Nov 2026, 1:00 pm/),
     );

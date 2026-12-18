@@ -74,6 +74,7 @@ export function ServiceRequests({
   onDirty,
   onAccessDenied,
   readOnly = false,
+  globalCreateAction = false,
   initialCreate = false,
   onCreateShown,
   ...records
@@ -90,6 +91,7 @@ export function ServiceRequests({
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   readOnly?: boolean;
+  globalCreateAction?: boolean;
   initialCreate?: boolean;
   onCreateShown?(): void;
 } & RequestRecordHandlers) {
@@ -340,7 +342,7 @@ export function ServiceRequests({
           </>
         }
         actions={
-          canCreate && (filtered || !data || data.items.length > 0) ? (
+          canCreate && !globalCreateAction && (filtered || !data || data.items.length > 0) ? (
             <NewRequestButton onClick={() => setCreating(true)} />
           ) : null
         }
@@ -436,7 +438,7 @@ export function ServiceRequests({
           {filtered
             ? "No requests match these filters. Clear filters to see all open requests."
             : "No open requests."}
-          {!filtered && canCreate ? (
+          {!filtered && canCreate && !globalCreateAction ? (
             <div className="request-empty-action">
               <NewRequestButton onClick={() => setCreating(true)} />
             </div>
