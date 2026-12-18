@@ -102,6 +102,17 @@ class AutomaticVworkJobTest {
     verify(jobs, never()).submitAutomatically(any(), any(), anyInt(), any());
   }
 
+  /** DEF-005: a business contact on Xero often has no person, and the request's contact name is optional. */
+  @Test void def005_withoutAContactNameTheCustomerIsTheContactPerson() {
+    found = List.of(new AutomaticVworkJob.Candidate(item, 3, "SR-0042", "", "", "0210000000", "1 Request Street", "Issue", "202", "", ""));
+    when(jobs.available()).thenReturn(true);
+    when(drafts.systemDraft(entity, item)).thenReturn(draft(item, null, null));
+    automatic.synced(entity);
+    var job = submitted();
+    assertThat(job.contactPerson()).isEqualTo("Basket Case");
+    assertThat(job.phone()).isEqualTo("0210000000");
+  }
+
   @Test void def005_nothingIsReadOrCreatedWhenJobCreationIsUnavailable() {
     found = List.of(candidate(item, "202", "", ""));
     when(jobs.available()).thenReturn(false);

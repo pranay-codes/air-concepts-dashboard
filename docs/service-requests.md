@@ -78,7 +78,7 @@ After each sync, an accepted quote that meets all of these conditions gets its v
 
 The job is built as follows:
 - It uses the visit's job type, or the entity default.
-- Its details come from the Xero quote and contact. Missing contact name and phone are filled from the request, and the site is the visit's.
+- Its details come from the Xero quote and contact. Missing contact name and phone are filled from the request, and the site is the visit's. With no contact name in either place, the customer name is used as the contact person.
 - Its notes carry the visit's findings and appointment notes, cut to the job's note limit.
 
 The system makes one attempt per quote. Any item it cannot create stays with the manual Create vWork job action. This includes a quote with no template or incomplete details, a disabled creation switch, or a failed attempt.

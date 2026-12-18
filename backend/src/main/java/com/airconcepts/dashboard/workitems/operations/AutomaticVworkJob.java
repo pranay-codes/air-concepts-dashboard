@@ -100,7 +100,8 @@ public class AutomaticVworkJob implements AfterSync {
     var scope = draft.scope().stream().filter(line -> !blank(line.description()) && !blank(line.quantity())).toList();
     String description = scope.isEmpty() ? candidate.issue()
         : String.join("; ", scope.stream().map(VworkClient.ScopeLine::description).map(String::strip).toList());
-    String person = first(draft.contactPerson(), candidate.requestContact());
+    // DEF-005: a business contact often has no person and the request's contact name is optional, so the customer stands in.
+    String person = first(draft.contactPerson(), candidate.requestContact(), draft.customer());
     String phone = first(draft.phone(), candidate.requestPhone(), candidate.requestMobile());
     // DEF-085: the service request owns the site address for automatic jobs.
     String site = candidate.requestSite() == null ? null : candidate.requestSite().strip();
