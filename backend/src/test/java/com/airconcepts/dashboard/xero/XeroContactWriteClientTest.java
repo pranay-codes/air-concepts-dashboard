@@ -43,6 +43,37 @@ class XeroContactWriteClientTest {
     server.verify();
   }
 
+  @Test void def095_sendsTheContactPersonAndTheSiteAddressAsTheStreetAddress() {
+    var full = new XeroContactWriteClient.NewContact("Starlink", "elon@example.invalid", null, "027 123 1234", "Elon Musk",
+        "1 Grok Street, Tesla");
+    server.expect(method(HttpMethod.PUT))
+        .andExpect(jsonPath("$.Contacts[0].ContactPersons[0].FirstName").value("Elon"))
+        .andExpect(jsonPath("$.Contacts[0].ContactPersons[0].LastName").value("Musk"))
+        .andExpect(jsonPath("$.Contacts[0].ContactPersons[0].EmailAddress").value("elon@example.invalid"))
+        .andExpect(jsonPath("$.Contacts[0].ContactPersons[0].IncludeInEmails").value(true))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[0].AddressType").value("STREET"))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[0].AddressLine1").value("1 Grok Street, Tesla"))
+        .andRespond(withSuccess("{\"Contacts\":[{\"ContactID\":\"" + contact + "\",\"Name\":\"Starlink\"}]}", MediaType.APPLICATION_JSON));
+    assertThat(client.create(access, full, operation)).isEqualTo(contact);
+    server.verify();
+  }
+
+  @Test void def095_multiLineAddressesFillSeparateLinesAndNoPersonOrAddressSendsNeitherBlock() {
+    var lined = new XeroContactWriteClient.NewContact("Kiwi", null, null, null, null, "Unit 2\n1 Queen Street\nAuckland");
+    server.expect(method(HttpMethod.PUT))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[0].AddressLine2").value("1 Queen Street"))
+        .andExpect(jsonPath("$.Contacts[0].Addresses[0].AddressLine3").value("Auckland"))
+        .andExpect(jsonPath("$.Contacts[0].ContactPersons").doesNotExist())
+        .andRespond(withSuccess("{\"Contacts\":[{\"ContactID\":\"" + contact + "\"}]}", MediaType.APPLICATION_JSON));
+    server.expect(method(HttpMethod.PUT))
+        .andExpect(jsonPath("$.Contacts[0].Addresses").doesNotExist())
+        .andExpect(jsonPath("$.Contacts[0].ContactPersons").doesNotExist())
+        .andRespond(withSuccess("{\"Contacts\":[{\"ContactID\":\"" + contact + "\"}]}", MediaType.APPLICATION_JSON));
+    client.create(access, lined, operation);
+    client.create(access, new XeroContactWriteClient.NewContact("Kiwi", null, null, null), operation);
+    server.verify();
+  }
+
   @Test void srInt05_onlyABadRequestIsAConfirmedRejection() {
     server.expect(method(HttpMethod.PUT)).andRespond(withBadRequest());
     assertThatThrownBy(() -> client.create(access, kiwi, operation)).isInstanceOf(XeroContactWriteClient.Rejected.class);

@@ -121,8 +121,9 @@ class ServiceRequestContactServiceTest {
     fields = new ServiceRequestContactFields("Jo", "jo@example.invalid", "09 000 0000", "021 000 000");
     stored(null);
     create(false);
+    // DEF-095: the contact person's name and the site address are sent too.
     verify(writer).create(eq(access), eq(new XeroContactWriteClient.NewContact("Kiwi Cafe", "jo@example.invalid",
-        "09 000 0000", "021 000 000")), any());
+        "09 000 0000", "021 000 000", "Jo", "1 Queen Street")), any());
   }
 
   @Test void srInt05_aRejectionIsRecordedAsFailed() {

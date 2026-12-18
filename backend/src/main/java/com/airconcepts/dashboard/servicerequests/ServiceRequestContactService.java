@@ -183,9 +183,11 @@ public class ServiceRequestContactService {
   /** Older requests hold one block of text, so their email and phone are picked out of it. */
   private static XeroContactWriteClient.NewContact newContact(String name, ServiceRequestRepository.Row row) {
     var fields = row.contactFields();
+    String address = bounded(row.siteAddress(), 2000);
     if (fields.empty())
-      return new XeroContactWriteClient.NewContact(name, email(row.contactDetails()), phone(row.contactDetails()), null);
-    return new XeroContactWriteClient.NewContact(name, present(fields.email()), present(fields.phone()), present(fields.mobile()));
+      return new XeroContactWriteClient.NewContact(name, email(row.contactDetails()), phone(row.contactDetails()), null, null, address);
+    return new XeroContactWriteClient.NewContact(name, present(fields.email()), present(fields.phone()), present(fields.mobile()),
+        present(fields.name()), address);
   }
 
   /** Every email or phone the user entered must already be on the Xero contact; nothing entered means the name decides. */
@@ -214,7 +216,9 @@ public class ServiceRequestContactService {
 
   private static String digits(String value) { return value == null ? "" : value.replaceAll("[^0-9]", ""); }
 
-  private static String present(String value) { return value.isEmpty() ? null : value; }
+  private static String present(String value) { return value == null || value.isBlank() ? null : value.strip(); }
+
+  private static String bounded(String value, int max) { return value == null || value.isBlank() ? null : value.strip().substring(0, Math.min(value.strip().length(), max)); }
 
   static String email(String details) {
     var found = EMAIL.matcher(details);
