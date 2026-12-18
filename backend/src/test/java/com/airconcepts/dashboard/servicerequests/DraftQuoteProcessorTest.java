@@ -32,7 +32,8 @@ class DraftQuoteProcessorTest {
   });
   final java.time.Clock clock=java.time.Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"),java.time.ZoneId.of("Pacific/Auckland"));
   final java.time.LocalDate expiry=java.time.LocalDate.parse("2026-12-14");
-  final DraftQuoteProcessor processor=new DraftQuoteProcessor(operations,connections,writer,quotes,mirror,refresher,tx,clock);
+  final com.airconcepts.dashboard.scheduling.QuotePreparationRepository preparations=mock(com.airconcepts.dashboard.scheduling.QuotePreparationRepository.class);
+  final DraftQuoteProcessor processor=new DraftQuoteProcessor(preparations,operations,connections,writer,quotes,mirror,refresher,tx,clock);
 
   private void ready() {
     when(operations.expiryDays(entity)).thenReturn(14);
@@ -147,5 +148,15 @@ class DraftQuoteProcessorTest {
     verify(operations).linkBudgetPause(confirmed);
     verify(operations,never()).linkRetry(confirmed);
     verifyNoInteractions(writer);
+  }
+
+  @Test void qp04_theAutomaticDraftCarriesTheVisitsLinesIncludingUnpricedOnes() {
+    ready();
+    when(preparations.forEntry(op.entryId(),entity)).thenReturn(List.of(
+        new com.airconcepts.dashboard.scheduling.ScheduleViews.QuoteLineDraft("Supply\nInstall",java.math.BigDecimal.ONE,null)));
+    var lines=List.of(new XeroDraftQuoteClient.Line("Supply\nInstall",java.math.BigDecimal.ONE,null));
+    when(writer.create(access,contact,"SR-0001",op.operationId(),expiry,lines)).thenReturn(UUID.randomUUID());
+    processor.process();
+    verify(writer,times(1)).create(access,contact,"SR-0001",op.operationId(),expiry,lines);
   }
 }

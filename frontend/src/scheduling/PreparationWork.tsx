@@ -1,9 +1,10 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useContext, useEffect } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
 import { dateLabel, localInput } from "./calendarModel";
 import { isAccessFailure } from "../api/client";
+import { RequestNavigationContext } from "../servicerequests/navigation";
 
 /** Quote preparation shares My Work, while remaining separate from acceptance/follow-up/invoicing. */
 export function PreparationWork({
@@ -33,6 +34,7 @@ export function PreparationWork({
     [api, onAccessDenied],
   );
   const scope = JSON.stringify([...allowedEntities].sort());
+  const navigation = useContext(RequestNavigationContext);
   const resource = useResource(`preparation:${subject}:${entityId ?? "all"}:${scope}`, load);
   const tasks =
     resource.data?.filter(
@@ -73,6 +75,17 @@ export function PreparationWork({
               Prepare quote · {task.customerName} · {task.entityName} ·{" "}
               {dateLabel(localInput(task.startsAt).slice(0, 10))}
             </button>
+            {navigation &&
+            task.serviceRequestId &&
+            (task.draftQuoteStatus === "FAILED" || task.draftQuoteStatus === "UNKNOWN") ? (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => navigation.openRequest(task.entityId, task.serviceRequestId!)}
+              >
+                Open service request {task.requestReference}
+              </button>
+            ) : null}
             {task.draftQuoteStatus === "QUEUED" || task.draftQuoteStatus === "PENDING" ? (
               <p role="status">
                 {task.draftQuoteError === "XERO_DAILY_BUDGET_RESERVED"

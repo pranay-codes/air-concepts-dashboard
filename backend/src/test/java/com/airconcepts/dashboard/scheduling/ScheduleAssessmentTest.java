@@ -147,4 +147,33 @@ class ScheduleAssessmentTest {
     assertThat(json.writeValueAsString(draft("QUOTING", null))).doesNotContain("serviceRequestId");
     assertThat(json.writeValueAsString(draft("QUOTING", request))).contains("serviceRequestId");
   }
+
+  @Test void qp02_capturedLinesAreSavedBeforeTheAutomaticDraftIsQueued() {
+    stored(entry("SCHEDULED", request, null));
+    var line = new QuoteLineDraft("  Supply heat pump\r\n\r\nInstall  ", null, null);
+    service.complete(director, id, 0, "QUOTE_NEEDED", "Leak", false, null, List.of(line));
+    var order = inOrder(repo);
+    order.verify(repo).createQuotePreparation(eq(id), eq(entity), eq(request),
+        eq(List.of(new QuoteLineDraft("Supply heat pump\n\nInstall", null, null))), any());
+    order.verify(repo).queueDraftQuote(id, entity, request);
+  }
+
+  @Test void qp02_linesAreRefusedForAnotherOutcomeOrAVisitWithoutARequest() {
+    var lines = List.of(new QuoteLineDraft("Heat pump", null, null));
+    stored(entry("SCHEDULED", request, null));
+    assertThatThrownBy(() -> service.complete(director, id, 0, "NO_QUOTE_NEEDED", "x", false, null, lines))
+        .hasMessageContaining("Quote details");
+    stored(entry("SCHEDULED", null, null));
+    assertThatThrownBy(() -> service.complete(director, id, 0, "QUOTE_NEEDED", "x", false, null, lines))
+        .hasMessageContaining("Quote details");
+    verify(repo, never()).workflow(any(), any(), any(), anyInt());
+  }
+
+  @Test void qp01_anOverlongDescriptionIsRefusedRatherThanCut() {
+    stored(entry("SCHEDULED", request, null));
+    var line = new QuoteLineDraft("x".repeat(4001), null, null);
+    assertThatThrownBy(() -> service.complete(director, id, 0, "QUOTE_NEEDED", "x", false, null, List.of(line)))
+        .hasMessageContaining("lengths");
+    verify(repo, never()).createQuotePreparation(any(), any(), any(), any(), any());
+  }
 }

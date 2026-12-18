@@ -18,7 +18,8 @@ class SchedulingTemplateValidationTest {
   final ScheduleService service = mock(ScheduleService.class);
   final VworkConnectionService vwork = mock(VworkConnectionService.class);
   final ModulePermissionService permissions = mock(ModulePermissionService.class);
-  final SchedulingController controller = new SchedulingController(users, service, mock(VworkSchedulePush.class), vwork, permissions);
+  final SchedulingController controller = new SchedulingController(users, service, mock(VworkSchedulePush.class), vwork, permissions,
+      mock(com.airconcepts.dashboard.servicerequests.QuotePreparationService.class));
   final Jwt jwt = mock(Jwt.class);
   final UUID id = UUID.randomUUID(), entity = UUID.randomUUID();
   final CurrentUser user = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
@@ -32,9 +33,10 @@ class SchedulingTemplateValidationTest {
     when(entry.serviceRequestId()).thenReturn(UUID.randomUUID());
     when(entry.status()).thenReturn("SCHEDULED");
     when(service.get(user, id)).thenReturn(entry);
-    when(service.complete(user, id, 0, "QUOTE_NEEDED", "Leak", false, null)).thenReturn(entry);
+    when(service.complete(user, id, 0, "QUOTE_NEEDED", "Leak", false, null, null)).thenReturn(entry);
     controller.complete(jwt, id, new ScheduleAction(0, null, "QUOTE_NEEDED", "Leak", false, null));
-    verify(service).complete(user, id, 0, "QUOTE_NEEDED", "Leak", false, null);
+    verify(service).complete(user, id, 0, "QUOTE_NEEDED", "Leak", false, null, null);
+    verify(permissions, never()).require(user, "quotes", true);
     verifyNoInteractions(vwork);
   }
 
@@ -46,6 +48,15 @@ class SchedulingTemplateValidationTest {
     when(service.vworkTemplates(eq(user), eq(entity), any())).thenReturn(List.of(new ScheduleVworkTemplate("101", "Install", false)));
     assertThatThrownBy(() -> controller.complete(jwt, id, new ScheduleAction(0, null, "QUOTE_NEEDED", "Leak", false, "999")))
         .isInstanceOf(ApiFailure.class).hasMessageContaining("available vWork job type");
-    verify(service, never()).complete(any(), any(), anyInt(), any(), any(), anyBoolean(), any());
+    verify(service, never()).complete(any(), any(), anyInt(), any(), any(), anyBoolean(), any(), any());
+  }
+
+  @Test void qp02_aVisitWithoutARequestStillNeedsQuotesWrite() {
+    when(users.from(jwt)).thenReturn(user);
+    when(service.get(user, id)).thenReturn(mock(ScheduleEntry.class));
+    doThrow(new org.springframework.security.access.AccessDeniedException("denied")).when(permissions).require(user, "quotes", true);
+    assertThatThrownBy(() -> controller.complete(jwt, id, new ScheduleAction(0, null, "QUOTE_NEEDED", "Leak", false, null)))
+        .hasMessage("denied");
+    verify(service, never()).complete(any(), any(), anyInt(), any(), any(), anyBoolean(), any(), any());
   }
 }

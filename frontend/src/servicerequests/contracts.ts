@@ -1,3 +1,4 @@
+import type { QuotePreparation } from "../quotes/SavedQuoteDetails";
 import { isRecord } from "../api/client";
 import type { components } from "../api/generated/schema";
 
@@ -145,6 +146,8 @@ export type RequestDetail = {
   capabilities: RequestCapabilities;
   /** Absent for people without access to quotes. */
   draftQuote?: DraftQuoteState | null;
+  /** QP-03: one entry for each visit that needs a quote. */
+  quotePreparations?: QuotePreparation[];
 };
 export type DraftQuoteState = {
   canCreate: boolean;
@@ -153,6 +156,8 @@ export type DraftQuoteState = {
   errorCode: string | null;
   confirmationRequired: boolean;
   defaultExpiryDate: string;
+  /** GST percentage for the on-screen estimate. Xero calculates the real tax. */
+  salesTaxRate?: number;
 };
 export type DraftQuoteCreate = {
   operationId: string;
@@ -160,6 +165,7 @@ export type DraftQuoteCreate = {
   expiryDate: string;
   lines: { description: string; quantity: number; unitAmount: number }[];
   confirmNoQuoteInXero: boolean;
+  preparationEntryIds?: string[];
 };
 export type TimelineEntry = {
   at: string;
@@ -265,6 +271,11 @@ export const isDetail = (v: unknown): v is RequestDetail =>
   list(v.jobs, (j) => strings(j.id, j.vworkJobId)) &&
   list(v.customerHistory, (h) => strings(h.id, h.reference)) &&
   isRecord(v.capabilities);
+export const isPreparation = (v: unknown): v is QuotePreparation =>
+  isRecord(v) &&
+  strings(v.entryId, v.visitStartsAt) &&
+  typeof v.version === "number" &&
+  list(v.lines, (line) => strings(line.description));
 export const isDeletion = (v: unknown): v is RequestDeletion =>
   isRecord(v) &&
   strings(v.reference) &&

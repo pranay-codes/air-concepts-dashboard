@@ -43,6 +43,11 @@ public class ServiceRequestQuoteService {
   private final ServiceRequestRefresher refresher;
   private final TransactionTemplate tx;
   private final Clock clock;
+  /** The rate of dashboard.xero.quote-sales-tax-type, for the on-screen estimate only; Xero calculates the real tax. */
+  @org.springframework.beans.factory.annotation.Value("${dashboard.xero.quote-sales-tax-rate:15}")
+  private java.math.BigDecimal salesTaxRate = java.math.BigDecimal.valueOf(15);
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.airconcepts.dashboard.scheduling.QuotePreparationRepository preparations;
 
   public ServiceRequestQuoteService(ServiceRequestRepository requests, ServiceRequestQuoteRepository operations,
       DraftQuoteOperationRepository finance, EntityService entities, ModulePermissionService permissions,
@@ -91,7 +96,7 @@ public class ServiceRequestQuoteService {
         && progress != ServiceRequestDraftQuoteProgress.IN_PROGRESS;
     return new ServiceRequestDraftQuote(offered, blocked, progress, code,
         progress == ServiceRequestDraftQuoteProgress.UNCONFIRMED,
-        today().plusDays(requests.quoteExpiryDays(row.entityId())));
+        today().plusDays(requests.quoteExpiryDays(row.entityId())), salesTaxRate);
   }
 
   public void create(CurrentUser user, UUID id, ServiceRequestDraftQuoteCreate body) {
@@ -122,7 +127,10 @@ public class ServiceRequestQuoteService {
 
     var operation = new ServiceRequestQuoteRepository.Operation(body.operationId(), row.entityId(), id,
         ServiceRequestService.actor(user), "PENDING", access.tenantId(), row.xeroContactId(), row.reference(), null);
-    reserve(operation, body);
+    var visits = body.preparationEntryIds() == null ? List.<UUID>of() : body.preparationEntryIds().stream().distinct().toList();
+    if (!visits.isEmpty() && !preparations.forRequest(row.entityId(), id).stream().map(p -> p.entryId()).toList().containsAll(visits))
+      throw invalid("Reload the request; a visit's quote details are no longer available.");
+    reserve(operation, body, visits);
 
     UUID quote = write(access, operation, body.expiryDate(), lines);
     // Recorded on its own first, so the new ID is kept even if linking fails.
@@ -144,7 +152,8 @@ public class ServiceRequestQuoteService {
     });
   }
 
-  private void reserve(ServiceRequestQuoteRepository.Operation operation, ServiceRequestDraftQuoteCreate body) {
+  private void reserve(ServiceRequestQuoteRepository.Operation operation, ServiceRequestDraftQuoteCreate body,
+      List<UUID> visits) {
     try {
       tx.executeWithoutResult(s -> {
         // The automatic path claims its work under the same lock, so only one of the two can write.
@@ -163,6 +172,7 @@ public class ServiceRequestQuoteService {
         }
         operations.cancelQueuedAutomatic(operation.entityId(), operation.requestId());
         operations.reserve(operation);
+        if (!visits.isEmpty()) operations.preparationVisits(operation.operationId(), visits);
       });
     } catch (DuplicateKeyException concurrent) {
       throw inProgress();
@@ -238,8 +248,10 @@ public class ServiceRequestQuoteService {
       return;
     }
     requests.setLink(ServiceRequestRecordType.QUOTE, op.entityId(), item.get(), op.requestId());
-    // Links the appointment only when exactly one is waiting for a quote.
-    requests.matchOnlyAwaitingVisit(op.entityId(), op.requestId(), item.get(), op.actorId());
+    // QP-05: visits whose lines are on the quote are identified. Otherwise link only when exactly one is waiting.
+    var visits = operations.preparationVisits(op.operationId());
+    if (visits.isEmpty()) requests.matchOnlyAwaitingVisit(op.entityId(), op.requestId(), item.get(), op.actorId());
+    else requests.matchAwaitingVisits(op.entityId(), op.requestId(), item.get(), op.actorId(), visits);
     requests.bump(op.requestId(), row.get().version());
     requests.event(op.entityId(), op.requestId(), op.actorId(), "LINKED", Map.of(),
         Map.of("type", "QUOTE", "recordId", item.get().toString()));

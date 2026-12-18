@@ -1,4 +1,5 @@
 import type { ApiClient } from "../api/client";
+import type { QuoteLineDraft } from "../quotes/lines";
 import * as c from "./contracts";
 
 const base = "/api/v1/service-requests";
@@ -118,6 +119,18 @@ export class ServiceRequestApi {
       body: { version, confirmNew },
       timeoutMs: 45_000,
     });
+  }
+  saveQuotePreparation(
+    id: string,
+    entryId: string,
+    body: { version: number; lines: QuoteLineDraft[] },
+  ) {
+    return this.client.json(
+      `${one(id)}/quote-preparations/${encodeURIComponent(entryId)}`,
+      c.isPreparation,
+      undefined,
+      { method: "PUT", body },
+    );
   }
   createDraftQuote(id: string, body: c.DraftQuoteCreate) {
     return this.client.json(`${one(id)}/draft-quote`, c.isDetail, undefined, {

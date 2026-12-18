@@ -21,8 +21,9 @@ public class SchedulingController {
   private final CurrentUserResolver users; private final ScheduleService service; private final VworkSchedulePush push;
   private final com.airconcepts.dashboard.vwork.VworkConnectionService vwork;
   private final ModulePermissionService permissions;
-  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork,ModulePermissionService permissions) {
-    this.users=users; this.service=service; this.push=push; this.vwork=vwork; this.permissions=permissions;
+  private final com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations;
+  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork,ModulePermissionService permissions,com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations) {
+    this.preparations=preparations; this.users=users; this.service=service; this.push=push; this.vwork=vwork; this.permissions=permissions;
   }
   /** DEF-004: a Standard User is never given the Xero quote ID. */
   private ScheduleEntry view(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) { return entry==null?null:entry.forRole(user.role()).forModules(permissions.effective(user,"quotes").allowsRead(),permissions.effective(user,"requests").allowsRead(),permissions.effective(user,"vwork_jobs").allowsRead()); }
@@ -49,15 +50,21 @@ public class SchedulingController {
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
   public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) {
     var user=current(jwt);
-    if (body.outcome() == null || "QUOTE_NEEDED".equals(body.outcome())) permissions.require(user,"quotes",true);
+    // QP-02: capturing quote details on a request visit needs no Quotes access. A visit without a request still does.
+    if (body.outcome() == null || ("QUOTE_NEEDED".equals(body.outcome()) && service.get(user,id).serviceRequestId() == null))
+      permissions.require(user,"quotes",true);
     if (body.vworkTemplateRef()!=null && !body.vworkTemplateRef().isBlank()) {
       var entry=service.get(user,id);
       var templates=service.vworkTemplates(user,entry.entityId(),this::providerTemplates);
       if (templates.stream().noneMatch(t->t.id().equals(body.vworkTemplateRef().strip())))
         throw new ApiFailure(HttpStatus.BAD_REQUEST,"SCHEDULE_INVALID","Choose an available vWork job type.");
     }
-    return ok(view(user,service.complete(user,id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()),body.vworkTemplateRef())));
+    return ok(view(user,service.complete(user,id,body.version(),body.outcome(),body.findings(),Boolean.TRUE.equals(body.chargeable()),body.vworkTemplateRef(),body.quoteLines())));
   }
+  @GetMapping("/{id}/quote-preparation") @Operation(operationId="getVisitQuotePreparation",summary="Read the quote details saved for a visit")
+  public ResponseEntity<QuotePreparation> preparation(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { return ok(preparations.forVisit(current(jwt),id)); }
+  @PutMapping("/{id}/quote-preparation") @Operation(operationId="saveVisitQuotePreparation",summary="Save the quote details of a completed visit; never writes to Xero")
+  public ResponseEntity<QuotePreparation> savePreparation(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody QuotePreparationSave body) { return ok(preparations.saveForVisit(current(jwt),id,body)); }
   @PostMapping("/{id}/quote") @Operation(operationId="linkAppointmentQuote",summary="Link a current same-entity quote and complete the preparation task")
   public ResponseEntity<ScheduleEntry> quote(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) { var user=current(jwt); return ok(view(user,service.linkQuote(user,id,body.version(),body.quoteItemId()))); }
   @PostMapping("/{id}/cancel") @Operation(operationId="cancelScheduleEntry",summary="Cancel the commitment and task; retain the operational job and history")

@@ -1,0 +1,140 @@
+.quote-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.quote-editor > button {
+  align-self: flex-start;
+}
+.quote-line {
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  min-width: 0;
+}
+.quote-line legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+.quote-line legend + * {
+  clear: both;
+}
+.quote-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-bottom: var(--space-2);
+}
+.quote-field textarea {
+  min-height: 7rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+.quote-count {
+  font-size: var(--font-small);
+  align-self: flex-end;
+}
+.quote-error {
+  margin: 0;
+  color: var(--error, #a61b1b);
+  font-size: var(--font-small);
+}
+.quote-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+.quote-line-total {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin: 0 0 var(--space-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.quote-line-actions,
+.quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+.quote-totals {
+  border-top: 1px solid var(--divider);
+  padding-top: var(--space-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.quote-totals p {
+  margin: 0 0 var(--space-1);
+}
+.quote-total {
+  font-size: var(--font-section);
+}
+.quote-saved {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+}
+.quote-saved li {
+  border-top: 1px solid var(--divider);
+  padding: var(--space-2) 0;
+}
+.quote-saved-text {
+  white-space: pre-wrap;
+  margin: 0 0 var(--space-1);
+}
+/* No bottom padding: the action bar sits on the edge, so nothing scrolls past underneath it. */
+.quote-modal.request-modal {
+  width: min(64rem, 100%);
+  align-content: start;
+  padding-bottom: 0;
+}
+.quote-customer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+.quote-customer dt {
+  color: var(--secondary);
+  font-size: var(--font-small);
+}
+.quote-customer dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.quote-modal .quote-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-top: 1px solid var(--divider);
+  padding: var(--space-3) 0 var(--space-4);
+  margin: var(--space-4) 0 0;
+}
+.quote-expiry {
+  max-width: 16rem;
+  margin-top: var(--space-4);
+}
+@media (max-width: 40rem) {
+  .modal-backdrop:has(> .quote-modal) {
+    padding: 0;
+  }
+  .quote-modal.request-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .quote-line-total {
+    text-align: left;
+  }
+  .quote-modal .quote-footer button {
+    flex: 1;
+  }
+}

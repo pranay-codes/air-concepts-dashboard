@@ -2,7 +2,17 @@ import { useId, useState, type FormEvent } from "react";
 import { ApiError, apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import { Modal } from "../ui/Modal";
-import { formatMoney } from "../ui/format";
+import { QuoteLineEditor } from "../quotes/QuoteLineEditor";
+import {
+  fromSaved,
+  lineProblems,
+  MAX_LINES,
+  newLine,
+  nextKey,
+  type LineValue,
+} from "../quotes/lines";
+import type { QuotePreparation } from "../quotes/SavedQuoteDetails";
+import { dateLabel, localInput } from "../scheduling/calendarModel";
 import type { RequestDetail } from "./contracts";
 
 const attemptProblems: Record<string, string> = {
@@ -88,22 +98,12 @@ export function DraftQuoteActions({
   );
 }
 
-type Line = { key: number; description: string; quantity: string; unitAmount: string };
-const emptyLine = (key: number): Line => ({ key, description: "", quantity: "1", unitAmount: "" });
-const quantityPattern = /^\d{1,7}(\.\d{1,4})?$/;
-const pricePattern = /^\d{1,10}(\.\d{1,2})?$/;
-
-function problems(line: Line) {
-  return {
-    description: line.description.trim() ? null : "Enter a description.",
-    quantity:
-      quantityPattern.test(line.quantity.trim()) && Number(line.quantity) > 0
-        ? null
-        : "Enter a quantity above 0, with up to 4 decimals.",
-    unitAmount: pricePattern.test(line.unitAmount.trim())
-      ? null
-      : "Enter a price of 0 or more, with up to 2 decimals.",
-  };
+/** QP-03: every visit's saved lines in visit order, so nothing captured on site is typed again. */
+function prefill(preparations: QuotePreparation[]) {
+  const lines: LineValue[] = [];
+  for (const visit of preparations)
+    lines.push(...fromSaved(visit.lines, nextKey(lines), visit.entryId));
+  return lines.length ? lines.slice(0, MAX_LINES) : [newLine([])];
 }
 
 function DraftQuoteDialog({
@@ -125,7 +125,8 @@ function DraftQuoteDialog({
 }) {
   const ids = useId();
   const state = detail.draftQuote!;
-  const [lines, setLines] = useState<Line[]>([emptyLine(1)]);
+  const preparations = detail.quotePreparations ?? [];
+  const [lines, setLines] = useState(() => prefill(preparations));
   const [expiryDate, setExpiryDate] = useState(state.defaultExpiryDate);
   const [confirmed, setConfirmed] = useState(false);
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
@@ -134,10 +135,12 @@ function DraftQuoteDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const subtotal = lines.reduce(
-    (total, line) => total + (Number(line.quantity) || 0) * (Number(line.unitAmount) || 0),
-    0,
-  );
+  const incomplete = lines.filter((line) => Object.values(lineProblems(line, true)).some(Boolean));
+  const captured = preparations.reduce((count, visit) => count + visit.lines.length, 0);
+  const visitLabel = (visitId: string) => {
+    const visit = preparations.find((p) => p.entryId === visitId);
+    return visit && `from the visit on ${dateLabel(localInput(visit.visitStartsAt).slice(0, 10))}`;
+  };
 
   function edit(update: () => void) {
     update();
@@ -145,9 +148,6 @@ function DraftQuoteDialog({
     setDirty(true);
     onDirty(true);
   }
-  const change = (key: number, field: keyof Line, value: string) =>
-    edit(() => setLines((all) => all.map((l) => (l.key === key ? { ...l, [field]: value } : l))));
-
   function close() {
     if (busy) return;
     if (dirty && !window.confirm("Discard this draft quote?")) return;
@@ -159,8 +159,7 @@ function DraftQuoteDialog({
     event.preventDefault();
     if (busy) return;
     setSubmitted(true);
-    const invalid = lines.some((line) => Object.values(problems(line)).some(Boolean));
-    if (invalid || !expiryDate) return;
+    if (incomplete.length || !expiryDate) return;
     if (state.confirmationRequired && !confirmed) {
       setError("Confirm that you checked Xero before creating another quote.");
       return;
@@ -178,6 +177,13 @@ function DraftQuoteDialog({
           unitAmount: Number(line.unitAmount),
         })),
         confirmNoQuoteInXero: state.confirmationRequired && confirmed,
+        ...(lines.some((line) => line.visitId)
+          ? {
+              preparationEntryIds: [
+                ...new Set(lines.flatMap((line) => (line.visitId ? [line.visitId] : []))),
+              ],
+            }
+          : {}),
       });
       onDirty(false);
       onCreated();
@@ -194,103 +200,52 @@ function DraftQuoteDialog({
     }
   }
 
-  const field = (line: Line, index: number, name: "quantity" | "unitAmount", label: string) => {
-    const problem = submitted ? problems(line)[name] : null;
-    const id = `${ids}-${name}-${line.key}`;
-    return (
-      <div className="request-field">
-        <label htmlFor={id}>
-          {label}
-          <span className="visually-hidden"> (line {index + 1})</span>
-        </label>
-        <input
-          id={id}
-          inputMode="decimal"
-          value={line[name]}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? `${id}-error` : undefined}
-          onChange={(event) => change(line.key, name, event.target.value)}
-        />
-        {problem ? (
-          <p id={`${id}-error`} className="request-field-error">
-            {problem}
-          </p>
-        ) : null}
-      </div>
-    );
-  };
-
   return (
-    <Modal title="Create draft quote" className="request-modal" onClose={close}>
-      <p className="supporting">
-        {detail.summary.reference} · {detail.contact?.name ?? detail.summary.customerName}. The
-        quote is saved in Xero as a draft. It is not sent.
-      </p>
+    <Modal title="Create draft quote" className="request-modal quote-modal" onClose={close}>
+      <p className="supporting">The quote is saved in Xero as a draft. It is not sent.</p>
+      <dl className="quote-customer">
+        <div>
+          <dt>Customer</dt>
+          <dd>{detail.contact?.name ?? detail.summary.customerName}</dd>
+        </div>
+        <div>
+          <dt>Service request</dt>
+          <dd>{detail.summary.reference}</dd>
+        </div>
+        <div>
+          <dt>Site address</dt>
+          <dd>{detail.summary.siteAddress || "Not recorded"}</dd>
+        </div>
+      </dl>
       <form noValidate onSubmit={(event) => void submit(event)}>
         {error ? (
           <p role="alert" className="request-field-error">
             {error}
           </p>
         ) : null}
-        {lines.map((line, index) => {
-          const problem = submitted ? problems(line).description : null;
-          const id = `${ids}-description-${line.key}`;
-          return (
-            <fieldset key={line.key} className="request-quote-line">
-              <legend>Line {index + 1}</legend>
-              <div className="request-field">
-                <label htmlFor={id}>
-                  Description<span className="visually-hidden"> (line {index + 1})</span>
-                </label>
-                <textarea
-                  id={id}
-                  rows={2}
-                  maxLength={4000}
-                  data-autofocus={index === 0 || undefined}
-                  value={line.description}
-                  aria-invalid={problem ? true : undefined}
-                  aria-describedby={problem ? `${id}-error` : undefined}
-                  onChange={(event) => change(line.key, "description", event.target.value)}
-                />
-                {problem ? (
-                  <p id={`${id}-error`} className="request-field-error">
-                    {problem}
-                  </p>
-                ) : null}
-              </div>
-              <div className="request-quote-amounts">
-                {field(line, index, "quantity", "Quantity")}
-                {field(line, index, "unitAmount", "Unit price excl. GST")}
-              </div>
-              {lines.length > 1 ? (
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() =>
-                    edit(() => setLines((all) => all.filter((l) => l.key !== line.key)))
-                  }
-                >
-                  Remove line {index + 1}
-                </button>
-              ) : null}
-            </fieldset>
-          );
-        })}
-        <button
-          type="button"
-          disabled={busy || lines.length >= 50}
-          onClick={() =>
-            edit(() => setLines((all) => [...all, emptyLine(all[all.length - 1]!.key + 1)]))
-          }
-        >
-          Add line
-        </button>
-        <p className="request-quote-subtotal">
-          <strong>Subtotal excl. GST: {formatMoney(subtotal.toFixed(2), "NZD")}</strong>
-          <span className="supporting"> Xero adds GST.</span>
-        </p>
-        <div className="request-field">
+        {captured && incomplete.length ? (
+          <p className="notice warning">
+            {incomplete.length === 1 ? "1 line needs" : `${incomplete.length} lines need`} a
+            description, quantity or price before the quote can be created.
+          </p>
+        ) : null}
+        {captured > MAX_LINES ? (
+          <p className="notice warning">
+            The visits recorded more than {MAX_LINES} lines. Only the first {MAX_LINES} are here.
+          </p>
+        ) : null}
+        <h3>Line items</h3>
+        <QuoteLineEditor
+          lines={lines}
+          requirePricing
+          submitted={submitted}
+          disabled={busy}
+          minimum={1}
+          taxRate={state.salesTaxRate}
+          visitLabel={visitLabel}
+          onChange={(next) => edit(() => setLines(next))}
+        />
+        <div className="request-field quote-expiry">
           <label htmlFor={`${ids}-expiry`}>Expiry date</label>
           <input
             id={`${ids}-expiry`}
@@ -313,7 +268,7 @@ function DraftQuoteDialog({
             I checked Xero and no quote exists for this request
           </label>
         ) : null}
-        <div className="action-row">
+        <div className="action-row quote-footer">
           <button type="submit" className="primary" disabled={busy}>
             {busy ? "Creating…" : "Create draft quote"}
           </button>

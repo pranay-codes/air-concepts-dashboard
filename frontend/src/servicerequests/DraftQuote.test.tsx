@@ -177,3 +177,38 @@ test("DEF-096 offers it to someone with Quotes write who cannot edit requests", 
   expect(openButton()).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Edit request" })).not.toBeInTheDocument();
 });
+
+test("QP-03 prefills each visit's lines, marks what is missing and names the visits", async () => {
+  const visit = (entryId: string, description: string, unitAmount: number | null) => ({
+    entryId,
+    visitStartsAt: "2026-12-10T21:00:00Z",
+    version: 0,
+    lines: [{ description, quantity: 1, unitAmount }],
+  });
+  const value: RequestDetail = {
+    ...detail,
+    draftQuote: { ...ready, salesTaxRate: 15 },
+    quotePreparations: [visit("v1", "First\n\nwith paragraphs", 100), visit("v2", "Second", null)],
+  };
+  const { serviceRequests } = show({}, { get: vi.fn().mockResolvedValue(value) });
+  await loaded();
+  fireEvent.click(openButton()!);
+  const descriptions = screen.getAllByRole("textbox", { name: /^Description/ });
+  expect(descriptions.map((field) => (field as HTMLTextAreaElement).value)).toEqual([
+    "First\n\nwith paragraphs",
+    "Second",
+  ]);
+  expect(screen.getByText(/1 line needs a description, quantity or price/)).toBeInTheDocument();
+  submit();
+  expect(serviceRequests.createDraftQuote).not.toHaveBeenCalled();
+  const prices = screen.getAllByRole("textbox", { name: /^Unit price/ });
+  fireEvent.change(prices[1]!, { target: { value: "50" } });
+  expect(screen.getByText(/Total incl\. GST: NZD\s172\.50/)).toBeInTheDocument();
+  submit();
+  await waitFor(() =>
+    expect(serviceRequests.createDraftQuote).toHaveBeenCalledWith(
+      "r1",
+      expect.objectContaining({ preparationEntryIds: ["v1", "v2"] }),
+    ),
+  );
+});

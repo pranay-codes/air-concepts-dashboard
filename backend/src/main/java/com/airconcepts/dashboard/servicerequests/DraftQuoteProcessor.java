@@ -25,11 +25,12 @@ public class DraftQuoteProcessor {
   private final ServiceRequestRefresher refresher;
   private final TransactionTemplate tx;
   private final Clock clock;
+  private final com.airconcepts.dashboard.scheduling.QuotePreparationRepository preparations;
 
-  public DraftQuoteProcessor(DraftQuoteOperationRepository operations, XeroConnectionService connections,
+  public DraftQuoteProcessor(com.airconcepts.dashboard.scheduling.QuotePreparationRepository preparations, DraftQuoteOperationRepository operations, XeroConnectionService connections,
       XeroDraftQuoteClient writer, XeroQuoteClient quotes, QuoteMirrorService mirror,
       ServiceRequestRefresher refresher, TransactionTemplate tx, Clock clock) {
-    this.clock=clock;
+    this.clock=clock; this.preparations=preparations;
     this.operations=operations; this.connections=connections; this.writer=writer; this.quotes=quotes;
     this.mirror=mirror; this.refresher=refresher; this.tx=tx;
   }
@@ -50,6 +51,7 @@ public class DraftQuoteProcessor {
 
   private void create(DraftQuoteOperationRepository.Operation op) {
     TenantAccess access;
+    List<XeroDraftQuoteClient.Line> lines;
     try {
       access=connections.systemAccess(op.entityId());
       if (op.contactId()==null || !access.tenantId().equals(op.contactTenantId())
@@ -62,6 +64,9 @@ public class DraftQuoteProcessor {
         return;
       }
       XeroScopes.require(access.grantedScopes(),XeroScopes.INVOICES_WRITE);
+      // Read before the write, so a local failure is never mistaken for an unknown Xero outcome.
+      lines=preparations.forEntry(op.entryId(),op.entityId()).stream()
+          .map(l -> new XeroDraftQuoteClient.Line(l.description(),l.quantity(),l.unitAmount())).toList();
       if (!Boolean.TRUE.equals(tx.execute(s -> operations.setTenant(op,access.tenantId())))) return;
     } catch (RuntimeException unavailable) {
       tx.executeWithoutResult(s -> operations.fail(op,"XERO_CONNECTION_UNAVAILABLE",false));
@@ -70,7 +75,7 @@ public class DraftQuoteProcessor {
     UUID id;
     try {
       var expiry=BusinessTime.today(clock).plusDays(operations.expiryDays(op.entityId()));
-      id=writer.create(access,op.contactId(),op.reference(),op.operationId(),expiry,List.of());
+      id=writer.create(access,op.contactId(),op.reference(),op.operationId(),expiry,lines);
     } catch (RuntimeException uncertain) {
       if (uncertain instanceof ApiFailure failure && "XERO_DAILY_BUDGET_RESERVED".equals(failure.code())) {
         tx.executeWithoutResult(s -> operations.requeueBudget(op));

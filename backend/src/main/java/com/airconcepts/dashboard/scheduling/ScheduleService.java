@@ -109,6 +109,11 @@ public class ScheduleService {
   /** DEF-005: with "Quote needed", the vWork job type (an entity template) to create the job from once the quote is accepted. */
   @Transactional
   public ScheduleEntry complete(CurrentUser user,UUID id,int version,String outcome,String findings,boolean chargeable,String vworkTemplateRef) {
+    return complete(user,id,version,outcome,findings,chargeable,vworkTemplateRef,null);
+  }
+  /** QP-02: with "Quote needed" on a request visit, the quote lines captured on site. */
+  @Transactional
+  public ScheduleEntry complete(CurrentUser user,UUID id,int version,String outcome,String findings,boolean chargeable,String vworkTemplateRef,List<QuoteLineDraft> quoteLines) {
     repo.lock(); var before=accessible(user,id); workflow(user,before);
     repo.lockContext(before.entityId());
     if (Set.of("AWAITING_QUOTE","QUOTED","COMPLETED").contains(before.status())) {
@@ -124,16 +129,29 @@ public class ScheduleService {
     String template=vworkTemplateRef==null||vworkTemplateRef.isBlank()?null:vworkTemplateRef.strip();
     if (template!=null && !"QUOTE_NEEDED".equals(outcome)) invalid("Choose a vWork job type only when a quote is needed.");
     if (template!=null && !template.matches("[0-9]{1,32}")) invalid("Choose an available vWork job type.");
+    var lines=quoteLines(quoteLines);
+    if (!lines.isEmpty() && (!"QUOTE_NEEDED".equals(outcome) || before.serviceRequestId()==null)) invalid("Quote details belong to a service request visit that needs a quote.");
     if (template!=null) repo.assessment(id,outcome,found,chargeable,template);
     else if (outcome!=null || chargeable || !found.isEmpty()) repo.assessment(id,outcome,found,chargeable);
     boolean quote=outcome==null || outcome.equals("QUOTE_NEEDED");
     var after=repo.workflow(id,quote?"AWAITING_QUOTE":"COMPLETED",null,version);
     if (quote) repo.createTask(id,before.responsibleId());
     if (quote && before.serviceRequestId()!=null) {
+      if (!lines.isEmpty()) repo.createQuotePreparation(id,before.entityId(),before.serviceRequestId(),lines,actor(user));
       repo.queueDraftQuote(id,before.entityId(),before.serviceRequestId());
       repo.assignFinanceTask(id,before.entityId());
     }
     repo.event(id,actor(user),"COMPLETED",before,after,null); changedRequest(after); return after;
+  }
+  /** QP-02: trimmed lines with Unix line breaks, so the stored text is the text sent to Xero. */
+  public static List<QuoteLineDraft> quoteLines(List<QuoteLineDraft> lines) {
+    if (lines==null) return List.of();
+    if (lines.size()>50) invalid("A quote has at most 50 lines.");
+    return lines.stream().map(l->new QuoteLineDraft(text(l.description().replace("\r\n","\n"),4000,true),l.quantity(),l.unitAmount())).toList();
+  }
+  /** QP-03: the visit, only if the caller may work on its quote. */
+  public ScheduleEntry quoteVisit(CurrentUser user,UUID id) {
+    var entry=accessible(user,id); workflow(user,entry); return entry;
   }
   /**
    * DEF-005: all available vWork templates, with the entity default marked when configured. Deliberately
