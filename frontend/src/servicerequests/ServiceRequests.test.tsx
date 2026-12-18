@@ -329,39 +329,28 @@ test("DEF-085 the site address can be copied from the contact's billing address"
   expect(screen.getByLabelText("Site address")).not.toHaveAttribute("readonly");
 });
 
-test("SR-BILL-01 the same-as-billing box is always available and a new customer has a billing address", async () => {
+test("SR-BILL-01 the same-as-billing box is always available and copies the typed site address into billing", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
   fireEvent.click(await screen.findByRole("button", { name: "New request" }));
-  fillRequired();
   const same = () => screen.getByLabelText("Site address is the same as billing address");
   expect(same()).toBeEnabled();
   expect(screen.queryByText(/Link a Xero contact to copy/)).not.toBeInTheDocument();
-  // Nothing to copy yet.
+  // No site address typed yet, so there is nothing to copy.
   fireEvent.click(same());
-  expect(await screen.findByRole("alert")).toHaveTextContent("Enter the billing address");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter the site address first.");
   expect(same()).not.toBeChecked();
-  // A PO Box can be billed to, but it cannot be the site.
-  fill("Billing address (optional)", "PO Box 12, Auckland");
+  fillRequired();
   fireEvent.click(same());
-  expect(await screen.findByRole("alert")).toHaveTextContent("cannot be a site address");
-  expect(same()).not.toBeChecked();
-  fill("Billing address (optional)", "4 Billing Street");
-  fireEvent.click(same());
-  expect(screen.getByLabelText("Site address")).toHaveValue("4 Billing Street");
-  expect(screen.getByLabelText("Site address")).toHaveAttribute("readonly");
-  // The site address follows the billing address while the box is ticked.
-  fill("Billing address (optional)", "7 Billing Street");
-  expect(screen.getByLabelText("Site address")).toHaveValue("7 Billing Street");
-  fireEvent.click(same());
+  expect(screen.getByLabelText("Billing address (optional)")).toHaveValue("1 Queen Street");
+  expect(screen.getByLabelText("Billing address (optional)")).toHaveAttribute("readonly");
+  // The site address stays editable and billing follows it while the box is ticked.
   expect(screen.getByLabelText("Site address")).not.toHaveAttribute("readonly");
-  fireEvent.click(same());
+  fill("Site address", "7 King Street");
+  expect(screen.getByLabelText("Billing address (optional)")).toHaveValue("7 King Street");
   fireEvent.click(screen.getByRole("button", { name: "Create request" }));
   await waitFor(() => expect(serviceRequests.resolveContact).toHaveBeenCalled());
-  expect(serviceRequests.resolveContact).toHaveBeenCalledWith(
-    expect.any(String),
-    "7 Billing Street",
-  );
+  expect(serviceRequests.resolveContact).toHaveBeenCalledWith(expect.any(String), "7 King Street");
 });
 
 test("SR-BILL-02 a billing address that cannot be used blocks the request", async () => {
