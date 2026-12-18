@@ -106,7 +106,7 @@ function prefill(preparations: QuotePreparation[]) {
   return lines.length ? lines.slice(0, MAX_LINES) : [newLine([])];
 }
 
-function DraftQuoteDialog({
+export function DraftQuoteDialog({
   api,
   detail,
   onClose,

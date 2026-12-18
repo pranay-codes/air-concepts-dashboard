@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { ENTITY_B, INVOICE_A, entities, invoice, profile } from "../test/fixtures";
+import { detail, summary } from "../servicerequests/testData";
 import { Workspace } from "./Workspace";
 
 const job = (entityId: string, entityName: string) => ({
@@ -254,4 +255,35 @@ it("HEADER-01 keeps one global request action on the Requests page", async () =>
   expect(buttons[0]!.closest("header.context-bar")).not.toBeNull();
   fireEvent.click(buttons[0]!);
   expect(await screen.findByRole("dialog", { name: "New service request" })).toBeInTheDocument();
+});
+
+describe("SR-NA-04 returning to the service request", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("opens the quote from the next action and offers the way back", async () => {
+    const id = "00000000-0000-4000-8000-0000000000c2";
+    const entityId = entities[0]!.id;
+    const request = {
+      ...detail,
+      summary: { ...summary, id, entityId, status: "QUOTE_OUT", nextAction: "FOLLOW_UP_QUOTE" },
+      quotes: [{ id: "q1", quoteNumber: "QU-0064", xeroStatus: "SENT", stage: "QUOTED" }],
+    };
+    const { api } = testApi((url) => {
+      if (url.pathname.endsWith(`/service-requests/${id}`)) return request;
+      if (url.pathname.endsWith(`/service-requests/${id}/timeline`))
+        return { items: [], truncated: false };
+      return new Promise(() => {});
+    });
+    window.history.replaceState(null, "", `/requests/${entityId}/${id}`);
+    render(shell(api));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Follow up the quote" }, { timeout: 10000 }),
+    );
+    await waitFor(() => expect(window.location.pathname).toBe(`/jobs/${entityId}/q1`));
+    fireEvent.click(screen.getByRole("button", { name: /Back to service request/ }));
+    await waitFor(() => expect(window.location.pathname).toBe(`/requests/${entityId}/${id}`));
+    expect(
+      screen.queryByRole("button", { name: /Back to service request/ }),
+    ).not.toBeInTheDocument();
+  }, 20000);
 });

@@ -39,6 +39,17 @@
   min-height: 2rem;
   padding-block: 0.125rem;
 }
+.request-facts .next-action {
+  max-width: 100%;
+  text-align: left;
+}
+.next-action-choices {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
 .request-text {
   white-space: pre-line;
   overflow-wrap: anywhere;

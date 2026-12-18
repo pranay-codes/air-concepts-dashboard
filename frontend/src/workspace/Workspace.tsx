@@ -1,3 +1,4 @@
+import type { ScheduleChoice } from "../scheduling/contracts";
 import { NewRequestButton } from "../servicerequests/NewRequestButton";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
@@ -226,6 +227,7 @@ function WorkspaceContent({
   const [origin, setOrigin] = useState<{ route: Route; index: number } | null>(null);
 
   const [booking, setBooking] = useState<RequestBooking | null>(null);
+  const [jobBooking, setJobBooking] = useState<ScheduleChoice | null>(null);
   // The quote "Edit" was chosen for, so its page opens in the editor.
   const [editQuote, setEditQuote] = useState<string | null>(null);
   const [accessError, setAccessError] = useState<unknown>(null);
@@ -318,6 +320,7 @@ function WorkspaceContent({
       if (index !== historyIndex.current) {
         setDirty(false);
         setBooking(null);
+        setJobBooking(null);
         setMore(false);
       }
       historyIndex.current = index;
@@ -354,11 +357,18 @@ function WorkspaceContent({
     setLocation(next);
   }
   function navigate(next: Route) {
-    if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
+    if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return false;
+    setOrigin(null);
     setDirty(false);
     setMore(false);
     go({ route: next, entityId: activeChoice ?? undefined });
     document.getElementById("workspace-main")?.focus();
+    return true;
+  }
+  /** Leaves a request for the scheduling form, keeping the way back to it. */
+  function scheduleFromRequest() {
+    if (navigate("scheduling"))
+      setOrigin({ route: "requests", index: Number(window.history.state?.workspaceIndex ?? 0) });
   }
   const currentRoute = route;
   function openTarget(next: Target) {
@@ -367,9 +377,9 @@ function WorkspaceContent({
     setDirty(false);
     setEditQuote(null);
     go(next);
-    // Remember where an invoice was opened from, so its page can return there rather than to the invoice list.
+    // Remember where a record was opened from, so it can be returned to rather than to its own list.
     setOrigin(
-      next.route === "invoices" && next.route !== route
+      next.route !== route
         ? { route, index: Number(window.history.state?.workspaceIndex ?? 0) }
         : null,
     );
@@ -416,6 +426,11 @@ function WorkspaceContent({
       }
     : null;
   const originLabel = origin ? destinations.find(([key]) => key === origin.route)?.[1] : undefined;
+  const backToRequest =
+    origin?.route === "requests" &&
+    route !== "requests" &&
+    route !== "invoices" &&
+    origin.index === Number(window.history.state?.workspaceIndex ?? 0);
   // Only while the invoice opened from another page is still the current history entry.
   const returnTo =
     origin && originLabel && origin.index === Number(window.history.state?.workspaceIndex ?? 0)
@@ -641,6 +656,15 @@ function WorkspaceContent({
             <InvoiceNavigationContext.Provider value={invoiceNavigation}>
               <main id="workspace-main" className="workspace-main" tabIndex={-1}>
                 <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
+                {backToRequest ? (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => window.history.back()}
+                  >
+                    ← Back to service request
+                  </button>
+                ) : null}
                 {accessError ? (
                   <Failure
                     error={accessError}
@@ -678,7 +702,19 @@ function WorkspaceContent({
                       }
                       onBookVisit={(next) => {
                         setBooking(next);
-                        navigate("scheduling");
+                        scheduleFromRequest();
+                      }}
+                      onScheduleJob={(job) => {
+                        setJobBooking(job);
+                        scheduleFromRequest();
+                      }}
+                      access={{
+                        openQuotes: permitted.some(([key]) => key === "jobs"),
+                        openJobs: permitted.some(([key]) => key === "vworkjobs"),
+                        openSchedule: permitted.some(([key]) => key === "scheduling"),
+                        schedule:
+                          modules.find((module) => module.id === "scheduling")?.level ===
+                          "READ_WRITE",
                       }}
                     />
                   </Suspense>
@@ -701,7 +737,11 @@ function WorkspaceContent({
                       target={pending?.route === "scheduling" ? pending.id : null}
                       onRecordChange={(id, entity) => recordChanged(id, entity)}
                       booking={booking}
-                      onBookingShown={() => setBooking(null)}
+                      jobBooking={jobBooking}
+                      onBookingShown={() => {
+                        setBooking(null);
+                        setJobBooking(null);
+                      }}
                     />
                   </Suspense>
                 ) : currentRoute === "settings" && profile.role === "DIRECTOR" ? (
