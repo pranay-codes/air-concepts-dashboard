@@ -17,6 +17,7 @@ import type {
 } from "./contracts";
 import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { ServiceRequestDetail, type RequestRecordHandlers } from "./ServiceRequestDetail";
+import { NewRequestButton } from "./NewRequestButton";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { actionLabels, flagLabels, otherWork, statusLabels, waitingText, who } from "./text";
 import "./serviceRequests.css";
@@ -44,6 +45,7 @@ const orderOptions: (Order & { label: string })[] = [
 ];
 /** The server returns this many requests per page. */
 const pageSize = 50;
+const requestAction = () => document.querySelector<HTMLElement>(".new-request-button");
 
 /** A chargeable visit is information for invoicing; every other flag means someone has to act. */
 const needsAttention = (request: RequestSummary) =>
@@ -72,6 +74,8 @@ export function ServiceRequests({
   onDirty,
   onAccessDenied,
   readOnly = false,
+  initialCreate = false,
+  onCreateShown,
   ...records
 }: {
   api: DashboardApi;
@@ -86,11 +90,16 @@ export function ServiceRequests({
   onDirty(value: boolean): void;
   onAccessDenied(): void;
   readOnly?: boolean;
+  initialCreate?: boolean;
+  onCreateShown?(): void;
 } & RequestRecordHandlers) {
   const ids = useId();
   const [localOpen, setOpen] = useState<string | null>(target ?? null);
   const open = onRecordChange ? (target ?? null) : localOpen;
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(initialCreate);
+  useEffect(() => {
+    if (initialCreate) onCreateShown?.();
+  }, [initialCreate, onCreateShown]);
   const [created, setCreated] = useState<{ id: string; reference: string; note?: string } | null>(
     null,
   );
@@ -149,6 +158,16 @@ export function ServiceRequests({
     !open,
   );
   useRefreshOnSync(resource.revalidate, entityId);
+  const focusAfterClose = useRef(false);
+  useEffect(() => {
+    if (creating || !focusAfterClose.current) return;
+    const active = document.activeElement;
+    if (active === document.body || active?.classList.contains("new-request-button")) {
+      requestAction()?.focus();
+      if (resource.status === "loading") return;
+    }
+    focusAfterClose.current = false;
+  }, [creating, resource.status]);
   const compact = useMediaQuery("(width < 48rem)");
   const canCreate = !readOnly && profile.role !== "STANDARD_USER" && entities.length > 0;
   // The server enforces this; a Standard User is simply not offered it.
@@ -321,10 +340,8 @@ export function ServiceRequests({
           </>
         }
         actions={
-          canCreate ? (
-            <button type="button" className="primary" onClick={() => setCreating(true)}>
-              New request
-            </button>
+          canCreate && (filtered || !data || data.items.length > 0) ? (
+            <NewRequestButton onClick={() => setCreating(true)} />
           ) : null
         }
       />
@@ -418,7 +435,12 @@ export function ServiceRequests({
         <Notice>
           {filtered
             ? "No requests match these filters. Clear filters to see all open requests."
-            : `No open requests.${canCreate ? " Use New request to record the next enquiry." : ""}`}
+            : "No open requests."}
+          {!filtered && canCreate ? (
+            <div className="request-empty-action">
+              <NewRequestButton onClick={() => setCreating(true)} />
+            </div>
+          ) : null}
         </Notice>
       ) : null}
       {data?.items.length ? (
@@ -568,7 +590,11 @@ export function ServiceRequests({
           entityId={entityId ?? (entities.length === 1 ? entities[0]!.id : "")}
           onDirty={onDirty}
           onAccessDenied={onAccessDenied}
-          onClose={() => setCreating(false)}
+          returnFocusTo={requestAction}
+          onClose={() => {
+            focusAfterClose.current = true;
+            setCreating(false);
+          }}
           onOpenRequest={(id, organisation) => {
             setCreating(false);
             show(id, organisation);

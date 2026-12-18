@@ -1,3 +1,4 @@
+import { NewRequestButton } from "../servicerequests/NewRequestButton";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -220,6 +221,8 @@ function WorkspaceContent({
     return () => observer.disconnect();
   }, [mobile]);
   const [dirty, setDirty] = useState(false);
+  const [startRequest, setStartRequest] = useState(false);
+  const [requestLaunch, setRequestLaunch] = useState(0);
   const [origin, setOrigin] = useState<{ route: Route; index: number } | null>(null);
 
   const [booking, setBooking] = useState<RequestBooking | null>(null);
@@ -418,6 +421,24 @@ function WorkspaceContent({
       /* The current selection remains valid when storage is unavailable. */
     }
   }
+  const requestQuickAction =
+    (currentRoute !== "requests" || Boolean(pending?.id)) &&
+    !unavailable &&
+    api.serviceRequests &&
+    entities.length > 0 &&
+    profile.role !== "STANDARD_USER" &&
+    modules.some((module) => module.id === "requests" && module.level === "READ_WRITE") ? (
+      <NewRequestButton
+        onClick={() => {
+          if (dirty && !window.confirm("Discard unsaved changes before leaving this page?")) return;
+          setDirty(false);
+          setMore(false);
+          setStartRequest(true);
+          setRequestLaunch((value) => value + 1);
+          go({ route: "requests", entityId: activeChoice ?? undefined });
+        }}
+      />
+    ) : null;
   return (
     <div ref={shell} className={`workspace-shell${collapsed ? " navigation-collapsed" : ""}`}>
       <a className="skip-link" href="#workspace-main">
@@ -600,11 +621,13 @@ function WorkspaceContent({
             ) : null}
           </div>
           {canSync && <SyncWorkflowsControl sync={sync} />}
+          {!mobile && requestQuickAction}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>
             <InvoiceNavigationContext.Provider value={invoiceNavigation}>
               <main id="workspace-main" className="workspace-main" tabIndex={-1}>
+                {mobile && requestQuickAction}
                 <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
                 {accessError ? (
                   <Failure
@@ -621,9 +644,11 @@ function WorkspaceContent({
                       readOnly={
                         modules.find((module) => module.id === "requests")?.level !== "READ_WRITE"
                       }
-                      key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}`}
+                      key={`${profile.subject}:${profile.role}:${activeChoice}:${choice.generation}:${requestLaunch}`}
                       api={api}
                       profile={profile}
+                      initialCreate={startRequest}
+                      onCreateShown={() => setStartRequest(false)}
                       entity={selected ?? null}
                       entities={entities}
                       target={pending?.route === "requests" ? pending.id : null}

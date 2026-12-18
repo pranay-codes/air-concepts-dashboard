@@ -346,7 +346,7 @@ async function shot(page: Page, name: string) {
 
 async function createRequest(page: Page) {
   await openDestination(page, "Requests");
-  await page.getByRole("button", { name: "New request" }).click();
+  await page.getByRole("button", { name: "New Request" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Customer name").fill("Kiwi Cafe");
   await form.getByLabel("Mobile").fill("021 000 000");
@@ -484,7 +484,7 @@ test("the request form works from the keyboard and returns focus when closed", a
   await serve(page);
   await signIn(page, "mywork");
   await openDestination(page, "Requests");
-  const opener = page.getByRole("button", { name: "New request" });
+  const opener = page.getByRole("button", { name: "New Request" });
   await opener.focus();
   await page.keyboard.press("Enter");
   const form = page.getByRole("dialog");
@@ -555,5 +555,25 @@ for (const [label, width, height] of [
       confirmNoQuoteInXero: false,
     });
     await shot(page, `def096-created-${label}`);
+  });
+}
+
+for (const width of [1440, 768, 375]) {
+  test(`SR-ACTION global and empty-state creation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await serve(page);
+    await signIn(page, "mywork");
+    const global = page.getByRole("button", { name: "New Request" });
+    await expect(global).toBeVisible();
+    await shot(page, `w${width}-global-new-request`);
+    await global.click();
+    const form = page.getByRole("dialog", { name: "New service request" });
+    await expect(form).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(form).toBeHidden();
+    await expect(page.getByRole("button", { name: "New Request" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "New Request" })).toBeFocused();
+    await checkLayout(page, `request action ${width}`);
+    await shot(page, `w${width}-empty-new-request`);
   });
 }
