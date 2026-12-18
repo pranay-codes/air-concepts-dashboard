@@ -18,6 +18,7 @@ function show(
   state: Partial<DraftQuoteState> | null,
   overrides: Record<string, unknown> = {},
   readOnly = false,
+  templates?: { id: string; name: string; isDefault: boolean }[],
 ) {
   const value: RequestDetail = {
     ...detail,
@@ -30,6 +31,10 @@ function show(
     ...overrides,
   });
   const onDirty = vi.fn();
+  if (templates)
+    (fake.raw as Record<string, unknown>).scheduleVworkTemplates = vi
+      .fn()
+      .mockResolvedValue(templates);
   render(
     <ServiceRequestDetail
       api={fake.api}
@@ -53,6 +58,13 @@ function show(
 
 const loaded = () => screen.findByRole("heading", { level: 1, name: /SR-0001/ });
 const openButton = () => screen.queryByRole("button", { name: "Create draft quote" });
+/** Opens the form and waits for the vWork templates to finish loading, as a person would before submitting. */
+async function open() {
+  fireEvent.click(openButton()!);
+  await waitFor(() =>
+    expect(screen.queryByText("Loading vWork templates…")).not.toBeInTheDocument(),
+  );
+}
 const submit = () =>
   fireEvent.click(screen.getAllByRole("button", { name: "Create draft quote" }).at(-1)!);
 function fill(description: string, quantity: string, price: string) {
@@ -66,7 +78,7 @@ afterEach(() => vi.restoreAllMocks());
 test("DEF-096 creates a draft quote with priced lines and the default expiry", async () => {
   const { serviceRequests } = show({});
   await loaded();
-  fireEvent.click(openButton()!);
+  await open();
   expect(screen.getByLabelText("Expiry date")).toHaveValue("2027-01-01");
   fill(" Supply heat pump ", "2", "150.50");
   expect(screen.getByText(/Subtotal excl\. GST: NZD\s301\.00/)).toBeInTheDocument();
@@ -87,7 +99,7 @@ test("DEF-096 creates a draft quote with priced lines and the default expiry", a
 test("DEF-096 sends nothing until every line is valid", async () => {
   const { serviceRequests } = show({});
   await loaded();
-  fireEvent.click(openButton()!);
+  await open();
   fill("", "0", "1.234");
   submit();
   expect(screen.getByText("Enter a description.")).toBeInTheDocument();
@@ -99,7 +111,7 @@ test("DEF-096 sends nothing until every line is valid", async () => {
 test("DEF-096 adds and removes lines and asks before discarding them", async () => {
   show({});
   await loaded();
-  fireEvent.click(openButton()!);
+  await open();
   fireEvent.click(screen.getByRole("button", { name: "Add line" }));
   expect(screen.getAllByLabelText(/^Description/)).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Remove line 2" }));
@@ -118,7 +130,7 @@ test("DEF-096 reuses the same key only when the server never answered", async ()
     .mockRejectedValueOnce(new ApiError(409, "XERO_QUOTE_REJECTED"));
   show({}, { createDraftQuote });
   await loaded();
-  fireEvent.click(openButton()!);
+  await open();
   fill("Heat pump", "1", "10");
   for (let attempt = 1; attempt <= 3; attempt++) {
     submit();
@@ -140,7 +152,7 @@ test("DEF-096 shows a failed automatic draft and offers to create it", async () 
 test("DEF-096 needs confirmation after an unconfirmed attempt", async () => {
   const { serviceRequests } = show({ progress: "UNCONFIRMED", confirmationRequired: true });
   await loaded();
-  fireEvent.click(openButton()!);
+  await open();
   fill("Heat pump", "1", "10");
   submit();
   expect(screen.getByRole("alert")).toHaveTextContent("Confirm that you checked Xero");
@@ -192,7 +204,7 @@ test("QP-03 prefills each visit's lines, marks what is missing and names the vis
   };
   const { serviceRequests } = show({}, { get: vi.fn().mockResolvedValue(value) });
   await loaded();
-  fireEvent.click(openButton()!);
+  await open();
   const descriptions = screen.getAllByRole("textbox", { name: /^Description/ });
   expect(descriptions.map((field) => (field as HTMLTextAreaElement).value)).toEqual([
     "First\n\nwith paragraphs",
@@ -210,5 +222,94 @@ test("QP-03 prefills each visit's lines, marks what is missing and names the vis
       "r1",
       expect.objectContaining({ preparationEntryIds: ["v1", "v2"] }),
     ),
+  );
+});
+
+const jobTypes = [
+  { id: "4821", name: "Heat pump install", isDefault: true },
+  { id: "4822", name: "Service call", isDefault: false },
+];
+
+test("DEF-097 offers the vWork templates and sends the one chosen", async () => {
+  const { serviceRequests, raw } = show({}, {}, false, jobTypes);
+  await loaded();
+  await open();
+  const select = await screen.findByLabelText("vWork job template");
+  expect((raw as Record<string, unknown>).scheduleVworkTemplates).toHaveBeenCalledWith(
+    "a",
+    expect.anything(),
+  );
+  expect(
+    await screen.findByRole("option", { name: "Heat pump install (default)" }),
+  ).toBeInTheDocument();
+  fireEvent.change(select, { target: { value: "4822" } });
+  fill("Supply", "1", "10");
+  submit();
+  await waitFor(() =>
+    expect(serviceRequests.createDraftQuote).toHaveBeenCalledWith(
+      "r1",
+      expect.objectContaining({ vworkTemplateRef: "4822" }),
+    ),
+  );
+});
+
+test("DEF-097 fills in the template chosen on the appointment, which can be changed", async () => {
+  const { serviceRequests } = show({ suggestedVworkTemplateRef: "4821" }, {}, false, jobTypes);
+  await loaded();
+  await open();
+  const select = await screen.findByLabelText("vWork job template");
+  await screen.findByRole("option", { name: "Service call" });
+  expect(select).toHaveValue("4821");
+  fill("Supply", "1", "10");
+  submit();
+  await waitFor(() =>
+    expect(serviceRequests.createDraftQuote).toHaveBeenCalledWith(
+      "r1",
+      expect.objectContaining({ vworkTemplateRef: "4821" }),
+    ),
+  );
+});
+
+test("DEF-097 requires a template when some are available, as Scheduling does", async () => {
+  const { serviceRequests } = show({}, {}, false, jobTypes);
+  await loaded();
+  await open();
+  await screen.findByRole("option", { name: "Service call" });
+  fill("Supply", "1", "10");
+  submit();
+  expect(
+    await screen.findByText("Choose a vWork job template before creating the quote."),
+  ).toBeInTheDocument();
+  expect(serviceRequests.createDraftQuote).not.toHaveBeenCalled();
+});
+
+test("DEF-097 does not offer a suggested template that is no longer available", async () => {
+  show({ suggestedVworkTemplateRef: "9999" }, {}, false, jobTypes);
+  await loaded();
+  await open();
+  const select = await screen.findByLabelText("vWork job template");
+  await screen.findByRole("option", { name: "Service call" });
+  expect(select).toHaveValue("");
+});
+
+test("DEF-097 still creates the quote when templates cannot be loaded", async () => {
+  const { serviceRequests } = show({});
+  await loaded();
+  await open();
+  expect(await screen.findByText(/Templates could not be loaded/)).toBeInTheDocument();
+  fill("Supply", "1", "10");
+  submit();
+  await waitFor(() => expect(serviceRequests.createDraftQuote).toHaveBeenCalled());
+  expect(vi.mocked(serviceRequests.createDraftQuote).mock.calls[0]?.[1]).not.toHaveProperty(
+    "vworkTemplateRef",
+  );
+});
+
+test("DEF-097 says what the automatic vWork job will lack from the request", async () => {
+  show({ jobReadiness: ["SITE_ADDRESS", "PHONE"] });
+  await loaded();
+  await open();
+  expect(await screen.findByText(/cannot be created automatically/)).toHaveTextContent(
+    /physical site address.*phone or mobile/,
   );
 });

@@ -38,6 +38,29 @@ const draft = {
   missingFields: ["siteAddress"],
 };
 describe("GL-12 create job", () => {
+  it("DEF-097 preselects the template already chosen for the quote and lets the person change it", async () => {
+    const { api } = testApi((url) =>
+      url.pathname.endsWith("/vwork-templates") ? { ...templates, preferredTemplate: "2" } : {},
+    );
+    render(
+      <CreateJobForm
+        api={api}
+        entity={entity}
+        itemId={item}
+        profile={profile}
+        onDirty={vi.fn()}
+        onCancel={vi.fn()}
+        onCompleted={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    const select = await screen.findByLabelText("vWork template");
+    await waitFor(() => expect(select).toHaveValue("2"));
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(select).toHaveValue("1");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
   it("GL-VJ-CONTACT preserves email, extra details and phone text on submission", async () => {
     let submitted: unknown;
     const { api } = testApi((url, init) => {
