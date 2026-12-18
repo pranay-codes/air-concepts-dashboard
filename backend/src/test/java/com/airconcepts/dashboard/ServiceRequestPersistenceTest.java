@@ -622,7 +622,7 @@ class ServiceRequestPersistenceTest {
     for (int n = 0; n < 3; n++) {
       UUID visit = UUID.randomUUID();
       visits.add(visit);
-      Instant start = NOW.plusSeconds(86400L * (n + 700));
+      Instant start = NOW.plusSeconds(86400L * (n + 950));
       tx.execute(s -> scheduling.save(DIRECTOR, visit, new ScheduleViews.ScheduleDraft(A, "QUOTING", null, "Synthetic customer",
           "021 000", "9c Quote details Street", "No cooling", "", start, start.plusSeconds(3600), List.of(MANAGER), MANAGER,
           -1, null, null, id)));
