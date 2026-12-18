@@ -1,4 +1,5 @@
 import { isRecord } from "../api/client";
+import { isUuid } from "../api/contracts";
 import type { components } from "../api/generated/schema";
 import { isWorkItem, type WorkItem } from "./contracts";
 
@@ -16,6 +17,7 @@ export type OverviewJob = {
   historic: boolean;
   owner?: { id: string; displayName: string };
   invoiceNumber?: string;
+  invoiceId?: string;
 };
 export type OverviewMoney = Schemas["OverviewMoney"] & { amount: string };
 export type OverviewStageTotal = {
@@ -74,7 +76,8 @@ const jobs = (v: unknown) =>
       optionalText(job.reference) &&
       optionalText(job.customerName) &&
       optionalText(job.completedAt) &&
-      optionalText(job.invoiceNumber),
+      optionalText(job.invoiceNumber) &&
+      (job.invoiceId === undefined || isUuid(job.invoiceId)),
   );
 const people = (v: unknown) => list(v, (p) => typeof p.name === "string" && count(p.count));
 

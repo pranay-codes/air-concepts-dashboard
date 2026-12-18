@@ -20,8 +20,12 @@ interface Props {
   type: InvoiceType;
   invoiceId: string;
   onBack(): void;
+  /** Names where Back goes; "Back to invoices" when the list is the origin. */
+  backLabel?: string;
   onAccessDenied(): void;
   onOpenVworkJob?(vworkJobId: string): void;
+  onOpenQuote?(quoteItemId: string): void;
+  onOpenRequest?(requestId: string): void;
 }
 export function InvoiceDetailPanel({
   api,
@@ -30,6 +34,7 @@ export function InvoiceDetailPanel({
   type,
   invoiceId,
   onBack,
+  backLabel,
   onAccessDenied,
   assignmentVersion = 0,
   assignmentOptions = [],
@@ -37,6 +42,8 @@ export function InvoiceDetailPanel({
   onAssign,
   onReady,
   onOpenVworkJob,
+  onOpenQuote,
+  onOpenRequest,
 }: Props) {
   const allowed = type === "ACCREC" || profile.role !== "STANDARD_USER";
   const title = useRef<HTMLHeadingElement>(null);
@@ -61,6 +68,7 @@ export function InvoiceDetailPanel({
     title.current?.focus();
   }, [invoiceId]);
   const data = resource.data;
+  const link = data?.invoice.linkedJob;
   useEffect(() => {
     if (data) onReady?.();
   }, [data, onReady]);
@@ -76,7 +84,7 @@ export function InvoiceDetailPanel({
           {type === "ACCREC" ? "Invoice" : "Bill"} {data?.invoice.number || "details"}
         </h2>
         <button type="button" onClick={onBack}>
-          Back to invoices
+          {backLabel ?? (type === "ACCREC" ? "Back to invoices" : "Back to bills")}
         </button>
       </div>
       <p>
@@ -113,29 +121,73 @@ export function InvoiceDetailPanel({
             </div>
             {type === "ACCREC" ? (
               <div>
-                <dt>Linked job / quote</dt>
+                <dt>Related records</dt>
                 <dd>
-                  {data.invoice.linkedJob ? (
-                    <>
-                      {onOpenVworkJob ? (
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => onOpenVworkJob(data.invoice.linkedJob!.vworkJobId)}
-                        >
-                          {data.invoice.linkedJob.reference ||
-                            `vWork job ${data.invoice.linkedJob.vworkJobId}`}
-                        </button>
-                      ) : (
-                        (data.invoice.linkedJob.reference ?? data.invoice.linkedJob.vworkJobId)
-                      )}
-                      {data.invoice.linkedJob.quoteNumber
-                        ? ` · Quote ${data.invoice.linkedJob.quoteNumber}`
-                        : ""}
-                    </>
-                  ) : (
-                    "Not linked to a job"
-                  )}
+                  <ul className="related-records">
+                    {link?.serviceRequestId ? (
+                      <li>
+                        Service request:{" "}
+                        {onOpenRequest ? (
+                          <button
+                            type="button"
+                            className="text-button"
+                            aria-label={`Open service request ${link.serviceRequestReference ?? ""}`.trim()}
+                            onClick={() => onOpenRequest(link.serviceRequestId!)}
+                          >
+                            {link.serviceRequestReference || "Open service request"}
+                          </button>
+                        ) : (
+                          (link.serviceRequestReference ?? "Linked")
+                        )}
+                      </li>
+                    ) : null}
+                    {link?.quoteNumber ? (
+                      <li>
+                        Quote:{" "}
+                        {onOpenQuote && link.quoteItemId ? (
+                          <button
+                            type="button"
+                            className="text-button"
+                            aria-label={`Open quote ${link.quoteNumber}`}
+                            onClick={() => onOpenQuote(link.quoteItemId!)}
+                          >
+                            {link.quoteNumber}
+                          </button>
+                        ) : (
+                          link.quoteNumber
+                        )}
+                      </li>
+                    ) : null}
+                    {link ? (
+                      <li>
+                        vWork job:{" "}
+                        {onOpenVworkJob ? (
+                          <button
+                            type="button"
+                            className="text-button"
+                            aria-label={`Open job ${link.reference || link.vworkJobId}`}
+                            onClick={() => onOpenVworkJob(link.vworkJobId)}
+                          >
+                            {link.reference || `vWork job ${link.vworkJobId}`}
+                          </button>
+                        ) : (
+                          (link.reference ?? link.vworkJobId)
+                        )}
+                      </li>
+                    ) : null}
+                    {data.xeroUrl ? (
+                      <li>
+                        <a href={data.xeroUrl} target="_blank" rel="noreferrer">
+                          Edit in Xero
+                          <span className="visually-hidden">
+                            {" "}
+                            (invoice {data.invoice.number ?? ""}, new tab)
+                          </span>
+                        </a>
+                      </li>
+                    ) : null}
+                    {!link && !data.xeroUrl ? <li>Not linked to a job or quote</li> : null}
+                  </ul>
                 </dd>
               </div>
             ) : null}

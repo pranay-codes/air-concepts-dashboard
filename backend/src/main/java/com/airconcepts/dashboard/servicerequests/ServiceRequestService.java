@@ -365,7 +365,7 @@ public class ServiceRequestService {
     var shortCode = repo.shortCode(row.entityId());
     var invoiceIds = repo.currentInvoiceIds(row.entityId(), row.id());
     var jobs = repo.jobs(row.entityId(), row.id()).stream()
-        .map(j -> j.withInvoiceUrl(links.xeroInvoice(shortCode, invoiceIds.get(j.id()), user.role()))).toList();
+        .map(j -> j.withInvoice(links.xeroInvoice(shortCode, invoiceIds.get(j.id()), user.role()), invoiceIds.get(j.id()))).toList();
     var quotes = repo.quotes(row.entityId(), row.id()).stream().map(q -> new ServiceRequestQuote(q.id(), q.quoteNumber(),
         q.xeroStatus(), q.stage(), q.expiry(),
         "QUOTED".equals(q.stage()) && "SENT".equals(q.xeroStatus()) && q.expiry() != null && q.expiry().isBefore(today),

@@ -34,7 +34,12 @@ public final class InvoiceViews {
   /** The vWork job (and its quote, if any) that holds this invoice, so the page can navigate to the dashboard record (GL-VJ-07). */
   @Schema(name = "InvoiceLinkedJob", requiredProperties = {"vworkJobId"})
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record LinkedJob(String vworkJobId, String reference, String quoteNumber, String invoicingStatus) {}
+  public record LinkedJob(String vworkJobId, String reference, String quoteNumber, String invoicingStatus, UUID quoteItemId,
+      UUID serviceRequestId, String serviceRequestReference) {
+    public LinkedJob(String vworkJobId, String reference, String quoteNumber, String invoicingStatus) {
+      this(vworkJobId, reference, quoteNumber, invoicingStatus, null, null, null);
+    }
+  }
   @Schema(name = "InvoiceOwner", requiredProperties = {"id", "displayName", "active"})
   public record Owner(UUID id, String displayName, boolean active) {}
   @Schema(name = "SalesAssignment", requiredProperties = {"invoiceId"})
@@ -62,7 +67,15 @@ public final class InvoiceViews {
       @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal") BigDecimal tax,
       @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal") BigDecimal amountPaid,
       @JsonFormat(shape = JsonFormat.Shape.STRING) @Schema(type = "string", format = "decimal") BigDecimal amountCredited,
-      List<Line> lines, List<Payment> payments, TaxBasis taxBasis) {
+      List<Line> lines, List<Payment> payments, TaxBasis taxBasis, String xeroUrl) {
     public Detail { lines = List.copyOf(lines); payments = List.copyOf(payments); }
+    public Detail(Summary invoice, BigDecimal subtotal, BigDecimal tax, BigDecimal amountPaid, BigDecimal amountCredited,
+        List<Line> lines, List<Payment> payments, TaxBasis taxBasis) {
+      this(invoice, subtotal, tax, amountPaid, amountCredited, lines, payments, taxBasis, null);
+    }
+    /** Only a Director or Financial Admin is given the link to edit the invoice in Xero (INV-NAV-03). */
+    public Detail withXeroUrl(String url) {
+      return new Detail(invoice, subtotal, tax, amountPaid, amountCredited, lines, payments, taxBasis, url);
+    }
   }
 }
