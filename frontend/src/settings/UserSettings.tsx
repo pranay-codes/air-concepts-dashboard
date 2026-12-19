@@ -209,7 +209,7 @@ function UserForm({
         >
           {action.busy ? "Saving…" : user ? "Save user changes" : "Register user"}
         </Button>
-        <Button variant="tertiary" busy={action.busy} onClick={onCancel}>
+        <Button variant="tertiary" disabled={action.busy} onClick={onCancel}>
           Cancel
         </Button>
       </div>

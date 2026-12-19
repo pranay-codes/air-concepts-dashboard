@@ -342,7 +342,7 @@ function Content({
             </Button>
             <Button
               variant="tertiary"
-              busy={busy}
+              disabled={busy}
               onClick={() => {
                 if (dirty && !window.confirm("Discard your changes to this quote?")) return;
                 stop();

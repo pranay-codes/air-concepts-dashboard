@@ -96,7 +96,7 @@ export function SavedQuoteDetails({
           <Button variant="primary" busy={busy} onClick={() => void save()}>
             {busy ? "Saving…" : "Save quote details"}
           </Button>
-          <Button variant="tertiary" busy={busy} onClick={stop}>
+          <Button variant="tertiary" disabled={busy} onClick={stop}>
             Cancel editing
           </Button>
         </div>

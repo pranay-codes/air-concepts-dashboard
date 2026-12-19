@@ -79,7 +79,7 @@
   align-items: center;
   gap: var(--space-2);
 }
-.request-choices button {
+.request-choices :is(button, a) {
   width: 100%;
   margin-bottom: var(--space-1);
   text-align: left;

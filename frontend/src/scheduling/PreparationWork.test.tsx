@@ -36,7 +36,7 @@ it("AC-02 purges quote preparation tasks when an entity is no longer authorised"
       onOpen={onOpen}
     />,
   );
-  expect(await screen.findByRole("button", { name: /Revoked client/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /Revoked client/ })).toBeInTheDocument();
   rerender(
     <PreparationWork
       api={api as unknown as DashboardApi}
@@ -48,9 +48,9 @@ it("AC-02 purges quote preparation tasks when an entity is no longer authorised"
     />,
   );
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: /Revoked client/ })).not.toBeInTheDocument(),
+    expect(screen.queryByRole("link", { name: /Revoked client/ })).not.toBeInTheDocument(),
   );
-  expect(await screen.findByRole("button", { name: /Allowed client/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /Allowed client/ })).toBeInTheDocument();
 });
 
 it("DEF-003 warns that an uncertain Xero outcome needs checking before another quote", async () => {

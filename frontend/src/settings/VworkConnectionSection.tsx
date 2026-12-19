@@ -140,7 +140,7 @@ export function VworkConnectionSection({
             <Button variant="primary" type="submit" busy={action.busy}>
               {action.busy ? "Saving…" : "Save key"}
             </Button>
-            <Button variant="tertiary" busy={action.busy} onClick={close}>
+            <Button variant="tertiary" disabled={action.busy} onClick={close}>
               Cancel
             </Button>
           </form>

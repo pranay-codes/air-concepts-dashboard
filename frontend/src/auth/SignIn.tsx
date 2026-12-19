@@ -158,7 +158,7 @@ export function SignIn({ auth, onSignedIn }: SignInProps) {
             </Button>
             <Button
               variant="tertiary"
-              busy={pending}
+              disabled={pending}
               onClick={() => {
                 setRequestedEmail(null);
                 setCode("");

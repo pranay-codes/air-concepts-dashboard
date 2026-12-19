@@ -44,7 +44,7 @@ export function GenerationReview(props: {
         <Button disabled={props.busy || count === 0} onClick={props.onConfirm}>
           {props.busy ? "Saving…" : regenerate ? "Add items" : "Generate forecast"}
         </Button>
-        <Button variant="tertiary" busy={props.busy} onClick={props.onCancel}>
+        <Button variant="tertiary" disabled={props.busy} onClick={props.onCancel}>
           Cancel
         </Button>
       </div>

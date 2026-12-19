@@ -191,7 +191,7 @@ export function LinkInvoiceDialog({
         >
           {busy ? "Linking…" : "Link invoice"}
         </Button>
-        <Button variant="tertiary" busy={busy} onClick={onClose}>
+        <Button variant="tertiary" disabled={busy} onClick={onClose}>
           Cancel
         </Button>
       </div>

@@ -55,6 +55,8 @@ Use `Button` and `Link` from `frontend/src/ui/Action.tsx`. The frontend lint rul
 
 Use a button to change state, select a row for inspection, sort, filter, open a dialog, submit, download a generated file or return through local history. Keep native form controls, details/summary and specialised composite widgets where their semantics fit.
 
+The invoice, quote and vWork list selectors also manage local selection and restore the triggering row on return. My Work and Overview can inspect a quote within their own view, retaining filters and the originating section. Use buttons for these local operations, with a dotted underline on row commands. Use a solid-underlined link for a related record in another workspace. Keep the global navigation distinct from both.
+
 | Button variant | Use | Example |
 | --- | --- | --- |
 | `primary` | One filled teal action at most in each independent group. Prioritise the next step or the form submission. | Create job |

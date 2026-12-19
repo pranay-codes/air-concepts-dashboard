@@ -47,7 +47,7 @@ export function ManualGridActions({
       <Button
         variant="text"
         className="forecast-grid-manual-action"
-        busy={action.busy}
+        disabled={action.busy}
         onClick={() => void open("edit")}
         aria-label={`Edit ${label}`}
       >
@@ -57,7 +57,7 @@ export function ManualGridActions({
         variant="text"
         destructive
         className="forecast-grid-manual-action"
-        busy={action.busy}
+        disabled={action.busy}
         onClick={() => void open("remove")}
         aria-label={`Remove ${label}`}
       >

@@ -213,7 +213,7 @@ export function PermissionSettings({ api, onDirty }: Props) {
           <span role="status">
             {count} unsaved change{count === 1 ? "" : "s"}
           </span>
-          <Button variant="tertiary" busy={saving} onClick={() => apply(new Map())}>
+          <Button variant="tertiary" disabled={saving} onClick={() => apply(new Map())}>
             Discard
           </Button>
           <Button variant="primary" busy={saving} onClick={save}>

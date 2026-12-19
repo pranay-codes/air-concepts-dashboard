@@ -166,7 +166,7 @@ export function TransactionNoteEditor({
           compact
           variant="tertiary"
           aria-disabled={saving}
-          aria-busy={saving}
+
           onClick={cancel}
         >
           Cancel

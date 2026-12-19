@@ -254,6 +254,9 @@
 .row-title {
   font-weight: 600;
 }
+button:is(.row-title, .row-action) {
+  text-decoration: underline dotted;
+}
 .row-action {
   font-weight: 600;
 }

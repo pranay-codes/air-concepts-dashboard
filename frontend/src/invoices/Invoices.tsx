@@ -343,6 +343,7 @@ export function Invoices({
           </p>
           <div aria-busy={pending}>
             <InvoiceList
+              entityId={entity.id}
               renderOwner={
                 canAssign
                   ? (record) => (

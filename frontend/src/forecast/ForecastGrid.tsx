@@ -335,7 +335,7 @@ function OpeningCell(props: {
         aria-label="Cancel"
         aria-keyshortcuts="Escape"
         title="Cancel (Escape)"
-        busy={action.busy}
+        disabled={action.busy}
         onClick={() => {
           setEditing(false);
           requestAnimationFrame(() => editButton.current?.focus());
@@ -540,7 +540,7 @@ function AmountCell(props: {
         aria-label="Cancel"
         aria-keyshortcuts="Escape"
         title="Cancel (Escape)"
-        busy={action.busy}
+        disabled={action.busy}
         onClick={() => {
           setEditing(false);
           requestAnimationFrame(() => button.current?.focus());

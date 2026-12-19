@@ -336,7 +336,7 @@ export function DraftQuoteDialog({
           <Button variant="primary" type="submit" busy={busy}>
             {busy ? "Creating…" : "Create draft quote"}
           </Button>
-          <Button variant="tertiary" busy={busy} onClick={close}>
+          <Button variant="tertiary" disabled={busy} onClick={close}>
             Cancel
           </Button>
         </div>

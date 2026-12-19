@@ -82,7 +82,7 @@ function ReasonDialog({
           <Button variant="primary" type="submit" disabled={!valid || busy}>
             {busy ? "Saving…" : submit}
           </Button>
-          <Button variant="tertiary" busy={busy} onClick={onClose}>
+          <Button variant="tertiary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
         </div>
@@ -297,7 +297,7 @@ export function VworkJobPanel({
             >
               Replace job sheet
             </Button>
-            <Button variant="tertiary" busy={busy} onClick={() => setDialog(null)}>
+            <Button variant="tertiary" disabled={busy} onClick={() => setDialog(null)}>
               Cancel
             </Button>
           </div>

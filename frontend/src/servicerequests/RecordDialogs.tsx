@@ -175,7 +175,7 @@ export function LinkRecordDialog({
           <Button variant="primary" type="submit" disabled={!recordId || busy}>
             {busy ? "Linking…" : "Link record"}
           </Button>
-          <Button variant="tertiary" onClick={onClose} busy={busy}>
+          <Button variant="tertiary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
         </div>
@@ -240,7 +240,7 @@ export function RemoveQuoteDialog({
         </p>
       ) : null}
       <div className="dialog-actions">
-        <Button variant="tertiary" data-autofocus busy={busy} onClick={onClose}>
+        <Button variant="tertiary" data-autofocus disabled={busy} onClick={onClose}>
           Cancel
         </Button>
         <Button variant="destructive" busy={busy} onClick={() => void remove()}>
@@ -356,7 +356,7 @@ export function CloseRequestDialog({
           <Button variant="primary" type="submit" busy={busy}>
             Close request
           </Button>
-          <Button variant="tertiary" onClick={onClose} busy={busy}>
+          <Button variant="tertiary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
         </div>

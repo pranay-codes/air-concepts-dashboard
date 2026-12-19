@@ -730,7 +730,7 @@ function DetailContent({
             <Button
               variant="tertiary"
               data-autofocus
-              busy={action.busy}
+              disabled={action.busy}
               onClick={() => setDialog(null)}
             >
               Cancel
@@ -767,7 +767,7 @@ function DetailContent({
               <Button variant="destructive" type="submit" busy={action.busy}>
                 {action.busy ? "Closing…" : "Confirm closure"}
               </Button>
-              <Button variant="tertiary" busy={action.busy} onClick={() => setDialog(null)}>
+              <Button variant="tertiary" disabled={action.busy} onClick={() => setDialog(null)}>
                 Cancel
               </Button>
             </div>

@@ -9,6 +9,7 @@ describe("UC5 reusable financial list", () => {
       open = vi.fn();
     render(
       <InvoiceList
+        entityId="test-entity"
         items={[invoice({ total: "9007199254740993.01" })]}
         type="ACCREC"
         sort="DATE"
@@ -41,6 +42,7 @@ describe("UC5 reusable financial list", () => {
     });
     const view = render(
       <InvoiceList
+        entityId="test-entity"
         items={[record]}
         type="ACCREC"
         sort="DATE"
@@ -55,6 +57,7 @@ describe("UC5 reusable financial list", () => {
     ).toBeInTheDocument();
     view.rerender(
       <InvoiceList
+        entityId="test-entity"
         items={[invoice()]}
         type="ACCREC"
         sort="DATE"
@@ -69,6 +72,7 @@ describe("UC5 reusable financial list", () => {
   it("FR-UC15-22_32 bills have no ownership or assignment controls", () => {
     render(
       <InvoiceList
+        entityId="test-entity"
         items={[invoice({ type: "ACCPAY" })]}
         type="ACCPAY"
         sort="DATE"

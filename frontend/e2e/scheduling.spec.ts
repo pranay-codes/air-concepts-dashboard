@@ -700,7 +700,7 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.completed).toBe(1);
   await openDestination(page, "My Work");
-  await page.getByRole("button", { name: /Prepare quote · Synthetic client/ }).click();
+  await page.getByRole("link", { name: /Prepare quote · Synthetic client/ }).click();
   await expect(page.getByRole("heading", { name: "Prepare quote", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /QU-SCHED · Synthetic client/ }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();

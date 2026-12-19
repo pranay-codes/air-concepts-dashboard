@@ -303,14 +303,14 @@ export function InvoiceDialog({
             <Button variant="primary" busy={action.busy} onClick={() => void create()}>
               {action.busy ? "Creating draft…" : "Create draft invoice"}
             </Button>
-            <Button variant="tertiary" data-autofocus busy={action.busy} onClick={onClose}>
+            <Button variant="tertiary" data-autofocus disabled={action.busy} onClick={onClose}>
               Cancel
             </Button>
           </div>
         </>
       ) : (
         <div className="dialog-actions">
-          <Button variant="tertiary" data-autofocus busy={action.busy} onClick={onClose}>
+          <Button variant="tertiary" data-autofocus disabled={action.busy} onClick={onClose}>
             Cancel
           </Button>
         </div>

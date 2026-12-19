@@ -220,7 +220,7 @@ export function EntityDialog(props: Props) {
             </>
           ) : null}
           <div className="dialog-actions">
-            <Button variant="tertiary" busy={createAction.busy} onClick={requestClose}>
+            <Button variant="tertiary" disabled={createAction.busy} onClick={requestClose}>
               Cancel
             </Button>
             <Button
@@ -262,7 +262,7 @@ export function EntityDialog(props: Props) {
               : `If you close this dialog now, ${entity?.displayName ?? "the entity"} stays in the list as Not connected. Connect it again from its card.`}
           </p>
           <div className="dialog-actions">
-            <Button variant="tertiary" busy={startAction.busy} onClick={requestClose}>
+            <Button variant="tertiary" disabled={startAction.busy} onClick={requestClose}>
               Cancel
             </Button>
             <Button

@@ -1,4 +1,4 @@
-import { Link, Button } from "../ui/Action";
+import { Link, recordPath } from "../ui/Action";
 import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { nextActionLabels, reviewReasonLabel, vworkStatusLabels, type VworkJob } from "./contracts";
@@ -37,14 +37,15 @@ export function VworkJobWork({
     </>
   );
   const open = (job: VworkJob, className: string) => (
-    <Button
+    <Link
+      href={recordPath("vworkjobs", job.entityId, job.id)}
       id={`mywork-vwork-${job.entityId}-${job.id}`}
       className={className}
       aria-label={`${label(job)} ${name(job)}`}
-      onClick={() => onOpen(job)}
+      onNavigate={() => onOpen(job)}
     >
       {label(job)}
-    </Button>
+    </Link>
   );
   return (
     <section className="card" aria-labelledby="mywork-invoicing-title">
@@ -93,13 +94,14 @@ export function VworkJobWork({
               {jobs.map((job) => (
                 <tr key={`${job.entityId}:${job.id}`}>
                   <th scope="row">
-                    <Button
+                    <Link
+                      href={recordPath("vworkjobs", job.entityId, job.id)}
                       className="row-title"
                       aria-label={`Open ${name(job)}`}
-                      onClick={() => onOpen(job)}
+                      onNavigate={() => onOpen(job)}
                     >
                       {name(job)}
-                    </Button>
+                    </Link>
                     <span className="supporting">{job.entityName}</span>
                   </th>
                   <td className="wrap">{job.customerName || "Customer not recorded"}</td>

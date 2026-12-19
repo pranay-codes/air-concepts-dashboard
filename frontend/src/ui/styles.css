@@ -130,7 +130,15 @@ button:active:not(:disabled) {
 .sidebar .mobile-navigation > a {
   justify-content: center;
 }
-button:where(.action) {
+button:where(
+  .action:not(
+    .schedule-slot,
+    .schedule-resize,
+    .cal-event,
+    .forecast-grid-value,
+    .forecast-highlight-trigger
+  )
+) {
   font-weight: 600;
 }
 button.tertiary,

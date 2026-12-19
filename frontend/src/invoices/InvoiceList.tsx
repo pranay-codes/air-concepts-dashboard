@@ -1,4 +1,4 @@
-import { Button } from "../ui/Action";
+import { Button, Link, recordPath } from "../ui/Action";
 import type { Invoice, InvoiceQuery, InvoiceType } from "../api/contracts";
 import type { ReactNode } from "react";
 import { InvoiceStatus } from "../ui/Feedback";
@@ -7,6 +7,7 @@ import { formatDate, formatMoney } from "../ui/format";
 
 type Sort = NonNullable<InvoiceQuery["sort"]>;
 interface Props {
+  entityId: string;
   renderOwner?(invoice: Invoice): ReactNode;
   pending?: boolean;
   items: Invoice[];
@@ -30,6 +31,7 @@ function OwnerName({ invoice }: { invoice: Invoice }) {
   );
 }
 export function InvoiceList({
+  entityId,
   items,
   type,
   sort,
@@ -66,9 +68,12 @@ export function InvoiceList({
     record.linkedJob ? (
       <>
         {onOpenJob ? (
-          <Button variant="text" onClick={() => onOpenJob(record.linkedJob!.vworkJobId)}>
+          <Link
+            href={recordPath("vworkjobs", entityId, record.linkedJob.vworkJobId)}
+            onNavigate={() => onOpenJob(record.linkedJob!.vworkJobId)}
+          >
             {record.linkedJob.reference || `vWork job ${record.linkedJob.vworkJobId}`}
-          </Button>
+          </Link>
         ) : (
           record.linkedJob.reference || `vWork job ${record.linkedJob.vworkJobId}`
         )}

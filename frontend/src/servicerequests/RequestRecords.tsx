@@ -39,7 +39,7 @@ export function RequestRecords({
       <Button
         variant="text"
         destructive
-        busy={busy}
+        disabled={busy}
         aria-label={`Remove ${label} from request`}
         onClick={() => onUnlink(type, recordId, label)}
       >

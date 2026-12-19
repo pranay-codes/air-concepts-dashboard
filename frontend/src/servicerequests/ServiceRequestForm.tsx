@@ -451,7 +451,7 @@ export function ServiceRequestForm({
           className="schedule-close"
           aria-label="Close request form"
           onClick={close}
-          busy={busy}
+          disabled={busy}
         >
           ×
         </Button>
@@ -798,7 +798,7 @@ export function ServiceRequestForm({
                       ? "Save changes"
                       : "Create request"}
               </Button>
-              <Button variant="tertiary" onClick={close} busy={busy}>
+              <Button variant="tertiary" onClick={close} disabled={busy}>
                 Cancel
               </Button>
             </div>

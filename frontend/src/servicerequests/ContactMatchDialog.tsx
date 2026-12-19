@@ -62,7 +62,7 @@ export function ContactMatchDialog({
               Create a new contact
             </Button>
           ) : null}
-          <Button variant="tertiary" busy={busy} onClick={onCancel}>
+          <Button variant="tertiary" disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
         </div>

@@ -423,7 +423,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
   await checkLayout(page, "workload panel");
   await shot(page, "05-workload");
-  await page.getByRole("button", { name: /Request SR-0001/ }).click();
+  await page.getByRole("link", { name: /Request SR-0001/ }).click();
   await expect(heading).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-import { Button } from "../ui/Action";
+import { Button, Link, recordPath } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -53,6 +53,12 @@ export function WorkloadPanel({
   useRefreshOnSync(resource.revalidate, entityId);
   const data = resource.data;
   const selected = data?.people.find((row) => key(row) === shown);
+
+  function taskPath(task: WorkloadTask) {
+    if (task.requestId) return recordPath("requests", task.entityId, task.requestId);
+    if (task.externalId) return recordPath("vworkjobs", task.entityId, task.externalId);
+    return recordPath("jobs", task.entityId, task.id);
+  }
 
   function open(task: WorkloadTask) {
     if (task.requestId) onOpenRequest(task.entityId, task.requestId);
@@ -135,7 +141,7 @@ export function WorkloadPanel({
               <ul className="request-choices">
                 {selected.tasks.map((task) => (
                   <li key={`${task.kind}-${task.id}`}>
-                    <Button onClick={() => open(task)}>
+                    <Link href={taskPath(task)} onNavigate={() => open(task)}>
                       {[
                         `${kindLabels[task.kind]} ${task.label}`,
                         task.customerName,
@@ -146,7 +152,7 @@ export function WorkloadPanel({
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                    </Button>
+                    </Link>
                   </li>
                 ))}
               </ul>

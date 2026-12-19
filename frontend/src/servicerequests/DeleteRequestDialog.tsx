@@ -93,7 +93,7 @@ export function DeleteRequestDialog({
         </div>
       )}
       <div className="dialog-actions">
-        <Button variant="tertiary" data-autofocus busy={busy} onClick={onClose}>
+        <Button variant="tertiary" data-autofocus disabled={busy} onClick={onClose}>
           Cancel
         </Button>
         {check?.deletable ? (

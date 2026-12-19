@@ -61,7 +61,7 @@ export function RenameEntityDialog({
         <p className="supporting">The name is shown in the entity switcher and on every record.</p>
         {action.error ? <Failure error={action.error} /> : null}
         <div className="dialog-actions">
-          <Button variant="tertiary" busy={action.busy} onClick={requestClose}>
+          <Button variant="tertiary" disabled={action.busy} onClick={requestClose}>
             Cancel
           </Button>
           <Button
@@ -128,7 +128,7 @@ export function ArchiveEntityDialog({
       </ul>
       {action.error ? <Failure error={action.error} onRetry={archive} label="Try again" /> : null}
       <div className="dialog-actions">
-        <Button variant="tertiary" busy={action.busy} onClick={onClose}>
+        <Button variant="tertiary" disabled={action.busy} onClick={onClose}>
           Cancel
         </Button>
         <Button variant="destructive" busy={action.busy} onClick={() => void archive()}>

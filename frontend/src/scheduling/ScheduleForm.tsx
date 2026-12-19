@@ -1067,9 +1067,12 @@ export function ScheduleForm({
 
             {entry?.externalJobId ? (
               <div className="action-row">
-                <Button onClick={() => onOpenJob(entry.entityId, entry.externalJobId!)}>
+                <Link
+                  href={recordPath("vworkjobs", entry.entityId, entry.externalJobId)}
+                  onNavigate={() => onOpenJob(entry.entityId, entry.externalJobId!)}
+                >
                   Open vWork job {jobLabel(entry)}
-                </Button>
+                </Link>
                 {onAddPeriod &&
                 entry.jobId &&
                 entry.status !== "CANCELLED" &&

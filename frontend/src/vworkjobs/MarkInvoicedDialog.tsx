@@ -150,7 +150,7 @@ export function MarkInvoicedDialog({
                   ? `Mark ${jobs.length} jobs as Invoiced`
                   : "Mark as Invoiced"}
             </Button>
-            <Button variant="tertiary" data-autofocus busy={action.busy} onClick={onClose}>
+            <Button variant="tertiary" data-autofocus disabled={action.busy} onClick={onClose}>
               Cancel
             </Button>
           </div>
