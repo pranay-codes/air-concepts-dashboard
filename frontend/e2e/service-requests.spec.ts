@@ -385,7 +385,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await openDestination(page, "Requests");
   await page.getByRole("button", { name: "Open SR-0001" }).click();
   await page.getByRole("button", { name: /Open appointment/ }).click();
-  const visit = page.getByRole("dialog");
+  const visit = page.getByRole("dialog", { name: "Schedule details" });
   await visit.getByRole("button", { name: "Complete visit" }).click();
   await expect(visit.getByRole("alert")).toContainText("Choose the visit outcome.");
   await visit.getByRole("radio", { name: "Quote needed", exact: true }).check();
