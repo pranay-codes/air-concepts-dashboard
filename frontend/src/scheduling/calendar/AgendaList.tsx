@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import {
   addDays,
   businessDate,
@@ -57,14 +58,13 @@ export function AgendaList({
           aria-labelledby={`agenda-${group.date}`}
         >
           <h3 id={`agenda-${group.date}`}>
-            <button
-              type="button"
+            <Button
               onClick={() => actions.onDay(group.date)}
               aria-label={`View day ${longDateLabel(group.date)}`}
             >
               {group.date === today ? "Today · " : group.date === tomorrow ? "Tomorrow · " : ""}
               {longDateLabel(group.date)}
-            </button>
+            </Button>
           </h3>
           <ul>
             {group.rows.map((entry) => {
@@ -75,8 +75,7 @@ export function AgendaList({
               const lead = people.find((p) => ctx.shownIds.has(p.id))?.colour ?? NEUTRAL_COLOUR;
               return (
                 <li key={entry.id}>
-                  <button
-                    type="button"
+                  <Button
                     className={`cal-agenda-item ${entry.kind === "QUOTING" ? "quoting" : "operational"}`}
                     style={{ "--ev-solid": lead.solid } as React.CSSProperties}
                     aria-label={entryLabel(entry, ctx)}
@@ -113,7 +112,7 @@ export function AgendaList({
                         {notes.length ? ` · ${notes.join(" · ")}` : ""}
                       </span>
                     </span>
-                  </button>
+                  </Button>
                 </li>
               );
             })}

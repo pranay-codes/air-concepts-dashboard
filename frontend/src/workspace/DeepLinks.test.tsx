@@ -45,7 +45,7 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
     const { api } = testApi(() => new Promise(() => {}));
     render(shell(api));
     const nav = within(await screen.findByRole("navigation", { name: "Main navigation" }));
-    expect(nav.getByRole("button", { name: "vWork jobs" })).toBeInTheDocument();
+    expect(nav.getByRole("link", { name: "vWork jobs" })).toBeInTheDocument();
   });
 
   it("opens the job in its own entity from a My Work invoicing action", async () => {
@@ -60,7 +60,7 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
     });
     render(shell(api));
     fireEvent.change(await screen.findByLabelText("Entity"), { target: { value: "__all__" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Ready to Invoice JOB-8001/ }));
+    fireEvent.click(await screen.findByRole("link", { name: /Ready to Invoice JOB-8001/ }));
     expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
     expect(
       fetcher.mock.calls.some(([url]) =>
@@ -83,8 +83,8 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
       return new Promise(() => {});
     });
     render(shell(api));
-    fireEvent.click(await screen.findByRole("button", { name: "Invoices" }));
-    const link = (await screen.findAllByRole("button", { name: "JOB-8001" }))[0]!;
+    fireEvent.click(await screen.findByRole("link", { name: "Invoices" }));
+    const link = (await screen.findAllByRole("link", { name: "JOB-8001" }))[0]!;
     expect(screen.getAllByText(/Quote Q-100/).length).toBeGreaterThan(0);
     fireEvent.click(link);
     expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
@@ -125,12 +125,10 @@ describe("INV-NAV invoice details navigation", () => {
     window.history.replaceState(null, "", `/invoices/${entities[0]!.id}/${INVOICE_A}`);
     render(shell(api));
     expect(await screen.findByRole("heading", { name: "Invoice INV-0081" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Open service request SR-0007/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open job JOB-8001" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open service request SR-0007/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open job JOB-8001" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Edit in Xero/ })).toHaveAttribute("target", "_blank");
-    fireEvent.click(screen.getByRole("button", { name: "Open quote QU-0064" }));
+    fireEvent.click(screen.getByRole("link", { name: "Open quote QU-0064" }));
     await waitFor(() =>
       expect(window.location.pathname).toBe(`/jobs/${entities[0]!.id}/${QUOTE_ITEM}`),
     );
@@ -181,7 +179,7 @@ describe("INV-NAV invoice details navigation", () => {
     });
     window.history.replaceState({ workspaceIndex: 0 }, "", `/vworkjobs/${entity}/8001`);
     render(shell(api));
-    fireEvent.click(await screen.findByRole("button", { name: "INV-0081" }));
+    fireEvent.click(await screen.findByRole("link", { name: "INV-0081" }));
     expect(await screen.findByRole("heading", { name: "Invoice INV-0081" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Back to vWork jobs" }));
     await waitFor(() => expect(window.location.pathname).toBe(`/vworkjobs/${entity}/8001`));
@@ -198,17 +196,14 @@ it("DEF-019 restores a copied record address and follows browser history", async
   render(shell(api));
   expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
   expect(screen.getByLabelText("Entity")).toHaveValue(ENTITY_B);
-  fireEvent.click(screen.getByRole("button", { name: "Invoices" }));
+  fireEvent.click(screen.getByRole("link", { name: "Invoices" }));
   expect(window.location.pathname).toBe(`/invoices/${ENTITY_B}`);
   window.history.back();
   await waitFor(() => expect(window.location.pathname).toBe(`/vworkjobs/${ENTITY_B}/8001`));
   expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
   window.history.forward();
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Invoices" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    ),
+    expect(screen.getByRole("link", { name: "Invoices" })).toHaveAttribute("aria-current", "page"),
   );
 });
 

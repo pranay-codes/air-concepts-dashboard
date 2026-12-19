@@ -1,3 +1,4 @@
+import { Button, recordPath, Link } from "../ui/Action";
 import type { ReactNode } from "react";
 import { InvoiceLink } from "../invoices/InvoiceLink";
 import { ActionMenu } from "../ui/ActionMenu";
@@ -37,15 +38,15 @@ export function RequestRecords({
   const entityId = detail.summary.entityId;
   const removeButton = (type: RecordType, recordId: string, label: string) =>
     detail.capabilities.unlink ? (
-      <button
-        type="button"
-        className="text-button"
+      <Button
+        variant="text"
+        destructive
         disabled={busy}
         aria-label={`Remove ${label} from request`}
         onClick={() => onUnlink(type, recordId, label)}
       >
         Remove
-      </button>
+      </Button>
     ) : null;
 
   return (
@@ -59,14 +60,14 @@ export function RequestRecords({
               return (
                 <li key={visit.id}>
                   <div className="request-record-head">
-                    <button
-                      type="button"
+                    <Link
+                      href={recordPath("scheduling", entityId, visit.id)}
                       className="row-title"
                       aria-label={`Open appointment ${when}`}
-                      onClick={() => onOpenSchedule(entityId, visit.id)}
+                      onNavigate={() => onOpenSchedule(entityId, visit.id)}
                     >
                       {when}
-                    </button>
+                    </Link>
                     <span className="badge neutral">{sentence(visit.status)}</span>
                     {removeButton("APPOINTMENT", visit.id, `appointment ${when}`)}
                   </div>
@@ -98,16 +99,16 @@ export function RequestRecords({
               <li key={quote.id}>
                 <div className="request-record-head">
                   {quote.removed ? (
-                    <span className="row-title">{quote.quoteNumber}</span>
+                    <strong>{quote.quoteNumber}</strong>
                   ) : (
-                    <button
-                      type="button"
+                    <Link
+                      href={recordPath("jobs", entityId, quote.id)}
                       className="row-title"
                       aria-label={`Open quote ${quote.quoteNumber}`}
-                      onClick={() => onOpenQuote(entityId, quote.id)}
+                      onNavigate={() => onOpenQuote(entityId, quote.id)}
                     >
                       {quote.quoteNumber}
-                    </button>
+                    </Link>
                   )}
                   {quote.removed ? (
                     <span className="badge neutral">Removed from dashboard</span>
@@ -146,34 +147,32 @@ export function RequestRecords({
                 ) : null}
                 <div className="request-record-actions">
                   {quote.removed ? null : (
-                    <button
-                      type="button"
-                      className="text-button"
+                    <Link
+                      href={recordPath("jobs", entityId, quote.id)}
                       aria-label={`View quote ${quote.quoteNumber}`}
-                      onClick={() => onOpenQuote(entityId, quote.id)}
+                      onNavigate={() => onOpenQuote(entityId, quote.id)}
                     >
                       View
-                    </button>
+                    </Link>
                   )}
                   {canEditQuotes &&
                   !quote.removed &&
                   !quote.archived &&
                   quote.xeroStatus === "DRAFT" ? (
-                    <button
-                      type="button"
-                      className="text-button"
+                    <Button
+                      variant="text"
                       aria-label={`Edit quote ${quote.quoteNumber}`}
                       onClick={() => onOpenQuote(entityId, quote.id, true)}
                     >
                       Edit
-                    </button>
+                    </Button>
                   ) : null}
                   {quote.xeroUrl &&
                   (quote.xeroStatus === "DRAFT" || quote.xeroStatus === "SENT") ? (
-                    <a href={quote.xeroUrl} target="_blank" rel="noreferrer">
+                    <Link href={quote.xeroUrl} target="_blank" rel="noreferrer">
                       Edit in Xero
                       <span className="visually-hidden"> (quote {quote.quoteNumber}, new tab)</span>
-                    </a>
+                    </Link>
                   ) : null}
                   {detail.capabilities.unlink ? (
                     <ActionMenu
@@ -200,9 +199,7 @@ export function RequestRecords({
         )}
         {onEditPreparation ? (
           <div className="request-quote-create">
-            <button type="button" onClick={onEditPreparation}>
-              Edit quote details
-            </button>
+            <Button onClick={onEditPreparation}>Edit quote details</Button>
           </div>
         ) : null}
         {quoteAction}
@@ -217,14 +214,14 @@ export function RequestRecords({
               return (
                 <li key={job.id}>
                   <div className="request-record-head">
-                    <button
-                      type="button"
+                    <Link
+                      href={recordPath("vworkjobs", entityId, job.vworkJobId)}
                       className="row-title"
                       aria-label={`Open job ${name}`}
-                      onClick={() => onOpenVworkJob(entityId, job.vworkJobId)}
+                      onNavigate={() => onOpenVworkJob(entityId, job.vworkJobId)}
                     >
                       Job {name}
-                    </button>
+                    </Link>
                     {job.vworkStatus ? (
                       <span className="badge neutral">
                         {sentence(job.vworkStatus.toUpperCase())}
@@ -256,13 +253,13 @@ export function RequestRecords({
                   )}
                   {job.invoiceUrl ? (
                     <p>
-                      <a href={job.invoiceUrl} target="_blank" rel="noreferrer">
+                      <Link href={job.invoiceUrl} target="_blank" rel="noreferrer">
                         Edit in Xero
                         <span className="visually-hidden">
                           {" "}
                           (invoice {job.invoiceNumber ?? `for job ${name}`}, new tab)
                         </span>
-                      </a>
+                      </Link>
                     </p>
                   ) : null}
                 </li>
@@ -307,9 +304,13 @@ export function RequestRecords({
           <ul className="request-records">
             {detail.customerHistory.map((item) => (
               <li key={item.id}>
-                <button type="button" className="row-title" onClick={() => onOpenRequest(item.id)}>
+                <Link
+                  href={recordPath("requests", entityId, item.id)}
+                  className="row-title"
+                  onNavigate={() => onOpenRequest(item.id)}
+                >
                   {item.reference}
-                </button>
+                </Link>
                 <p className="supporting">
                   {statusLabels[item.status]} · {formatFetchTime(item.createdAt)} ·{" "}
                   {item.issueDescription}

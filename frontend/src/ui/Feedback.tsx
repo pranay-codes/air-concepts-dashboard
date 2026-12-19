@@ -1,3 +1,4 @@
+import { Button } from "./Action";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, apiMessage } from "../api/client";
 import type { Invoice, Role } from "../api/contracts";
@@ -48,10 +49,10 @@ export function Failure({
     <div className="notice error">
       <p role="alert">{apiMessage(error)}</p>
       {onRetry ? (
-        <button type="button" disabled={remaining > 0} onClick={onRetry}>
+        <Button disabled={remaining > 0} onClick={onRetry}>
           {label}
           {remaining > 0 ? ` (${remaining}s)` : ""}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

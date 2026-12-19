@@ -102,12 +102,12 @@ test("SR-FR-29 shows how many of each kind every person holds, unassigned first"
 test("SR-FR-29 lists a person's tasks and opens each where it lives", async () => {
   const { onOpenRequest, onOpenQuote, onOpenVworkJob } = show();
   fireEvent.click(await screen.findByRole("button", { name: "Show tasks for Jay Example" }));
-  fireEvent.click(screen.getByRole("button", { name: /SR-0001 · Kiwi Cafe/ }));
-  fireEvent.click(screen.getByRole("button", { name: /QU-0023/ }));
+  fireEvent.click(screen.getByRole("link", { name: /SR-0001 · Kiwi Cafe/ }));
+  fireEvent.click(screen.getByRole("link", { name: /QU-0023/ }));
   expect(onOpenRequest).toHaveBeenCalledWith("a", "r1");
   expect(onOpenQuote).toHaveBeenCalledWith("a", "q1");
   fireEvent.click(screen.getByRole("button", { name: "Show tasks for Unassigned" }));
-  fireEvent.click(screen.getByRole("button", { name: /INV-7.*Overdue/ }));
+  fireEvent.click(screen.getByRole("link", { name: /INV-7.*Overdue/ }));
   expect(onOpenVworkJob).toHaveBeenCalledWith("a", "8001");
 });
 

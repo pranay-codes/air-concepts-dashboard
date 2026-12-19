@@ -1,3 +1,4 @@
+import { Button, Link } from "../ui/Action";
 import type { ScheduleChoice } from "../scheduling/contracts";
 import { NewRequestButton } from "../servicerequests/NewRequestButton";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -128,9 +129,9 @@ export function Workspace(props: Props) {
         <Notice tone="warning">
           You do not have access to any dashboard pages. Ask a Director to update your permissions.
         </Notice>
-        <button type="button" onClick={props.onSignOut}>
+        <Button variant="tertiary" onClick={props.onSignOut}>
           Sign out
-        </button>
+        </Button>
       </main>
     );
   // Remount screen state when grants change so previously loaded protected data is discarded.
@@ -468,33 +469,32 @@ function WorkspaceContent({
     ) : null;
   return (
     <div ref={shell} className={`workspace-shell${collapsed ? " navigation-collapsed" : ""}`}>
-      <a className="skip-link" href="#workspace-main">
+      <Link className="skip-link" href="#workspace-main">
         Skip to content
-      </a>
+      </Link>
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="brand">
           <strong>Air Concepts</strong>
           <span>{roleNames[profile.role]}</span>
         </div>
-        <button
+        <Button
           className="navigation-toggle"
-          type="button"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((value) => !value)}
         >
           {collapsed ? "Expand navigation" : "Collapse navigation"}
-        </button>
+        </Button>
         {!mobile && (
           <nav className="desktop-navigation" aria-label="Main navigation">
             {permitted.map(([key, label]) => (
-              <button
+              <Link
+                href={pathFor({ route: key, entityId: activeChoice ?? undefined })}
                 key={key}
-                type="button"
                 aria-current={route === key ? "page" : undefined}
-                onClick={() => navigate(key)}
+                onNavigate={() => navigate(key)}
               >
                 {label}
-              </button>
+              </Link>
             ))}
           </nav>
         )}
@@ -514,47 +514,46 @@ function WorkspaceContent({
               const item = permitted.find(([page]) => page === key);
               return (
                 item && (
-                  <button
+                  <Link
+                    href={pathFor({ route: key, entityId: activeChoice ?? undefined })}
                     key={key}
-                    type="button"
                     aria-current={route === key ? "page" : undefined}
-                    onClick={() => navigate(key)}
+                    onNavigate={() => navigate(key)}
                   >
                     {item[1]}
-                  </button>
+                  </Link>
                 )
               );
             })}
-            <button
+            <Button
               ref={moreButton}
-              type="button"
               aria-expanded={more}
               aria-controls="mobile-more"
               onClick={() => setMore(!more)}
             >
               More
-            </button>
+            </Button>
             <div id="mobile-more" className="mobile-more" hidden={!more}>
               {permitted
                 .filter(([key]) => key !== "overview" && key !== "invoices" && key !== "mywork")
                 .map(([key, label]) => (
-                  <button
+                  <Link
+                    href={pathFor({ route: key, entityId: activeChoice ?? undefined })}
                     key={key}
-                    type="button"
                     aria-current={route === key ? "page" : undefined}
-                    onClick={() => navigate(key)}
+                    onNavigate={() => navigate(key)}
                   >
                     {label}
-                  </button>
+                  </Link>
                 ))}
               <div className="mobile-account">
                 <p>
                   Signed in as <strong>{profile.displayName}</strong>
                 </p>
                 <p className="supporting">{roleNames[profile.role]}</p>
-                <button type="button" onClick={onSignOut}>
+                <Button variant="tertiary" onClick={onSignOut}>
                   Sign out
-                </button>
+                </Button>
               </div>
             </div>
           </nav>
@@ -564,9 +563,9 @@ function WorkspaceContent({
             Signed in as <strong>{profile.displayName}</strong>
           </p>
           <p className="supporting">{roleNames[profile.role]}</p>
-          <button type="button" onClick={onSignOut}>
+          <Button variant="tertiary" onClick={onSignOut}>
             Sign out
-          </button>
+          </Button>
         </div>
       </aside>
       <div className="workspace-content">
@@ -659,13 +658,9 @@ function WorkspaceContent({
               <main id="workspace-main" className="workspace-main" tabIndex={-1}>
                 <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
                 {backToRequest ? (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => window.history.back()}
-                  >
+                  <Button variant="text" onClick={() => window.history.back()}>
                     ← Back to service request
-                  </button>
+                  </Button>
                 ) : null}
                 {accessError ? (
                   <Failure
@@ -924,9 +919,12 @@ function WorkspaceContent({
                     <Notice>
                       No entities are available.{" "}
                       {profile.role === "DIRECTOR" ? (
-                        <button type="button" onClick={() => navigate("settings")}>
+                        <Link
+                          href={pathFor({ route: "settings", entityId: activeChoice ?? undefined })}
+                          onNavigate={() => navigate("settings")}
+                        >
                           Add an entity in Settings
-                        </button>
+                        </Link>
                       ) : (
                         "Ask a Director to configure your entities."
                       )}

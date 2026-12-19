@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -104,19 +105,16 @@ export function QuoteRequestActions({
       <section className="card request-section" aria-label="Service request for quote">
         <h2>Service request</h2>
         <p>No service request is linked to this quote.</p>
-        <button
-          type="button"
+        <Button
           onClick={() => {
             setError("");
             setDialog("link");
           }}
         >
           Link existing request
-        </button>{" "}
+        </Button>{" "}
         {profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN" ? (
-          <button type="button" onClick={() => setDialog("create")}>
-            Create service request
-          </button>
+          <Button onClick={() => setDialog("create")}>Create service request</Button>
         ) : null}
       </section>
       {dialog === "link" ? (
@@ -143,30 +141,22 @@ export function QuoteRequestActions({
                 <ul>
                   {requests.data.items.map((request) => (
                     <li key={request.id}>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void connect(request.id, request.version)}
-                      >
+                      <Button busy={busy} onClick={() => void connect(request.id, request.version)}>
                         {request.reference} · {request.customerName} · {request.siteAddress}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p>No open requests match.</p>
               )}
-              <button type="button" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>
+              <Button disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>
                 Previous
-              </button>{" "}
+              </Button>{" "}
               <span>Page {page}</span>{" "}
-              <button
-                type="button"
-                disabled={!requests.data.more || busy}
-                onClick={() => setPage(page + 1)}
-              >
+              <Button disabled={!requests.data.more || busy} onClick={() => setPage(page + 1)}>
                 Next
-              </button>
+              </Button>
             </>
           ) : null}
         </Modal>

@@ -1,3 +1,4 @@
+import { recordPath, Link } from "../ui/Action";
 import { useCallback, useContext } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -33,13 +34,12 @@ export function RequestChip({
   return (
     <p className="request-chip">
       Service request
-      <button
-        type="button"
-        className="text-button"
-        onClick={() => navigation.openRequest(entityId, requestId)}
+      <Link
+        href={recordPath("requests", entityId, requestId)}
+        onNavigate={() => navigation.openRequest(entityId, requestId)}
       >
         {link.reference}
-      </button>
+      </Link>
     </p>
   );
 }

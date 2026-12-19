@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -55,9 +56,9 @@ export function AssigneePicker({
         ))}
       </select>
       {staff.error ? (
-        <button type="button" className="text-button" onClick={staff.refresh}>
+        <Button variant="text" onClick={staff.refresh}>
           Retry staff list
-        </button>
+        </Button>
       ) : null}
     </>
   );

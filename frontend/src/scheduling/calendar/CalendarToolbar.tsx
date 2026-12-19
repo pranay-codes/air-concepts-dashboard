@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import {
   CALENDAR_VIEWS,
   addDays,
@@ -30,27 +31,27 @@ export function CalendarToolbar({
   return (
     <div className="cal-toolbar schedule-toolbar">
       <div className="cal-nav" role="group" aria-label="Calendar navigation">
-        <button type="button" className="cal-today" onClick={() => onDay(businessDate())}>
+        <Button className="cal-today" onClick={() => onDay(businessDate())}>
           Today
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="icon"
           className="cal-icon-button"
           aria-label="Previous"
           title="Previous period"
           onClick={() => onStep(-1)}
         >
           ‹
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="icon"
           className="cal-icon-button"
           aria-label="Next"
           title="Next period"
           onClick={() => onStep(1)}
         >
           ›
-        </button>
+        </Button>
       </div>
       <h2 className="cal-range" aria-live="polite">
         {label}
@@ -73,14 +74,13 @@ export function CalendarToolbar({
       ) : (
         <div className="cal-segmented cal-views" role="group" aria-label="Calendar view">
           {CALENDAR_VIEWS.map((option) => (
-            <button
+            <Button
               key={option.id}
-              type="button"
               aria-pressed={view === option.id}
               onClick={() => onView(option.id)}
             >
               {option.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -112,26 +112,16 @@ export function CalendarTools({
 }: ToolsProps) {
   return (
     <div className="cal-tools">
-      <button
-        type="button"
-        aria-expanded={filtersOpen}
-        aria-controls="schedule-filters"
-        onClick={onFilters}
-      >
+      <Button aria-expanded={filtersOpen} aria-controls="schedule-filters" onClick={onFilters}>
         Filters{filterCount ? ` (${filterCount})` : ""}
-      </button>
+      </Button>
       {!hideJobs && (
-        <button
-          type="button"
-          aria-expanded={jobsOpen}
-          aria-controls="schedule-jobs"
-          onClick={onJobs}
-        >
+        <Button aria-expanded={jobsOpen} aria-controls="schedule-jobs" onClick={onJobs}>
           Unscheduled work {jobsOpen ? "›" : "‹"}
-        </button>
+        </Button>
       )}
-      <button
-        type="button"
+      <Button
+        variant="icon"
         className="cal-icon-button"
         disabled={refreshing}
         aria-label={refreshing ? "Refreshing…" : "Refresh calendar"}
@@ -139,7 +129,7 @@ export function CalendarTools({
         onClick={onRefresh}
       >
         ↻
-      </button>
+      </Button>
     </div>
   );
 }
@@ -151,9 +141,8 @@ export function DateStrip({ day, onDay }: { day: string; onDay(day: string): voi
   return (
     <div className="cal-date-strip" role="group" aria-label="Nearby days">
       {days.map((date) => (
-        <button
+        <Button
           key={date}
-          type="button"
           aria-pressed={date === day}
           aria-current={date === today ? "date" : undefined}
           aria-label={dateLabel(date)}
@@ -165,7 +154,7 @@ export function DateStrip({ day, onDay }: { day: string; onDay(day: string): voi
             )}
           </span>
           <strong>{Number(date.slice(-2))}</strong>
-        </button>
+        </Button>
       ))}
     </div>
   );

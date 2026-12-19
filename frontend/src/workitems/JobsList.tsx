@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile, StaffOption } from "../api/contracts";
@@ -362,10 +363,10 @@ export function JobsList({
           : undefined
       }
     >
-      <button type="button" className="sort-button" onClick={() => sort(field)}>
+      <Button className="sort-button" onClick={() => sort(field)}>
         {text}
         {state.query.sort === field ? (state.query.direction === "DESC" ? " ↓" : " ↑") : ""}
-      </button>
+      </Button>
     </th>
   );
   const flags = (item: WorkItem) =>
@@ -403,8 +404,7 @@ export function JobsList({
       />
     );
   const open = (item: WorkItem) => (
-    <button
-      type="button"
+    <Button
       className="row-title"
       onClick={(event) => {
         trigger.current = event.currentTarget;
@@ -413,7 +413,7 @@ export function JobsList({
       }}
     >
       {item.quoteNumber}
-    </button>
+    </Button>
   );
   const stage = (item: WorkItem) => (
     <>
@@ -607,12 +607,12 @@ export function JobsList({
           Late only
         </label>
         {filtered || state.search ? (
-          <button
-            type="button"
+          <Button
+            variant="tertiary"
             onClick={() => setState({ scope, query: initial(false), search: "" })}
           >
             Clear filters
-          </button>
+          </Button>
         ) : null}
       </div>
       {resource.status === "loading" ? <Loading label="Loading jobs…" /> : null}
@@ -638,27 +638,27 @@ export function JobsList({
               : table(resource.data.items)
             : null}
           <nav className="work-pagination" aria-label="Jobs pagination">
-            <button
-              type="button"
+            <Button
+              variant="icon"
               aria-label="Previous page"
               title="Previous page"
               disabled={page <= 1}
               onClick={() => setState((s) => ({ ...s, query: { ...s.query, page: page - 1 } }))}
             >
               ‹
-            </button>
+            </Button>
             <span>
               Page {page} of {Math.max(1, resource.data.totalPages)}
             </span>
-            <button
-              type="button"
+            <Button
+              variant="icon"
               aria-label="Next page"
               title="Next page"
               disabled={page >= resource.data.totalPages}
               onClick={() => setState((s) => ({ ...s, query: { ...s.query, page: page + 1 } }))}
             >
               ›
-            </button>
+            </Button>
           </nav>
         </div>
       ) : null}

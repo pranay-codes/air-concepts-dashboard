@@ -1,3 +1,4 @@
+import { Button, Link, recordPath } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -53,6 +54,12 @@ export function WorkloadPanel({
   const data = resource.data;
   const selected = data?.people.find((row) => key(row) === shown);
 
+  function taskPath(task: WorkloadTask) {
+    if (task.requestId) return recordPath("requests", task.entityId, task.requestId);
+    if (task.externalId) return recordPath("vworkjobs", task.entityId, task.externalId);
+    return recordPath("jobs", task.entityId, task.id);
+  }
+
   function open(task: WorkloadTask) {
     if (task.requestId) onOpenRequest(task.entityId, task.requestId);
     else if (task.externalId) onOpenVworkJob(task.entityId, task.externalId);
@@ -104,8 +111,7 @@ export function WorkloadPanel({
                   {data.people.map((row) => (
                     <tr key={key(row)}>
                       <th scope="row">
-                        <button
-                          type="button"
+                        <Button
                           className="row-title"
                           aria-expanded={shown === key(row)}
                           aria-label={`Show tasks for ${name(row)}`}
@@ -114,7 +120,7 @@ export function WorkloadPanel({
                           }
                         >
                           {name(row)}
-                        </button>
+                        </Button>
                       </th>
                       <td>{row.requests}</td>
                       <td>{row.quotes}</td>
@@ -135,7 +141,7 @@ export function WorkloadPanel({
               <ul className="request-choices">
                 {selected.tasks.map((task) => (
                   <li key={`${task.kind}-${task.id}`}>
-                    <button type="button" onClick={() => open(task)}>
+                    <Link href={taskPath(task)} onNavigate={() => open(task)}>
                       {[
                         `${kindLabels[task.kind]} ${task.label}`,
                         task.customerName,
@@ -146,7 +152,7 @@ export function WorkloadPanel({
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>

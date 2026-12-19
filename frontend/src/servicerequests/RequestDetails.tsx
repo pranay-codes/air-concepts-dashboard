@@ -1,3 +1,4 @@
+import { Link, Button } from "../ui/Action";
 import { Notice } from "../ui/Feedback";
 import { formatDate } from "../ui/format";
 import type { ContactResult, RequestDetail } from "./contracts";
@@ -68,18 +69,18 @@ export function RequestDetails({
         <p>
           Xero contact: {detail.contact.name ?? "Linked"}.{" "}
           {detail.contact.xeroUrl ? (
-            <a href={detail.contact.xeroUrl} target="_blank" rel="noreferrer">
+            <Link href={detail.contact.xeroUrl} target="_blank" rel="noreferrer">
               Open in Xero<span className="visually-hidden"> (new tab)</span>
-            </a>
+            </Link>
           ) : null}
         </p>
       ) : (
         <p>
           No Xero contact linked.{" "}
           {detail.capabilities.createContact ? (
-            <button type="button" disabled={busy} onClick={() => onCreateContact(false)}>
+            <Button busy={busy} onClick={() => onCreateContact(false)}>
               Create in Xero
-            </button>
+            </Button>
           ) : null}
         </p>
       )}
@@ -88,19 +89,14 @@ export function RequestDetails({
           <p>Xero already has contacts with a similar name. Link one instead of duplicating it:</p>
           <div className="action-row">
             {matches.map((match) => (
-              <button
-                key={match.id}
-                type="button"
-                disabled={busy}
-                onClick={() => onLinkMatch(match.id)}
-              >
+              <Button key={match.id} busy={busy} onClick={() => onLinkMatch(match.id)}>
                 Link {match.name}
-              </button>
+              </Button>
             ))}
             {!exactMatch ? (
-              <button type="button" disabled={busy} onClick={() => onCreateContact(true)}>
+              <Button busy={busy} onClick={() => onCreateContact(true)}>
                 Create new anyway
-              </button>
+              </Button>
             ) : null}
           </div>
         </Notice>

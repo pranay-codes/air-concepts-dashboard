@@ -1,3 +1,4 @@
+import { recordPath, Link } from "../ui/Action";
 import { useCallback } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -50,11 +51,14 @@ export function ServiceRequestWork({
       <ul className="request-choices">
         {items.map((item) => (
           <li key={item.id}>
-            <button type="button" onClick={() => onOpen(item.entityId, item.id)}>
+            <Link
+              href={recordPath("requests", item.entityId, item.id)}
+              onNavigate={() => onOpen(item.entityId, item.id)}
+            >
               {item.reference} · {item.customerName} · {actionLabels[item.nextAction]} ·{" "}
               {item.entityName}
               {item.flags.includes("OVERDUE") ? ` · ${flagLabels.OVERDUE}` : ""}
-            </button>
+            </Link>
           </li>
         ))}
       </ul>

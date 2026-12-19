@@ -1,3 +1,4 @@
+import { Button } from "./ui/Action";
 import { useEffect, useState } from "react";
 
 import { fetchMe, type Me } from "./api/me";
@@ -36,9 +37,9 @@ export function MePanel({ apiBaseUrl, token, onSignOut }: MePanelProps) {
     <div>
       <p>Signed in as {me.subject}</p>
       {me.role ? <p>Role: {me.role}</p> : null}
-      <button type="button" onClick={onSignOut}>
+      <Button variant="tertiary" onClick={onSignOut}>
         Sign out
-      </button>
+      </Button>
     </div>
   );
 }

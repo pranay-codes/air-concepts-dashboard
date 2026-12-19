@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { Modal } from "../ui/Modal";
 
 export type ContactChoice = { id: string; name: string };
@@ -42,14 +43,9 @@ export function ContactMatchDialog({
           {matches.map((match) => (
             <li key={match.id}>
               <span>{match.name}</span>
-              <button
-                type="button"
-                disabled={busy}
-                aria-label={`Use ${match.name}`}
-                onClick={() => onUse(match)}
-              >
+              <Button busy={busy} aria-label={`Use ${match.name}`} onClick={() => onUse(match)}>
                 Use this contact
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -62,13 +58,13 @@ export function ContactMatchDialog({
         {error ? <p role="alert">{error}</p> : null}
         <div className="action-row">
           {!exact ? (
-            <button type="button" className="primary" disabled={busy} onClick={onCreate}>
+            <Button variant="primary" busy={busy} onClick={onCreate}>
               Create a new contact
-            </button>
+            </Button>
           ) : null}
-          <button type="button" disabled={busy} onClick={onCancel}>
+          <Button variant="tertiary" disabled={busy} onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         </div>
       </section>
     </Modal>

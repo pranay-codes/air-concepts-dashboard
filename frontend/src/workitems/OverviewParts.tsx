@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useId, useState, type ReactNode } from "react";
 import { useMediaQuery } from "../ui/useMediaQuery";
 
@@ -104,9 +105,9 @@ export function Records<T>({
           <span className="supporting">
             Showing {shown.length} of {rows.length}
           </span>
-          <button type="button" aria-expanded={all} onClick={() => setAll((value) => !value)}>
+          <Button aria-expanded={all} onClick={() => setAll((value) => !value)}>
             {all ? "Show fewer" : `Show all ${rows.length}`}
-          </button>
+          </Button>
         </div>
       ) : null}
     </>

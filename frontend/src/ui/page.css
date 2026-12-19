@@ -253,14 +253,15 @@
 }
 .row-title {
   font-weight: 600;
-  text-decoration: underline;
+}
+button:is(.row-title, .row-action) {
+  text-decoration: underline dotted;
 }
 .row-action {
-  text-decoration: underline dotted;
+  font-weight: 600;
 }
 .row-action:hover:not(:disabled) {
   background: var(--selected);
-  text-decoration-style: solid;
 }
 .row-control :is(select, input) {
   display: block;

@@ -326,7 +326,7 @@ describe("GL-24 Director overview", () => {
     render(view(api, entities[0]!, vi.fn(), openJob));
     await screen.findByRole("region", { name: "Completed, not invoiced" });
     fireEvent.click(
-      section("Completed, not invoiced").getByRole("button", { name: "Open vWork job JOB-100" }),
+      section("Completed, not invoiced").getByRole("link", { name: "Open vWork job JOB-100" }),
     );
     expect(openJob).toHaveBeenCalledWith(entities[0]!.id, "8001");
   });
@@ -366,7 +366,7 @@ describe("GL-24 Director overview", () => {
         />,
       );
       const nav = await screen.findByRole("navigation", { name: "Main navigation" });
-      expect(within(nav).queryByRole("button", { name: "Overview" })).not.toBeInTheDocument();
+      expect(within(nav).queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
     },
   );
 
@@ -384,7 +384,7 @@ describe("GL-24 Director overview", () => {
         onEntitiesChanged={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Overview" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Overview" }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Entity"), { target: { value: "__all__" } });
     await waitFor(() =>

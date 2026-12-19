@@ -1,3 +1,4 @@
+import { Button } from "./Action";
 import { useEffect, useId, useRef, useState } from "react";
 import "./actionMenu.css";
 
@@ -50,9 +51,10 @@ export function ActionMenu({
         trigger.current?.focus();
       }}
     >
-      <button
+      <Button
         ref={trigger}
         type="button"
+        variant="icon"
         className="action-menu-trigger"
         aria-label={label}
         aria-expanded={open}
@@ -61,14 +63,15 @@ export function ActionMenu({
         onClick={() => setOpen(!open)}
       >
         <span aria-hidden="true">⋯</span>
-      </button>
+      </Button>
       {open ? (
         <div id={id} className="action-menu-items">
           {actions.map((action) => (
-            <button
+            <Button
               key={action.label}
               type="button"
-              className={action.destructive ? "destructive" : undefined}
+              variant="text"
+              destructive={action.destructive}
               aria-label={action.name}
               disabled={action.disabled}
               onClick={() => {
@@ -79,7 +82,7 @@ export function ActionMenu({
               }}
             >
               {action.label}
-            </button>
+            </Button>
           ))}
         </div>
       ) : null}

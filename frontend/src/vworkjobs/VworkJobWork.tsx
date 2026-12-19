@@ -1,3 +1,4 @@
+import { Link, recordPath } from "../ui/Action";
 import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { nextActionLabels, reviewReasonLabel, vworkStatusLabels, type VworkJob } from "./contracts";
@@ -19,32 +20,32 @@ export function VworkJobWork({
   const links = (job: VworkJob) => (
     <>
       {job.invoice?.url ? (
-        <a href={job.invoice.url} target="_blank" rel="noopener noreferrer">
+        <Link href={job.invoice.url} target="_blank" rel="noopener noreferrer">
           Xero invoice {job.invoice.number ?? ""}
-        </a>
+        </Link>
       ) : null}
       {job.quote?.url ? (
-        <a href={job.quote.url} target="_blank" rel="noopener noreferrer">
+        <Link href={job.quote.url} target="_blank" rel="noopener noreferrer">
           Xero quote {job.quote.quoteNumber}
-        </a>
+        </Link>
       ) : null}
       {job.vworkUrl ? (
-        <a href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
+        <Link href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
           vWork job
-        </a>
+        </Link>
       ) : null}
     </>
   );
   const open = (job: VworkJob, className: string) => (
-    <button
+    <Link
+      href={recordPath("vworkjobs", job.entityId, job.id)}
       id={`mywork-vwork-${job.entityId}-${job.id}`}
-      type="button"
       className={className}
       aria-label={`${label(job)} ${name(job)}`}
-      onClick={() => onOpen(job)}
+      onNavigate={() => onOpen(job)}
     >
       {label(job)}
-    </button>
+    </Link>
   );
   return (
     <section className="card" aria-labelledby="mywork-invoicing-title">
@@ -93,14 +94,14 @@ export function VworkJobWork({
               {jobs.map((job) => (
                 <tr key={`${job.entityId}:${job.id}`}>
                   <th scope="row">
-                    <button
-                      type="button"
+                    <Link
+                      href={recordPath("vworkjobs", job.entityId, job.id)}
                       className="row-title"
                       aria-label={`Open ${name(job)}`}
-                      onClick={() => onOpen(job)}
+                      onNavigate={() => onOpen(job)}
                     >
                       {name(job)}
-                    </button>
+                    </Link>
                     <span className="supporting">{job.entityName}</span>
                   </th>
                   <td className="wrap">{job.customerName || "Customer not recorded"}</td>

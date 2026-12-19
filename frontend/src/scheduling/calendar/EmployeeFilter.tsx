@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import type { EmployeeMode } from "../calendarPreferences";
 import type { CalendarPerson } from "./types";
 
@@ -30,30 +31,27 @@ export function EmployeeFilter({
   return (
     <div className="cal-employees" role="group" aria-label="Employees">
       <div className="cal-segmented cal-employee-modes" role="group" aria-label="Employee view">
-        <button
-          type="button"
+        <Button
           aria-pressed={mode === "mine"}
           disabled={!meAvailable}
           onClick={() => onChange("mine", [])}
         >
           My schedule
-        </button>
-        <button type="button" aria-pressed={mode === "all"} onClick={() => onChange("all", [])}>
+        </Button>
+        <Button aria-pressed={mode === "all"} onClick={() => onChange("all", [])}>
           All employees
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           aria-pressed={mode === "selected"}
           onClick={() => onChange("selected", [...shownIds])}
         >
           Selected ({mode === "all" ? people.length : shownIds.size})
-        </button>
+        </Button>
       </div>
       <ul className="cal-legend" aria-label="Employee colours">
         {people.map((person) => (
           <li key={person.id}>
-            <button
-              type="button"
+            <Button
               className="cal-legend-chip"
               aria-pressed={shownIds.has(person.id)}
               style={
@@ -69,17 +67,17 @@ export function EmployeeFilter({
               <span className="cal-swatch" aria-hidden="true" />
               {person.name}
               {!person.active ? " (Inactive)" : ""}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
       <div className="cal-employee-bulk">
-        <button type="button" className="cal-link" onClick={() => onChange("all", [])}>
+        <Button variant="text" onClick={() => onChange("all", [])}>
           Select all
-        </button>
-        <button type="button" className="cal-link" onClick={() => onChange("selected", [])}>
+        </Button>
+        <Button variant="text" onClick={() => onChange("selected", [])}>
           Clear all
-        </button>
+        </Button>
       </div>
     </div>
   );

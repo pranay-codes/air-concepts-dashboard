@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useId, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -92,13 +93,13 @@ export function DeleteRequestDialog({
         </div>
       )}
       <div className="dialog-actions">
-        <button type="button" data-autofocus disabled={busy} onClick={onClose}>
+        <Button variant="tertiary" data-autofocus disabled={busy} onClick={onClose}>
           Cancel
-        </button>
+        </Button>
         {check?.deletable ? (
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
+          <Button variant="destructive" busy={busy} onClick={() => void remove()}>
             {busy ? "Deleting…" : "Delete request"}
-          </button>
+          </Button>
         ) : null}
       </div>
     </Modal>

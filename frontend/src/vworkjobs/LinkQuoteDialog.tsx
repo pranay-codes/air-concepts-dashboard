@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useId, useState, type KeyboardEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { WorkItem } from "../workitems/contracts";
@@ -183,17 +184,16 @@ export function LinkQuoteDialog({
       )}
       {error ? <Failure error={error} /> : null}
       <div className="dialog-actions">
-        <button
-          type="button"
-          className="primary"
+        <Button
+          variant="primary"
           disabled={!selected || busy}
           onClick={() => selected && onSelect(selected.id)}
         >
           {busy ? "Linking…" : "Link quote"}
-        </button>
-        <button type="button" disabled={busy} onClick={onClose}>
+        </Button>
+        <Button variant="tertiary" disabled={busy} onClick={onClose}>
           Cancel
-        </button>
+        </Button>
       </div>
     </Modal>
   );

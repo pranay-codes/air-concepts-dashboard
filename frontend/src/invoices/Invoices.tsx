@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import {
@@ -257,8 +258,7 @@ export function Invoices({
       <p className="supporting">Review live Xero records for {entity.displayName}.</p>
       <div role="tablist" aria-label="Invoice type" className="tabs">
         {(["ACCREC", ...(canBills ? ["ACCPAY"] : [])] as InvoiceType[]).map((value) => (
-          <button
-            type="button"
+          <Button
             role="tab"
             id={`invoice-tab-${value}`}
             key={value}
@@ -269,7 +269,7 @@ export function Invoices({
             onKeyDown={tabKey}
           >
             {value === "ACCREC" ? "Sales invoices" : "Supplier bills"}
-          </button>
+          </Button>
         ))}
       </div>
       {assignmentNotice?.scope === scope ? (
@@ -330,9 +330,7 @@ export function Invoices({
               {profile.role === "DIRECTOR" &&
               resource.error instanceof ApiError &&
               resource.error.code.startsWith("XERO_") ? (
-                <button type="button" onClick={onSettings}>
-                  Check Xero connection
-                </button>
+                <Button onClick={onSettings}>Check Xero connection</Button>
               ) : null}
             </>
           ) : null}
@@ -345,6 +343,7 @@ export function Invoices({
           </p>
           <div aria-busy={pending}>
             <InvoiceList
+              entityId={entity.id}
               renderOwner={
                 canAssign
                   ? (record) => (
@@ -384,10 +383,7 @@ export function Invoices({
             <Notice>
               {unavailablePage ? (
                 <>
-                  Results changed.{" "}
-                  <button type="button" onClick={() => change({})}>
-                    Return to first page
-                  </button>
+                  Results changed. <Button onClick={() => change({})}>Return to first page</Button>
                 </>
               ) : filtered ? (
                 "No records match these filters. Clear filters to see all dates and statuses."
@@ -416,8 +412,7 @@ export function Invoices({
                 ? `Page ${page} of ${Math.max(1, data.pageCount)}`
                 : `Page ${page}`}
             </span>
-            <button
-              type="button"
+            <Button
               disabled={pending || page <= 1}
               onClick={() =>
                 setState((current) => ({
@@ -428,9 +423,8 @@ export function Invoices({
               }
             >
               Previous page
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               disabled={pending || !data || page >= data.pageCount}
               onClick={() =>
                 setState((current) => ({
@@ -441,7 +435,7 @@ export function Invoices({
               }
             >
               Next page
-            </button>
+            </Button>
           </div>
         </div>
         {selected && state.scope === scope ? (

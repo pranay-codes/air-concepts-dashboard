@@ -52,11 +52,8 @@ it("DEF-087 hides restricted destinations even when a direct URL is requested", 
     />,
   );
   const sidebar = within(await screen.findByRole("navigation", { name: "Main navigation" }));
-  expect(sidebar.queryByRole("button", { name: "Invoices" })).not.toBeInTheDocument();
-  expect(sidebar.getByRole("button", { name: "Scheduling" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  expect(sidebar.queryByRole("link", { name: "Invoices" })).not.toBeInTheDocument();
+  expect(sidebar.getByRole("link", { name: "Scheduling" })).toHaveAttribute("aria-current", "page");
   window.history.replaceState({}, "", "/");
 });
 
@@ -83,8 +80,8 @@ it("DEF-087 independently shows only the two example read-only pages", async () 
     />,
   );
   const nav = within(await screen.findByRole("navigation", { name: "Main navigation" }));
-  expect(nav.getByRole("button", { name: "Forecast" })).toBeInTheDocument();
-  expect(nav.getByRole("button", { name: "Scheduling" })).toBeInTheDocument();
+  expect(nav.getByRole("link", { name: "Forecast" })).toBeInTheDocument();
+  expect(nav.getByRole("link", { name: "Scheduling" })).toBeInTheDocument();
   for (const label of ["Requests", "Invoices", "Quotes", "vWork jobs"])
-    expect(nav.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    expect(nav.queryByRole("link", { name: label })).not.toBeInTheDocument();
 });

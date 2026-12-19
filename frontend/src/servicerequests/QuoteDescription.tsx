@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 /** QUI-07: what a linked quote is for, shortened to a few lines until asked for. */
@@ -40,16 +41,16 @@ export function QuoteDescription({
         {text}
       </p>
       {clipped ? (
-        <button
+        <Button
           type="button"
-          className="text-button"
+          variant="text"
           aria-expanded={expanded}
           aria-controls={id}
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? "Show less" : "Show more"}
           <span className="visually-hidden"> of the description for quote {quoteNumber}</span>
-        </button>
+        </Button>
       ) : null}
     </div>
   );

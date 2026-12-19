@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { isAccessFailure, ApiError } from "../api/client";
@@ -93,9 +94,9 @@ export function ScheduleContactPicker({
           <span>
             Linked contact: <strong>{selected.name}</strong>
           </span>
-          <button type="button" className="text-button" disabled={resolving} onClick={onUnlink}>
+          <Button variant="text" disabled={resolving} onClick={onUnlink}>
             Remove contact link
-          </button>
+          </Button>
         </p>
       ) : null}
       <ScheduleCombobox

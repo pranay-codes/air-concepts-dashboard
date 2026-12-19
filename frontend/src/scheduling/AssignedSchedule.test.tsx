@@ -42,9 +42,9 @@ it("SR-FR-12 lists open appointments assigned to the user and opens one", async 
   };
   const onOpen = vi.fn();
   render(view(api, ["a"], onOpen));
-  const button = await screen.findByRole("button", { name: /Quoting appointment · Bayside Club/ });
+  const button = await screen.findByRole("link", { name: /Quoting appointment · Bayside Club/ });
   expect(button).toHaveTextContent("SR-0002");
-  expect(screen.getByRole("button", { name: /Work period · Dock/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Work period · Dock/ })).toBeInTheDocument();
   button.click();
   expect(onOpen).toHaveBeenCalledWith("a", "one");
 });
@@ -59,12 +59,12 @@ it("purges appointments when an entity is no longer authorised", async () => {
       ]),
   };
   const { rerender } = render(view(api, ["a", "b"]));
-  expect(await screen.findByRole("button", { name: /Revoked client/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /Revoked client/ })).toBeInTheDocument();
   rerender(view(api, ["a"]));
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: /Revoked client/ })).not.toBeInTheDocument(),
+    expect(screen.queryByRole("link", { name: /Revoked client/ })).not.toBeInTheDocument(),
   );
-  expect(await screen.findByRole("button", { name: /Allowed client/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /Allowed client/ })).toBeInTheDocument();
 });
 
 it("shows nothing when no appointment is assigned", async () => {

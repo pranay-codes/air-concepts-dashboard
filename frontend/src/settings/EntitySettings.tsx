@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity } from "../api/contracts";
@@ -75,16 +76,16 @@ export function EntitySettings(props: SettingsProps) {
             from there.
           </p>
         </div>
-        <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>
+        <Button variant="primary" onClick={() => setDialog({ kind: "add" })}>
           <span aria-hidden="true">+ </span>Add entity
-        </button>
+        </Button>
       </div>
       {success ? (
         <Notice tone="success">
           {success}{" "}
-          <button type="button" onClick={() => setSuccess("")}>
+          <Button variant="tertiary" onClick={() => setSuccess("")}>
             Dismiss
-          </button>
+          </Button>
         </Notice>
       ) : null}
       {invalidReturn ? (
@@ -261,9 +262,8 @@ function EntityCard({
       ) : null}
       <div className="action-row">
         {connection ? (
-          <button
-            type="button"
-            className={connected && !reconnect ? undefined : "primary"}
+          <Button
+            variant={connected && !reconnect ? "secondary" : "primary"}
             onClick={() =>
               onConnect(
                 hasLinkedConnection
@@ -275,18 +275,15 @@ function EntityCard({
             {hasLinkedConnection
               ? `Reconnect ${entity.displayName}`
               : `Connect ${entity.displayName}`}
-          </button>
+          </Button>
         ) : null}
-        <button type="button" onClick={onRename}>
-          Edit
-        </button>
-        <button
-          type="button"
-          className="danger"
+        <Button onClick={onRename}>Edit</Button>
+        <Button
+          variant="destructive"
           onClick={() => onArchive(connection?.organisationName ?? null)}
         >
           Remove
-        </button>
+        </Button>
       </div>
     </article>
   );

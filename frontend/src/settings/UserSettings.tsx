@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Profile, Role, Staff } from "../api/contracts";
@@ -58,8 +59,7 @@ export function UserSettings(props: Props) {
                 {roleNames[user.role]} · {user.active ? "Active" : "Inactive"}
               </p>
             </div>
-            <button
-              type="button"
+            <Button
               aria-label={`Edit ${user.displayName}`}
               onClick={() => {
                 if (dirty && !window.confirm("Discard unsaved changes to this user?")) return;
@@ -68,7 +68,7 @@ export function UserSettings(props: Props) {
               }}
             >
               Edit user
-            </button>
+            </Button>
           </article>
         ))}
       </div>
@@ -201,16 +201,17 @@ function UserForm({
         </label>
       ) : null}
       <div className="action-row">
-        <button
+        <Button
+          variant="primary"
           type="submit"
-          className="primary"
+
           disabled={action.busy || !name.trim() || (!user && !email.trim())}
         >
           {action.busy ? "Saving…" : user ? "Save user changes" : "Register user"}
-        </button>
-        <button type="button" disabled={action.busy} onClick={onCancel}>
+        </Button>
+        <Button variant="tertiary" disabled={action.busy} onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
       {action.error ? (
         <>

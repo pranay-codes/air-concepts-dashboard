@@ -212,7 +212,7 @@ for (const [name, width, height] of [
     const state = await serve(page);
     await openDestination(page, "Requests");
     await page
-      .getByRole("button", { name: /SR-0001/ })
+      .getByRole("link", { name: /SR-0001/ })
       .first()
       .click();
     await expect(page.getByRole("button", { name: "Edit quote QU-0064" })).toBeVisible();
@@ -220,7 +220,7 @@ for (const [name, width, height] of [
     await noSidewaysScroll(page);
     await page.screenshot({ path: `${SHOTS}/request-${name}.png`, fullPage: true });
 
-    await page.getByRole("button", { name: "View quote QU-0064" }).click();
+    await page.getByRole("link", { name: "View quote QU-0064" }).click();
     await expect(page.getByText(/Scope of work/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: /^Description/ })).toHaveCount(0);
     await noSidewaysScroll(page);

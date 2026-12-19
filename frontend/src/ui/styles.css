@@ -97,15 +97,93 @@ button:hover:not(:disabled) {
 button:active:not(:disabled) {
   background: var(--divider);
 }
+/* UI-001 */
+.app-link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* A record reference can be shorter than the minimum target in a dense table. */
+.app-link:where([href^="/"]) {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 1.5rem;
+  min-block-size: var(--row-control, 1.75rem);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.app-link:hover,
+.app-link:active {
+  color: var(--accent-hover);
+  text-decoration-thickness: 2px;
+}
+.sidebar nav a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  text-decoration: none;
+}
+.sidebar nav a:hover {
+  background: var(--selected);
+}
+.sidebar .mobile-navigation > a {
+  justify-content: center;
+}
+button:where(
+  .action:not(
+    .schedule-slot,
+    .schedule-resize,
+    .cal-event,
+    .forecast-grid-value,
+    .forecast-highlight-trigger
+  )
+) {
+  font-weight: 600;
+}
+button.tertiary,
+button.icon {
+  background: transparent;
+  border-color: transparent;
+  padding-inline: var(--space-2);
+}
+button.icon {
+  min-width: var(--compact-control, 2.75rem);
+  line-height: 1;
+  font-size: 1.25rem;
+}
+button.compact-button {
+  min-height: var(--row-control, 1.75rem);
+  padding: 2px var(--space-2);
+  font-size: var(--font-small);
+  line-height: 1.4;
+}
+button.danger {
+  color: var(--error);
+  border-color: currentColor;
+}
+button.destructive {
+  color: var(--error);
+}
+button:is(.danger, .destructive):hover:not(:disabled) {
+  background: var(--error-surface);
+}
+button:is(.danger, .destructive):active:not(:disabled) {
+  color: var(--surface);
+  background: var(--error);
+}
 button.primary {
   background: var(--accent);
   color: var(--surface);
 }
-button.primary:hover:not(:disabled),
-button.primary:active:not(:disabled) {
+button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
-button:disabled {
+button.primary:active:not(:disabled) {
+  background: var(--text);
+}
+button.action:disabled,
+button.action[aria-disabled="true"] {
   cursor: default;
   color: var(--secondary);
   background: var(--divider);
@@ -304,8 +382,12 @@ label {
 .sort-button {
   font-weight: 600;
 }
+button.action[aria-busy="true"] {
+  cursor: progress;
+}
 .text-button {
-  text-decoration: underline;
+  font-weight: 600;
+  text-decoration: none;
   text-underline-offset: 0.2em;
 }
 .selected-row {
@@ -747,7 +829,7 @@ label {
 .sidebar .mobile-navigation {
   display: none;
 }
-.sidebar nav button {
+.sidebar nav :is(button, a) {
   text-align: left;
   border: 0;
   color: var(--text);
@@ -1006,7 +1088,7 @@ label {
     border-top: 1px solid var(--divider);
     background: var(--surface);
   }
-  .sidebar .mobile-navigation > button {
+  .sidebar .mobile-navigation > :is(button, a) {
     flex: 1 1 max-content;
     text-align: center;
     white-space: nowrap;
@@ -1206,11 +1288,6 @@ label {
 }
 .security-note {
   margin-top: 16px;
-}
-button.danger {
-  color: var(--error);
-  border-color: var(--error);
-  background: var(--surface);
 }
 .modal-backdrop {
   position: fixed;
@@ -1500,13 +1577,6 @@ button.danger {
 }
 .activity-previous {
   color: var(--secondary);
-}
-button.danger {
-  color: var(--error);
-  border-color: var(--error);
-}
-button.danger:hover:not(:disabled) {
-  background: var(--error-surface);
 }
 @media (width >= 75rem) {
   .job-layout {

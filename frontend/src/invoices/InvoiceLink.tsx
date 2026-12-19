@@ -1,3 +1,4 @@
+import { recordPath, Link } from "../ui/Action";
 import { useContext } from "react";
 import { InvoiceNavigationContext } from "./navigation";
 
@@ -9,7 +10,7 @@ export function InvoiceLink({
   entityId,
   invoiceId,
   number,
-  className = "text-button",
+  className,
 }: {
   entityId: string;
   invoiceId?: string | null;
@@ -19,13 +20,13 @@ export function InvoiceLink({
   const navigation = useContext(InvoiceNavigationContext);
   if (!navigation || !invoiceId) return <>{number}</>;
   return (
-    <button
-      type="button"
+    <Link
+      href={recordPath("invoices", entityId, invoiceId)}
       className={className}
       aria-label={`Open invoice ${number}`}
-      onClick={() => navigation.openInvoice(entityId, invoiceId)}
+      onNavigate={() => navigation.openInvoice(entityId, invoiceId)}
     >
       {number}
-    </button>
+    </Link>
   );
 }

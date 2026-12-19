@@ -1,3 +1,4 @@
+import { Button, recordPath, Link } from "../ui/Action";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Profile, StaffOption } from "../api/contracts";
@@ -78,12 +79,12 @@ function ReasonDialog({
         </div>
         {error ? <Failure error={error} /> : null}
         <div className="dialog-actions">
-          <button type="submit" className="primary" disabled={!valid || busy}>
+          <Button variant="primary" type="submit" disabled={!valid || busy}>
             {busy ? "Saving…" : submit}
-          </button>
-          <button type="button" disabled={busy} onClick={onClose}>
+          </Button>
+          <Button variant="tertiary" disabled={busy} onClick={onClose}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -181,10 +182,10 @@ export function VworkJobPanel({
   }
 
   const back = (
-    <button type="button" className="back-button" onClick={onBack}>
+    <Button variant="tertiary" className="back-button" onClick={onBack}>
       <span aria-hidden="true">‹ </span>
       Back to vWork jobs
-    </button>
+    </Button>
   );
 
   if (!detail)
@@ -277,10 +278,9 @@ export function VworkJobPanel({
         <Modal title="Recreate job sheet?" onClose={() => !busy && setDialog(null)}>
           <p>This replaces the existing job sheet on the linked invoice in Xero.</p>
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
+            <Button
+              variant="primary"
+              busy={busy}
               onClick={() =>
                 void run(
                   (signal) =>
@@ -296,10 +296,10 @@ export function VworkJobPanel({
               }
             >
               Replace job sheet
-            </button>
-            <button type="button" disabled={busy} onClick={() => setDialog(null)}>
+            </Button>
+            <Button variant="tertiary" disabled={busy} onClick={() => setDialog(null)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </Modal>
       ) : null}
@@ -323,9 +323,8 @@ export function VworkJobPanel({
             <div className="vj-next-actions">
               {showCreate ? (
                 <div className={`vj-primary-slot${sticky ? " is-sticky" : ""}`}>
-                  <button
-                    type="button"
-                    className="primary"
+                  <Button
+                    variant="primary"
                     disabled={!canCreate || busy || creating || dialog !== null}
                     aria-busy={creating || undefined}
                     aria-describedby={reasonId(createReason)}
@@ -333,18 +332,17 @@ export function VworkJobPanel({
                   >
                     {creating ? <span className="sync-spinner" aria-hidden="true" /> : null}
                     Create draft invoice
-                  </button>
+                  </Button>
                 </div>
               ) : null}
               {showLink ? (
-                <button
-                  type="button"
+                <Button
                   disabled={!canLink || busy || dialog !== null}
                   aria-describedby={reasonId(linkReason)}
                   onClick={() => setDialog("link")}
                 >
                   Link existing invoice
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -400,13 +398,12 @@ export function VworkJobPanel({
               {job.quote ? (
                 <>
                   {onOpenQuote ? (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => onOpenQuote(job.quote!.workItemId)}
+                    <Link
+                      href={recordPath("jobs", entityId, job.quote!.workItemId)}
+                      onNavigate={() => onOpenQuote(job.quote!.workItemId)}
                     >
                       {job.quote.quoteNumber}
-                    </button>
+                    </Link>
                   ) : (
                     job.quote.quoteNumber
                   )}{" "}
@@ -414,14 +411,14 @@ export function VworkJobPanel({
                   {job.quote.url ? (
                     <>
                       {" "}
-                      <a
+                      <Link
                         className="vj-link"
                         href={job.quote.url}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
                         Open in Xero
-                      </a>
+                      </Link>
                     </>
                   ) : null}
                 </>
@@ -436,13 +433,12 @@ export function VworkJobPanel({
               {job.invoice ? (
                 <>
                   {onOpenInvoice ? (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => onOpenInvoice(job.invoice!.xeroInvoiceId)}
+                    <Link
+                      href={recordPath("invoices", entityId, job.invoice!.xeroInvoiceId)}
+                      onNavigate={() => onOpenInvoice(job.invoice!.xeroInvoiceId)}
                     >
                       {job.invoice.number || "Invoice"}
-                    </button>
+                    </Link>
                   ) : (
                     (job.invoice.number ?? "Invoice")
                   )}{" "}
@@ -453,14 +449,14 @@ export function VworkJobPanel({
                   {job.invoice.url ? (
                     <>
                       {" "}
-                      <a
+                      <Link
                         className="vj-link"
                         href={job.invoice.url}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
                         Open in Xero
-                      </a>
+                      </Link>
                     </>
                   ) : null}
                 </>
@@ -468,10 +464,9 @@ export function VworkJobPanel({
                 "No invoice linked"
               )}
               {canManage && job.invoice && (!jobSheet || jobSheetStatus === "ATTACHED") ? (
-                <button
-                  type="button"
+                <Button
                   className="vj-sheet-action"
-                  disabled={busy}
+                  busy={busy}
                   onClick={() => {
                     if (jobSheet) setDialog("recreate-sheet");
                     else
@@ -489,7 +484,7 @@ export function VworkJobPanel({
                   }}
                 >
                   {jobSheet ? "Recreate job sheet" : "Create job sheet"}
-                </button>
+                </Button>
               ) : null}
               {jobSheet ? (
                 <div className="vj-sheet">
@@ -529,9 +524,8 @@ export function VworkJobPanel({
                     <p>An attachment with the job sheet filename already exists in Xero.</p>
                   ) : null}
                   {canManage && (jobSheetStatus === "FAILED" || jobSheetStatus === "UNKNOWN") ? (
-                    <button
-                      type="button"
-                      disabled={busy}
+                    <Button
+                      busy={busy}
                       onClick={() =>
                         void run(
                           (signal) => api.retryVworkJobSheet(entityId, job.id, signal),
@@ -540,7 +534,7 @@ export function VworkJobPanel({
                       }
                     >
                       Retry job sheet attachment
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               ) : null}
@@ -563,29 +557,28 @@ export function VworkJobPanel({
             ) : null}
             <div className="vj-card-actions">
               {showLinkQuote ? (
-                <button type="button" disabled={busy} onClick={() => setDialog("quote-link")}>
+                <Button busy={busy} onClick={() => setDialog("quote-link")}>
                   Link existing quote
-                </button>
+                </Button>
               ) : null}
               {showUnlink ? (
-                <button type="button" disabled={busy} onClick={() => setDialog("unlink")}>
+                <Button busy={busy} onClick={() => setDialog("unlink")}>
                   Unlink invoice
-                </button>
+                </Button>
               ) : null}
               {canMark ? (
-                <button type="button" disabled={busy} onClick={() => setDialog("mark")}>
+                <Button busy={busy} onClick={() => setDialog("mark")}>
                   Mark as Invoiced
-                </button>
+                </Button>
               ) : null}
               {showNoInvoice ? (
-                <button type="button" disabled={busy} onClick={() => setDialog("no-invoice")}>
+                <Button busy={busy} onClick={() => setDialog("no-invoice")}>
                   No invoice needed
-                </button>
+                </Button>
               ) : null}
               {showReopen ? (
-                <button
-                  type="button"
-                  disabled={busy}
+                <Button
+                  busy={busy}
                   onClick={() =>
                     void run(
                       (signal) =>
@@ -595,7 +588,7 @@ export function VworkJobPanel({
                   }
                 >
                   Reopen invoicing
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>
@@ -631,9 +624,9 @@ export function VworkJobPanel({
           </dl>
           {job.description ? <p className="vj-description">{job.description}</p> : null}
           {job.vworkUrl ? (
-            <a className="vj-link" href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
+            <Link className="vj-link" href={job.vworkUrl} target="_blank" rel="noopener noreferrer">
               Open in vWork
-            </a>
+            </Link>
           ) : null}
         </div>
       </div>

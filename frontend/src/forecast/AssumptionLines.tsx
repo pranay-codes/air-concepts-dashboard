@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { ApiError } from "../api/client";
 import { useResource } from "../api/useResource";
@@ -61,9 +62,9 @@ export function AssumptionLines(
           : "Estimated gross staffing costs. Access is restricted to Director and Financial Admin."}
       </p>
       <div className="forecast-actions">
-        <button type="button" onClick={() => setEditing({})}>
+        <Button onClick={() => setEditing({})}>
           Add {props.kind === "manual" ? "manual item" : "staffing line"}
-        </button>
+        </Button>
         <label>
           <input
             type="checkbox"
@@ -106,13 +107,15 @@ export function AssumptionLines(
           </p>
           {!line.active ? <span className="badge warning">Inactive</span> : null}
           <div className="forecast-row-actions">
-            <button type="button" onClick={() => setEditing({ line })}>
-              Edit {label(line)}
-            </button>
+            <Button onClick={() => setEditing({ line })}>Edit {label(line)}</Button>
             {line.active ? (
-              <button type="button" disabled={action.busy} onClick={() => void deactivate(line)}>
+              <Button
+                variant="destructive"
+                busy={action.busy}
+                onClick={() => void deactivate(line)}
+              >
                 Deactivate {label(line)}
-              </button>
+              </Button>
             ) : null}
           </div>
         </article>
@@ -432,12 +435,12 @@ function LineForm(
           </ul>
         ) : null}
         <div className="forecast-actions">
-          <button type="submit" disabled={action.busy}>
+          <Button variant="primary" type="submit" busy={action.busy}>
             {action.busy ? "Saving…" : "Save item"}
-          </button>
-          <button type="button" onClick={close}>
+          </Button>
+          <Button variant="tertiary" onClick={close}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

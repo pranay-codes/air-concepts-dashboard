@@ -1,3 +1,4 @@
+import { Button, Link, recordPath } from "../ui/Action";
 import type { Invoice, InvoiceQuery, InvoiceType } from "../api/contracts";
 import type { ReactNode } from "react";
 import { InvoiceStatus } from "../ui/Feedback";
@@ -6,6 +7,7 @@ import { formatDate, formatMoney } from "../ui/format";
 
 type Sort = NonNullable<InvoiceQuery["sort"]>;
 interface Props {
+  entityId: string;
   renderOwner?(invoice: Invoice): ReactNode;
   pending?: boolean;
   items: Invoice[];
@@ -29,6 +31,7 @@ function OwnerName({ invoice }: { invoice: Invoice }) {
   );
 }
 export function InvoiceList({
+  entityId,
   items,
   type,
   sort,
@@ -46,33 +49,31 @@ export function InvoiceList({
       scope="col"
       aria-sort={sort === value ? (direction === "ASC" ? "ascending" : "descending") : undefined}
     >
-      <button className="sort-button" type="button" onClick={() => onSort(value)}>
+      <Button className="sort-button" onClick={() => onSort(value)}>
         {label}
         {sort === value ? (direction === "ASC" ? " ↑" : " ↓") : ""}
-      </button>
+      </Button>
     </th>
   );
   const open = (record: Invoice) => (
-    <button
-      type="button"
-      className="text-button"
+    <Button
+      variant="text"
       aria-pressed={selected === record.id}
       onClick={(event) => onOpen(record.id, event.currentTarget)}
     >
       {record.number || "Not recorded"}
-    </button>
+    </Button>
   );
   const linked = (record: Invoice) =>
     record.linkedJob ? (
       <>
         {onOpenJob ? (
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => onOpenJob(record.linkedJob!.vworkJobId)}
+          <Link
+            href={recordPath("vworkjobs", entityId, record.linkedJob.vworkJobId)}
+            onNavigate={() => onOpenJob(record.linkedJob!.vworkJobId)}
           >
             {record.linkedJob.reference || `vWork job ${record.linkedJob.vworkJobId}`}
-          </button>
+          </Link>
         ) : (
           record.linkedJob.reference || `vWork job ${record.linkedJob.vworkJobId}`
         )}

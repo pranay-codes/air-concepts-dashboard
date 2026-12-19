@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useMemo } from "react";
 import type { AuthService } from "../auth/authService";
 import { ApiClient } from "../api/client";
@@ -37,9 +38,9 @@ export function ProtectedWorkspace({
     return (
       <AppFrame>
         <Failure error={resource.error} onRetry={resource.refresh} label="Check access again" />
-        <button type="button" onClick={onSignOut}>
+        <Button variant="tertiary" onClick={onSignOut}>
           Sign out
-        </button>
+        </Button>
       </AppFrame>
     );
   if (!resource.data) return null;

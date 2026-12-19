@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState, type KeyboardEvent } from "react";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -143,18 +144,15 @@ function EntityForecast(props: Props & { entity: Entity }) {
       {resource.data?.lastRun?.status === "FAILED" ? (
         <Notice tone="warning">
           The latest Xero sync did not complete. Showing the last recorded forecast data.{" "}
-          <button type="button" onClick={() => setTab("History")}>
-            View sync history
-          </button>
+          <Button onClick={() => setTab("History")}>View sync history</Button>
         </Notice>
       ) : null}
       {exportAction.busy ? <p role="status">Preparing forecast workbook…</p> : null}
       {exportAction.error ? <Failure error={exportAction.error} /> : null}
       <div className="forecast-tabs" role="tablist" aria-label="Forecast sections">
         {tabs.map((name) => (
-          <button
+          <Button
             key={name}
-            type="button"
             role="tab"
             id={tabId(name)}
             aria-controls="forecast-section-panel"
@@ -164,7 +162,7 @@ function EntityForecast(props: Props & { entity: Entity }) {
             onKeyDown={tabKey}
           >
             {name}
-          </button>
+          </Button>
         ))}
       </div>
       <div id="forecast-section-panel" role="tabpanel" aria-labelledby={tabId(tab)}>

@@ -11,7 +11,7 @@ test("SR-FR-20 lists the requests waiting on the user and opens one", () => {
   expect(
     screen.getByRole("heading", { name: "Service requests waiting on you" }),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /SR-0001 · Kiwi Cafe/ }));
+  fireEvent.click(screen.getByRole("link", { name: /SR-0001 · Kiwi Cafe/ }));
   expect(onOpen).toHaveBeenCalledWith("a", "r1");
 });
 
@@ -40,7 +40,7 @@ test("SR-FR-05 a quote or job on a request links back to it", async () => {
       <RequestChip api={api} entityId="a" type="QUOTE" recordId="q1" />
     </RequestNavigationContext.Provider>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "SR-0001" }));
+  fireEvent.click(await screen.findByRole("link", { name: "SR-0001" }));
   expect(openRequest).toHaveBeenCalledWith("a", "r1");
   expect(serviceRequests.recordLink).toHaveBeenCalledWith("a", "QUOTE", "q1", expect.anything());
 });

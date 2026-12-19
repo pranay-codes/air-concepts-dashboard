@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useEffect, useId, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 import { formatMoney } from "../ui/format";
 import { ActionMenu } from "../ui/ActionMenu";
@@ -240,7 +241,7 @@ export function QuoteLineEditor({
           </fieldset>
         );
       })}
-      <button
+      <Button
         id={`${ids}-add`}
         type="button"
         className="quote-add"
@@ -248,7 +249,7 @@ export function QuoteLineEditor({
         onClick={add}
       >
         <span aria-hidden="true">+ </span>Add line item
-      </button>
+      </Button>
       {lines.length ? (
         <div className="quote-totals">
           <p>

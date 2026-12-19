@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity } from "../api/contracts";
@@ -60,16 +61,17 @@ export function RenameEntityDialog({
         <p className="supporting">The name is shown in the entity switcher and on every record.</p>
         {action.error ? <Failure error={action.error} /> : null}
         <div className="dialog-actions">
-          <button type="button" disabled={action.busy} onClick={requestClose}>
+          <Button variant="tertiary" disabled={action.busy} onClick={requestClose}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
             type="submit"
-            className="primary"
+
             disabled={action.busy || !trimmed || trimmed.length > 160 || !changed}
           >
             {action.busy ? "Saving…" : "Save name"}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -126,17 +128,12 @@ export function ArchiveEntityDialog({
       </ul>
       {action.error ? <Failure error={action.error} onRetry={archive} label="Try again" /> : null}
       <div className="dialog-actions">
-        <button type="button" disabled={action.busy} onClick={onClose}>
+        <Button variant="tertiary" disabled={action.busy} onClick={onClose}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className="danger"
-          disabled={action.busy}
-          onClick={() => void archive()}
-        >
+        </Button>
+        <Button variant="destructive" busy={action.busy} onClick={() => void archive()}>
           {action.busy ? "Removing…" : "Remove entity"}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useId } from "react";
 import type { ScheduleVworkTemplate } from "./contracts";
 
@@ -57,10 +58,7 @@ export function VworkTemplateSelect({
       </p>
       {templatesFailed ? (
         <p>
-          {failedText}{" "}
-          <button type="button" onClick={onRetryTemplates}>
-            Try again
-          </button>
+          {failedText} <Button onClick={onRetryTemplates}>Try again</Button>
         </p>
       ) : templates === null || templates === undefined ? (
         <p role="status">Loading vWork templates…</p>

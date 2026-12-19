@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiMessage } from "../api/client";
 
@@ -94,26 +95,25 @@ export function TransactionNoteEditor({
     return (
       <div className="note-cell">
         {note ? (
-          <button
+          <Button
             ref={trigger}
-            type="button"
             className="note-preview"
             title={note}
             aria-label={`Edit note for ${label}: ${note}`}
             onClick={open}
           >
             {note}
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button
+            variant="text"
             ref={trigger}
-            type="button"
-            className="link-button note-add"
+            className="note-add"
             aria-label={`Add note for ${label}`}
             onClick={open}
           >
             Add note
-          </button>
+          </Button>
         )}
         {saved ? (
           <span className="note-saved" role="status">
@@ -159,12 +159,18 @@ export function TransactionNoteEditor({
         }}
       />
       <div className="note-editor-actions">
-        <button type="submit" className="compact-button primary" aria-disabled={saving}>
+        <Button compact variant="primary" type="submit" aria-disabled={saving} aria-busy={saving}>
           {saving ? "Saving…" : "Save"}
-        </button>
-        <button type="button" className="compact-button" aria-disabled={saving} onClick={cancel}>
+        </Button>
+        <Button
+          compact
+          variant="tertiary"
+          aria-disabled={saving}
+
+          onClick={cancel}
+        >
           Cancel
-        </button>
+        </Button>
         <span id={hintId} className="supporting">
           Blank removes the note.
           <span className="visually-hidden"> Press Ctrl or Cmd with Enter to save.</span>

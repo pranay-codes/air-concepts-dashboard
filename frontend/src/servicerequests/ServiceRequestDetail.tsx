@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { RequestProgress } from "./RequestProgress";
 import { useCallback, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
@@ -118,9 +119,9 @@ export function ServiceRequestDetail({
   useRefreshOnSync(resource.revalidate, null);
 
   const back = (
-    <button type="button" className="text-button" onClick={onBack}>
+    <Button variant="text" onClick={onBack}>
       ← Back to requests
-    </button>
+    </Button>
   );
   if (!resource.data)
     return (
@@ -193,9 +194,9 @@ export function ServiceRequestDetail({
     };
     return (
       <section aria-labelledby="request-quote-details-heading">
-        <button type="button" className="text-button" onClick={leave}>
+        <Button variant="text" onClick={leave}>
           ← Back to {summary.reference}
-        </button>
+        </Button>
         <PageHeader
           title="Quote details"
           headingId="request-quote-details-heading"
@@ -420,14 +421,10 @@ export function ServiceRequestDetail({
           <>
             {!readOnly && !closed ? (
               <>
-                {bookingIsNext ? null : (
-                  <button type="button" onClick={book}>
-                    Book assessment visit
-                  </button>
-                )}
-                <button type="button" onClick={() => setDialog("link")}>
+                {bookingIsNext ? null : <Button onClick={book}>Book assessment visit</Button>}
+                <Button onClick={() => setDialog("link")}>
                   {capabilities.link ? "Link a record" : "Link an appointment"}
-                </button>
+                </Button>
               </>
             ) : null}
             {(!closed && capabilities.edit) ||
@@ -436,24 +433,20 @@ export function ServiceRequestDetail({
             capabilities.delete ? (
               <ResponsiveSecondaryActions>
                 {!closed && capabilities.edit ? (
-                  <button type="button" onClick={() => setDialog("edit")}>
-                    Edit request
-                  </button>
+                  <Button onClick={() => setDialog("edit")}>Edit request</Button>
                 ) : null}
                 {capabilities.close ? (
-                  <button type="button" onClick={() => setDialog("close")}>
-                    Close request
-                  </button>
+                  <Button onClick={() => setDialog("close")}>Close request</Button>
                 ) : null}
                 {capabilities.reopen ? (
-                  <button type="button" disabled={busy} onClick={() => void reopen()}>
+                  <Button busy={busy} onClick={() => void reopen()}>
                     Reopen request
-                  </button>
+                  </Button>
                 ) : null}
                 {capabilities.delete ? (
-                  <button type="button" className="danger" onClick={() => setDialog("delete")}>
+                  <Button variant="destructive" onClick={() => setDialog("delete")}>
                     Delete request
-                  </button>
+                  </Button>
                 ) : null}
               </ResponsiveSecondaryActions>
             ) : null}
@@ -677,15 +670,15 @@ function CreateQuoteJobAction({
   if (!resource.data) return <p className="supporting">Checking quote {quoteNumber}…</p>;
   if (!resource.data.allowedActions.includes("CREATE_JOB"))
     return onOpenQuote ? (
-      <button type="button" className="next-action" onClick={onOpenQuote}>
+      <Button className="next-action" onClick={onOpenQuote}>
         <NextActionLabel>Open quote {quoteNumber}</NextActionLabel>
-      </button>
+      </Button>
     ) : (
       <p className="supporting">You cannot create the job for {quoteNumber}.</p>
     );
   return (
-    <button type="button" className="primary next-action" onClick={onCreate}>
+    <Button variant="primary" className="next-action" onClick={onCreate}>
       <NextActionLabel>Create vWork job for {quoteNumber}</NextActionLabel>
-    </button>
+    </Button>
   );
 }

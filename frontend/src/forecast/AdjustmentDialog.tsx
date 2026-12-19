@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
@@ -36,9 +37,9 @@ export function DocumentEditor(
       ) : (
         <Loading label="Loading stored document…" />
       )}
-      <button type="button" onClick={props.onClose}>
+      <Button variant="tertiary" onClick={props.onClose}>
         Cancel
-      </button>
+      </Button>
     </Modal>
   );
 }
@@ -243,8 +244,7 @@ export function AdjustmentDialog(
                     }}
                   />
                 </label>
-                <button
-                  type="button"
+                <Button
                   disabled={lines.length === 1}
                   onClick={() => {
                     setLines((items) => items.filter((_, i) => i !== index));
@@ -252,18 +252,17 @@ export function AdjustmentDialog(
                   }}
                 >
                   Remove split {index + 1}
-                </button>
+                </Button>
               </div>
             ))}
-            <button
-              type="button"
+            <Button
               onClick={() => {
                 setLines((items) => [...items, { key: crypto.randomUUID(), date: "", amount: "" }]);
                 setDirty(true);
               }}
             >
               Add split
-            </button>
+            </Button>
             {mismatch ? (
               <p role="alert">
                 Split amounts must equal the outstanding balance of{" "}
@@ -273,9 +272,9 @@ export function AdjustmentDialog(
               <p role="status">Split amounts match the outstanding balance.</p>
             )}
             {doc.adjustment.lines.length ? (
-              <button
-                type="button"
-                disabled={action.busy}
+              <Button
+                variant="destructive"
+                busy={action.busy}
                 onClick={() => {
                   if (
                     window.confirm("Remove the split schedule and use the document forecast date?")
@@ -284,13 +283,14 @@ export function AdjustmentDialog(
                 }}
               >
                 Remove schedule
-              </button>
+              </Button>
             ) : null}
           </>
         ) : null}
         {action.error ? <Failure error={action.error} /> : null}
         <div className="forecast-actions">
-          <button
+          <Button
+            variant="primary"
             type="submit"
             disabled={
               !doc.outstanding ||
@@ -300,10 +300,10 @@ export function AdjustmentDialog(
             }
           >
             {action.busy ? "Saving…" : label}
-          </button>
-          <button type="button" onClick={close}>
+          </Button>
+          <Button variant="tertiary" onClick={close}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

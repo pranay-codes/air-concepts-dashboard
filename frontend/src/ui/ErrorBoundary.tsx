@@ -1,3 +1,4 @@
+import { Button } from "./Action";
 import { Component, type ReactNode } from "react";
 import { AppFrame } from "./AppFrame";
 
@@ -11,9 +12,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     return this.state.failed ? (
       <AppFrame>
         <p role="alert">The application could not open this section. Reload to try again.</p>
-        <button type="button" onClick={() => window.location.reload()}>
-          Reload application
-        </button>
+        <Button onClick={() => window.location.reload()}>Reload application</Button>
       </AppFrame>
     ) : (
       this.props.children

@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 const syncFormat = new Intl.DateTimeFormat("en-NZ", {
   day: "numeric",
   month: "short",
@@ -67,8 +68,7 @@ export function FinancialYearNav(props: {
 }) {
   return (
     <div className="fy-nav" role="group" aria-label="Financial year">
-      <button
-        type="button"
+      <Button
         className="fy-nav__step"
         aria-label="Previous financial year"
         data-tooltip="Previous financial year"
@@ -76,12 +76,11 @@ export function FinancialYearNav(props: {
         onClick={() => props.onStep(-1)}
       >
         <Chevron direction="left" />
-      </button>
+      </Button>
       <span className="fy-nav__label" aria-live="polite">
         {props.label ? displayFinancialYear(props.label) : "Loading…"}
       </span>
-      <button
-        type="button"
+      <Button
         className="fy-nav__step"
         aria-label="Next financial year"
         data-tooltip="Next financial year"
@@ -89,7 +88,7 @@ export function FinancialYearNav(props: {
         onClick={() => props.onStep(1)}
       >
         <Chevron direction="right" />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -139,9 +138,7 @@ export function ForecastHeader(props: {
         ) : null}
         {props.onExport ? (
           <div className="forecast-actions">
-            <button type="button" onClick={props.onExport}>
-              Export to Excel
-            </button>
+            <Button onClick={props.onExport}>Export to Excel</Button>
           </div>
         ) : null}
       </div>

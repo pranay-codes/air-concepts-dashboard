@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, EntityVworkGroup, Profile, VworkGroup } from "../api/contracts";
@@ -152,9 +153,9 @@ function GroupsForm({
       </fieldset>
       {action.error ? <Failure error={action.error} /> : null}
       {saved ? <Notice tone="success">vWork groups saved.</Notice> : null}
-      <button type="submit" className="primary" disabled={action.busy}>
+      <Button variant="primary" type="submit" busy={action.busy}>
         {action.busy ? "Saving…" : "Save vWork groups"}
-      </button>
+      </Button>
     </form>
   );
 }

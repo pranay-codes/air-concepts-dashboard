@@ -1,3 +1,4 @@
+import { Button, Link, recordPath } from "../ui/Action";
 import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../ui/Modal";
 import { apiMessage, isAccessFailure } from "../api/client";
@@ -683,15 +684,15 @@ export function ScheduleForm({
         data-autofocus
         aria-label="Schedule fields"
       >
-        <button
-          type="button"
+        <Button
+          variant="icon"
           className="schedule-close"
           aria-label="Close schedule"
           onClick={onClose}
           disabled={frozen}
         >
           ×
-        </button>
+        </Button>
         <form ref={form} noValidate onSubmit={(e) => void save(e)}>
           <div className="schedule-body">
             <p className="supporting">
@@ -705,15 +706,14 @@ export function ScheduleForm({
               <p>
                 Service request{" "}
                 {requestNavigation ? (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() =>
+                  <Link
+                    href={recordPath("requests", entry.entityId, entry.serviceRequestId)}
+                    onNavigate={() =>
                       requestNavigation.openRequest(entry.entityId, entry.serviceRequestId!)
                     }
                   >
                     {entry.serviceRequestReference}
-                  </button>
+                  </Link>
                 ) : (
                   entry.serviceRequestReference
                 )}
@@ -761,24 +761,23 @@ export function ScheduleForm({
             ) : null}
             {entry?.quoteItemId && requestNavigation ? (
               <p>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => requestNavigation.openQuote(entry.entityId, entry.quoteItemId!)}
+                <Link
+                  href={recordPath("jobs", entry.entityId, entry.quoteItemId)}
+                  onNavigate={() => requestNavigation.openQuote(entry.entityId, entry.quoteItemId!)}
                 >
                   View quote {entry.quoteNumber}
-                </button>
+                </Link>
               </p>
             ) : null}
             {entry?.xeroQuoteId && profile.role !== "STANDARD_USER" ? (
               <p>
-                <a
+                <Link
                   href={`https://go.xero.com/app/quotes/edit/${encodeURIComponent(entry.xeroQuoteId)}`}
                   target="_blank"
                   rel="noreferrer"
                 >
                   Open linked Xero quote {entry.quoteNumber}
-                </a>
+                </Link>
               </p>
             ) : entry?.quoteNumber ? (
               // DEF-004: Standard Users have no Xero quote access, so the number is shown without a link.
@@ -867,9 +866,8 @@ export function ScheduleForm({
                           {entry.jobStatus ? statusName(entry.jobStatus) : "Not recorded"}
                         </p>
                       ) : !locked ? (
-                        <button
-                          type="button"
-                          className="text-button"
+                        <Button
+                          variant="text"
                           onClick={() => {
                             setJob(null);
                             changed();
@@ -877,7 +875,7 @@ export function ScheduleForm({
                           }}
                         >
                           Change job
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   ) : entityId ? (
@@ -1111,7 +1109,7 @@ export function ScheduleForm({
                         Save your changes before completing this visit.
                       </p>
                     ) : null}
-                    <button
+                    <Button
                       type="button"
                       className="schedule-complete"
                       aria-describedby={edited ? "schedule-complete-hint" : undefined}
@@ -1119,7 +1117,7 @@ export function ScheduleForm({
                       onClick={askToComplete}
                     >
                       Complete visit
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <fieldset disabled={frozen || edited}>
@@ -1141,23 +1139,19 @@ export function ScheduleForm({
 
             {entry?.externalJobId ? (
               <div className="action-row">
-                <button
-                  type="button"
-                  onClick={() => onOpenJob(entry.entityId, entry.externalJobId!)}
+                <Link
+                  href={recordPath("vworkjobs", entry.entityId, entry.externalJobId)}
+                  onNavigate={() => onOpenJob(entry.entityId, entry.externalJobId!)}
                 >
                   Open vWork job {jobLabel(entry)}
-                </button>
+                </Link>
                 {onAddPeriod &&
                 entry.jobId &&
                 entry.status !== "CANCELLED" &&
                 !["COMPLETED", "CANCELED"].includes(entry.jobStatus ?? "") ? (
-                  <button
-                    type="button"
-                    disabled={frozen || edited}
-                    onClick={() => onAddPeriod(entry)}
-                  >
+                  <Button disabled={frozen || edited} onClick={() => onAddPeriod(entry)}>
                     Add another work period
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             ) : null}
@@ -1196,14 +1190,15 @@ export function ScheduleForm({
             ) : null}
             {entry && editable ? (
               <section className="schedule-danger-zone" aria-label="Cancel">
-                <button
+                <Button
                   type="button"
-                  className="danger schedule-cancel"
+                  variant="destructive"
+                  className="schedule-cancel"
                   onClick={() => setConfirming("cancel")}
                   disabled={frozen || edited}
                 >
                   {operational ? "Cancel work period" : "Cancel appointment"}
-                </button>
+                </Button>
                 {edited ? (
                   <p className="supporting">Save or discard your changes before cancelling.</p>
                 ) : null}
@@ -1215,20 +1210,22 @@ export function ScheduleForm({
             {summary && editable ? <p className="supporting">{summary}</p> : null}
             <div className="schedule-footer-actions">
               {editable ? (
-                <button
+                <Button
+                  variant="primary"
                   type="submit"
-                  className="primary"
+
                   aria-disabled={busy}
+                  aria-busy={busy}
                   disabled={
                     contactBusy || (!!conflict && !accepted) || (!!entry && !edited && !busy)
                   }
                 >
                   {busy ? "Saving…" : saveLabel}
-                </button>
+                </Button>
               ) : null}
-              <button type="button" onClick={onClose} disabled={frozen}>
+              <Button variant="tertiary" onClick={onClose} disabled={frozen}>
                 Back to calendar
-              </button>
+              </Button>
             </div>
           </div>
         </form>

@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import { businessDate, dateLabel, overlaps, wallInstant, addDays } from "../calendarModel";
 import type { ScheduleEntry } from "../contracts";
 import { EventCard } from "./EventCard";
@@ -65,21 +66,20 @@ export function MonthGrid({
                 actions.onDrop(event, date);
               }}
             >
-              <button
+              <Button
                 type="button"
                 className="schedule-slot cal-month-slot"
                 aria-label={`Add schedule on ${dateLabel(date)}`}
                 onClick={() => (compact ? actions.onDay(date) : actions.onCreate(date))}
               />
-              <button
-                type="button"
+              <Button
                 className="schedule-date cal-month-date"
                 aria-label={`View day ${dateLabel(date)}${rows.length ? `, ${rows.length} commitments` : ""}`}
                 aria-current={date === today ? "date" : undefined}
                 onClick={() => actions.onDay(date)}
               >
                 {Number(date.slice(-2))}
-              </button>
+              </Button>
               {compact ? (
                 <span className="cal-month-dots" aria-hidden="true">
                   {rows.slice(0, 4).map((entry) => {
@@ -104,14 +104,13 @@ export function MonthGrid({
                     />
                   ))}
                   {rows.length > MAX_CHIPS ? (
-                    <button
-                      type="button"
+                    <Button
                       className="schedule-more cal-month-more"
                       aria-label={`View all ${rows.length} commitments on ${dateLabel(date)}`}
                       onClick={() => actions.onDay(date)}
                     >
                       +{rows.length - MAX_CHIPS} more
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               )}

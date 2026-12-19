@@ -203,7 +203,7 @@ for (const [name, width, height] of sizes) {
     const state = await serve(page);
     await openDestination(page, "Requests");
     await page
-      .getByRole("button", { name: /SR-0001/ })
+      .getByRole("link", { name: /SR-0001/ })
       .first()
       .click();
     await expect(page.getByRole("button", { name: "Edit quote details" })).toBeVisible();

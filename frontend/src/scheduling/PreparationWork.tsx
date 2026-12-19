@@ -1,3 +1,4 @@
+import { recordPath, Link } from "../ui/Action";
 import { useCallback, useContext, useEffect } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -71,20 +72,22 @@ export function PreparationWork({
       <ul>
         {tasks.slice(0, 500).map((task) => (
           <li key={task.entryId}>
-            <button type="button" onClick={() => onOpen(task.entityId, task.entryId)}>
+            <Link
+              href={recordPath("scheduling", task.entityId, task.entryId)}
+              onNavigate={() => onOpen(task.entityId, task.entryId)}
+            >
               Prepare quote · {task.customerName} · {task.entityName} ·{" "}
               {dateLabel(localInput(task.startsAt).slice(0, 10))}
-            </button>
+            </Link>
             {navigation &&
             task.serviceRequestId &&
             (task.draftQuoteStatus === "FAILED" || task.draftQuoteStatus === "UNKNOWN") ? (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => navigation.openRequest(task.entityId, task.serviceRequestId!)}
+              <Link
+                href={recordPath("requests", task.entityId, task.serviceRequestId!)}
+                onNavigate={() => navigation.openRequest(task.entityId, task.serviceRequestId!)}
               >
                 Open service request {task.requestReference}
-              </button>
+              </Link>
             ) : null}
             {task.draftQuoteStatus === "QUEUED" || task.draftQuoteStatus === "PENDING" ? (
               <p role="status">

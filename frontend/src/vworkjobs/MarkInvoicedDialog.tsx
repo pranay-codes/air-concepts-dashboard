@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
@@ -123,9 +124,9 @@ export function MarkInvoicedDialog({
             </tbody>
           </table>
           <div className="dialog-actions">
-            <button type="button" className="primary" data-autofocus onClick={onClose}>
+            <Button data-autofocus onClick={onClose}>
               Close
-            </button>
+            </Button>
           </div>
         </>
       ) : (
@@ -142,21 +143,16 @@ export function MarkInvoicedDialog({
           </p>
           {action.error ? <Failure error={action.error} /> : null}
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={action.busy}
-              onClick={() => void run()}
-            >
+            <Button variant="primary" busy={action.busy} onClick={() => void run()}>
               {action.busy
                 ? "Checking Xero…"
                 : many
                   ? `Mark ${jobs.length} jobs as Invoiced`
                   : "Mark as Invoiced"}
-            </button>
-            <button type="button" data-autofocus disabled={action.busy} onClick={onClose}>
+            </Button>
+            <Button variant="tertiary" data-autofocus disabled={action.busy} onClick={onClose}>
               Cancel
-            </button>
+            </Button>
           </div>
         </>
       )}

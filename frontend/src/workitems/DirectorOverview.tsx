@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import {
   useCallback,
   useContext,
@@ -132,14 +133,13 @@ export function DirectorOverview({
     <div className="overview-controls">
       <div className="overview-presets" role="group" aria-label="Report period">
         {presets.map((preset) => (
-          <button
+          <Button
             key={preset.label}
-            type="button"
             aria-pressed={preset.period.from === period.from && preset.period.to === period.to}
             onClick={() => show(preset.period)}
           >
             {preset.label}
-          </button>
+          </Button>
         ))}
       </div>
       <form className="mywork-toolbar" onSubmit={apply} noValidate>
@@ -156,7 +156,9 @@ export function DirectorOverview({
             />
           </div>
         ))}
-        <button type="submit">Apply period</button>
+        <Button variant="primary" type="submit">
+          Apply period
+        </Button>
       </form>
     </div>
   );

@@ -39,7 +39,7 @@ function show(jobs: unknown[], openInvoice = vi.fn()) {
 
 test("INV-NAV-01 the invoice number opens the invoice by entity and invoice ID, with its status", () => {
   const openInvoice = show([job]);
-  fireEvent.click(screen.getByRole("button", { name: "Open invoice INV-0081" }));
+  fireEvent.click(screen.getByRole("link", { name: "Open invoice INV-0081" }));
   expect(openInvoice).toHaveBeenCalledWith(detail.summary.entityId, INVOICE_ID);
   expect(screen.getByText("Draft")).toHaveClass("badge");
   expect(screen.getByRole("link", { name: /Edit in Xero.*invoice INV-0081/ })).toBeInTheDocument();
@@ -47,6 +47,6 @@ test("INV-NAV-01 the invoice number opens the invoice by entity and invoice ID, 
 
 test("INV-NAV-04 an invoice without a dashboard ID stays plain text rather than a dead link", () => {
   show([{ ...job, invoiceId: null, invoiceUrl: null }]);
-  expect(screen.queryByRole("button", { name: /Open invoice/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Open invoice/ })).not.toBeInTheDocument();
   expect(screen.getByText(/INV-0081/)).toBeInTheDocument();
 });

@@ -1,3 +1,4 @@
+import { recordPath, Link } from "../ui/Action";
 import { useCallback, useContext } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -46,13 +47,12 @@ export function VisitQuoteDetails({
           A quote exists for this request
           {quote.quoteNumber ? ` (${quote.quoteNumber})` : ""}. Changes are made on the quote.{" "}
           {navigation && quote.quoteItemId ? (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => navigation.openQuote(entityId, quote.quoteItemId!)}
+            <Link
+              href={recordPath("jobs", entityId, quote.quoteItemId!)}
+              onNavigate={() => navigation.openQuote(entityId, quote.quoteItemId!)}
             >
               View quote
-            </button>
+            </Link>
           ) : null}
         </p>
       ) : null}

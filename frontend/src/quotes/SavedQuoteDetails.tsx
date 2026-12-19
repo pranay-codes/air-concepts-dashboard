@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import { formatMoney } from "../ui/format";
@@ -92,12 +93,12 @@ export function SavedQuoteDetails({
         />
         <p className="supporting">Saving here does not change a quote already in Xero.</p>
         <div className="quote-actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
+          <Button variant="primary" busy={busy} onClick={() => void save()}>
             {busy ? "Saving…" : "Save quote details"}
-          </button>
-          <button type="button" disabled={busy} onClick={stop}>
+          </Button>
+          <Button variant="tertiary" disabled={busy} onClick={stop}>
             Cancel editing
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -126,9 +127,7 @@ export function SavedQuoteDetails({
         <p className="supporting">No quote lines recorded.</p>
       )}
       {canEdit ? (
-        <button type="button" onClick={() => setLines(fromSaved(current.lines))}>
-          Edit quote details
-        </button>
+        <Button onClick={() => setLines(fromSaved(current.lines))}>Edit quote details</Button>
       ) : null}
     </div>
   );

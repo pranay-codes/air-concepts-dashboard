@@ -136,9 +136,9 @@ test("SR-FR-05 SR-FR-17 SR-FR-19 lists linked records with the visit findings, a
   expect(screen.getByText("Replaced a fuse")).toBeInTheDocument();
   expect(screen.getByText(/Resolved on site/)).toBeInTheDocument();
   expect(screen.getByText(/INV-7/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open quote QU-0023" }));
-  fireEvent.click(screen.getByRole("button", { name: "Open job 104" }));
-  fireEvent.click(screen.getByRole("button", { name: /Open appointment/ }));
+  fireEvent.click(screen.getByRole("link", { name: "Open quote QU-0023" }));
+  fireEvent.click(screen.getByRole("link", { name: "Open job 104" }));
+  fireEvent.click(screen.getByRole("link", { name: /Open appointment/ }));
   expect(onOpenQuote).toHaveBeenCalledWith("a", "q1");
   expect(onOpenVworkJob).toHaveBeenCalledWith("a", "8001");
   expect(onOpenSchedule).toHaveBeenCalledWith("a", "v1");
@@ -400,7 +400,7 @@ test("SR-FR-25 lists the customer's other requests and opens one", async () => {
       },
     ],
   });
-  fireEvent.click(await screen.findByRole("button", { name: "SR-0000" }));
+  fireEvent.click(await screen.findByRole("link", { name: "SR-0000" }));
   expect(onOpenRequest).toHaveBeenCalledWith("r0");
 });
 
@@ -553,7 +553,7 @@ test("QUOTE-UER-04 a removed quote can be unlinked from request history", async 
   show({ ...detail, quotes: [{ ...linkedQuote, removed: true }] });
   await loaded();
   expect(screen.getByText("Removed from dashboard")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Open quote QU-0023" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Open quote QU-0023" })).not.toBeInTheDocument();
   openQuoteMenu();
   expect(
     screen.getByRole("button", { name: "Remove quote QU-0023 from request" }),
@@ -567,7 +567,7 @@ test("QUI-08 keeps removal behind the quote's actions menu", async () => {
   show({ ...detail, quotes: [{ ...linkedQuote, xeroStatus: "DRAFT" }] });
   await loaded();
   expect(screen.queryByRole("button", { name: /Remove quote/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "View quote QU-0023" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View quote QU-0023" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Edit in Xero.*quote QU-0023/ })).toBeInTheDocument();
   openQuoteMenu();
   const remove = screen.getByRole("button", { name: "Remove quote QU-0023 from request" });
@@ -685,7 +685,7 @@ test("DEF-021 displays the current progress stage on the request detail", async 
 test("QV-01 offers View and Edit on a draft quote only with Quotes write access", async () => {
   show({ ...detail, quotes: [{ ...linkedQuote, xeroStatus: "DRAFT" }] });
   await loaded();
-  expect(screen.getByRole("button", { name: "View quote QU-0023" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View quote QU-0023" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Edit quote QU-0023" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Quote details" })).not.toBeInTheDocument();
 });
@@ -693,7 +693,7 @@ test("QV-01 offers View and Edit on a draft quote only with Quotes write access"
 test("QV-01 an accepted quote is view only", async () => {
   show({ ...detail, quotes: [{ ...linkedQuote, xeroStatus: "ACCEPTED" }] });
   await loaded();
-  expect(screen.getByRole("button", { name: "View quote QU-0023" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View quote QU-0023" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Edit in Xero.*quote/ })).not.toBeInTheDocument();
 });
 

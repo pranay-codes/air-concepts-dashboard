@@ -209,7 +209,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     ).toBeVisible();
     // The quote workflow ends here: it links to the job and offers no invoicing.
     await expect(page.getByRole("button", { name: "Prepare invoice" })).toHaveCount(0);
-    await page.getByRole("button", { name: "View in vWork jobs" }).click();
+    await page.getByRole("link", { name: "View in vWork jobs" }).click();
     await expect(page.getByRole("heading", { name: "J-A", level: 1 })).toBeVisible();
     await expect(page.getByText("Xero quote status: ACCEPTED")).toBeVisible();
     await page.getByRole("button", { name: "Create draft invoice" }).click();

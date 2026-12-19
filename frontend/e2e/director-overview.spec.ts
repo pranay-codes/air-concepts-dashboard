@@ -8,7 +8,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const state = await greenLane(page, "DIRECTOR");
     await signIn(page, "mywork");
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
     await page.getByLabel("Entity", { exact: true }).selectOption("__all__");
     const decisions = page.getByRole("region", { name: "Needs your decision" });
@@ -16,10 +16,10 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const waiting = page.getByRole("region", { name: "Completed, not invoiced" });
     await expect(waiting).toBeFocused();
     // A completed job opens on the vWork jobs page, in its own entity.
-    await waiting.getByRole("button", { name: "Open vWork job JOB-B" }).click();
+    await waiting.getByRole("link", { name: "Open vWork job JOB-B" }).click();
     await expect(page.getByRole("heading", { name: "JOB-B", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Entity", { exact: true })).toHaveValue(ENTITY_B);
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
     await page.getByLabel("Entity", { exact: true }).selectOption("__all__");
     await expect(page.getByRole("region", { name: "Needs your decision" })).toBeVisible();
     const people = page.getByRole("region", { name: "Who has what" });
@@ -46,7 +46,7 @@ test("GL-24 Overview keeps usable targets and reflows with doubled text", async 
   await page.setViewportSize({ width: 320, height: 720 });
   await greenLane(page, "DIRECTOR");
   await signIn(page, "mywork");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("region", { name: "Needs your decision" })).toBeVisible();
   await page.getByText("Change period").click();
   await page
@@ -68,5 +68,5 @@ test("GL-24 Overview keeps usable targets and reflows with doubled text", async 
 test("GL-DIR-06 Financial Admin has no Overview navigation", async ({ page }) => {
   await greenLane(page, "FINANCIAL_ADMIN");
   await signIn(page, "mywork");
-  await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
 });

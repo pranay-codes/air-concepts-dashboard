@@ -82,7 +82,7 @@ describe("DEF-008 vWork jobs are named by their third-party ID", () => {
     openDetails(event);
     const editor = screen.getByRole("dialog");
     expect(within(editor).queryByText(/53573969/)).not.toBeInTheDocument();
-    fireEvent.click(within(editor).getByRole("button", { name: "Open vWork job QU-0048" }));
+    fireEvent.click(within(editor).getByRole("link", { name: "Open vWork job QU-0048" }));
     expect(onOpenJob).toHaveBeenCalledWith("a", "53573969");
   });
 
@@ -90,7 +90,7 @@ describe("DEF-008 vWork jobs are named by their third-party ID", () => {
     const { table } = await open(period({ jobReference: null }));
     openDetails(within(table).getByRole("button", { name: /Job · 53573969 · Duct repair/ }));
     expect(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Open vWork job 53573969" }),
+      within(screen.getByRole("dialog")).getByRole("link", { name: "Open vWork job 53573969" }),
     ).toBeInTheDocument();
   });
 

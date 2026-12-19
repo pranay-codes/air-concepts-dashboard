@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import type { ReactNode } from "react";
 import { Modal } from "../ui/Modal";
 import type { ScheduleEntry, VisitAssessment } from "./contracts";
@@ -61,12 +62,13 @@ export function ScheduleActionDialog({
     >
       <div className="schedule-confirm-body">{children}</div>
       <div className="schedule-confirm-actions">
-        <button type="button" data-autofocus onClick={onBack} disabled={busy}>
+        <Button variant="tertiary" data-autofocus onClick={onBack} disabled={busy}>
           {backLabel}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className={destructive ? "danger" : "primary"}
+          variant={destructive ? "destructive" : "primary"}
+          aria-busy={busy}
           aria-disabled={busy || disabled}
           disabled={disabled || busy}
           onClick={() => {
@@ -74,7 +76,7 @@ export function ScheduleActionDialog({
           }}
         >
           {busy ? busyLabel : confirmLabel}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

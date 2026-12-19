@@ -383,8 +383,8 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   expect(state.visit?.serviceRequestId).toBe(state.request?.id);
 
   await openDestination(page, "Requests");
-  await page.getByRole("button", { name: "Open SR-0001" }).click();
-  await page.getByRole("button", { name: /Open appointment/ }).click();
+  await page.getByRole("link", { name: "Open SR-0001" }).click();
+  await page.getByRole("link", { name: /Open appointment/ }).click();
   const visit = page.getByRole("dialog", { name: "Schedule details" });
   await visit.getByRole("button", { name: "Complete visit" }).click();
   await expect(visit.getByRole("alert")).toContainText("Choose the visit outcome.");
@@ -400,7 +400,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   expect(state.completion).toMatchObject({ outcome: "QUOTE_NEEDED" });
 
   await openDestination(page, "Requests");
-  await page.getByRole("button", { name: "Open SR-0001" }).click();
+  await page.getByRole("link", { name: "Open SR-0001" }).click();
   await expect(page.getByText("Prepare and send the quote")).toBeVisible();
   for (const [type, record] of [
     ["QUOTE", /QU-0023/],
@@ -427,7 +427,7 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await page.getByRole("button", { name: "Show tasks for Alex Example" }).click();
   await checkLayout(page, "workload panel");
   await shot(page, "05-workload");
-  await page.getByRole("button", { name: /Request SR-0001/ }).click();
+  await page.getByRole("link", { name: /Request SR-0001/ }).click();
   await expect(heading).toBeVisible();
 });
 
@@ -453,7 +453,7 @@ for (const width of [320, 390, 768, 1024]) {
     }
     await shot(page, `w${width}-detail`);
     await page.getByRole("button", { name: "← Back to requests" }).click();
-    await expect(page.getByRole("button", { name: "Open SR-0001" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open SR-0001" })).toBeVisible();
     await checkLayout(page, `list ${width}`);
     await shot(page, `w${width}-list`);
     await openDestination(page, "Overview");
@@ -480,7 +480,7 @@ for (const width of [320, 1280]) {
     await shot(page, `w${width}-delete-dialog`);
     await dialog.getByRole("button", { name: "Delete request" }).click();
     await expect(page.getByText("SR-0001 deleted.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Open SR-0001" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open SR-0001" })).toHaveCount(0);
   });
 }
 
@@ -551,7 +551,7 @@ for (const [label, width, height] of [
     });
     await dialog.getByRole("button", { name: "Create draft quote" }).click();
     await expect(page.getByText("Draft quote created in Xero.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Open quote QU-0024" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open quote QU-0024" })).toBeVisible();
     await expect(open).toHaveCount(0);
     expect(state.submitted).toMatchObject({
       expiryDate: "2027-01-01",

@@ -1,3 +1,4 @@
+import { recordPath, Link } from "../ui/Action";
 import { useCallback } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -62,13 +63,16 @@ export function AssignedSchedule({
       <ul>
         {entries.slice(0, 500).map((entry) => (
           <li key={entry.id}>
-            <button type="button" onClick={() => onOpen(entry.entityId, entry.id)}>
+            <Link
+              href={recordPath("scheduling", entry.entityId, entry.id)}
+              onNavigate={() => onOpen(entry.entityId, entry.id)}
+            >
               {entry.kind === "QUOTING" ? "Quoting appointment" : "Work period"} ·{" "}
               {entry.customerName} · {entry.entityName} ·{" "}
               {dateLabel(localInput(entry.startsAt).slice(0, 10))}{" "}
               {localInput(entry.startsAt).slice(11, 16)}
               {entry.serviceRequestReference ? ` · ${entry.serviceRequestReference}` : ""}
-            </button>
+            </Link>
           </li>
         ))}
       </ul>

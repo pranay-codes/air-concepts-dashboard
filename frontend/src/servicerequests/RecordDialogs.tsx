@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ApiError, apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -171,12 +172,12 @@ export function LinkRecordDialog({
           </p>
         ) : null}
         <div className="dialog-actions">
-          <button type="submit" className="primary" disabled={!recordId || busy}>
+          <Button variant="primary" type="submit" disabled={!recordId || busy}>
             {busy ? "Linking…" : "Link record"}
-          </button>
-          <button type="button" onClick={onClose} disabled={busy}>
+          </Button>
+          <Button variant="tertiary" onClick={onClose} disabled={busy}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -239,12 +240,12 @@ export function RemoveQuoteDialog({
         </p>
       ) : null}
       <div className="dialog-actions">
-        <button type="button" data-autofocus disabled={busy} onClick={onClose}>
+        <Button variant="tertiary" data-autofocus disabled={busy} onClick={onClose}>
           Cancel
-        </button>
-        <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
+        </Button>
+        <Button variant="destructive" busy={busy} onClick={() => void remove()}>
           {busy ? "Removing…" : "Remove Quote"}
-        </button>
+        </Button>
       </div>
     </Modal>
   );
@@ -352,12 +353,12 @@ export function CloseRequestDialog({
           </label>
         ) : null}
         <div className="action-row">
-          <button type="submit" className="primary" disabled={busy}>
+          <Button variant="primary" type="submit" busy={busy}>
             Close request
-          </button>
-          <button type="button" onClick={onClose} disabled={busy}>
+          </Button>
+          <Button variant="tertiary" onClick={onClose} disabled={busy}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

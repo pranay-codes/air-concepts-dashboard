@@ -2,6 +2,10 @@
 
 Internal financial admin dashboard for the Services, Commercial and HotAS entities. Xero is the ledger and source of truth for invoices. This repository currently holds the project skeleton only.
 
+## Frontend contributions
+
+Follow the [interaction standard](docs/ui-ux-design-specification.md#ui-001-interaction-standard) and reuse [Button and Link](frontend/src/ui/Action.tsx). Test the accessible role and name, keyboard activation, permissions and in-progress states. Check desktop and mobile layouts before opening a PR. Run `npm run lint` in frontend to check for raw controls.
+
 ## Prerequisites
 - Java 25
 - Node.js 26 (see `.nvmrc`)
