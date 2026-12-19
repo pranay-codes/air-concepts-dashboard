@@ -102,6 +102,15 @@ button:active:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+/* A record reference can be shorter than the minimum target in a dense table. */
+.app-link:where([href^="/"]) {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 1.5rem;
+  min-block-size: var(--row-control, 1.75rem);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
 .app-link:hover,
 .app-link:active {
   color: var(--accent-hover);
