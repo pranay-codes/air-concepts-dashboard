@@ -69,7 +69,7 @@ test("SR-FR-08 shows a failed assignee change and keeps the page usable", async 
 test("SR-FR-12 books an assessment with the request details filled in", async () => {
   const { onBookVisit } = show();
   await loaded();
-  fireEvent.click(screen.getByRole("button", { name: "Book assessment visit" }));
+  fireEvent.click(screen.getByRole("button", { name: "Arrange an assessment" }));
   expect(onBookVisit).toHaveBeenCalledWith({
     requestId: "r1",
     reference: "SR-0001",
@@ -679,4 +679,19 @@ test("QV-05 details of a quoted request are not edited from the request", async 
   show({ ...detail, quotePreparations: [{ ...preparation, quoted: true }] });
   await loaded();
   expect(screen.queryByRole("button", { name: "Edit quote details" })).not.toBeInTheDocument();
+});
+
+test("SR-NA-05 keeps one booking control, secondary when another step is next", async () => {
+  const booked = {
+    ...detail,
+    summary: {
+      ...summary,
+      status: "ASSESSMENT_SCHEDULED" as const,
+      nextAction: "COMPLETE_VISIT" as const,
+    },
+  };
+  show(booked);
+  expect(await screen.findByRole("button", { name: "Book assessment visit" })).not.toHaveClass(
+    "primary",
+  );
 });

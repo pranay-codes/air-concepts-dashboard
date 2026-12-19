@@ -5,6 +5,7 @@ import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { CreateJobForm } from "../workitems/CreateJobForm";
+import type { ScheduleChoice } from "../scheduling/contracts";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
@@ -15,7 +16,8 @@ import { AssigneePicker } from "./AssigneePicker";
 import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { CloseRequestDialog, LinkRecordDialog, RemoveQuoteDialog } from "./RecordDialogs";
 import { RequestDetails } from "./RequestDetails";
-import { DraftQuoteActions } from "./DraftQuote";
+import { DraftQuoteActions, DraftQuoteDialog } from "./DraftQuote";
+import { NextActionLabel, RequestNextAction, type NextActionAccess } from "./RequestNextAction";
 import { SavedQuoteDetails } from "../quotes/SavedQuoteDetails";
 import { dateLabel, localInput } from "../scheduling/calendarModel";
 import { RequestRecords } from "./RequestRecords";
@@ -31,6 +33,16 @@ export type RequestRecordHandlers = {
   onOpenVworkJob(entityId: string, vworkJobId: string): void;
   onOpenSchedule(entityId: string, entryId: string): void;
   onBookVisit(booking: RequestBooking): void;
+  /** Opens the scheduling form with the job already chosen. */
+  onScheduleJob?(job: ScheduleChoice): void;
+  access?: NextActionAccess;
+};
+
+const fullAccess: NextActionAccess = {
+  openQuotes: true,
+  openJobs: true,
+  openSchedule: true,
+  schedule: true,
 };
 
 export function ServiceRequestDetail({
@@ -48,6 +60,8 @@ export function ServiceRequestDetail({
   onOpenVworkJob,
   onOpenSchedule,
   onBookVisit,
+  onScheduleJob,
+  access = fullAccess,
   canEditQuotes = false,
   readOnly = false,
 }: {
@@ -67,6 +81,7 @@ export function ServiceRequestDetail({
   const [dialog, setDialog] = useState<"edit" | "link" | "close" | "delete" | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [preparingDirty, setPreparingDirty] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const [jobQuote, setJobQuote] = useState<string | null>(null);
   const [jobDirty, setJobDirty] = useState(false);
   const changeJobDirty = useCallback(
@@ -324,6 +339,72 @@ export function ServiceRequestDetail({
     });
   }
 
+  const bookingIsNext =
+    access.schedule &&
+    (summary.nextAction === "ARRANGE_ASSESSMENT" || summary.nextAction === "BOOK_VISIT");
+  const acceptedQuotes = detail.quotes.filter(
+    (quote) => quote.xeroStatus === "ACCEPTED" && quote.stage === "TO_SCHEDULE",
+  );
+
+  function nextAction() {
+    if (summary.nextAction === "CREATE_JOB" && !readOnly && entity && acceptedQuotes.length)
+      return acceptedQuotes.map((quote) => (
+        <CreateQuoteJobAction
+          key={quote.id}
+          api={api}
+          entityId={entityId}
+          quoteId={quote.id}
+          quoteNumber={quote.quoteNumber}
+          profile={profile}
+          onAccessDenied={onAccessDenied}
+          onCreate={() => setJobQuote(quote.id)}
+          onOpenQuote={access.openQuotes ? () => onOpenQuote(entityId, quote.id) : undefined}
+        />
+      ));
+    if (summary.nextAction === "CREATE_JOB")
+      return (
+        <>
+          {actionLabels.CREATE_JOB}
+          <p className="supporting">
+            {readOnly
+              ? "You do not have access to change this request."
+              : "The accepted quote is not available. Sync or link it to this request."}
+          </p>
+        </>
+      );
+    return (
+      <RequestNextAction
+        key={summary.nextAction}
+        detail={detail}
+        readOnly={readOnly}
+        access={access}
+        canEditQuotes={canEditQuotes}
+        handlers={{
+          onBook: book,
+          onDraftQuote: () => setDrafting(true),
+          ...(preparations.length && !closed ? { onQuoteDetails: () => setPreparing(true) } : {}),
+          onCloseRequest: () => setDialog("close"),
+          onOpenQuote: (id, edit) => onOpenQuote(entityId, id, edit),
+          onOpenVworkJob: (id) => onOpenVworkJob(entityId, id),
+          onOpenSchedule: (id) => onOpenSchedule(entityId, id),
+          ...(onScheduleJob
+            ? {
+                onScheduleJob: (job) =>
+                  onScheduleJob({
+                    id: job.id,
+                    entityId,
+                    label: job.reference || job.vworkJobId,
+                    customerName: summary.customerName,
+                    description: summary.issueDescription,
+                    schedulingStatus: "Not scheduled",
+                  }),
+              }
+            : {}),
+        }}
+      />
+    );
+  }
+
   return (
     <section aria-labelledby="request-heading">
       {back}
@@ -337,29 +418,13 @@ export function ServiceRequestDetail({
         }
         actions={
           <>
-            {!readOnly && summary.status === "JOB_TO_CREATE" && entity
-              ? detail.quotes
-                  .filter(
-                    (quote) => quote.xeroStatus === "ACCEPTED" && quote.stage === "TO_SCHEDULE",
-                  )
-                  .map((quote) => (
-                    <CreateQuoteJobAction
-                      key={quote.id}
-                      api={api}
-                      entityId={entityId}
-                      quoteId={quote.id}
-                      quoteNumber={quote.quoteNumber}
-                      profile={profile}
-                      onAccessDenied={onAccessDenied}
-                      onCreate={() => setJobQuote(quote.id)}
-                    />
-                  ))
-              : null}
             {!readOnly && !closed ? (
               <>
-                <button type="button" className="primary" onClick={book}>
-                  Book assessment visit
-                </button>
+                {bookingIsNext ? null : (
+                  <button type="button" onClick={book}>
+                    Book assessment visit
+                  </button>
+                )}
                 <button type="button" onClick={() => setDialog("link")}>
                   {capabilities.link ? "Link a record" : "Link an appointment"}
                 </button>
@@ -417,7 +482,7 @@ export function ServiceRequestDetail({
           </div>
           <div>
             <dt>Next action</dt>
-            <dd>{actionLabels[summary.nextAction]}</dd>
+            <dd>{nextAction()}</dd>
           </div>
           <div>
             <dt>Assignee</dt>
@@ -491,6 +556,20 @@ export function ServiceRequestDetail({
         }
       />
 
+      {!readOnly && drafting && detail.draftQuote ? (
+        <DraftQuoteDialog
+          api={api}
+          detail={detail}
+          onDirty={onDirty}
+          onStale={resource.revalidate}
+          onAccessDenied={onAccessDenied}
+          onClose={() => setDrafting(false)}
+          onCreated={() => {
+            setDrafting(false);
+            done("Draft quote created in Xero.");
+          }}
+        />
+      ) : null}
       {!readOnly && dialog === "edit" ? (
         <ServiceRequestForm
           api={api}
@@ -561,6 +640,7 @@ function CreateQuoteJobAction({
   profile,
   onAccessDenied,
   onCreate,
+  onOpenQuote,
 }: {
   api: DashboardApi;
   entityId: string;
@@ -569,6 +649,7 @@ function CreateQuoteJobAction({
   profile: Profile;
   onAccessDenied(): void;
   onCreate(): void;
+  onOpenQuote?: (() => void) | undefined;
 }) {
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -593,10 +674,18 @@ function CreateQuoteJobAction({
         label={`Retry quote ${quoteNumber}`}
       />
     );
-  if (!resource.data?.allowedActions.includes("CREATE_JOB")) return null;
+  if (!resource.data) return <p className="supporting">Checking quote {quoteNumber}…</p>;
+  if (!resource.data.allowedActions.includes("CREATE_JOB"))
+    return onOpenQuote ? (
+      <button type="button" className="next-action" onClick={onOpenQuote}>
+        <NextActionLabel>Open quote {quoteNumber}</NextActionLabel>
+      </button>
+    ) : (
+      <p className="supporting">You cannot create the job for {quoteNumber}.</p>
+    );
   return (
-    <button type="button" className="primary" onClick={onCreate}>
-      Create vWork job for {quoteNumber}
+    <button type="button" className="primary next-action" onClick={onCreate}>
+      <NextActionLabel>Create vWork job for {quoteNumber}</NextActionLabel>
     </button>
   );
 }

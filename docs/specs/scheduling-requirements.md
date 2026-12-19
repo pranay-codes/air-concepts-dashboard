@@ -3,7 +3,7 @@ Air Concepts — Scheduling Requirements
 SCHED-CAL amendment — 16 December 2026:
 - FR-01's views and defaults are superseded by [SCHED-CAL](SCHED-CAL-calendar-redesign.md).
   - The views are Day, Work week, Week, Month, Agenda and Team (employee columns).
-  - The default is Work week on desktop and Day on mobile.
+  - The default is Week on desktop and Day on mobile (desktop changed from Work week, human decision 19 December 2026).
   - Day, Work week and Week combine all selected employees, colour-coded.
 - All other FR-01 rules are unchanged: entity, employee and activity filters; Busy blocks for filtered-out commitments; conflict checking across all commitments.
 

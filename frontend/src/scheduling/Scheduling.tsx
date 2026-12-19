@@ -76,6 +76,7 @@ export default function Scheduling({
   onTargetShown,
   onRecordChange,
   booking,
+  jobBooking,
   onBookingShown,
   readOnly = false,
   canPrepareQuote = true,
@@ -91,6 +92,8 @@ export default function Scheduling({
   onRecordChange?(id: string | null, entityId?: string): void;
   /** A service request that asked to book its assessment visit. */
   booking?: RequestBooking | null;
+  /** A vWork job another page asked to schedule. */
+  jobBooking?: ScheduleChoice | null;
   onBookingShown?(): void;
   readOnly?: boolean;
   canPrepareQuote?: boolean;
@@ -110,8 +113,8 @@ export default function Scheduling({
     [profile.subject],
   );
   const [day, setDay] = useState(businessDate);
-  // SCHED-CAL-02: the remembered view, else Work week on desktop and Day on mobile.
-  const view: CalendarView = preferences.view ?? (mobile ? "Day" : "WorkWeek");
+  // SCHED-CAL-02: the remembered view, else Week on desktop and Day on mobile.
+  const view: CalendarView = preferences.view ?? (mobile ? "Day" : "Week");
   const setView = (value: CalendarView) => updatePreferences({ view: value });
   // A remembered entity applies only while the user is still authorised for it.
   const entityFilter = entities.some((e) => e.id === preferences.entityId)
@@ -122,7 +125,16 @@ export default function Scheduling({
   const [showCancelled, setCancelled] = useState(false);
   const [selection, setSelection] = useState<ScheduleSelection | null>(() =>
     // A visit booked from a request starts tomorrow, so its default time is never already past.
-    booking ? { id: crypto.randomUUID(), day: addDays(businessDate(), 1), booking } : null,
+    booking
+      ? { id: crypto.randomUUID(), day: addDays(businessDate(), 1), booking }
+      : jobBooking
+        ? {
+            id: crypto.randomUUID(),
+            day: addDays(businessDate(), 1),
+            entityId: jobBooking.entityId,
+            job: jobBooking,
+          }
+        : null,
   );
   const [dirty, setDirty] = useState(false);
   const [previousTarget, setPreviousTarget] = useState(target);
@@ -186,8 +198,8 @@ export default function Scheduling({
     return () => controller.abort();
   }, [api, target, onTargetShown, onAccessDenied]);
   useEffect(() => {
-    if (booking) onBookingShown?.();
-  }, [booking, onBookingShown]);
+    if (booking || jobBooking) onBookingShown?.();
+  }, [booking, jobBooking, onBookingShown]);
   const setPageDirty = useCallback(
     (value: boolean) => {
       setDirty(value);
