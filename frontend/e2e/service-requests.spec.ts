@@ -385,13 +385,17 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await openDestination(page, "Requests");
   await page.getByRole("button", { name: "Open SR-0001" }).click();
   await page.getByRole("button", { name: /Open appointment/ }).click();
-  const visit = page.getByRole("dialog");
-  await visit.getByRole("button", { name: "Mark visit complete" }).click();
+  const visit = page.getByRole("dialog", { name: "Schedule details" });
+  await visit.getByRole("button", { name: "Complete visit" }).click();
   await expect(visit.getByRole("alert")).toContainText("Choose the visit outcome.");
   await visit.getByRole("radio", { name: "Quote needed", exact: true }).check();
   await visit.getByLabel("What did you find?").fill("Compressor has failed");
   await shot(page, "03-visit-outcome");
-  await visit.getByRole("button", { name: "Mark visit complete" }).click();
+  await visit.getByRole("button", { name: "Complete visit" }).click();
+  await page
+    .getByRole("dialog", { name: "Complete this visit?" })
+    .getByRole("button", { name: "Confirm completion" })
+    .click();
   await expect(visit).toBeHidden();
   expect(state.completion).toMatchObject({ outcome: "QUOTE_NEEDED" });
 
