@@ -88,6 +88,7 @@ export type LinkedQuote = {
   total: string | null;
   currency: string | null;
   xeroUrl: string | null;
+  description?: string | null;
   removed?: boolean;
   archived?: boolean;
 };

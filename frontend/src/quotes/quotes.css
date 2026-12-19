@@ -90,38 +90,6 @@
 }
 .quote-line-menu {
   grid-area: menu;
-  position: relative;
-}
-.quote-line-menu-trigger {
-  width: 2.75rem;
-  padding: 0;
-  font-size: 1.25rem;
-  border-color: transparent;
-}
-.quote-line-menu-items {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  width: max-content;
-  min-width: 10rem;
-  padding: var(--space-1);
-  background: var(--surface);
-  border: 1px solid var(--boundary);
-  border-radius: var(--radius-control);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
-}
-.quote-line-menu-items button {
-  border: 0;
-  text-align: left;
-}
-.quote-line-menu-items button:disabled {
-  background: transparent;
-}
-.quote-line-menu-items button.destructive:not(:disabled) {
-  color: var(--error, #a61b1b);
 }
 @container (min-width: 34rem) {
   .quote-columns,

@@ -1,12 +1,6 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type TextareaHTMLAttributes,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 import { formatMoney } from "../ui/format";
+import { ActionMenu } from "../ui/ActionMenu";
 import {
   DESCRIPTION_MAX,
   isBlank,
@@ -36,80 +30,6 @@ function Description(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 
 /** The character count is shown from here on; before that it is noise. */
 const COUNT_FROM = DESCRIPTION_MAX * 0.9;
-
-/** The secondary actions of one line. Escape and moving focus away close it. */
-function LineActions({
-  number,
-  disabled,
-  actions,
-}: {
-  number: number;
-  disabled: boolean;
-  actions: { label: string; disabled?: boolean; destructive?: boolean; run(): void }[];
-}) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: Event) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-    };
-  }, [open]);
-  return (
-    <div
-      ref={root}
-      className="quote-line-menu"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !open) return;
-        // Closes the menu only, not the dialog around the editor.
-        event.stopPropagation();
-        setOpen(false);
-        trigger.current?.focus();
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        className="quote-line-menu-trigger"
-        aria-label={`Actions for line ${number}`}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-      >
-        <span aria-hidden="true">⋯</span>
-      </button>
-      {open ? (
-        <div id={id} className="quote-line-menu-items">
-          {actions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              className={action.destructive ? "destructive" : undefined}
-              aria-label={`${action.label} line ${number}`}
-              disabled={action.disabled}
-              onClick={() => {
-                setOpen(false);
-                trigger.current?.focus();
-                action.run();
-              }}
-            >
-              {action.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 /** QP-01: the line items of a quote, shared by the draft quote and the details captured on a visit. */
 export function QuoteLineEditor({
@@ -281,19 +201,38 @@ export function QuoteLineEditor({
                 <span className="supporting">Line total{suffix}</span>
                 <strong>{cents === null ? "Not yet priced" : money(cents)}</strong>
               </p>
-              <LineActions
-                number={index + 1}
+              <ActionMenu
+                className="quote-line-menu"
+                label={`Actions for line ${index + 1}`}
                 disabled={disabled}
                 actions={[
-                  { label: "Move up", disabled: index === 0, run: () => move(index, -1) },
+                  {
+                    label: "Move up",
+                    name: `Move up line ${index + 1}`,
+                    disabled: index === 0,
+                    run: () => move(index, -1),
+                  },
                   {
                     label: "Move down",
+                    name: `Move down line ${index + 1}`,
                     disabled: index === lines.length - 1,
                     run: () => move(index, 1),
                   },
-                  { label: "Duplicate", disabled: full, run: () => duplicate(index) },
+                  {
+                    label: "Duplicate",
+                    name: `Duplicate line ${index + 1}`,
+                    disabled: full,
+                    run: () => duplicate(index),
+                  },
                   ...(lines.length > minimum
-                    ? [{ label: "Remove", destructive: true, run: () => remove(index) }]
+                    ? [
+                        {
+                          label: "Remove",
+                          name: `Remove line ${index + 1}`,
+                          destructive: true,
+                          run: () => remove(index),
+                        },
+                      ]
                     : []),
                 ]}
               />

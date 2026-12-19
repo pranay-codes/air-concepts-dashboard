@@ -154,4 +154,39 @@ class QuoteMirrorServiceTest {
     verify(repository, never()).lockQuote(any(), any());
     verify(repository, never()).insert(any(), any(), any(), any(), any(), anyString());
   }
+
+  private XeroQuoteClient.Quote described(List<XeroQuoteClient.Line> lines, Instant updated) {
+    var base = quote(XeroQuoteClient.Status.SENT, "J-1", updated);
+    return new XeroQuoteClient.Quote(base.id(), base.number(), base.reference(), base.status(), base.contactId(),
+        base.contactName(), base.date(), base.expiryDate(), base.updatedAt(), base.total(), base.currency(),
+        base.lineAmountTypes(), lines);
+  }
+
+  private static XeroQuoteClient.Line line(String description) {
+    return new XeroQuoteClient.Line(description, null, null, null, null, null, null, null, null, null);
+  }
+
+  @Test void qui07_keepsOneParagraphForEachDescribedLine() {
+    var id = UUID.randomUUID();
+    when(repository.insert(any(), any(), any(), any(), any(), anyString())).thenReturn(id);
+    service.apply(mapping, described(Arrays.asList(line(" Replace unit "), line(" "), line(null), line("Commission")),
+        Instant.parse("2026-11-18T00:00:00Z")), QuoteMirrorService.InvoiceMatch.UNCHECKED);
+    verify(repository).describe(entity, id, "Replace unit\nCommission");
+  }
+
+  @Test void qui07_fillsAnUnchangedQuoteWithoutUpdatingIt() {
+    var stored = quote(XeroQuoteClient.Status.SENT, "J-1", Instant.parse("2026-11-18T00:00:00Z"));
+    var state = new StageMachine.State(WorkItemStage.QUOTED, owner, null, null, false, Set.of());
+    var id = UUID.randomUUID();
+    when(repository.lockQuote(entity, quoteId)).thenReturn(Optional.of(new QuoteMirrorRepository.Stored(id, 4, state, stored, null)));
+    assertThat(service.apply(mapping, described(List.of(line("Replace unit")), Instant.parse("2026-11-18T00:00:00Z")),
+        QuoteMirrorService.InvoiceMatch.UNCHECKED)).isEqualTo(QuoteMirrorService.Outcome.UNCHANGED);
+    verify(repository).describe(entity, id, "Replace unit");
+    verify(repository, never()).update(any(), any(), any(), any(), anyInt(), any(), anyBoolean(), any());
+  }
+
+  @Test void qui07_leavesTheDescriptionWhenLinesWereNotRead() {
+    service.apply(mapping, described(null, Instant.parse("2026-11-18T00:00:00Z")), QuoteMirrorService.InvoiceMatch.UNCHECKED);
+    verify(repository, never()).describe(any(), any(), any());
+  }
 }
