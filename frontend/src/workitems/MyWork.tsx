@@ -1,59 +1,59 @@
-import { Button } from "../ui/Action";
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
-import { VworkJobWork } from "../vworkjobs/VworkJobWork";
-import { AssignedSchedule } from "../scheduling/AssignedSchedule";
-import { PreparationWork } from "../scheduling/PreparationWork";
+import { useAssignedSchedule } from "../scheduling/useAssignedSchedule";
+import { usePreparationWork } from "../scheduling/usePreparationWork";
+import { RequestNavigationContext } from "../servicerequests/navigation";
+import { useRequestWork } from "../servicerequests/ServiceRequestWork";
+import { useRefreshOnSync } from "../sync/syncRevision";
+import { Button } from "../ui/Action";
 import { Failure, Loading, Notice } from "../ui/Feedback";
-import { formatDate, formatFetchTime } from "../ui/format";
+import { formatFetchTime } from "../ui/format";
 import { PageHeader, type PageHeaderProps } from "../ui/PageHeader";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { JobDetail } from "./JobDetail";
 import { SyncFreshness } from "./SyncFreshness";
 import type { WorkItem } from "./contracts";
-import { useRefreshOnSync } from "../sync/syncRevision";
 import {
   businessToday,
-  categoryCounts,
   collectRows,
   defaultFilters,
-  isPastFollowUp,
   visibleRows,
   type AttentionFilter,
-  type CategoryFilter,
-  type WorkCategory,
   type StageFilter,
   type WorkFilters,
-  type WorkRow,
   type WorkSort,
 } from "./myWorkModel";
-import { attentionLabel, flagLabel, stageLabels } from "./stageText";
-import { RequestNavigationContext } from "../servicerequests/navigation";
-import { ServiceRequestWork, useRequestWork } from "../servicerequests/ServiceRequestWork";
+import {
+  buildQueue,
+  byUrgency,
+  inView,
+  urgency,
+  type QueueCategory,
+  type QueueRow,
+  type QueueView,
+  type Target,
+} from "./queueModel";
+import { QueueTable } from "./QueueTable";
+import { stageLabels } from "./stageText";
 
-/** GL-VJ-08: quote work has two actions. Invoicing actions on vWork jobs are listed in their own section. */
-const actionLabels: Record<string, string> = {
-  FOLLOW_UP: "Follow Up Quote",
-  CREATE_JOB: "Create vWork Job",
-  RESOLVE: "Resolve",
-};
-const categoryTiles: { key: CategoryFilter; label: string }[] = [
+/** Sections keep this order when they are equally urgent. */
+const categories: { key: QueueCategory; title: string }[] = [
+  { key: "appointments", title: "Appointments" },
+  { key: "requests", title: "Service requests" },
+  { key: "preparation", title: "Quotes to prepare" },
+  { key: "invoicing", title: "Invoicing" },
+  { key: "quotes", title: "Quote follow-up and jobs" },
+];
+const views: { key: QueueView; label: string }[] = [
   { key: "ALL", label: "All work" },
-  { key: "ACTION", label: "Needs your action" },
-  { key: "ATTENTION", label: "Needs attention" },
-  { key: "WAITING", label: "Waiting" },
+  { key: "ACTION", label: "Needs action" },
+  { key: "TODAY", label: "Today's appointments" },
+  { key: "OVERDUE", label: "Overdue" },
+  { key: "BLOCKED", label: "Blocked" },
+  { key: "LATER", label: "Upcoming or waiting" },
 ];
 const stageOptions = Object.entries(stageLabels) as [WorkItem["stage"], string][];
 const attentionOptions: { value: AttentionFilter; label: string }[] = [
@@ -70,30 +70,6 @@ const sortOptions: { value: WorkSort; label: string }[] = [
 ];
 /** Below this width the list becomes cards; the table is used from tablet width upward. */
 const compactQuery = "(width < 48rem)";
-
-function daysInStage(item: WorkItem): string {
-  return `${item.daysInStage} ${item.daysInStage === 1 ? "day" : "days"} in stage`;
-}
-
-function isUrgent(row: WorkRow): boolean {
-  return row.item.late || row.category === "ATTENTION";
-}
-
-const categoryBadges: Record<WorkCategory, { label: string; tone: string }> = {
-  ACTION: { label: "Your action", tone: "information" },
-  ATTENTION: { label: "Needs attention", tone: "warning" },
-  WAITING: { label: "Waiting on others", tone: "neutral" },
-};
-
-function followUp(item: WorkItem, today: string): ReactNode {
-  if (!item.followUpDate) return <span className="supporting">No follow-up set</span>;
-  return (
-    <>
-      <span>{formatDate(item.followUpDate)}</span>
-      {isPastFollowUp(item, today) ? <span className="badge error">Past due</span> : null}
-    </>
-  );
-}
 
 export function MyWork({
   api,
@@ -124,6 +100,7 @@ export function MyWork({
 }) {
   const [selection, setSelection] = useState<{ item: WorkItem; wasAll: boolean } | null>(null);
   const [filters, setFilters] = useState<WorkFilters>(defaultFilters);
+  const [view, setView] = useState<QueueView>("ALL");
   const restore = useRef<string | null>(null);
   const [previousEntity, setPreviousEntity] = useState(entity?.id ?? null);
   const ids = useId();
@@ -156,6 +133,22 @@ export function MyWork({
     !!requestNavigation,
   );
   useRefreshOnSync(requestWork.revalidate, entityId);
+  const assigned = useAssignedSchedule(
+    api,
+    profile.subject,
+    entityId,
+    authorised,
+    onAccessDenied,
+    !!onOpenSchedule,
+  );
+  const preparation = usePreparationWork(
+    api,
+    profile.subject,
+    entityId,
+    authorised,
+    onAccessDenied,
+    !!onOpenSchedule && showPreparation,
+  );
   useEffect(() => {
     if (!selection && resource.status === "success" && restore.current) {
       document.getElementById(`mywork-action-${restore.current}`)?.focus();
@@ -163,10 +156,10 @@ export function MyWork({
     }
   }, [resource.status, resource.data, selection]);
   const data = resource.data;
-  const rows = useMemo(() => (data ? collectRows(data) : []), [data]);
-  const shown = useMemo(() => visibleRows(rows, filters), [rows, filters]);
+  const quoteRows = useMemo(() => (data ? collectRows(data) : []), [data]);
+  const shownQuotes = useMemo(() => visibleRows(quoteRows, filters), [quoteRows, filters]);
   const compact = useMediaQuery(compactQuery);
-  const today = businessToday();
+  const narrow = useMediaQuery("(width < 75rem)");
   const chosen =
     selection && entityId === selection.item.entityId
       ? entities.find((e) => e.id === selection.item.entityId)
@@ -200,162 +193,145 @@ export function MyWork({
   }
   const update = (patch: Partial<WorkFilters>) =>
     setFilters((current) => ({ ...current, ...patch }));
-  const filtersActive =
-    filters.category !== defaultFilters.category ||
+  const quoteFiltersActive =
     filters.stage !== defaultFilters.stage ||
     filters.attention !== defaultFilters.attention ||
     filters.sort !== defaultFilters.sort;
-  const counts = data ? categoryCounts(data, rows) : null;
+  const filtersActive = quoteFiltersActive || view !== "ALL";
+  const clearFilters = () => {
+    setFilters(defaultFilters);
+    setView("ALL");
+  };
   const scopeName = entity?.displayName ?? "All entities";
 
-  function actionButton(item: WorkItem, className: string) {
-    const action = actionLabels[item.nextAction ?? ""] ?? "Review";
-    return (
-      <Button
-        id={`mywork-action-${item.id}`}
-        className={className}
-        onClick={() => open(item)}
-        aria-label={`${action} ${item.quoteNumber}`}
-      >
-        {action}
-      </Button>
-    );
+  const queue = buildQueue({
+    requests: (requestNavigation ? (requestWork.data?.items ?? []) : []).filter(
+      (item) => authorised.includes(item.entityId) && (!entityId || item.entityId === entityId),
+    ),
+    links: requestWork.data?.links ?? [],
+    appointments: assigned.entries,
+    preparation: preparation.tasks,
+    jobs: data?.vworkJobs ?? [],
+    quotes: quoteRows,
+    today: businessToday(),
+  });
+  const quoteOrder = shownQuotes.map((row) => `quote:${row.item.id}`);
+  const sectionRows = (category: QueueCategory): QueueRow[] => {
+    const rows = queue.filter((row) => row.category === category && inView(row, view));
+    if (category !== "quotes") return rows.sort(byUrgency);
+    // The quote filters and sort apply to quote work only.
+    const kept = rows.filter((row) => quoteOrder.includes(row.key));
+    return filters.sort === "PRIORITY"
+      ? kept.sort(byUrgency)
+      : kept.sort((a, b) => quoteOrder.indexOf(a.key) - quoteOrder.indexOf(b.key));
+  };
+  const sources = [
+    {
+      category: "requests" as const,
+      resource: requestWork,
+      loading: "Loading your service requests…",
+      retry: "Retry service requests",
+      truncated: requestWork.data?.truncated ? "Open Requests to see the rest." : null,
+    },
+    {
+      category: "appointments" as const,
+      resource: assigned.resource,
+      loading: "Loading your appointments…",
+      retry: "Retry scheduled appointments",
+      truncated: assigned.truncated ? "Only the first 500 appointments are shown." : null,
+    },
+    {
+      category: "preparation" as const,
+      resource: preparation.resource,
+      loading: "Loading quote preparation tasks…",
+      retry: "Retry quote preparation tasks",
+      truncated: preparation.truncated ? "Only the first 500 tasks are shown." : null,
+    },
+  ];
+  const loading =
+    resource.status === "loading" || sources.some((s) => s.resource.status === "loading");
+  const failed = !!resource.error || sources.some((s) => !!s.resource.error);
+  const sections = categories
+    .map((category) => {
+      const rows = sectionRows(category.key);
+      return {
+        ...category,
+        rows,
+        source: sources.find((s) => s.category === category.key),
+        rank: rows.length ? urgency(rows[0]!) : 9,
+      };
+    })
+    .sort((a, b) => a.rank - b.rank);
+  const shownCount = sections.reduce((total, section) => total + section.rows.length, 0);
+
+  function openTarget(target: Target) {
+    if (target.type === "quote") open(target.item);
+    else if (target.type === "request") requestNavigation?.openRequest(target.entityId, target.id);
+    else if (target.type === "schedule") onOpenSchedule?.(target.entityId, target.id);
+    else onOpenVworkJob(target.entityId, target.id);
   }
 
-  function needs(row: WorkRow): ReactNode {
-    const { item } = row;
-    const notes = item.attention.map((code) => attentionLabel(code, item.stage));
-    const category = categoryBadges[row.category];
-    const request = requestWork.data?.links.find(
-      (link) => link.type === "QUOTE" && link.recordId === item.id,
-    );
-    return (
-      <div className="mywork-needs">
-        <span className={`badge ${category.tone}`}>{category.label}</span>
-        {request?.reference ? <span className="badge neutral">{request.reference}</span> : null}
-        {!item.serviceRequestId ? (
-          <span className="badge warning">No service request linked</span>
-        ) : null}
-        {item.late ? <span className="badge error">Late</span> : null}
-        {item.flags
-          .filter((flag) => flag !== "LATE" && flag !== "JOB_ID_MISSING")
-          .map((flag) => (
-            <span className="badge warning" key={flag}>
-              {flagLabel(flag)}
-            </span>
-          ))}
-        {notes.length ? (
-          <span className="supporting">
-            {notes[0]}
-            {notes.length > 1 ? ` (+${notes.length - 1} more in the job)` : ""}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
+  const quoteToolbar =
+    quoteRows.length > 0 ? (
+      <>
+        <div className="work-toolbar">
+          <div className="work-field">
+            <label htmlFor={`${ids}-stage`}>Workflow stage</label>
+            <select
+              id={`${ids}-stage`}
+              value={filters.stage}
+              onChange={(event) => update({ stage: event.target.value as StageFilter })}
+            >
+              <option value="ALL">All stages</option>
+              {stageOptions.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="work-field">
+            <label htmlFor={`${ids}-attention`}>Attention status</label>
+            <select
+              id={`${ids}-attention`}
+              value={filters.attention}
+              onChange={(event) => update({ attention: event.target.value as AttentionFilter })}
+            >
+              {attentionOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="work-field">
+            <label htmlFor={`${ids}-sort`}>Sort by</label>
+            <select
+              id={`${ids}-sort`}
+              value={filters.sort}
+              onChange={(event) => update({ sort: event.target.value as WorkSort })}
+            >
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {quoteFiltersActive ? (
+            <Button variant="tertiary" onClick={() => setFilters(defaultFilters)}>
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+        <p className="work-count" aria-live="polite">
+          {filtersActive
+            ? `Showing ${sectionRows("quotes").length} of ${quoteRows.length} quote ${quoteRows.length === 1 ? "item" : "items"}`
+            : `${quoteRows.length} quote ${quoteRows.length === 1 ? "item" : "items"}`}
+        </p>
+      </>
+    ) : null;
 
-  function table(list: WorkRow[]) {
-    return (
-      <div className="data-grid-scroll" role="region" aria-label="My work items" tabIndex={0}>
-        <table className="data-grid">
-          <caption>My work · {scopeName}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Job</th>
-              <th scope="col">Customer</th>
-              <th scope="col">Stage</th>
-              <th scope="col">Owner</th>
-              <th scope="col">Follow-up</th>
-              <th scope="col">Needs</th>
-              <th scope="col">Next action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((row) => {
-              const { item } = row;
-              return (
-                <tr key={item.id} className={isUrgent(row) ? "urgent" : undefined}>
-                  <th scope="row">
-                    <Button
-                      className="row-title"
-                      aria-label={`Open ${item.quoteNumber}`}
-                      onClick={() => open(item)}
-                    >
-                      {item.quoteNumber}
-                    </Button>
-                    <span className="supporting">
-                      {item.jobId || "Job ID not recorded"} · {item.entityName}
-                    </span>
-                  </th>
-                  <td className="wrap">{item.customerName || "Customer not recorded"}</td>
-                  <td>
-                    <span className="badge information">{stageLabels[item.stage]}</span>
-                    <span className="supporting">{daysInStage(item)}</span>
-                  </td>
-                  <td>{item.owner?.displayName ?? "Unassigned"}</td>
-                  <td>{followUp(item, today)}</td>
-                  <td className="wrap">{needs(row)}</td>
-                  <td>{actionButton(item, "row-action")}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  function cards(list: WorkRow[]) {
-    return (
-      <ul className="mywork-cards" aria-label="My work items">
-        {list.map((row) => {
-          const { item } = row;
-          return (
-            <li key={item.id}>
-              <article className={isUrgent(row) ? "card mywork-card urgent" : "card mywork-card"}>
-                <div className="mywork-card-head">
-                  <h3>
-                    <Button
-                      className="row-title"
-                      aria-label={`Open ${item.quoteNumber}`}
-                      onClick={() => open(item)}
-                    >
-                      {item.quoteNumber}
-                    </Button>
-                  </h3>
-                  <span className="badge information">{stageLabels[item.stage]}</span>
-                </div>
-                <p>{item.customerName || "Customer not recorded"}</p>
-                <p className="supporting">
-                  {item.jobId || "Job ID not recorded"} · {item.entityName}
-                </p>
-                {needs(row)}
-                <dl className="mywork-facts">
-                  <div>
-                    <dt>Owner</dt>
-                    <dd>{item.owner?.displayName ?? "Unassigned"}</dd>
-                  </div>
-                  <div>
-                    <dt>Follow-up</dt>
-                    <dd>{followUp(item, today)}</dd>
-                  </div>
-                  <div>
-                    <dt>Time in stage</dt>
-                    <dd>{daysInStage(item)}</dd>
-                  </div>
-                </dl>
-                {actionButton(item, "mywork-action")}
-              </article>
-            </li>
-          );
-        })}
-      </ul>
-    );
-  }
-
-  const countText = filtersActive
-    ? `Showing ${shown.length} of ${rows.length} quote ${rows.length === 1 ? "item" : "items"}`
-    : `${rows.length} quote ${rows.length === 1 ? "item" : "items"}`;
   const header: PageHeaderProps = {
     title: "My Work",
     headingId: "mywork-heading",
@@ -392,141 +368,78 @@ export function MyWork({
           }
         />
       )}
+      <div className="mywork-summary" role="group" aria-label="Filter by workload">
+        {views
+          .filter((tile) => tile.key !== "TODAY" || !!onOpenSchedule)
+          .map((tile) => (
+            <Button
+              key={tile.key}
+              className="mywork-tile"
+              aria-pressed={view === tile.key}
+              onClick={() => setView(tile.key)}
+            >
+              <span>{tile.label}</span>{" "}
+              <strong>{loading ? "…" : queue.filter((row) => inView(row, tile.key)).length}</strong>
+            </Button>
+          ))}
+      </div>
+      {failed ? (
+        <Notice tone="warning">Some work could not be loaded, so the counts are incomplete.</Notice>
+      ) : null}
       {resource.status === "loading" ? <Loading label="Loading your work…" /> : null}
-      {requestNavigation && requestWork.data ? (
-        <ServiceRequestWork
-          items={requestWork.data.items}
-          truncated={requestWork.data.truncated}
-          onOpen={requestNavigation.openRequest}
-        />
-      ) : null}
-      {requestWork.error ? (
-        <Failure
-          error={requestWork.error}
-          onRetry={requestWork.refresh}
-          label="Retry service requests"
-        />
-      ) : null}
-      {onOpenSchedule ? (
-        <AssignedSchedule
-          api={api}
-          subject={profile.subject}
-          entityId={entityId}
-          onOpen={onOpenSchedule}
-          allowedEntities={authorised}
-          onAccessDenied={onAccessDenied}
-        />
-      ) : null}
-      {onOpenSchedule && showPreparation ? (
-        <PreparationWork
-          api={api}
-          subject={profile.subject}
-          entityId={entityId}
-          onOpen={onOpenSchedule}
-          allowedEntities={authorised}
-          onAccessDenied={onAccessDenied}
-        />
-      ) : null}
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry My Work" />
       ) : null}
       {resource.status === "refreshing" ? <p role="status">Refreshing your work…</p> : null}
-      {data && counts ? (
-        <div aria-busy={resource.status === "refreshing"}>
-          {data.truncated ? (
-            <Notice tone="warning">
-              Only the first 500 items are shown. Narrow the entity selection to see more.
-            </Notice>
-          ) : null}
-          <div className="mywork-summary" role="group" aria-label="Filter by work category">
-            {categoryTiles.map((tile) => (
-              <Button
-                key={tile.key}
-                className="mywork-tile"
-                aria-pressed={filters.category === tile.key}
-                onClick={() => update({ category: tile.key })}
-              >
-                <span>{tile.label}</span> <strong>{counts[tile.key]}</strong>
-              </Button>
-            ))}
-          </div>
-          <div className="work-toolbar">
-            <div className="work-field">
-              <label htmlFor={`${ids}-stage`}>Workflow stage</label>
-              <select
-                id={`${ids}-stage`}
-                value={filters.stage}
-                onChange={(event) => update({ stage: event.target.value as StageFilter })}
-              >
-                <option value="ALL">All stages</option>
-                {stageOptions.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="work-field">
-              <label htmlFor={`${ids}-attention`}>Attention status</label>
-              <select
-                id={`${ids}-attention`}
-                value={filters.attention}
-                onChange={(event) => update({ attention: event.target.value as AttentionFilter })}
-              >
-                {attentionOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="work-field">
-              <label htmlFor={`${ids}-sort`}>Sort by</label>
-              <select
-                id={`${ids}-sort`}
-                value={filters.sort}
-                onChange={(event) => update({ sort: event.target.value as WorkSort })}
-              >
-                {sortOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {filtersActive ? (
-              <Button variant="tertiary" onClick={() => setFilters(defaultFilters)}>
-                Clear filters
-              </Button>
-            ) : null}
-          </div>
-          <p className="work-count" aria-live="polite">
-            {countText}
-          </p>
-          {data.vworkJobs.length > 0 ? (
-            <VworkJobWork
-              jobs={data.vworkJobs}
-              scopeName={scopeName}
-              onOpen={(job) => onOpenVworkJob(job.entityId, job.id)}
-            />
-          ) : null}
-          {rows.length === 0 ? (
-            data.vworkJobs.length > 0 ? null : (
-              <Notice>No open work{entity ? ` in ${entity.displayName}` : ""} right now.</Notice>
-            )
-          ) : shown.length === 0 ? (
-            <Notice>
-              No work matches these filters.{" "}
-              <Button variant="tertiary" onClick={() => setFilters(defaultFilters)}>
-                Clear filters
-              </Button>
-            </Notice>
-          ) : compact ? (
-            cards(shown)
-          ) : (
-            table(shown)
-          )}
-        </div>
+      {data?.truncated ? (
+        <Notice tone="warning">
+          Only the first 500 items are shown. Narrow the entity selection to see more.
+        </Notice>
+      ) : null}
+      <div aria-busy={loading || resource.status === "refreshing"}>
+        {sections.map(({ key, title, rows, source }) => {
+          const status = source?.resource;
+          const toolbar = key === "quotes" ? quoteToolbar : null;
+          if (!rows.length && !toolbar && !status?.error && status?.status !== "loading")
+            return null;
+          return (
+            <section key={key} className="queue-section" aria-labelledby={`${ids}-${key}`}>
+              <h2 id={`${ids}-${key}`}>
+                {title}{" "}
+                {status?.error || status?.status === "loading" ? null : (
+                  <span className="badge neutral">{rows.length}</span>
+                )}
+              </h2>
+              {status?.error ? (
+                <Failure error={status.error} onRetry={status.refresh} label={source!.retry} />
+              ) : null}
+              {status?.status === "loading" ? <p role="status">{source!.loading}</p> : null}
+              {toolbar}
+              {rows.length ? (
+                <QueueTable
+                  rows={rows}
+                  label={key === "quotes" ? "My work items" : title}
+                  caption={`${key === "quotes" ? "My work" : title} · ${scopeName}`}
+                  compact={compact}
+                  narrow={narrow}
+                  canOpenRequest={!!requestNavigation}
+                  open={openTarget}
+                />
+              ) : null}
+              {source?.truncated ? <p className="supporting">{source.truncated}</p> : null}
+            </section>
+          );
+        })}
+      </div>
+      {!loading && !failed && queue.length === 0 ? (
+        <Notice>No open work{entity ? ` in ${entity.displayName}` : ""} right now.</Notice>
+      ) : !loading && queue.length > 0 && shownCount === 0 ? (
+        <Notice>
+          No work matches these filters.{" "}
+          <Button variant="tertiary" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        </Notice>
       ) : null}
     </section>
   );

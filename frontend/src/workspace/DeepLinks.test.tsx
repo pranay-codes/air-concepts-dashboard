@@ -60,7 +60,7 @@ describe("GL-VJ-07 and GL-VJ-08 navigation between pages", () => {
     });
     render(shell(api));
     fireEvent.change(await screen.findByLabelText("Entity"), { target: { value: "__all__" } });
-    fireEvent.click(await screen.findByRole("link", { name: /Ready to Invoice JOB-8001/ }));
+    fireEvent.click(await screen.findByRole("link", { name: /Create invoice JOB-8001/ }));
     expect(await screen.findByRole("heading", { name: "JOB-8001" })).toBeInTheDocument();
     expect(
       fetcher.mock.calls.some(([url]) =>

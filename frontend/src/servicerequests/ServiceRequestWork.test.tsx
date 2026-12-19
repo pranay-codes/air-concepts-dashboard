@@ -2,25 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { RequestNavigationContext } from "./navigation";
 import { RequestChip } from "./RequestChip";
-import { ServiceRequestWork } from "./ServiceRequestWork";
-import { fakeApi, summary } from "./testData";
-
-test("SR-FR-20 lists the requests waiting on the user and opens one", () => {
-  const onOpen = vi.fn();
-  render(<ServiceRequestWork items={[summary]} truncated={false} onOpen={onOpen} />);
-  expect(
-    screen.getByRole("heading", { name: "Service requests waiting on you" }),
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("link", { name: /SR-0001 · Kiwi Cafe/ }));
-  expect(onOpen).toHaveBeenCalledWith("a", "r1");
-});
-
-test("SR-FR-20 takes no space when nothing is waiting", () => {
-  const { container } = render(
-    <ServiceRequestWork items={[]} truncated={false} onOpen={vi.fn()} />,
-  );
-  expect(container).toBeEmptyDOMElement();
-});
+import { fakeApi } from "./testData";
 
 test("SR-FR-05 a quote or job on a request links back to it", async () => {
   const openRequest = vi.fn();
