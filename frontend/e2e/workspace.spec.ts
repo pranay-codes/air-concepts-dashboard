@@ -113,7 +113,7 @@ test("FR-UC15-15_21_26 search recovery and bills without assignment", async ({ p
 test("FR-UC15-01_16 Director entity, Xero callback and user administration", async ({ page }) => {
   const state = await greenLane(page);
   await signIn(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Add entity", exact: true }).click();
   await page.getByLabel("Entity name", { exact: true }).fill("Fourth entity");
   await page.getByRole("button", { name: "Continue to Xero", exact: true }).click();
@@ -152,7 +152,7 @@ test("FR-UC15-21_32 Standard user has no bill, administration or assignment cont
     page.getByRole("button", { name: "INV-001", exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Supplier bills" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Owner for INV-001")).toHaveCount(0);
   expect(
     state.requests.some(
@@ -169,7 +169,7 @@ test("FR-UC15-07_16_21 Financial Admin can assign and read bills without Directo
   await expect(
     page.getByLabel("Owner for INV-001", { exact: true }).filter({ visible: true }),
   ).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "Supplier bills", exact: true }).click();
   await expect(page.getByRole("table", { name: "Supplier bills", exact: true })).toBeVisible();
   expect(state.requests.some((request) => request.path.includes("/users"))).toBe(false);
@@ -185,7 +185,7 @@ test("FR-UC15-18_21 a denied bill read clears revoked controls and revalidates t
   state.role = "STANDARD_USER";
   await page.getByRole("button", { name: "Sync Workflows" }).click();
   await expect(page.getByRole("tab", { name: "Supplier bills", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Owner for INV-001", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Invoices", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Sales invoices", exact: true })).toBeVisible();
@@ -244,14 +244,14 @@ test("DEF-020 keeps mobile navigation touch targets and moves secondary links in
   await greenLane(page);
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Mobile navigation" });
-  await expect(nav.getByRole("button")).toHaveCount(4);
-  for (const button of await nav.getByRole("button").all()) {
+  await expect(nav.locator("a:visible, button:visible")).toHaveCount(4);
+  for (const button of await nav.locator("a:visible, button:visible").all()) {
     expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   const more = nav.getByRole("button", { name: "More" });
   await more.click();
-  await expect(nav.getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
-  await expect(nav.getByRole("button", { name: "Settings" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
 });

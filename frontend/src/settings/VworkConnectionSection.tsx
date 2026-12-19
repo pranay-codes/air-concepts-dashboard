@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Profile } from "../api/contracts";
@@ -94,21 +95,20 @@ export function VworkConnectionSection({
           {status === "INVALID" ? (
             <Notice tone="warning">Replace the key to reconnect vWork.</Notice>
           ) : null}
-          <button
-            type="button"
+          <Button
             disabled={action.busy || resource.status === "refreshing"}
             onClick={() => setOpen(true)}
           >
             {status === "DISCONNECTED" ? "Connect vWork" : "Replace key"}
-          </button>
+          </Button>
           {status !== "DISCONNECTED" ? (
-            <button
-              type="button"
+            <Button
+              variant="destructive"
               disabled={action.busy || resource.status === "refreshing"}
               onClick={disconnect}
             >
               Disconnect vWork
-            </button>
+            </Button>
           ) : null}
         </>
       ) : null}
@@ -137,12 +137,12 @@ export function VworkConnectionSection({
               }}
             />
             {action.error ? <Failure error={action.error} /> : null}
-            <button type="submit" className="primary" disabled={action.busy}>
+            <Button variant="primary" type="submit" busy={action.busy}>
               {action.busy ? "Saving…" : "Save key"}
-            </button>
-            <button type="button" disabled={action.busy} onClick={close}>
+            </Button>
+            <Button variant="tertiary" busy={action.busy} onClick={close}>
               Cancel
-            </button>
+            </Button>
           </form>
         </Modal>
       ) : null}

@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState } from "react";
 import { Modal } from "../ui/Modal";
 import {
@@ -83,8 +84,7 @@ export function BulkConfirm({
           </>
         )}
         <div className="action-row">
-          <button
-            type="button"
+          <Button
             disabled={count === 0 || busy}
             data-autofocus
             onClick={() => {
@@ -93,10 +93,10 @@ export function BulkConfirm({
             }}
           >
             Apply to {count} permission{count === 1 ? "" : "s"}
-          </button>
-          <button type="button" onClick={onCancel}>
+          </Button>
+          <Button variant="tertiary" onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

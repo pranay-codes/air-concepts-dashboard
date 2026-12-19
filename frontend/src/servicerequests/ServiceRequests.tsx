@@ -1,3 +1,4 @@
+import { Button, Link, recordPath } from "../ui/Action";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -272,41 +273,40 @@ export function ServiceRequests({
         order.sort === sort ? (order.direction === "ASC" ? "ascending" : "descending") : undefined
       }
     >
-      <button type="button" className="sort-button" onClick={() => sortBy(sort)}>
+      <Button className="sort-button" onClick={() => sortBy(sort)}>
         {label}
         {order.sort === sort ? (order.direction === "ASC" ? " ↑" : " ↓") : ""}
-      </button>
+      </Button>
     </th>
   );
-  const openButton = (request: RequestSummary) => (
-    <button
+  const requestLink = (request: RequestSummary) => (
+    <Link
+      href={recordPath("requests", request.entityId, request.id)}
       id={`request-open-${request.id}`}
-      type="button"
       className="row-title"
       aria-label={`Open ${request.reference}`}
-      onClick={() => show(request.id, request.entityId)}
+      onNavigate={() => show(request.id, request.entityId)}
     >
       {request.reference}
-    </button>
+    </Link>
   );
   const nextAction = (request: RequestSummary, className: string) =>
     request.nextAction === "NONE" ? (
       <span className="supporting">{actionLabels.NONE}</span>
     ) : (
-      <button
-        type="button"
+      <Button
         className={className}
         aria-label={`${actionLabels[request.nextAction]} for ${request.reference}`}
         onClick={() => show(request.id, request.entityId)}
       >
         {actionLabels[request.nextAction]}
-      </button>
+      </Button>
     );
   const deleteButton = (request: RequestSummary) =>
     canDelete ? (
-      <button
-        type="button"
-        className="text-button request-delete"
+      <Button
+        variant="text"
+        destructive
         aria-label={`Delete ${request.reference}`}
         onClick={() => {
           setDeleted("");
@@ -314,7 +314,7 @@ export function ServiceRequests({
         }}
       >
         Delete
-      </button>
+      </Button>
     ) : null;
   const holder = (request: RequestSummary) =>
     request.status !== "CLOSED" && request.actionOwner?.id === profile.subject ? (
@@ -349,9 +349,8 @@ export function ServiceRequests({
       />
       <div className="mywork-summary request-summary" role="group" aria-label="Filter requests">
         {tiles.map((tile) => (
-          <button
+          <Button
             key={tile.key}
-            type="button"
             className="mywork-tile"
             aria-pressed={filter === tile.key}
             onClick={() => {
@@ -361,7 +360,7 @@ export function ServiceRequests({
           >
             <span>{tile.label}</span>{" "}
             {tile.count && counts ? <strong>{counts[tile.count]}</strong> : null}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="work-toolbar">
@@ -415,9 +414,9 @@ export function ServiceRequests({
           </div>
         ) : null}
         {filtered ? (
-          <button type="button" onClick={clearFilters}>
+          <Button variant="tertiary" onClick={clearFilters}>
             Clear filters
-          </button>
+          </Button>
         ) : null}
       </div>
       {resource.status === "loading" ? <Loading label="Loading requests…" /> : null}
@@ -455,7 +454,7 @@ export function ServiceRequests({
                     className={`card mywork-card${needsAttention(request) ? " urgent" : ""}`}
                   >
                     <div className="mywork-card-head">
-                      <h2 className="request-card-title">{openButton(request)}</h2>
+                      <h2 className="request-card-title">{requestLink(request)}</h2>
                       <span className="badge information">{statusLabels[request.status]}</span>
                     </div>
                     <p>
@@ -516,7 +515,7 @@ export function ServiceRequests({
                   {data.items.map((request) => (
                     <tr key={request.id} className={needsAttention(request) ? "urgent" : undefined}>
                       <th scope="row">
-                        {openButton(request)}
+                        {requestLink(request)}
                         <span className="supporting">{request.entityName}</span>
                       </th>
                       <td className="wrap">
@@ -547,25 +546,25 @@ export function ServiceRequests({
       ) : null}
       {data && (page > 1 || data.more) ? (
         <nav className="work-pagination" aria-label="Requests pagination">
-          <button
-            type="button"
+          <Button
+            variant="icon"
             aria-label="Previous page"
             title="Previous page"
             disabled={page === 1}
             onClick={() => setPage((p) => p - 1)}
           >
             ‹
-          </button>
+          </Button>
           <span>Page {page}</span>
-          <button
-            type="button"
+          <Button
+            variant="icon"
             aria-label="Next page"
             title="Next page"
             disabled={!data.more}
             onClick={() => setPage((p) => p + 1)}
           >
             ›
-          </button>
+          </Button>
         </nav>
       ) : null}
       {!readOnly && deleting ? (

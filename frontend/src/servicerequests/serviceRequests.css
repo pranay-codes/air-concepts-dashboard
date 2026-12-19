@@ -288,12 +288,6 @@
   }
 }
 
-/* DEF-010: a quiet but visible row action; the confirmation dialog carries the emphasis. */
-.request-delete {
-  min-height: 2.75rem;
-  color: var(--error);
-}
-
 .request-progress {
   margin-bottom: var(--space-4);
 }
@@ -335,7 +329,4 @@
   min-height: 2.75rem;
   padding: 0 var(--space-1);
   white-space: nowrap;
-}
-.request-record-actions > .text-button.destructive {
-  color: var(--error);
 }

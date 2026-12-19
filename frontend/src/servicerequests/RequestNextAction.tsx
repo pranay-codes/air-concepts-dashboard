@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { InvoiceNavigationContext } from "../invoices/navigation";
 import { formatFetchTime } from "../ui/format";
@@ -230,22 +231,22 @@ export function RequestNextAction({
   const several = choices.length > 1;
   return (
     <>
-      <button
-        type="button"
-        className="primary next-action"
+      <Button
+        variant="primary"
+        className="next-action"
         aria-expanded={several ? choosing : undefined}
         aria-controls={several ? listId : undefined}
         onClick={several ? () => setChoosing((value) => !value) : first.run}
       >
         <NextActionLabel>{label}</NextActionLabel>
-      </button>
+      </Button>
       {several && choosing ? (
         <ul id={listId} className="next-action-choices" aria-label={`Choose for: ${label}`}>
           {choices.map((choice) => (
             <li key={choice.key}>
-              <button type="button" className="text-button" onClick={choice.run}>
+              <Button variant="text" onClick={choice.run}>
                 {choice.label}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

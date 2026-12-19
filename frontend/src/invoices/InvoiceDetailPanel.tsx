@@ -1,3 +1,4 @@
+import { Button, recordPath, Link } from "../ui/Action";
 import { useCallback, useEffect, useRef } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, InvoiceType, Profile, StaffOption } from "../api/contracts";
@@ -83,9 +84,9 @@ export function InvoiceDetailPanel({
         <h2 id="invoice-detail-title" tabIndex={-1} ref={title}>
           {type === "ACCREC" ? "Invoice" : "Bill"} {data?.invoice.number || "details"}
         </h2>
-        <button type="button" onClick={onBack}>
+        <Button onClick={onBack}>
           {backLabel ?? (type === "ACCREC" ? "Back to invoices" : "Back to bills")}
-        </button>
+        </Button>
       </div>
       <p>
         <strong>Entity:</strong> {entity.displayName}
@@ -128,14 +129,13 @@ export function InvoiceDetailPanel({
                       <li>
                         Service request:{" "}
                         {onOpenRequest ? (
-                          <button
-                            type="button"
-                            className="text-button"
+                          <Link
+                            href={recordPath("requests", entity.id, link.serviceRequestId!)}
                             aria-label={`Open service request ${link.serviceRequestReference ?? ""}`.trim()}
-                            onClick={() => onOpenRequest(link.serviceRequestId!)}
+                            onNavigate={() => onOpenRequest(link.serviceRequestId!)}
                           >
                             {link.serviceRequestReference || "Open service request"}
-                          </button>
+                          </Link>
                         ) : (
                           (link.serviceRequestReference ?? "Linked")
                         )}
@@ -145,14 +145,13 @@ export function InvoiceDetailPanel({
                       <li>
                         Quote:{" "}
                         {onOpenQuote && link.quoteItemId ? (
-                          <button
-                            type="button"
-                            className="text-button"
+                          <Link
+                            href={recordPath("jobs", entity.id, link.quoteItemId!)}
                             aria-label={`Open quote ${link.quoteNumber}`}
-                            onClick={() => onOpenQuote(link.quoteItemId!)}
+                            onNavigate={() => onOpenQuote(link.quoteItemId!)}
                           >
                             {link.quoteNumber}
-                          </button>
+                          </Link>
                         ) : (
                           link.quoteNumber
                         )}
@@ -162,14 +161,13 @@ export function InvoiceDetailPanel({
                       <li>
                         vWork job:{" "}
                         {onOpenVworkJob ? (
-                          <button
-                            type="button"
-                            className="text-button"
+                          <Link
+                            href={recordPath("vworkjobs", entity.id, link.vworkJobId)}
                             aria-label={`Open job ${link.reference || link.vworkJobId}`}
-                            onClick={() => onOpenVworkJob(link.vworkJobId)}
+                            onNavigate={() => onOpenVworkJob(link.vworkJobId)}
                           >
                             {link.reference || `vWork job ${link.vworkJobId}`}
-                          </button>
+                          </Link>
                         ) : (
                           (link.reference ?? link.vworkJobId)
                         )}
@@ -177,13 +175,13 @@ export function InvoiceDetailPanel({
                     ) : null}
                     {data.xeroUrl ? (
                       <li>
-                        <a href={data.xeroUrl} target="_blank" rel="noreferrer">
+                        <Link href={data.xeroUrl} target="_blank" rel="noreferrer">
                           Edit in Xero
                           <span className="visually-hidden">
                             {" "}
                             (invoice {data.invoice.number ?? ""}, new tab)
                           </span>
-                        </a>
+                        </Link>
                       </li>
                     ) : null}
                     {!link && !data.xeroUrl ? <li>Not linked to a job or quote</li> : null}

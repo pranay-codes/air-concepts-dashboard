@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useEffect, useState } from "react";
 import { formatFetchTime } from "../ui/format";
 import type { WorkflowSync } from "./useWorkflowSync";
@@ -18,12 +19,7 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
   }, []);
   if (!sync.visible) return null;
   const syncButton = (
-    <button
-      type="button"
-      className="sync-action"
-      disabled={sync.busy}
-      onClick={() => void sync.start()}
-    >
+    <Button className="sync-action" busy={sync.busy} onClick={() => void sync.start()}>
       {sync.busy ? (
         <>
           <span className="sync-spinner" aria-hidden="true" /> Syncing…
@@ -45,7 +41,7 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
           Sync Workflows
         </>
       )}
-    </button>
+    </Button>
   );
   const syncTime = (
     <p className="supporting sync-time">
@@ -130,9 +126,9 @@ export function SyncWorkflowsFeedback({ sync, held }: { sync: WorkflowSync; held
               ))}
             </ul>
           ) : null}
-          <button type="button" onClick={sync.dismiss}>
+          <Button variant="tertiary" onClick={sync.dismiss}>
             Dismiss
-          </button>
+          </Button>
         </section>
       ) : null}
     </div>

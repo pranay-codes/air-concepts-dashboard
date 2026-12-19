@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { Failure } from "../ui/Feedback";
 import { formatMoney } from "../ui/format";
 import { monthName } from "./ForecastTable";
@@ -40,12 +41,12 @@ export function GenerationReview(props: {
       {count === 0 ? <p>There are no new items. Nothing will change.</p> : null}
       {props.error ? <Failure error={props.error} /> : null}
       <div className="forecast-actions">
-        <button type="button" disabled={props.busy || count === 0} onClick={props.onConfirm}>
+        <Button disabled={props.busy || count === 0} onClick={props.onConfirm}>
           {props.busy ? "Saving…" : regenerate ? "Add items" : "Generate forecast"}
-        </button>
-        <button type="button" disabled={props.busy} onClick={props.onCancel}>
+        </Button>
+        <Button variant="tertiary" busy={props.busy} onClick={props.onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </section>
   );

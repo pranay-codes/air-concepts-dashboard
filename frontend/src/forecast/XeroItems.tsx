@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
@@ -77,19 +78,15 @@ export function XeroItems(props: ForecastContext & { revision: number }) {
           ) : null}
           {doc.outstanding ? (
             <div className="forecast-row-actions">
-              <button type="button" onClick={() => setEditing({ id: doc.id, mode: "date" })}>
-                Change date
-              </button>
-              <button type="button" onClick={() => setEditing({ id: doc.id, mode: "split" })}>
-                Split
-              </button>
-              <button type="button" onClick={() => setEditing({ id: doc.id, mode: "exclude" })}>
+              <Button onClick={() => setEditing({ id: doc.id, mode: "date" })}>Change date</Button>
+              <Button onClick={() => setEditing({ id: doc.id, mode: "split" })}>Split</Button>
+              <Button onClick={() => setEditing({ id: doc.id, mode: "exclude" })}>
                 {doc.adjustment.excluded ? "Include" : "Exclude"}
-              </button>
+              </Button>
               {doc.adjustment.dateConflictSince ? (
-                <button type="button" onClick={() => setEditing({ id: doc.id, mode: "conflict" })}>
+                <Button onClick={() => setEditing({ id: doc.id, mode: "conflict" })}>
                   Review conflict
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -100,16 +97,15 @@ export function XeroItems(props: ForecastContext & { revision: number }) {
           <p>
             Page {page} · {resource.data.itemCount} matching records
           </p>
-          <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+          <Button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
             Previous documents
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             disabled={page * resource.data.pageSize >= resource.data.itemCount}
             onClick={() => setPage((p) => p + 1)}
           >
             Next documents
-          </button>
+          </Button>
         </div>
       ) : null}
       {editing ? (

@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { ApiError, apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -72,14 +73,13 @@ export function DraftQuoteActions({
       ) : null}
       {state.canCreate ? (
         <div className="request-quote-create">
-          <button
-            type="button"
+          <Button
             disabled={!!state.blockedReason}
             aria-describedby={state.blockedReason ? reason : undefined}
             onClick={() => setOpen(true)}
           >
             Create draft quote
-          </button>
+          </Button>
           {state.blockedReason ? (
             <p id={reason} className="supporting">
               {state.blockedReason}
@@ -333,12 +333,12 @@ export function DraftQuoteDialog({
           </label>
         ) : null}
         <div className="action-row quote-footer">
-          <button type="submit" className="primary" disabled={busy}>
+          <Button variant="primary" type="submit" busy={busy}>
             {busy ? "Creating…" : "Create draft quote"}
-          </button>
-          <button type="button" disabled={busy} onClick={close}>
+          </Button>
+          <Button variant="tertiary" busy={busy} onClick={close}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

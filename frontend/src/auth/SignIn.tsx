@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { AuthError, type AuthService } from "./authService";
@@ -147,21 +148,17 @@ export function SignIn({ auth, onSignedIn }: SignInProps) {
                 This code has expired. Request a new code.
               </p>
             ) : null}
-            <button className="primary" type="submit" disabled={pending || expired}>
+            <Button variant="primary" type="submit" disabled={pending || expired}>
               {pending ? "Checking…" : "Verify and sign in"}
-            </button>
+            </Button>
           </form>
           <div className="action-row">
-            <button
-              type="button"
-              disabled={pending || remaining > 0}
-              onClick={() => void sendCode()}
-            >
+            <Button disabled={pending || remaining > 0} onClick={() => void sendCode()}>
               Resend code{remaining > 0 ? ` (${remaining}s)` : ""}
-            </button>
-            <button
-              type="button"
-              disabled={pending}
+            </Button>
+            <Button
+              variant="tertiary"
+              busy={pending}
               onClick={() => {
                 setRequestedEmail(null);
                 setCode("");
@@ -172,7 +169,7 @@ export function SignIn({ auth, onSignedIn }: SignInProps) {
               }}
             >
               Use a different email
-            </button>
+            </Button>
           </div>
         </>
       ) : (
@@ -202,9 +199,9 @@ export function SignIn({ auth, onSignedIn }: SignInProps) {
             aria-invalid={invalid === "email"}
             aria-describedby={error ? "sign-in-error" : undefined}
           />
-          <button className="primary" type="submit" disabled={pending || remaining > 0}>
+          <Button variant="primary" type="submit" disabled={pending || remaining > 0}>
             {pending ? "Sending code…" : "Send code"}
-          </button>
+          </Button>
           {remaining > 0 ? (
             <p role="status">Wait {remaining} seconds before requesting another code.</p>
           ) : null}

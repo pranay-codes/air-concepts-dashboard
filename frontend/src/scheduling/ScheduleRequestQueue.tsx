@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { isAccessFailure } from "../api/client";
@@ -117,8 +118,7 @@ export function ScheduleRequestQueue({
       <ul>
         {resource.data?.items.map((row) => (
           <li key={row.id}>
-            <button
-              type="button"
+            <Button
               disabled={choosing}
               draggable={!choosing}
               onDragStart={(event) =>
@@ -135,7 +135,7 @@ export function ScheduleRequestQueue({
               </span>
               <span>{row.siteAddress}</span>
               <small>Drag to schedule · or select to schedule an assessment</small>
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -144,17 +144,13 @@ export function ScheduleRequestQueue({
       ) : null}
       {page > 1 || resource.data?.more ? (
         <div className="schedule-actions">
-          <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+          <Button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
             Previous results
-          </button>
+          </Button>
           <span>Page {page}</span>
-          <button
-            type="button"
-            disabled={!resource.data?.more}
-            onClick={() => setPage((p) => p + 1)}
-          >
+          <Button disabled={!resource.data?.more} onClick={() => setPage((p) => p + 1)}>
             Next results
-          </button>
+          </Button>
         </div>
       ) : null}
     </section>

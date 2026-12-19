@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { levelMeta, levelOrder, type PermissionLevel } from "./permissionContracts";
 
@@ -87,9 +88,8 @@ export function PermissionBadge({ level, saved, name, disabled, onChange }: Prop
   }
   return (
     <span className="perm-cell" ref={root} onKeyDown={open ? key : undefined}>
-      <button
+      <Button
         ref={trigger}
-        type="button"
         className={`perm-badge perm-${levelMeta[level].tone}${modified ? " perm-modified" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -102,13 +102,12 @@ export function PermissionBadge({ level, saved, name, disabled, onChange }: Prop
         {levelMeta[level].label}
         {modified && <span className="perm-dot" aria-hidden="true" title="Modified" />}
         <PermissionIcon name="CHEVRON" />
-      </button>
+      </Button>
       {open && (
         <div className="perm-menu" role="menu" id={menuId} aria-label={name}>
           {levelOrder.map((option) => (
-            <button
+            <Button
               key={option}
-              type="button"
               role="menuitemradio"
               aria-checked={option === level}
               className={`perm-${levelMeta[option].tone}`}
@@ -120,7 +119,7 @@ export function PermissionBadge({ level, saved, name, disabled, onChange }: Prop
               <PermissionIcon name={option} />
               {levelMeta[option].label}
               {option === level && <span aria-hidden="true"> ✓</span>}
-            </button>
+            </Button>
           ))}
         </div>
       )}

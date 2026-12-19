@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -68,9 +69,7 @@ function TemplatePicker(props: Props) {
       {resource.data && resource.data.templates.length === 0 ? (
         <>
           <p>No vWork templates are available. Check the vWork connection and templates.</p>
-          <button type="button" onClick={resource.refresh}>
-            Retry templates
-          </button>
+          <Button onClick={resource.refresh}>Retry templates</Button>
         </>
       ) : null}
       {resource.data && resource.data.templates.length > 0 ? (
@@ -86,19 +85,14 @@ function TemplatePicker(props: Props) {
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            className="primary"
-            disabled={!selected}
-            onClick={() => setConfirmed(true)}
-          >
+          <Button variant="primary" disabled={!selected} onClick={() => setConfirmed(true)}>
             Continue
-          </button>
+          </Button>
         </>
       ) : null}
-      <button type="button" onClick={onCancel}>
+      <Button variant="tertiary" onClick={onCancel}>
         Back to job
-      </button>
+      </Button>
     </section>
   );
 }
@@ -149,9 +143,9 @@ function JobForm({
       {resource.status === "error" ? (
         <>
           <Failure error={resource.error} onRetry={resource.refresh} label="Retry job draft" />
-          <button type="button" onClick={onCancel}>
+          <Button variant="tertiary" onClick={onCancel}>
             Back to job
-          </button>
+          </Button>
         </>
       ) : null}
       {resource.data ? (
@@ -353,9 +347,7 @@ function DraftEditor({
                 ))}
               </select>
             </label>
-            <button type="button" onClick={refreshTemplates}>
-              Refresh templates
-            </button>
+            <Button onClick={refreshTemplates}>Refresh templates</Button>
           </div>
           {textField("Job description", "description")}
           <label>
@@ -464,16 +456,17 @@ function DraftEditor({
           </p>
         </fieldset>
         <div className="action-row">
-          <button type="button" onClick={onCancel}>
+          <Button variant="tertiary" onClick={onCancel}>
             Back to job
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
             type="submit"
-            className="primary"
+
             disabled={!valid || action.busy || unknown || lookupFailed}
           >
             {action.busy ? "Creating job…" : retryOperationId ? "Retry job" : "Create job"}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

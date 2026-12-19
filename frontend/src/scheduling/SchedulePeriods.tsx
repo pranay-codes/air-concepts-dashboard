@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState } from "react";
 import { dateLabel, wallTimeCandidates } from "./calendarModel";
 import {
@@ -131,31 +132,29 @@ function PeriodFields({
         </span>
         <div role="group" aria-label="Set duration">
           {QUICK_MINUTES.map((minutes) => (
-            <button
+            <Button
               key={minutes}
-              type="button"
               aria-pressed={length === minutes * 60000}
               onClick={() => onChange(setDuration(period, minutes))}
             >
               {durationLabel(minutes * 60000)}
-            </button>
+            </Button>
           ))}
         </div>
         {!multiDay ? (
-          <button type="button" className="text-button" onClick={() => setExpanded(true)}>
+          <Button variant="text" onClick={() => setExpanded(true)}>
             Ends on another day
-          </button>
+          </Button>
         ) : null}
         {count > 1 && !saved ? (
-          <button
-            type="button"
-            className="text-button"
+          <Button
+            variant="text"
             aria-label={`Remove work period ${index + 1}`}
             title={period.startDate ? dateLabel(period.startDate) : undefined}
             onClick={onRemove}
           >
             Remove
-          </button>
+          </Button>
         ) : null}
       </div>
       {error ? (
@@ -202,9 +201,9 @@ export function SchedulePeriods({
         />
       ))}
       {canAdd ? (
-        <button type="button" className="schedule-add-period" onClick={onAdd}>
+        <Button className="schedule-add-period" onClick={onAdd}>
           Add work period
-        </button>
+        </Button>
       ) : null}
     </div>
   );

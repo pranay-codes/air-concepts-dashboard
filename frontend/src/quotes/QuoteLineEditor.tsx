@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useId, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 import { formatMoney } from "../ui/format";
 import {
@@ -144,29 +145,26 @@ export function QuoteLineEditor({
               </p>
             </div>
             <div className="quote-line-actions">
-              <button
-                type="button"
-                className="text-button"
+              <Button
+                variant="text"
                 disabled={disabled || index === 0}
                 onClick={() => move(index, -1)}
 
                 aria-label={`Move up line ${index + 1}`}
               >
                 Move up
-              </button>
-              <button
-                type="button"
-                className="text-button"
+              </Button>
+              <Button
+                variant="text"
                 disabled={disabled || index === lines.length - 1}
                 onClick={() => move(index, 1)}
 
                 aria-label={`Move down line ${index + 1}`}
               >
                 Move down
-              </button>
-              <button
-                type="button"
-                className="text-button"
+              </Button>
+              <Button
+                variant="text"
                 disabled={disabled || full}
                 onClick={() => {
                   const next = [...lines];
@@ -183,30 +181,25 @@ export function QuoteLineEditor({
                 aria-label={`Duplicate line ${index + 1}`}
               >
                 Duplicate
-              </button>
+              </Button>
               {lines.length > minimum ? (
-                <button
-                  type="button"
-                  className="text-button"
+                <Button
+                  variant="text"
                   disabled={disabled}
                   onClick={() => onChange(lines.filter((other) => other.key !== line.key))}
 
                   aria-label={`Remove line ${index + 1}`}
                 >
                   Remove
-                </button>
+                </Button>
               ) : null}
             </div>
           </fieldset>
         );
       })}
-      <button
-        type="button"
-        disabled={disabled || full}
-        onClick={() => onChange([...lines, newLine(lines)])}
-      >
+      <Button disabled={disabled || full} onClick={() => onChange([...lines, newLine(lines)])}>
         Add line
-      </button>
+      </Button>
       {lines.length ? (
         <div className="quote-totals">
           <p>

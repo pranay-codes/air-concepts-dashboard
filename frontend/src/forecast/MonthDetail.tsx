@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
@@ -113,9 +114,9 @@ export function MonthDetail(
     : [];
   return (
     <section className="forecast-month-page" aria-labelledby="forecast-month-heading">
-      <button type="button" onClick={props.onBack}>
+      <Button variant="tertiary" onClick={props.onBack}>
         Back to forecast
-      </button>
+      </Button>
       <h2 id="forecast-month-heading" ref={heading} tabIndex={-1}>
         {name} cash forecast
       </h2>

@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity } from "../api/contracts";
@@ -216,9 +217,9 @@ function SettingsForm({
         </p>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
-      <button type="submit" className="primary" disabled={busy}>
+      <Button variant="primary" type="submit" busy={busy}>
         Save {entity.displayName}
-      </button>
+      </Button>
     </form>
   );
 }

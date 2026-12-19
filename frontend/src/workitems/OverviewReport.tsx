@@ -1,3 +1,4 @@
+import { Link, Button, recordPath } from "../ui/Action";
 import { Notice } from "../ui/Feedback";
 import { formatDate } from "../ui/format";
 import type { WorkItem } from "./contracts";
@@ -105,11 +106,11 @@ function Headlines({ data }: { data: Overview }) {
           <ul className="overview-tiles">
             {group.tiles.map((tile) => (
               <li key={tile.label}>
-                <a href={`#${tile.target}`}>
+                <Link href={`#${tile.target}`}>
                   <span className="overview-tile-label">{tile.label}</span>
                   <strong>{tile.value}</strong>
                   <span className="supporting">{tile.detail}</span>
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
@@ -141,7 +142,7 @@ function Decisions({ data }: { data: Overview }) {
                 <h3>{row.title}</h3>
                 <p className="overview-decision-detail">{row.detail}</p>
                 <p className="supporting">{row.nextStep}</p>
-                <a href={`#${row.target}`}>{row.linkLabel}</a>
+                <Link href={`#${row.target}`}>{row.linkLabel}</Link>
               </li>
             ))}
           </ul>
@@ -163,14 +164,13 @@ function jobColumns(section: string, onOpen: Open): Column<OverviewItem>[] {
       header: "Job",
       cell: ({ summary }) => (
         <>
-          <button
-            type="button"
-            className="text-button"
+          <Button
+            variant="text"
             aria-label={`Open ${summary.quoteNumber}`}
             onClick={() => onOpen(summary, section)}
           >
             {summary.quoteNumber}
-          </button>
+          </Button>
           <span className="supporting">
             {summary.jobId || "Job ID not recorded"} · {summary.entityName}
           </span>
@@ -242,14 +242,13 @@ function Waiting({
               header: "Job",
               cell: (job) => (
                 <>
-                  <button
-                    type="button"
-                    className="text-button"
+                  <Link
+                    href={recordPath("vworkjobs", job.entityId, job.vworkJobId)}
                     aria-label={`Open vWork job ${job.reference || job.vworkJobId}`}
-                    onClick={() => onOpen(job)}
+                    onNavigate={() => onOpen(job)}
                   >
                     {job.reference || `vWork job ${job.vworkJobId}`}
-                  </button>
+                  </Link>
                   <span className="supporting">{job.entityName}</span>
                 </>
               ),
@@ -536,9 +535,9 @@ export function OverviewReport({
       <nav className="overview-jumps" aria-label="On this page">
         <span className="supporting">On this page</span>
         {jumps.map(([target, label]) => (
-          <a key={target} href={`#${target}`}>
+          <Link key={target} href={`#${target}`}>
             {label}
-          </a>
+          </Link>
         ))}
       </nav>
       <Headlines data={data} />

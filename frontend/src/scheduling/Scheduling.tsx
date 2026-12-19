@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import {
   useCallback,
   useEffect,
@@ -591,14 +592,14 @@ export default function Scheduling({
   };
   const visibleCount = shownEntries.filter(ctx.isVisible).length;
   const createButton = (
-    <button
+    <Button
       ref={newButton}
-      type="button"
-      className={`primary${mobile ? " cal-fab" : ""}`}
+      variant="primary"
+      className={mobile ? "cal-fab" : undefined}
       onClick={() => create(day)}
     >
       <span aria-hidden="true">+</span> New schedule
-    </button>
+    </Button>
   );
   const queueContents = (
     <div id="schedule-jobs" className="schedule-queue-content">
@@ -736,8 +737,8 @@ export default function Scheduling({
             />
             Show cancelled history
           </label>
-          <button
-            type="button"
+          <Button
+            variant="tertiary"
             onClick={() => {
               updatePreferences({ entityId: "", employeeMode: "all", selectedEmployeeIds: [] });
               setType("");
@@ -745,7 +746,7 @@ export default function Scheduling({
             }}
           >
             Clear filters
-          </button>
+          </Button>
         </div>
       ) : null}
       {notice ? (
@@ -843,9 +844,7 @@ export default function Scheduling({
           className="schedule-work-sheet"
           onClose={() => setJobsOpen(false)}
         >
-          <button type="button" onClick={() => setJobsOpen(false)}>
-            Close
-          </button>
+          <Button onClick={() => setJobsOpen(false)}>Close</Button>
           {queueContents}
         </Modal>
       ) : null}

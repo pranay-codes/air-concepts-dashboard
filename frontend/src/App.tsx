@@ -1,3 +1,4 @@
+import { Button } from "./ui/Action";
 import { useEffect, useRef, useState } from "react";
 
 import { ProtectedWorkspace } from "./workspace/ProtectedWorkspace";
@@ -141,9 +142,7 @@ function Session({ auth, apiBaseUrl }: { auth: AuthService; apiBaseUrl: string }
     return (
       <AppFrame>
         <p role="alert">Could not read your session. Try again.</p>
-        <button type="button" onClick={readSession}>
-          Try session again
-        </button>
+        <Button onClick={readSession}>Try session again</Button>
       </AppFrame>
     );
   }
@@ -159,9 +158,7 @@ function Session({ auth, apiBaseUrl }: { auth: AuthService; apiBaseUrl: string }
         {session.error === "signout" ? (
           <div>
             <p role="alert">Sign-out could not be confirmed. Protected content has been cleared.</p>
-            <button type="button" onClick={() => void signOut()}>
-              Try sign-out again
-            </button>
+            <Button onClick={() => void signOut()}>Try sign-out again</Button>
           </div>
         ) : null}
         <SignIn auth={auth} onSignedIn={readSession} />

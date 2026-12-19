@@ -47,6 +47,29 @@ Use plain NZ English and familiar labels such as “Owed to us”, “Bills due�
 
 Use shared `Intl.NumberFormat` and `Intl.DateTimeFormat` helpers with `en-NZ` defaults and explicit currency/time-zone context. Show percentages with consistent precision and their period or basis. Preserve date-only invoice/due dates without time-zone shifts; label synchronisation timestamps with the applicable time zone (Pacific/Auckland for this client). Use the server's authoritative monetary values and rounding. Never add different currencies into one total without an approved conversion rule and visible currency/rate context.
 
+### UI-001 Interaction standard
+
+Use `Button` and `Link` from `frontend/src/ui/Action.tsx`. The frontend lint rule checks for direct use of native buttons and anchors outside the shared implementation and tests.
+
+**Start with the outcome.** Use a link when the user can visit a URL, including another screen, a related record, an in-page section or Xero. Provide a real href. Use `recordPath` with the record’s authorised entity and ID for related records. Pass the existing workspace handler to `onNavigate` for ordinary clicks so that history, unsaved edits and focus are handled consistently. Preserve browser behaviour for modified clicks. Underline content links. Mark the current navigation destination with `aria-current="page"`. Show plain text when a destination is unavailable. Keep provider URLs and the existing permission checks together.
+
+Use a button to change state, select a row for inspection, sort, filter, open a dialog, submit, download a generated file or return through local history. Keep native form controls, details/summary and specialised composite widgets where their semantics fit.
+
+| Button variant | Use | Example |
+| --- | --- | --- |
+| `primary` | One filled teal action at most in each independent group. Prioritise the next step or the form submission. | Create job |
+| `secondary` (default) | Outlined routine command or alternative path | Link existing invoice |
+| `tertiary` | Quiet exit, reset or reversal | Cancel, Clear filters |
+| `destructive` | Red outlined command for loss of data or access. Name the object and explain the consequence before confirmation. | Delete request |
+| `text` | Low-emphasis inline command. Add the destructive prop for a quiet removal trigger. | Edit, Remove |
+| `icon` | Familiar compact controls. Supply an accessible name, a focus-accessible description where needed and a visible label for unfamiliar actions. | Previous month |
+
+Keep the global New Request entry in the header. Put filters beside their reset, row actions beside the affected record and submit and cancel together at the end of a form. Keep deletion away from routine progression. Preserve logical keyboard order when groups wrap. Use sentence case and specific verbs. Use View for inspection, Edit to enter an editor, Save for persistence, Cancel for abandoning an edit and Close to dismiss a completed interaction. Keep established product and workflow names.
+
+Use the shared accent, error, surface, boundary and selected tokens, inherited system type, semibold labels, control radius and 8 px gaps. Default controls are at least 44 px high. Use compact controls in dense tables, with a 28 px row target and larger touch targets. Keep targets at least 24 by 24 CSS pixels or meet the WCAG spacing exception. Preserve the specialised geometry of calendar slots, editable financial cells and swatches. Feature CSS may position controls or show data and selection states. Maintain shared variants in ui/styles.css.
+
+Button defaults to type="button". Set type="submit" explicitly. Use disabled for unavailable commands and explain prerequisites nearby. Use busy with a progress label for a pending operation. If focus must stay on an aria-disabled control, guard the handler against repeated activation. Keep the shared focus ring visible, supply hover and pressed feedback, and announce results or errors. Verify keyboard operation, zoom, touch targets, wrapping at 320 px and desktop layout. Check negative permission cases and entity changes as well as successful actions.
+
 ## 2. Layout and navigation
 
 ### Application shell

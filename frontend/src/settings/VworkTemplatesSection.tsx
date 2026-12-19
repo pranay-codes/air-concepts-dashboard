@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, EntityVworkTemplate, Profile } from "../api/contracts";
@@ -158,9 +159,9 @@ function TemplatesForm({
       ) : null}
       {action.error ? <Failure error={action.error} /> : null}
       {saved ? <Notice tone="success">vWork templates saved.</Notice> : null}
-      <button type="submit" className="primary" disabled={action.busy}>
+      <Button variant="primary" type="submit" busy={action.busy}>
         {action.busy ? "Saving…" : "Save vWork templates"}
-      </button>
+      </Button>
     </form>
   );
 }

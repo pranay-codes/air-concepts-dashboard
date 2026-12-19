@@ -151,13 +151,6 @@
   display: flex;
   gap: 4px;
 }
-.cal-link {
-  border: 0 !important;
-  background: none !important;
-  color: var(--accent) !important;
-  text-decoration: underline;
-  padding-inline: 4px !important;
-}
 .cal-filterbar .cal-employees {
   display: contents;
 }

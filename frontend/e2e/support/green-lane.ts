@@ -402,7 +402,7 @@ export async function signIn(page: Page, destination: "invoices" | "mywork" = "i
   await page.getByRole("button", { name: "Verify and sign in" }).click();
   await expect(page.getByRole("heading", { name: "My Work", exact: true })).toBeVisible();
   if (destination === "invoices") {
-    await page.getByRole("button", { name: "Invoices", exact: true }).click();
+    await page.getByRole("link", { name: "Invoices", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Invoices", exact: true })).toBeVisible();
   }
 }

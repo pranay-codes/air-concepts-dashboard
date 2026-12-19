@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { isAccessFailure } from "../api/client";
@@ -43,24 +44,24 @@ export function ManualGridActions({
   }
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="text"
         className="forecast-grid-manual-action"
-        disabled={action.busy}
+        busy={action.busy}
         onClick={() => void open("edit")}
         aria-label={`Edit ${label}`}
       >
         Edit
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="text"
         className="forecast-grid-manual-action"
-        disabled={action.busy}
+        busy={action.busy}
         onClick={() => void open("remove")}
         aria-label={`Remove ${label}`}
       >
         Remove
-      </button>
+      </Button>
       {missing ? (
         <span role="status">This line is no longer active. Refresh the forecast.</span>
       ) : null}
@@ -214,12 +215,12 @@ function ManualGridDialog({
         {validation ? <p role="alert">{validation}</p> : null}
         {action.error ? <Failure error={action.error} /> : null}
         <div className="forecast-actions">
-          <button type="submit" disabled={action.busy}>
+          <Button variant="primary" type="submit" busy={action.busy}>
             {action.busy ? "Saving…" : mode === "edit" ? "Save changes" : "Remove line"}
-          </button>
-          <button type="button" disabled={action.busy} onClick={close}>
+          </Button>
+          <Button variant="tertiary" busy={action.busy} onClick={close}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

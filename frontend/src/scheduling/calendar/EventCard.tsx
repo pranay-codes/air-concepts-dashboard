@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import { memo, type CSSProperties, type DragEvent } from "react";
 import { dateLabel, localInput, timeLabel } from "../calendarModel";
 import { HOUR_PX } from "../calendarLayout";
@@ -152,8 +153,7 @@ export const EventCard = memo(function EventCard({
     <div
       className={`schedule-activity cal-event-wrap variant-${variant}${size}${notes.length ? " has-notes" : ""}${ctx.selectedId === entry.id ? " is-selected" : ""}`}
     >
-      <button
-        type="button"
+      <Button
         className={`schedule-event cal-event ${entry.kind === "QUOTING" ? "quoting" : "operational"}${conflict ? " has-conflict" : ""}${entry.status === "CANCELLED" ? " is-cancelled" : ""}`}
         style={style}
         draggable={draggable}
@@ -205,9 +205,9 @@ export const EventCard = memo(function EventCard({
             {notes.join(" · ")}
           </span>
         ) : null}
-      </button>
+      </Button>
       {resizable && draggable ? (
-        <button
+        <Button
           type="button"
           tabIndex={-1}
           className="schedule-resize cal-resize"

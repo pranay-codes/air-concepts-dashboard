@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, type ReactNode } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, GreenLineSyncStatus, Profile } from "../api/contracts";
@@ -77,9 +78,7 @@ export function SyncFreshness({
       {status.error ? (
         <div className="notice warning page-alert">
           <p>Sync status is unavailable. Try again.</p>
-          <button type="button" onClick={status.refresh}>
-            Retry sync status
-          </button>
+          <Button onClick={status.refresh}>Retry sync status</Button>
         </div>
       ) : null}
       {systems

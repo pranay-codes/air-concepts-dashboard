@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import {
   useCallback,
   useEffect,
@@ -445,15 +446,15 @@ export function ServiceRequestForm({
       returnFocusTo={returnFocusTo}
     >
       <section className="schedule-editor" aria-label="Request fields">
-        <button
-          type="button"
+        <Button
+          variant="icon"
           className="schedule-close"
           aria-label="Close request form"
           onClick={close}
-          disabled={busy}
+          busy={busy}
         >
           ×
-        </button>
+        </Button>
         <form ref={form} noValidate onSubmit={(event) => void save(event)}>
           <div className="schedule-body">
             <p className="supporting">Fields are required unless marked optional.</p>
@@ -668,14 +669,13 @@ export function ServiceRequestForm({
                       {duplicates.data.map((item) => (
                         <li key={item.id}>
                           {onOpenRequest ? (
-                            <button
-                              type="button"
-                              className="text-button"
+                            <Button
+                              variant="text"
                               aria-label={`Open ${item.reference}`}
                               onClick={() => openOther(item.id)}
                             >
                               {item.reference}
-                            </button>
+                            </Button>
                           ) : (
                             <span>{item.reference}</span>
                           )}{" "}
@@ -789,7 +789,7 @@ export function ServiceRequestForm({
           </div>
           <div className="schedule-footer">
             <div className="schedule-footer-actions">
-              <button type="submit" className="primary" disabled={busy || resolving}>
+              <Button variant="primary" type="submit" disabled={busy || resolving}>
                 {busy
                   ? "Saving…"
                   : createdRequest
@@ -797,10 +797,10 @@ export function ServiceRequestForm({
                     : existing
                       ? "Save changes"
                       : "Create request"}
-              </button>
-              <button type="button" onClick={close} disabled={busy}>
+              </Button>
+              <Button variant="tertiary" onClick={close} busy={busy}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         </form>

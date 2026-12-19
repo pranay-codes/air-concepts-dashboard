@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { ApiError, isAccessFailure } from "../api/client";
@@ -122,9 +123,9 @@ export function ScheduleRequestPicker({
           <span>
             Linked service request: <strong>{selected.reference}</strong>
           </span>
-          <button type="button" className="text-button" disabled={resolving} onClick={onUnlink}>
+          <Button variant="text" disabled={resolving} onClick={onUnlink}>
             Remove request link
-          </button>
+          </Button>
         </p>
       ) : null}
       {selected ? null : (

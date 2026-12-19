@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, GreenLineSettings, Profile, Staff } from "../api/contracts";
@@ -461,9 +462,9 @@ function WorkflowForm({
       ) : null}
       {action.error ? <Failure error={action.error} /> : null}
       {success ? <Notice tone="success">Workflow settings saved.</Notice> : null}
-      <button type="submit" className="primary" disabled={action.busy}>
+      <Button variant="primary" type="submit" busy={action.busy}>
         {action.busy ? "Saving…" : "Save workflow settings"}
-      </button>
+      </Button>
     </form>
   );
 }

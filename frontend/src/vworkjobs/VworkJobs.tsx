@@ -1,3 +1,4 @@
+import { Button, recordPath, Link } from "../ui/Action";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -196,8 +197,7 @@ export function VworkJobs({
 
   const name = (job: VworkJob) => job.reference || `vWork job ${job.id}`;
   const openJob = (job: VworkJob) => (
-    <button
-      type="button"
+    <Button
       className="row-title"
       onClick={(event) => {
         trigger.current = event.currentTarget;
@@ -206,7 +206,7 @@ export function VworkJobs({
       }}
     >
       {name(job)}
-    </button>
+    </Button>
   );
   const check = (job: VworkJob) =>
     canManage ? (
@@ -239,23 +239,22 @@ export function VworkJobs({
           : undefined
       }
     >
-      <button type="button" className="sort-button" onClick={() => sort(field)}>
+      <Button className="sort-button" onClick={() => sort(field)}>
         {text}
         {state.query.sort === field ? (state.query.direction === "DESC" ? " ↓" : " ↑") : ""}
-      </button>
+      </Button>
     </th>
   );
   const links = (job: VworkJob) => (
     <>
       {job.quote ? (
         onOpenQuote ? (
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => onOpenQuote(job.quote!.workItemId)}
+          <Link
+            href={recordPath("jobs", entity.id, job.quote!.workItemId)}
+            onNavigate={() => onOpenQuote(job.quote!.workItemId)}
           >
             {job.quote.quoteNumber}
-          </button>
+          </Link>
         ) : (
           job.quote.quoteNumber
         )
@@ -267,13 +266,12 @@ export function VworkJobs({
   const invoiceLink = (job: VworkJob) =>
     job.invoice ? (
       onOpenInvoice ? (
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => onOpenInvoice(job.invoice!.xeroInvoiceId)}
+        <Link
+          href={recordPath("invoices", entity.id, job.invoice!.xeroInvoiceId)}
+          onNavigate={() => onOpenInvoice(job.invoice!.xeroInvoiceId)}
         >
           {job.invoice.number || "Invoice"}
-        </button>
+        </Link>
       ) : (
         (job.invoice.number ?? "Invoice")
       )
@@ -405,17 +403,16 @@ export function VworkJobs({
       </header>
       <div role="tablist" aria-label="Job views" className="tabs">
         {(canReadInvoices ? tabs : ["ALL" as Tab]).map((tab) => (
-          <button
+          <Button
             key={tab}
             id={`${ids}-tab-${tab}`}
-            type="button"
             role="tab"
             aria-selected={state.query.tab === tab}
             aria-controls={`${ids}-panel`}
             onClick={() => change({ tab })}
           >
             {tabLabels[tab]}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="work-toolbar">
@@ -468,15 +465,15 @@ export function VworkJobs({
           </div>
         ) : null}
         {filtered || state.search ? (
-          <button
-            type="button"
+          <Button
+            variant="tertiary"
             onClick={() => {
               setSelected([]);
               setState({ scope, query: initial(state.query.tab), search: "" });
             }}
           >
             Clear filters
-          </button>
+          </Button>
         ) : null}
       </div>
       {canManage ? (
@@ -484,18 +481,17 @@ export function VworkJobs({
           <p aria-live="polite">
             {selectedIds.length} {selectedIds.length === 1 ? "job" : "jobs"} selected
           </p>
-          <button
-            type="button"
-            className="primary"
+          <Button
+            variant="primary"
             disabled={selectedJobs.length === 0}
             onClick={() => setConfirming(selectedJobs)}
           >
             Mark as Invoiced
-          </button>
+          </Button>
           {selectedIds.length ? (
-            <button type="button" onClick={() => setSelected([])}>
+            <Button variant="tertiary" onClick={() => setSelected([])}>
               Clear selection
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -519,27 +515,27 @@ export function VworkJobs({
             ) : null}
             {items.length ? (compact ? cards() : table()) : null}
             <nav className="work-pagination" aria-label="Jobs pagination">
-              <button
-                type="button"
+              <Button
+                variant="icon"
                 aria-label="Previous page"
                 title="Previous page"
                 disabled={page <= 1}
                 onClick={() => goTo(page - 1)}
               >
                 ‹
-              </button>
+              </Button>
               <span>
                 Page {page} of {Math.max(1, resource.data.pageCount)}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="icon"
                 aria-label="Next page"
                 title="Next page"
                 disabled={page >= resource.data.pageCount}
                 onClick={() => goTo(page + 1)}
               >
                 ›
-              </button>
+              </Button>
             </nav>
           </div>
         ) : null}

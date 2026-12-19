@@ -1,3 +1,4 @@
+import { Button, recordPath, Link } from "../ui/Action";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -73,9 +74,7 @@ export function JobDetail({
       {resource.status === "loading" ? <Loading label="Loading job…" /> : null}
       {resource.status === "error" ? (
         <>
-          <button type="button" onClick={onBack}>
-            {backLabel}
-          </button>
+          <Button onClick={onBack}>{backLabel}</Button>
           <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
         </>
       ) : null}
@@ -352,10 +351,10 @@ function DetailContent({
         : "";
   return (
     <>
-      <button type="button" className="back-button" onClick={back}>
+      <Button variant="tertiary" className="back-button" onClick={back}>
         <span aria-hidden="true">‹ </span>
         {backLabel}
-      </button>
+      </Button>
 
       <PageHeader
         title={current.summary.quoteNumber}
@@ -370,9 +369,8 @@ function DetailContent({
           hasPrimaryAction || (canManageArchive && (current.summary.archived || canArchive)) ? (
             <section className="header-actions" aria-label="Next action">
               {allowed.has("MARK_ACCEPTED") ? (
-                <button
-                  type="button"
-                  className="primary"
+                <Button
+                  variant="primary"
                   disabled={action.busy || dirty}
                   onClick={() => {
                     setReason("");
@@ -380,12 +378,11 @@ function DetailContent({
                   }}
                 >
                   Accept quote in Xero
-                </button>
+                </Button>
               ) : null}
               {allowed.has("CREATE_JOB") && !jobSubmitted ? (
-                <button
-                  type="button"
-                  className="primary"
+                <Button
+                  variant="primary"
                   onClick={() => {
                     if (dirty && !window.confirm("Discard unsaved changes before creating a job?"))
                       return;
@@ -396,16 +393,15 @@ function DetailContent({
                   }}
                 >
                   Create vWork job
-                </button>
+                </Button>
               ) : null}
               {canManageArchive && (current.summary.archived || canArchive) ? (
-                <button
-                  type="button"
+                <Button
                   disabled={action.busy || dirty}
                   onClick={() => void changeArchive(!current.summary.archived)}
                 >
                   {current.summary.archived ? "Restore quote" : "Archive quote"}
-                </button>
+                </Button>
               ) : null}
             </section>
           ) : null
@@ -500,13 +496,9 @@ function DetailContent({
               The vWork job creation outcome is unconfirmed. Check for the job before trying again.
             </p>
             {!readOnly && operation.allowLookup ? (
-              <button
-                type="button"
-                disabled={action.busy || dirty}
-                onClick={() => void lookup(operation.id)}
-              >
+              <Button disabled={action.busy || dirty} onClick={() => void lookup(operation.id)}>
                 {action.busy ? "Checking…" : "Look up vWork job"}
-              </button>
+              </Button>
             ) : null}
           </section>
         ))}
@@ -515,8 +507,7 @@ function DetailContent({
         .map((operation) => (
           <section key={operation.id} aria-label="Failed vWork job" className="notice warning">
             <p>The previous job creation failed. Review the details before trying again.</p>
-            <button
-              type="button"
+            <Button
               disabled={action.busy || dirty}
               onClick={() => {
                 setRetryOperationId(operation.id);
@@ -524,7 +515,7 @@ function DetailContent({
               }}
             >
               Retry vWork job
-            </button>
+            </Button>
           </section>
         ))}
 
@@ -595,12 +586,16 @@ function DetailContent({
                 ) : null}
                 <div className="form-footer">
                   <div className="form-actions">
-                    <button type="submit" className="primary" disabled={!dirty || action.busy}>
+                    <Button variant="primary" type="submit" disabled={!dirty || action.busy}>
                       {action.busy ? "Saving…" : "Save changes"}
-                    </button>
-                    <button type="button" disabled={!dirty || action.busy} onClick={discardNotes}>
+                    </Button>
+                    <Button
+                      variant="tertiary"
+                      disabled={!dirty || action.busy}
+                      onClick={discardNotes}
+                    >
                       Discard changes
-                    </button>
+                    </Button>
                   </div>
                   <p role="status" className="supporting form-status">
                     {noteStatus}
@@ -632,18 +627,25 @@ function DetailContent({
                 </p>
                 <div className="stack-actions">
                   {onOpenVworkJob ? (
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => onOpenVworkJob(current.summary.vworkJobId as string)}
+                    <Link
+                      href={recordPath(
+                        "vworkjobs",
+                        entity.id,
+                        current.summary.vworkJobId as string,
+                      )}
+                      onNavigate={() => onOpenVworkJob(current.summary.vworkJobId as string)}
                     >
                       View in vWork jobs
-                    </button>
+                    </Link>
                   ) : null}
                   {current.links?.vworkJobUrl ? (
-                    <a href={current.links.vworkJobUrl} target="_blank" rel="noopener noreferrer">
+                    <Link
+                      href={current.links.vworkJobUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       Open in vWork
-                    </a>
+                    </Link>
                   ) : null}
                 </div>
               </>
@@ -652,9 +654,9 @@ function DetailContent({
             )}
             {current.links?.xeroQuoteUrl ? (
               <p>
-                <a href={current.links.xeroQuoteUrl} target="_blank" rel="noopener noreferrer">
+                <Link href={current.links.xeroQuoteUrl} target="_blank" rel="noopener noreferrer">
                   Open quote in Xero
-                </a>
+                </Link>
               </p>
             ) : null}
           </section>
@@ -665,9 +667,8 @@ function DetailContent({
               <p className="supporting">Closing needs a reason.</p>
               <div className="stack-actions">
                 {allowed.has("CLOSE_LOST") ? (
-                  <button
-                    type="button"
-                    className="danger"
+                  <Button
+                    variant="destructive"
                     disabled={action.busy || dirty}
                     onClick={() => {
                       setReason("");
@@ -676,7 +677,7 @@ function DetailContent({
                     }}
                   >
                     Close as lost
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </section>
@@ -719,22 +720,21 @@ function DetailContent({
             retried automatically.
           </p>
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
+            <Button
+              variant="primary"
               disabled={action.busy || holdAccept}
               onClick={() => void acceptQuote()}
             >
               {action.busy ? "Accepting…" : "Accept in Xero"}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="tertiary"
               data-autofocus
-              disabled={action.busy}
+              busy={action.busy}
               onClick={() => setDialog(null)}
             >
               Cancel
-            </button>
+            </Button>
           </div>
         </Modal>
       ) : null}
@@ -764,12 +764,12 @@ function DetailContent({
             />
             {reasonError ? <p role="alert">Enter a reason of 1–500 characters.</p> : null}
             <div className="dialog-actions">
-              <button type="submit" className="primary" disabled={action.busy}>
+              <Button variant="destructive" type="submit" busy={action.busy}>
                 {action.busy ? "Closing…" : "Confirm closure"}
-              </button>
-              <button type="button" disabled={action.busy} onClick={() => setDialog(null)}>
+              </Button>
+              <Button variant="tertiary" busy={action.busy} onClick={() => setDialog(null)}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

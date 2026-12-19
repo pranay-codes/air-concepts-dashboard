@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useState } from "react";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -82,7 +83,7 @@ export function ScheduleSearch({
                 e.dataTransfer.setData("application/x-schedule-job", JSON.stringify(row))
               }
             >
-              <button type="button" onClick={() => onChoose(row)}>
+              <Button onClick={() => onChoose(row)}>
                 {queue ? (
                   <>
                     <strong>{row.customerName || "Customer not recorded"}</strong>
@@ -99,7 +100,7 @@ export function ScheduleSearch({
                     {row.schedulingStatus ? ` · ${row.schedulingStatus}` : ""}
                   </>
                 )}
-              </button>
+              </Button>
             </li>
           ))}
       </ul>
@@ -109,17 +110,13 @@ export function ScheduleSearch({
       ) : null}
       {page > 1 || resource.data?.more ? (
         <div className="schedule-actions">
-          <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+          <Button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
             Previous results
-          </button>
+          </Button>
           <span>Page {page}</span>
-          <button
-            type="button"
-            disabled={!resource.data?.more}
-            onClick={() => setPage((p) => p + 1)}
-          >
+          <Button disabled={!resource.data?.more} onClick={() => setPage((p) => p + 1)}>
             Next results
-          </button>
+          </Button>
         </div>
       ) : null}
     </section>

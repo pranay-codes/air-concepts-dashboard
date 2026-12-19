@@ -91,7 +91,7 @@ describe("App", () => {
     backend();
     render(<App auth={auth} />);
     // Session loading and the lazily loaded Settings screen can exceed the default wait on a cold run.
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }, { timeout: 5000 }));
+    fireEvent.click(await screen.findByRole("link", { name: "Settings" }, { timeout: 5000 }));
     fireEvent.click(await screen.findByRole("button", { name: "Add entity" }, { timeout: 5000 }));
     const draft = await screen.findByLabelText("Entity name", undefined, { timeout: 5000 });
     fireEvent.change(draft, { target: { value: "Unsaved entity" } });

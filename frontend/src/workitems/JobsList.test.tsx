@@ -232,7 +232,7 @@ describe("GL-01 and GL-03 Jobs list", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "Q-100" }))[0]!);
     for (const name of ["Prepare invoice", "Mark invoice as sent", "No invoice needed"])
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "View in vWork jobs" }));
+    fireEvent.click(await screen.findByRole("link", { name: "View in vWork jobs" }));
     expect(open).toHaveBeenCalledWith("8001");
   });
   it("GL-19 explains when multiple Xero invoices need review", async () => {
@@ -476,7 +476,7 @@ describe("GL-01 and GL-03 Jobs list", () => {
         onEntitiesChanged={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Quotes" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Quotes" }));
     expect(await screen.findByRole("heading", { name: "Quotes" })).toBeInTheDocument();
     expect(await screen.findAllByText("Q-100")).not.toHaveLength(0);
   });

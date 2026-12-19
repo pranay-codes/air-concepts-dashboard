@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
@@ -85,16 +86,15 @@ export function History(props: ForecastContext & { revision: number }) {
           <p>
             Page {page} · {audit.data.itemCount} records
           </p>
-          <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+          <Button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
             Previous audit page
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             disabled={page * audit.data.pageSize >= audit.data.itemCount}
             onClick={() => setPage((p) => p + 1)}
           >
             Next audit page
-          </button>
+          </Button>
         </div>
       ) : null}
     </section>

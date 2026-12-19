@@ -155,7 +155,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 test("FR-UC04-07 STANDARD_USER has no Forecast destination", async ({ page }) => {
   await greenLane(page, "STANDARD_USER");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Forecast", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Forecast", exact: true })).toHaveCount(0);
 });
 test("FR-UC04-06_07 failed forecast load retains context and Retry recovers", async ({ page }) => {
   await greenLane(page, "FINANCIAL_ADMIN");

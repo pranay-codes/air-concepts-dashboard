@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState } from "react";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -44,9 +45,8 @@ function DirectorSettings(props: SettingsProps) {
             ...(props.api.serviceRequests ? (["requests"] as const) : []),
           ] as const
         ).map((value) => (
-          <button
+          <Button
             key={value}
-            type="button"
             aria-pressed={tab === value}
             onClick={() => {
               if (
@@ -67,7 +67,7 @@ function DirectorSettings(props: SettingsProps) {
                 requests: "Requests",
               }[value]
             }
-          </button>
+          </Button>
         ))}
       </div>
       {tab === "entities" ? (

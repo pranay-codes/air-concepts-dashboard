@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -161,8 +162,8 @@ export function PermissionSettings({ api, onDirty }: Props) {
             </option>
           ))}
         </select>
-        <button
-          type="button"
+        <Button
+          variant="tertiary"
           className="perm-clear"
           disabled={!filtered}
           onClick={() => {
@@ -172,17 +173,12 @@ export function PermissionSettings({ api, onDirty }: Props) {
           }}
         >
           Clear filters
-        </button>
+        </Button>
         <div className="perm-views" role="group" aria-label="View">
           {(["matrix", "user"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={view === value}
-              onClick={() => setViewChoice(value)}
-            >
+            <Button key={value} aria-pressed={view === value} onClick={() => setViewChoice(value)}>
               {value === "matrix" ? "Matrix view" : "By user view"}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -192,9 +188,9 @@ export function PermissionSettings({ api, onDirty }: Props) {
           role={toast.tone === "error" ? "alert" : "status"}
         >
           <span>{toast.text}</span>
-          <button type="button" aria-label="Dismiss message" onClick={() => setToast(null)}>
+          <Button variant="icon" aria-label="Dismiss message" onClick={() => setToast(null)}>
             ×
-          </button>
+          </Button>
         </div>
       )}
       {resource.status === "loading" && <Loading label="Loading permissions…" />}
@@ -217,12 +213,12 @@ export function PermissionSettings({ api, onDirty }: Props) {
           <span role="status">
             {count} unsaved change{count === 1 ? "" : "s"}
           </span>
-          <button type="button" disabled={saving} onClick={() => apply(new Map())}>
+          <Button variant="tertiary" busy={saving} onClick={() => apply(new Map())}>
             Discard
-          </button>
-          <button type="button" className="primary" disabled={saving} onClick={save}>
+          </Button>
+          <Button variant="primary" busy={saving} onClick={save}>
             {saving ? "Saving…" : "Save changes"}
-          </button>
+          </Button>
         </div>
       )}
       {bulk && (

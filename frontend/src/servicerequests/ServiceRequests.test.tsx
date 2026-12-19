@@ -35,7 +35,7 @@ afterEach(() => vi.restoreAllMocks());
 test("DEF-087 read-only request access hides modifying actions", async () => {
   const { api } = fakeApi();
   show(api, { ...director, role: "FINANCIAL_ADMIN" }, entityA, true);
-  fireEvent.click(await screen.findByRole("button", { name: "Open SR-0001" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Open SR-0001" }));
   await screen.findByRole("heading", { name: /SR-0001/ });
   for (const label of [
     /book assessment/i,
@@ -60,7 +60,7 @@ function fillRequired() {
 test("SR-FR-20 lists each request with its status, next action and who has it", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  expect(await screen.findByRole("button", { name: "Open SR-0001" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Open SR-0001" })).toBeInTheDocument();
   expect(screen.getByText("Kiwi Cafe")).toBeInTheDocument();
   expect(screen.getByText("Arrange an assessment")).toBeInTheDocument();
   expect(screen.getByText("Jay Example")).toBeInTheDocument();
@@ -81,7 +81,7 @@ test("SR-FR-20 lists each request with its status, next action and who has it", 
 test("SR-FR-21 filters by what needs attention and says when nothing matches", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  await screen.findByRole("button", { name: "Open SR-0001" });
+  await screen.findByRole("link", { name: "Open SR-0001" });
   serviceRequests.list.mockResolvedValue({
     items: [],
     page: 1,
@@ -249,7 +249,7 @@ test("closing the form with typed details asks first", async () => {
 test("SR-FR-01 a Standard User is not offered request creation", async () => {
   const { api } = fakeApi();
   show(api, standard);
-  await screen.findByRole("button", { name: "Open SR-0001" });
+  await screen.findByRole("link", { name: "Open SR-0001" });
   expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
 });
 
@@ -258,7 +258,7 @@ test("a failed load offers a retry", async () => {
   serviceRequests.list.mockRejectedValueOnce(new Error("down"));
   show(api);
   fireEvent.click(await screen.findByRole("button", { name: "Retry requests" }));
-  expect(await screen.findByRole("button", { name: "Open SR-0001" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Open SR-0001" })).toBeInTheDocument();
 });
 
 test("SR-FR-02 choosing a Xero contact fills editable customer and site fields", async () => {
@@ -476,11 +476,11 @@ test("SR-UX-01 marks a request that needs attention and one waiting on the user"
     ]),
   );
   show(api);
-  const mine = (await screen.findByRole("button", { name: "Open SR-0001" })).closest("tr")!;
+  const mine = (await screen.findByRole("link", { name: "Open SR-0001" })).closest("tr")!;
   expect(mine).toHaveClass("urgent");
   expect(within(mine).getByText("You")).toBeInTheDocument();
   expect(within(mine).getByText("Overdue")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Open SR-0002" }).closest("tr")).not.toHaveClass(
+  expect(screen.getByRole("link", { name: "Open SR-0002" }).closest("tr")).not.toHaveClass(
     "urgent",
   );
 });
@@ -489,7 +489,7 @@ test("SR-UX-02 shows the reported issue, time in status and other work", async (
   const { api, serviceRequests } = fakeApi();
   serviceRequests.list.mockResolvedValue(page([{ ...summary, otherQuotes: 1, otherJobs: 2 }]));
   show(api);
-  await screen.findByRole("button", { name: "Open SR-0001" });
+  await screen.findByRole("link", { name: "Open SR-0001" });
   expect(screen.getByText("Heat pump not cooling")).toBeInTheDocument();
   expect(screen.getByText("2 days")).toBeInTheDocument();
   expect(screen.getByText("+1 quote, +2 jobs")).toBeInTheDocument();
@@ -498,7 +498,7 @@ test("SR-UX-02 shows the reported issue, time in status and other work", async (
 test("SR-UX-03 sorts on the server from the column headers", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);
-  await screen.findByRole("button", { name: "Open SR-0001" });
+  await screen.findByRole("link", { name: "Open SR-0001" });
   expect(screen.getByRole("columnheader", { name: /In status/ })).toHaveAttribute(
     "aria-sort",
     "descending",
@@ -551,7 +551,7 @@ test("SR-UX-05 the next action opens the request, and Back returns focus to its 
   show(api);
   fireEvent.click(await screen.findByRole("button", { name: "Arrange an assessment for SR-0001" }));
   fireEvent.click(await screen.findByRole("button", { name: /Back to requests/ }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Open SR-0001" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("link", { name: "Open SR-0001" })).toHaveFocus());
 });
 
 test("SR-UX-07 moves focus to the first invalid field", async () => {
@@ -604,7 +604,7 @@ test("SR-UX-09 a possible duplicate can be opened, after confirming the discard"
   show(api);
   await openForm();
   fillRequired();
-  const other = await screen.findByRole("button", { name: "Open SR-0009" });
+  const other = await screen.findByRole("link", { name: "Open SR-0009" });
   fireEvent.click(other);
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   confirm.mockReturnValue(true);
@@ -713,7 +713,7 @@ test("DEF-010 deletes from the list and updates the rows and counts without a re
   fireEvent.click(await within(dialog).findByRole("button", { name: "Delete request" }));
   expect(await screen.findByText("SR-0001 deleted.")).toBeInTheDocument();
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Open SR-0001" })).not.toBeInTheDocument(),
+    expect(screen.queryByRole("link", { name: "Open SR-0001" })).not.toBeInTheDocument(),
   );
   expect(screen.getByRole("button", { name: /^Open 0/ })).toBeInTheDocument();
   expect(serviceRequests.remove).toHaveBeenCalledWith("r1", 3);
@@ -726,19 +726,19 @@ test("DEF-010 deleting from the request page returns to the refreshed list", asy
     .mockResolvedValue(page([]));
   const { api } = fakeApi({ list });
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "Open SR-0001" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Open SR-0001" }));
   fireEvent.click(await screen.findByRole("button", { name: "Delete request" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(await within(dialog).findByRole("button", { name: "Delete request" }));
   expect(await screen.findByText("SR-0001 deleted.")).toBeInTheDocument();
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-  expect(screen.queryByRole("button", { name: "Open SR-0001" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Open SR-0001" })).not.toBeInTheDocument();
 });
 
 test("DEF-010 a Standard User is not offered delete in the list", async () => {
   const { api } = fakeApi();
   show(api, standard);
-  await screen.findByRole("button", { name: "Open SR-0001" });
+  await screen.findByRole("link", { name: "Open SR-0001" });
   expect(screen.queryByRole("button", { name: "Delete SR-0001" })).not.toBeInTheDocument();
 });
 

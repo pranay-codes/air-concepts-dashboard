@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import type { InvoiceQuery } from "../api/contracts";
 import type { DatePreset } from "../ui/format";
 
@@ -158,9 +159,9 @@ export function InvoiceFilters({
           />
           Overdue only
         </label>
-        <button type="button" onClick={onClear}>
+        <Button variant="tertiary" onClick={onClear}>
           Clear filters
-        </button>
+        </Button>
       </div>
       <p id="invoice-date-help" className="supporting">
         Date ranges include both ends. Last 3 months includes this month and the previous two, using

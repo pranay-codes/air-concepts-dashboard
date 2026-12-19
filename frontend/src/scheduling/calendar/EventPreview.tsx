@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ScheduleEntry } from "../contracts";
 import { assignees, entryNotes, entryTime, entryTitle, entryLabel } from "./EventCard";
@@ -95,14 +96,14 @@ export function EventPreview({
               ? entryTitle(entry)
               : `${preview.kind === "list" ? preview.entries.length : 0} overlapping commitments`}
           </h2>
-          <button
-            type="button"
+          <Button
+            variant="icon"
             className="cal-icon-button"
             aria-label="Close preview"
             onClick={() => onClose(true)}
           >
             ×
-          </button>
+          </Button>
         </div>
         {entry ? (
           <>
@@ -117,31 +118,25 @@ export function EventPreview({
           <ul className="cal-preview-list">
             {preview.entries.map((item) => (
               <li key={item.id}>
-                <button
-                  type="button"
-                  aria-label={entryLabel(item, ctx)}
-                  onClick={() => onPick(item)}
-                >
+                <Button aria-label={entryLabel(item, ctx)} onClick={() => onPick(item)}>
                   <strong>{entryTitle(item)}</strong>
                   <span>{entryTime(item)}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         ) : null}
         {entry && !readOnly ? (
           <div className="cal-preview-actions">
-            <button type="button" className="primary" onClick={() => onDetails(entry)}>
+            <Button variant="primary" onClick={() => onDetails(entry)}>
               Open details
-            </button>
+            </Button>
             {/* The same rule as the schedule form's own button. */}
             {entry.jobId &&
             entry.externalJobId &&
             entry.status !== "CANCELLED" &&
             !["COMPLETED", "CANCELED"].includes(entry.jobStatus ?? "") ? (
-              <button type="button" onClick={() => onAddPeriod(entry)}>
-                Add another work period
-              </button>
+              <Button onClick={() => onAddPeriod(entry)}>Add another work period</Button>
             ) : null}
           </div>
         ) : null}

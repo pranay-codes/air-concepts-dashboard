@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import type { ForecastMonth, ForecastMonthState, OpeningSource } from "./contracts";
 import { amountSign, formatMoney } from "../ui/format";
 import { currentMonth } from "./ForecastHeader";
@@ -98,14 +99,13 @@ function OpeningCell({
       </span>
       {source ? <span className="supporting opening-source">{source}</span> : null}
       {onOpening ? (
-        <button
-          type="button"
-          className="compact-button"
+        <Button
+          compact
           aria-label={`Edit opening balance for ${monthName(month.month)}`}
           onClick={() => onOpening(month)}
         >
           Edit
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -123,20 +123,20 @@ function MonthAction({
   const noun = items === 1 ? "item" : "items";
   if (month.state === "PREVIEW" && month.generatable && onGenerate)
     return (
-      <button
-        type="button"
-        className="compact-button primary"
+      <Button
+        compact
+        variant="primary"
         aria-label={`Generate forecast for ${monthName(month.month)}`}
         onClick={() => onGenerate(month)}
       >
         Generate
-      </button>
+      </Button>
     );
   if (month.state === "GENERATED" && month.generatable && items > 0 && onGenerate)
     return (
-      <button type="button" className="compact-button" onClick={() => onGenerate(month)}>
+      <Button compact onClick={() => onGenerate(month)}>
         Add {items} new {noun}
-      </button>
+      </Button>
     );
   if (month.state === "GENERATED" && !month.generatable && items > 0)
     return (
@@ -189,14 +189,13 @@ export function ForecastTable({
               <tr key={month.month} data-state={month.state}>
                 <th scope="row">
                   {onOpen ? (
-                    <button
-                      type="button"
-                      className="link-button"
+                    <Button
+                      variant="text"
                       data-forecast-month={month.month}
                       onClick={() => onOpen(month.month)}
                     >
                       View {monthName(month.month)}
-                    </button>
+                    </Button>
                   ) : (
                     monthName(month.month)
                   )}

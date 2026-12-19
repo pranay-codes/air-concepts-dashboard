@@ -203,24 +203,6 @@
 .forecast-summary-strip .amount-negative {
   color: var(--error, #b42318);
 }
-.forecast-table .link-button,
-.link-button {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--accent, #0b6b86);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.compact-button {
-  min-height: 1.75rem;
-  padding: 2px 10px;
-  font-size: var(--font-small);
-  line-height: 1.4;
-  white-space: nowrap;
-}
 .opening-cell {
   display: flex;
   justify-content: flex-start;

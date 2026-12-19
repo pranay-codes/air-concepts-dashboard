@@ -1,6 +1,7 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- UI-001 (19 December 2026). For every interactive change, follow the [interaction standard](docs/ui-ux-design-specification.md#ui-001-interaction-standard). Reuse Button and Link from frontend/src/ui/Action.tsx. Check behaviour, permissions, keyboard focus, action hierarchy and narrow screens. Extend the shared pattern before adding a local style.
 - Keep one global New Request action in the header across pages, including Requests; do not add a duplicate page-level action (human instruction, 18 December 2026).
 - DEF-087 screen permissions are independent; read-only Forecast and Scheduling with no access to other screens is an example, not a fixed user profile (human clarification, 17 December 2026).
 - For DEF-087, the supplied named permissions matrix is illustrative; Directors configure permissions per individual and names must not determine access (human clarification, 17 December 2026).

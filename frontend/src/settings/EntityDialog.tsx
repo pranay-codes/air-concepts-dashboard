@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Attempt, Entity } from "../api/contracts";
@@ -219,16 +220,17 @@ export function EntityDialog(props: Props) {
             </>
           ) : null}
           <div className="dialog-actions">
-            <button type="button" disabled={createAction.busy} onClick={requestClose}>
+            <Button variant="tertiary" busy={createAction.busy} onClick={requestClose}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="primary"
               type="submit"
-              className="primary"
+
               disabled={createAction.busy || !name.trim() || name.trim().length > 160}
             >
               {createAction.busy ? "Adding entity…" : "Continue to Xero"}
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
@@ -260,17 +262,16 @@ export function EntityDialog(props: Props) {
               : `If you close this dialog now, ${entity?.displayName ?? "the entity"} stays in the list as Not connected. Connect it again from its card.`}
           </p>
           <div className="dialog-actions">
-            <button type="button" disabled={startAction.busy} onClick={requestClose}>
+            <Button variant="tertiary" busy={startAction.busy} onClick={requestClose}>
               Cancel
-            </button>
-            <button
-              type="button"
-              className="primary"
+            </Button>
+            <Button
+              variant="primary"
               disabled={startAction.busy || !entity}
               onClick={() => entity && startAuthorisation(entity)}
             >
               {startAction.busy ? "Opening Xero…" : "Continue to Xero"}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -293,12 +294,8 @@ export function EntityDialog(props: Props) {
             check again.
           </Notice>
           <div className="dialog-actions">
-            <button type="button" onClick={requestClose}>
-              Close
-            </button>
-            <button type="button" onClick={resource.refresh}>
-              Check again
-            </button>
+            <Button onClick={requestClose}>Close</Button>
+            <Button onClick={resource.refresh}>Check again</Button>
           </div>
         </div>
       ) : null}
@@ -310,17 +307,14 @@ export function EntityDialog(props: Props) {
             Start again to connect {entity?.displayName ?? "this entity"}.
           </Notice>
           <div className="dialog-actions">
-            <button type="button" onClick={requestClose}>
-              Close
-            </button>
-            <button
-              type="button"
-              className="primary"
+            <Button onClick={requestClose}>Close</Button>
+            <Button
+              variant="primary"
               disabled={startAction.busy || !entity}
               onClick={() => entity && startAuthorisation(entity)}
             >
               Start again
-            </button>
+            </Button>
           </div>
           {startAction.error ? <Failure error={startAction.error} /> : null}
         </div>
@@ -341,12 +335,11 @@ export function EntityDialog(props: Props) {
               </Notice>
             )}
             <div className="dialog-actions">
-              <button type="button" disabled={confirmAction.busy} onClick={requestClose}>
+              <Button busy={confirmAction.busy} onClick={requestClose}>
                 Close
-              </button>
-              <button
-                type="button"
-                className="primary"
+              </Button>
+              <Button
+                variant="primary"
                 disabled={startAction.busy || confirmAction.busy || !entity}
                 onClick={() => {
                   if (!entity) return;
@@ -359,7 +352,7 @@ export function EntityDialog(props: Props) {
                 }}
               >
                 Try again
-              </button>
+              </Button>
             </div>
             {startAction.error ? <Failure error={startAction.error} /> : null}
           </div>
@@ -392,12 +385,12 @@ export function EntityDialog(props: Props) {
               Choose the organisation that belongs to {entity?.displayName ?? "this entity"}.
             </p>
             <div className="dialog-actions">
-              <button type="button" onClick={requestClose}>
+              <Button variant="tertiary" onClick={requestClose}>
                 Cancel
-              </button>
-              <button type="submit" className="primary" disabled={!selected}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!selected}>
                 Continue
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -407,17 +400,14 @@ export function EntityDialog(props: Props) {
               organisation in Xero.
             </Notice>
             <div className="dialog-actions">
-              <button type="button" onClick={requestClose}>
-                Close
-              </button>
-              <button
-                type="button"
-                className="primary"
+              <Button onClick={requestClose}>Close</Button>
+              <Button
+                variant="primary"
                 disabled={startAction.busy || !entity}
                 onClick={() => entity && startAuthorisation(entity)}
               >
                 Start again
-              </button>
+              </Button>
             </div>
           </div>
         )
@@ -435,12 +425,12 @@ export function EntityDialog(props: Props) {
           </p>
           {confirmAction.error ? <Failure error={confirmAction.error} /> : null}
           <div className="dialog-actions">
-            <button type="button" disabled={confirmAction.busy} onClick={() => setStep(3)}>
+            <Button busy={confirmAction.busy} onClick={() => setStep(3)}>
               Back
-            </button>
-            <button type="submit" className="primary" disabled={confirmAction.busy || !selected}>
+            </Button>
+            <Button variant="primary" type="submit" disabled={confirmAction.busy || !selected}>
               {confirmAction.busy ? "Confirming…" : "Confirm connection"}
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
@@ -452,16 +442,14 @@ export function EntityDialog(props: Props) {
             continue.
           </Notice>
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
+            <Button
               onClick={() => {
                 onEntitiesChanged();
                 onClose();
               }}
             >
               Close
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

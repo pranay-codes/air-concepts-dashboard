@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -104,8 +105,7 @@ export function WorkloadPanel({
                   {data.people.map((row) => (
                     <tr key={key(row)}>
                       <th scope="row">
-                        <button
-                          type="button"
+                        <Button
                           className="row-title"
                           aria-expanded={shown === key(row)}
                           aria-label={`Show tasks for ${name(row)}`}
@@ -114,7 +114,7 @@ export function WorkloadPanel({
                           }
                         >
                           {name(row)}
-                        </button>
+                        </Button>
                       </th>
                       <td>{row.requests}</td>
                       <td>{row.quotes}</td>
@@ -135,7 +135,7 @@ export function WorkloadPanel({
               <ul className="request-choices">
                 {selected.tasks.map((task) => (
                   <li key={`${task.kind}-${task.id}`}>
-                    <button type="button" onClick={() => open(task)}>
+                    <Button onClick={() => open(task)}>
                       {[
                         `${kindLabels[task.kind]} ${task.label}`,
                         task.customerName,
@@ -146,7 +146,7 @@ export function WorkloadPanel({
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>

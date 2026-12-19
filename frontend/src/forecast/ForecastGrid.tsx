@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { Fragment, useCallback, useId, useRef, useState } from "react";
 import type { DashboardApi, ForecastHighlightColour } from "../api/dashboard";
 import { isAccessFailure } from "../api/client";
@@ -87,22 +88,22 @@ export function ForecastGrid(props: {
     <section aria-label="Cash forecast">
       <div className="forecast-grid-controls">
         <div role="group" aria-label="Forecast months">
-          <button
-            type="button"
+          <Button
+            variant="icon"
             aria-label="Previous month"
             title="Previous month"
             onClick={() => setStart((value) => stepMonth(value, -1))}
           >
             ‹
-          </button>{" "}
-          <button
-            type="button"
+          </Button>{" "}
+          <Button
+            variant="icon"
             aria-label="Next month"
             title="Next month"
             onClick={() => setStart((value) => stepMonth(value, 1))}
           >
             ›
-          </button>
+          </Button>
           <label className="forecast-month-picker">
             Go to month
             <input
@@ -237,8 +238,7 @@ function OpeningCell(props: {
     );
   if (!editing)
     return (
-      <button
-        type="button"
+      <Button
         ref={editButton}
         className={`forecast-grid-value ${signClass(month.opening) ?? ""}`.trim()}
         aria-label={`Edit opening balance for ${monthName(month.month)}: ${month.opening === null ? "Not recorded" : formatDecimal(month.opening, 2)}`}
@@ -250,7 +250,7 @@ function OpeningCell(props: {
         }}
       >
         {month.opening === null ? "Not recorded" : formatDecimal(month.opening, 2)}
-      </button>
+      </Button>
     );
   return (
     <form
@@ -318,30 +318,31 @@ function OpeningCell(props: {
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setAmount(event.target.value)}
       />
-      <button
+      <Button
+        variant="primary"
         className="forecast-grid-editor-action"
         aria-label={action.busy ? "Saving" : "Save"}
         aria-keyshortcuts="Enter"
         title="Save (Enter)"
         type="submit"
-        disabled={action.busy}
+        busy={action.busy}
       >
         {action.busy ? "…" : "✓"}
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="icon"
         className="forecast-grid-editor-action"
         aria-label="Cancel"
         aria-keyshortcuts="Escape"
         title="Cancel (Escape)"
-        type="button"
-        disabled={action.busy}
+        busy={action.busy}
         onClick={() => {
           setEditing(false);
           requestAnimationFrame(() => editButton.current?.focus());
         }}
       >
         ×
-      </button>
+      </Button>
       {error ? (
         <p ref={revealEditorError} id={`opening-error-${month.month}`} role="alert">
           {error}
@@ -406,9 +407,8 @@ function AmountCell(props: {
   if (!editing)
     return (
       <>
-        <button
+        <Button
           ref={button}
-          type="button"
           className="forecast-grid-value"
           aria-label={`Edit ${label}: ${shown}`}
           onClick={() => {
@@ -419,7 +419,7 @@ function AmountCell(props: {
           }}
         >
           {shown}
-        </button>
+        </Button>
         {paidNote}
       </>
     );
@@ -484,22 +484,22 @@ function AmountCell(props: {
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setAmount(event.target.value)}
       />
-      <button
+      <Button
+        variant="primary"
         className="forecast-grid-editor-action"
         type="submit"
         aria-label={action.busy ? "Saving" : "Save"}
         aria-keyshortcuts="Enter"
         title="Save (Enter)"
-        disabled={action.busy}
+        busy={action.busy}
       >
         {action.busy ? "…" : "✓"}
-      </button>
-      <button
+      </Button>
+      <Button
         className="forecast-grid-editor-action"
         aria-label="Use calculated amount"
         title="Use calculated amount"
-        type="button"
-        disabled={action.busy}
+        busy={action.busy}
         onClick={() => {
           setError("");
           setAttempted(true);
@@ -533,21 +533,21 @@ function AmountCell(props: {
         }}
       >
         ↺
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="icon"
         className="forecast-grid-editor-action"
         aria-label="Cancel"
         aria-keyshortcuts="Escape"
         title="Cancel (Escape)"
-        type="button"
-        disabled={action.busy}
+        busy={action.busy}
         onClick={() => {
           setEditing(false);
           requestAnimationFrame(() => button.current?.focus());
         }}
       >
         ×
-      </button>
+      </Button>
       {error ? (
         <p ref={revealEditorError} id={errorId} role="alert">
           {error}
@@ -646,15 +646,14 @@ function FragmentRows({
       <tr>
         <th colSpan={9} scope="colgroup">
           {direction === "IN" ? "Money In" : "Money Out"}{" "}
-          <button
-            type="button"
+          <Button
             className="forecast-grid-add-line"
             aria-label={`Add manual line to ${direction === "IN" ? "Money In" : "Money Out"}`}
             aria-expanded={adding}
             onClick={() => setAdding(!adding)}
           >
             Add manual line
-          </button>
+          </Button>
         </th>
       </tr>
       {adding ? (
@@ -763,12 +762,12 @@ function FragmentRows({
                 </select>
               </label>
               <div className="forecast-grid-manual-actions">
-                <button type="submit" className="primary" disabled={manualAction.busy}>
+                <Button variant="primary" type="submit" busy={manualAction.busy}>
                   {manualAction.busy ? "Saving…" : "Save line"}
-                </button>
-                <button type="button" onClick={() => setAdding(false)}>
+                </Button>
+                <Button variant="tertiary" onClick={() => setAdding(false)}>
                   Cancel
-                </button>
+                </Button>
               </div>
               {validation ? <p role="alert">{validation}</p> : null}
               {manualAction.error ? <Failure error={manualAction.error} /> : null}
@@ -787,8 +786,7 @@ function FragmentRows({
               <tr>
                 <th scope="row">
                   <div className="forecast-grid-item">
-                    <button
-                      type="button"
+                    <Button
                       className="forecast-grid-disclosure"
                       aria-expanded={expanded.has(key)}
                       onClick={() =>
@@ -801,7 +799,7 @@ function FragmentRows({
                       }
                     >
                       {expanded.has(key) ? "−" : "+"} {group[0]?.company} ({group.length})
-                    </button>
+                    </Button>
                     <TransactionNoteEditor
                       label={`${group[0]!.company} company`}
                       note={grid.companyNotes[group[0]!.company] ?? null}

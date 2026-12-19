@@ -1,3 +1,4 @@
+import { recordPath, Link, Button } from "../ui/Action";
 import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, apiMessage, isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -286,13 +287,12 @@ function Content({
             {value.appointments.map((visit) => (
               <li key={visit.id}>
                 {navigation?.openSchedule ? (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => navigation.openSchedule!(entityId, visit.id)}
+                  <Link
+                    href={recordPath("scheduling", entityId, visit.id)}
+                    onNavigate={() => navigation.openSchedule!(entityId, visit.id)}
                   >
                     {formatFetchTime(visit.startsAt)}
-                  </button>
+                  </Link>
                 ) : (
                   formatFetchTime(visit.startsAt)
                 )}{" "}
@@ -337,23 +337,22 @@ function Content({
           ) : null}
           <p className="supporting">Saving updates this draft quote in Xero. It is not sent.</p>
           <div className="quote-actions">
-            <button type="submit" className="primary" disabled={busy}>
+            <Button variant="primary" type="submit" busy={busy}>
               {busy ? "Saving…" : "Save quote"}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
+            </Button>
+            <Button
+              variant="tertiary"
+              busy={busy}
               onClick={() => {
                 if (dirty && !window.confirm("Discard your changes to this quote?")) return;
                 stop();
               }}
             >
               Cancel
-            </button>
+            </Button>
             {stale ? (
-              <button
-                type="button"
-                disabled={busy}
+              <Button
+                busy={busy}
                 onClick={() => {
                   if (!window.confirm("Reload from Xero and discard your changes?")) return;
                   stop();
@@ -361,7 +360,7 @@ function Content({
                 }}
               >
                 Reload quote
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>
@@ -402,9 +401,9 @@ function Content({
           </div>
           {value.editable ? (
             <div className="quote-actions">
-              <button type="button" className="primary" onClick={() => begin(false)}>
+              <Button variant="primary" onClick={() => begin(false)}>
                 Edit quote
-              </button>
+              </Button>
             </div>
           ) : value.blockedReason ? (
             <p className="supporting">{value.blockedReason}</p>
@@ -425,11 +424,7 @@ function Content({
                   </li>
                 ))}
               </ul>
-              {value.editable ? (
-                <button type="button" onClick={() => begin(true)}>
-                  Add to quote
-                </button>
-              ) : null}
+              {value.editable ? <Button onClick={() => begin(true)}>Add to quote</Button> : null}
             </section>
           ) : null}
         </>

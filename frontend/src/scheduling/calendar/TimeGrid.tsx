@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Action";
 import {
   memo,
   useEffect,
@@ -141,8 +142,7 @@ export function TimeGrid({
                 </span>
               </span>
             ) : (
-              <button
-                type="button"
+              <Button
                 className="cal-head-date"
                 onClick={() => actions.onDay(column.date)}
                 aria-label={`View day ${dateLabel(column.date)}`}
@@ -154,7 +154,7 @@ export function TimeGrid({
                   )}
                 </span>
                 <span className="cal-head-day">{Number(column.date.slice(-2))}</span>
-              </button>
+              </Button>
             )}
           </div>
         ))}
@@ -356,7 +356,7 @@ const Column = memo(function Column({
       >
         {slots.map((slot, i) =>
           slot.instant ? (
-            <button
+            <Button
               key={i}
               type="button"
               className={`schedule-slot cal-slot${i % 2 ? " is-half" : ""}${slot.offHours ? " is-off-hours" : ""}`}
@@ -426,9 +426,8 @@ const Column = memo(function Column({
           </div>
         ))}
         {layout.overflow.map((group) => (
-          <button
+          <Button
             key={`more-${group.top}`}
-            type="button"
             className="cal-more"
             style={{
               top: group.top,
@@ -439,7 +438,7 @@ const Column = memo(function Column({
             onClick={(event) => actions.onOverflow(group.entries, event.currentTarget)}
           >
             +{group.entries.length}
-          </button>
+          </Button>
         ))}
         {nowTop !== undefined ? (
           <div className="cal-now" style={{ top: nowTop }} aria-hidden="true" />

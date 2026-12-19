@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import {
   useCallback,
   useContext,
@@ -210,15 +211,14 @@ export function MyWork({
   function actionButton(item: WorkItem, className: string) {
     const action = actionLabels[item.nextAction ?? ""] ?? "Review";
     return (
-      <button
+      <Button
         id={`mywork-action-${item.id}`}
-        type="button"
         className={className}
         onClick={() => open(item)}
         aria-label={`${action} ${item.quoteNumber}`}
       >
         {action}
-      </button>
+      </Button>
     );
   }
 
@@ -276,14 +276,13 @@ export function MyWork({
               return (
                 <tr key={item.id} className={isUrgent(row) ? "urgent" : undefined}>
                   <th scope="row">
-                    <button
-                      type="button"
+                    <Button
                       className="row-title"
                       aria-label={`Open ${item.quoteNumber}`}
                       onClick={() => open(item)}
                     >
                       {item.quoteNumber}
-                    </button>
+                    </Button>
                     <span className="supporting">
                       {item.jobId || "Job ID not recorded"} · {item.entityName}
                     </span>
@@ -316,14 +315,13 @@ export function MyWork({
               <article className={isUrgent(row) ? "card mywork-card urgent" : "card mywork-card"}>
                 <div className="mywork-card-head">
                   <h3>
-                    <button
-                      type="button"
+                    <Button
                       className="row-title"
                       aria-label={`Open ${item.quoteNumber}`}
                       onClick={() => open(item)}
                     >
                       {item.quoteNumber}
-                    </button>
+                    </Button>
                   </h3>
                   <span className="badge information">{stageLabels[item.stage]}</span>
                 </div>
@@ -442,15 +440,14 @@ export function MyWork({
           ) : null}
           <div className="mywork-summary" role="group" aria-label="Filter by work category">
             {categoryTiles.map((tile) => (
-              <button
+              <Button
                 key={tile.key}
-                type="button"
                 className="mywork-tile"
                 aria-pressed={filters.category === tile.key}
                 onClick={() => update({ category: tile.key })}
               >
                 <span>{tile.label}</span> <strong>{counts[tile.key]}</strong>
-              </button>
+              </Button>
             ))}
           </div>
           <div className="work-toolbar">
@@ -498,9 +495,9 @@ export function MyWork({
               </select>
             </div>
             {filtersActive ? (
-              <button type="button" onClick={() => setFilters(defaultFilters)}>
+              <Button variant="tertiary" onClick={() => setFilters(defaultFilters)}>
                 Clear filters
-              </button>
+              </Button>
             ) : null}
           </div>
           <p className="work-count" aria-live="polite">
@@ -520,9 +517,9 @@ export function MyWork({
           ) : shown.length === 0 ? (
             <Notice>
               No work matches these filters.{" "}
-              <button type="button" onClick={() => setFilters(defaultFilters)}>
+              <Button variant="tertiary" onClick={() => setFilters(defaultFilters)}>
                 Clear filters
-              </button>
+              </Button>
             </Notice>
           ) : compact ? (
             cards(shown)

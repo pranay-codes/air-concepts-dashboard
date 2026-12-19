@@ -27,9 +27,9 @@ it("DEF-020 mobile More exposes only authorised destinations", async () => {
     />,
   );
   const nav = within(await screen.findByRole("navigation", { name: "Mobile navigation" }));
-  expect(nav.getByRole("button", { name: "My Work" })).toBeInTheDocument();
+  expect(nav.getByRole("link", { name: "My Work" })).toBeInTheDocument();
   fireEvent.click(nav.getByRole("button", { name: "More" }));
-  expect(nav.getByRole("button", { name: "Scheduling" })).toBeInTheDocument();
-  expect(nav.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+  expect(nav.getByRole("link", { name: "Scheduling" })).toBeInTheDocument();
+  expect(nav.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
   vi.unstubAllGlobals();
 });

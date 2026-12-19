@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useRef, useState, type ReactNode } from "react";
 import type { DashboardApi, ForecastHighlightColour } from "../api/dashboard";
 import { isAccessFailure } from "../api/client";
@@ -49,9 +50,8 @@ export function HighlightCell(props: {
     <td className={props.className} data-highlight={colour === "NONE" ? undefined : colour}>
       {props.hasNumber || colour !== "NONE" ? (
         <div className="forecast-highlight">
-          <button
+          <Button
             ref={trigger}
-            type="button"
             className="forecast-highlight-trigger"
             aria-label={`Highlight ${name}: ${chosen}`}
             title={`Highlight: ${chosen}`}
@@ -63,7 +63,7 @@ export function HighlightCell(props: {
             onClick={() => setOpen(!open)}
           >
             <span aria-hidden="true" />
-          </button>
+          </Button>
           <div className={props.numberClass}>{props.children}</div>
         </div>
       ) : (
@@ -86,9 +86,8 @@ export function HighlightCell(props: {
           }}
         >
           {choices.map(([value, text]) => (
-            <button
+            <Button
               key={value}
-              type="button"
               data-highlight={value}
               // A colour swatch only; the name is for screen readers and the hover tip.
               aria-label={text}
@@ -96,6 +95,7 @@ export function HighlightCell(props: {
               autoFocus={value === colour}
               aria-pressed={value === colour}
               aria-disabled={action.busy}
+              aria-busy={action.busy}
               // Keeps focus inside the choices in browsers that do not focus a clicked button.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
@@ -118,7 +118,7 @@ export function HighlightCell(props: {
                     close();
                   });
               }}
-            ></button>
+            ></Button>
           ))}
           {action.error ? <Failure error={action.error} /> : null}
         </div>

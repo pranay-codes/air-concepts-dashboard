@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useState } from "react";
 import { useAction } from "../api/useAction";
 import { Failure } from "../ui/Feedback";
@@ -85,7 +86,8 @@ export function OpeningBalanceForm(
         ) : null}
         {action.error ? <Failure error={action.error} /> : null}
         <div className="forecast-actions">
-          <button
+          <Button
+            variant="primary"
             disabled={
               action.busy ||
               (props.requireChange && !dirty) ||
@@ -94,10 +96,10 @@ export function OpeningBalanceForm(
             type="submit"
           >
             {action.busy ? "Saving…" : "Save opening balance"}
-          </button>
-          <button type="button" onClick={close}>
+          </Button>
+          <Button variant="tertiary" onClick={close}>
             Cancel
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

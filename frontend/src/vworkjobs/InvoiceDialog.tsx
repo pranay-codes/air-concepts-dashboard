@@ -1,3 +1,4 @@
+import { Button } from "../ui/Action";
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
@@ -170,9 +171,13 @@ export function InvoiceDialog({
                 maxLength={100}
               />
             </div>
-            <button type="submit" disabled={term.trim().length < 2 || search.busy}>
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={term.trim().length < 2 || search.busy}
+            >
               {search.busy ? "Searching…" : "Search contacts"}
-            </button>
+            </Button>
           </form>
           {search.error ? <Failure error={search.error} /> : null}
           {contacts && contacts.length === 0 ? <p>No contacts match.</p> : null}
@@ -240,26 +245,23 @@ export function InvoiceDialog({
                 </div>
               ))}
               {lines.length > 1 ? (
-                <button
-                  type="button"
+                <Button
                   onClick={() => setLines((current) => current.filter((_, at) => at !== index))}
                 >
                   Remove line {index + 1}
-                </button>
+                </Button>
               ) : null}
             </fieldset>
           ))}
           <div className="dialog-actions">
-            <button
-              type="button"
+            <Button
               onClick={() => setLines((current) => [...current, emptyLine()])}
               disabled={lines.length >= 100}
             >
               Add line
-            </button>
-            <button
-              type="button"
-              className="primary"
+            </Button>
+            <Button
+              variant="primary"
               disabled={!complete || action.busy}
               onClick={() => {
                 const next = billing();
@@ -267,7 +269,7 @@ export function InvoiceDialog({
               }}
             >
               {action.busy ? "Checking…" : "Review invoice"}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -298,24 +300,19 @@ export function InvoiceDialog({
             </div>
           </dl>
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={action.busy}
-              onClick={() => void create()}
-            >
+            <Button variant="primary" busy={action.busy} onClick={() => void create()}>
               {action.busy ? "Creating draft…" : "Create draft invoice"}
-            </button>
-            <button type="button" data-autofocus disabled={action.busy} onClick={onClose}>
+            </Button>
+            <Button variant="tertiary" data-autofocus busy={action.busy} onClick={onClose}>
               Cancel
-            </button>
+            </Button>
           </div>
         </>
       ) : (
         <div className="dialog-actions">
-          <button type="button" data-autofocus disabled={action.busy} onClick={onClose}>
+          <Button variant="tertiary" data-autofocus busy={action.busy} onClick={onClose}>
             Cancel
-          </button>
+          </Button>
         </div>
       )}
     </Modal>
