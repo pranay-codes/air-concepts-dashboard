@@ -260,6 +260,30 @@ export function ScheduleForm({
   const saving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const errorSummary = useRef<HTMLParagraphElement>(null);
+  /** What is missing before the visit can be completed, shown beside that button. */
+  const [completionProblem, setCompletionProblem] = useState("");
+  const completionAlert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => completionAlert.current?.focus(), [completionProblem]);
+  const [requestQuote, setRequestQuote] = useState<{ requestId: string; linked: boolean }>();
+  const quoteLookup =
+    entry?.status === "SCHEDULED" && assessment.outcome === "QUOTE_NEEDED"
+      ? entry.serviceRequestId
+      : null;
+  useEffect(() => {
+    if (!quoteLookup) return;
+    const abort = new AbortController();
+    const load = async () => {
+      const detail = await api.serviceRequests!.get(quoteLookup, abort.signal);
+      // The same quotes that stop a completed visit drafting another one (QV-05).
+      const linked = detail.quotes.some(
+        (quote) => !quote.removed && !["DELETED", "DECLINED"].includes(quote.xeroStatus ?? ""),
+      );
+      if (!abort.signal.aborted) setRequestQuote({ requestId: quoteLookup, linked });
+    };
+    // Without access to the request the guidance stays general; nothing else depends on this.
+    load().catch(() => {});
+    return () => abort.abort();
+  }, [api, quoteLookup]);
   const editor = useRef<HTMLElement>(null);
   const startField = useRef<HTMLInputElement>(null);
   const jobField = useRef<HTMLInputElement>(null);
@@ -289,6 +313,9 @@ export function ScheduleForm({
     (profile.role !== "STANDARD_USER" ||
       entry.responsibleId === profile.subject ||
       managesUpcoming(entry, serviceManagerEntityIds));
+  /** The visit can be completed here, so that is the next step. */
+  const completable =
+    workflow && entry.status === "SCHEDULED" && (!!entry.serviceRequestId || canPrepareQuote);
   const operational = kind === "OPERATIONAL";
   const multiplePeriods = operational && !entry;
   const shownPeriods = multiplePeriods ? periods : periods.slice(0, 1);
@@ -411,13 +438,14 @@ export function ScheduleForm({
       setError("Save or discard your schedule edits before changing its workflow status.");
       return;
     }
+    setCompletionProblem("");
     // A visit on a service request records what it found; other appointments complete as before.
     const records = name === "complete" && !!entry.serviceRequestId;
     if (records) {
       setAssessmentChecked(true);
       const problem = assessmentProblem(assessment);
       if (problem) {
-        setError(problem);
+        setCompletionProblem(problem);
         return;
       }
       if (
@@ -425,7 +453,7 @@ export function ScheduleForm({
         jobTypes?.length &&
         !chosenTemplate(assessment, jobTypes)
       ) {
-        setError("Choose a vWork job type before completing the visit.");
+        setCompletionProblem("Choose a vWork job type before completing the visit.");
         return;
       }
       if (
@@ -433,7 +461,7 @@ export function ScheduleForm({
         jobTypes === null &&
         !(jobTypesOwner === jobTypesFor && jobTypesFailed)
       ) {
-        setError("Wait for the vWork templates to finish loading.");
+        setCompletionProblem("Wait for the vWork templates to finish loading.");
         return;
       }
     }
@@ -1033,9 +1061,15 @@ export function ScheduleForm({
                           setJobTypesAttempt((attempt) => attempt + 1);
                         }}
                         disabled={frozen || edited}
+                        quoteLinked={
+                          requestQuote && requestQuote.requestId === entry.serviceRequestId
+                            ? requestQuote.linked
+                            : undefined
+                        }
                         onChange={(value) => {
                           setAssessment(value);
                           setError("");
+                          setCompletionProblem("");
                           onDirty(true);
                         }}
                       />
@@ -1045,8 +1079,19 @@ export function ScheduleForm({
                         Completing this visit requires Quotes write access.
                       </p>
                     ) : null}
+                    {completionProblem ? (
+                      <p
+                        role="alert"
+                        className="schedule-error"
+                        ref={completionAlert}
+                        tabIndex={-1}
+                      >
+                        {completionProblem}
+                      </p>
+                    ) : null}
                     <button
                       type="button"
+                      className="primary"
                       disabled={frozen || edited || (!entry.serviceRequestId && !canPrepareQuote)}
                       onClick={() => void action("complete")}
                     >
@@ -1124,14 +1169,16 @@ export function ScheduleForm({
               </section>
             ) : null}
             {entry && editable ? (
-              <button
-                type="button"
-                className="danger schedule-cancel"
-                onClick={() => void action("cancel")}
-                disabled={frozen || edited}
-              >
-                Cancel commitment
-              </button>
+              <div className="schedule-danger">
+                <button
+                  type="button"
+                  className="danger schedule-cancel"
+                  onClick={() => void action("cancel")}
+                  disabled={frozen || edited}
+                >
+                  Cancel commitment
+                </button>
+              </div>
             ) : null}
           </div>
 
@@ -1141,7 +1188,8 @@ export function ScheduleForm({
               {editable ? (
                 <button
                   type="submit"
-                  className="primary"
+                  // One primary action at a time: completing the visit, until the schedule is edited.
+                  className={completable && !edited ? undefined : "primary"}
                   aria-disabled={busy}
                   disabled={contactBusy || (!!conflict && !accepted)}
                 >

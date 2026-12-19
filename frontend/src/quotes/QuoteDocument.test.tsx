@@ -85,7 +85,8 @@ test("QV-04 saves the edited line with its identity and the revision that was re
 
 test("QV-04 a duplicated line is new to Xero", async () => {
   const { writes } = setup(document(), undefined, true);
-  fireEvent.click(await screen.findByRole("button", { name: "Duplicate line 1" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for line 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate line 1" }));
   fireEvent.click(screen.getByRole("button", { name: "Save quote" }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]!.lines[1]).not.toHaveProperty("lineItemId");

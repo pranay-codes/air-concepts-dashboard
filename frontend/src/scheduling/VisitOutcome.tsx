@@ -29,6 +29,14 @@ export function chosenTemplate(
   return undefined;
 }
 
+function quoteGuidance(linked: boolean | undefined) {
+  if (linked)
+    return "Quote items are saved against this visit. The existing Xero quote will not be replaced.";
+  if (linked === false)
+    return "Completing the visit creates a draft quote in Xero. Pricing can be added later.";
+  return "Completing the visit creates a draft quote in Xero, unless this request already has one. Pricing can be added later.";
+}
+
 export function VisitOutcome({
   value,
   disabled,
@@ -37,6 +45,7 @@ export function VisitOutcome({
   submitted = false,
   onRetryTemplates,
   onChange,
+  quoteLinked,
 }: {
   value: VisitAssessment;
   disabled: boolean;
@@ -44,6 +53,8 @@ export function VisitOutcome({
   templates?: ScheduleVworkTemplate[] | null;
   templatesFailed?: boolean;
   submitted?: boolean;
+  /** Whether the request already has a quote; undefined when that is not known. */
+  quoteLinked?: boolean;
   onRetryTemplates(): void;
   onChange(value: VisitAssessment): void;
 }) {
@@ -108,11 +119,7 @@ export function VisitOutcome({
       {value.outcome === "QUOTE_NEEDED" ? (
         <section aria-labelledby={`${id}-quote-details`}>
           <h3 id={`${id}-quote-details`}>Quote details</h3>
-          <p className="supporting">
-            Marking the visit complete creates a draft quote in Xero from these lines. It is not
-            sent. Leave prices blank if you do not know them. If the request already has a quote,
-            the lines are saved here only.
-          </p>
+          <p className="supporting">{quoteGuidance(quoteLinked)}</p>
           <QuoteLineEditor
             lines={value.quoteLines ?? []}
             submitted={submitted}

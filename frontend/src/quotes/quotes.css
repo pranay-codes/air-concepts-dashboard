@@ -1,38 +1,74 @@
 .quote-editor {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
   min-width: 0;
+  container-type: inline-size;
 }
-.quote-editor > button {
+.quote-editor > .quote-add {
   align-self: flex-start;
+}
+.quote-empty {
+  margin: 0;
+  color: var(--secondary);
+}
+.quote-columns {
+  display: none;
 }
 .quote-line {
   margin: 0;
-  padding: var(--space-3) 0 0;
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--divider);
   min-width: 0;
 }
-.quote-line legend {
-  float: left;
-  width: 100%;
-  margin-bottom: var(--space-2);
+/* A card by default; a row of a table once the editor is wide enough. */
+.quote-line-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 2.75rem;
+  grid-template-areas:
+    "title title menu"
+    "from from from"
+    "description description description"
+    "quantity price price"
+    "total total total";
+  align-items: start;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
+.quote-line-title {
+  grid-area: title;
+  align-self: center;
+  margin: 0;
   font-weight: 600;
 }
-.quote-line legend + * {
-  clear: both;
+.quote-line-from {
+  grid-area: from;
+  margin: 0;
 }
 .quote-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  margin-bottom: var(--space-2);
 }
-.quote-field textarea {
-  min-height: 7rem;
-  resize: vertical;
+.quote-field label {
+  font-size: var(--font-small);
+}
+.quote-description {
+  grid-area: description;
+}
+.quote-quantity {
+  grid-area: quantity;
+}
+.quote-unitAmount {
+  grid-area: price;
+}
+.quote-line-grid .quote-field textarea {
+  min-height: 2.75rem;
+  overflow: hidden;
+  resize: none;
   line-height: 1.5;
 }
 .quote-count {
@@ -44,24 +80,99 @@
   color: var(--error, #a61b1b);
   font-size: var(--font-small);
 }
-.quote-amounts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
-  gap: var(--space-2) var(--space-4);
-}
 .quote-line-total {
+  grid-area: total;
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  margin: 0 0 var(--space-2);
-  text-align: right;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
   font-variant-numeric: tabular-nums;
 }
-.quote-line-actions,
+.quote-line-menu {
+  grid-area: menu;
+  position: relative;
+}
+.quote-line-menu-trigger {
+  width: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+  border-color: transparent;
+}
+.quote-line-menu-items {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 10rem;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: 1px solid var(--boundary);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+.quote-line-menu-items button {
+  border: 0;
+  text-align: left;
+}
+.quote-line-menu-items button:disabled {
+  background: transparent;
+}
+.quote-line-menu-items button.destructive:not(:disabled) {
+  color: var(--error, #a61b1b);
+}
+@container (min-width: 34rem) {
+  .quote-columns,
+  .quote-line-grid {
+    grid-template-columns: minmax(0, 1fr) 4.5rem 7rem 6.75rem 2.75rem;
+    column-gap: var(--space-2);
+  }
+  .quote-columns {
+    display: grid;
+    align-items: end;
+    color: var(--secondary);
+    font-size: var(--font-small);
+  }
+  .quote-columns span:last-child {
+    text-align: right;
+  }
+  .quote-line-grid {
+    grid-template-areas:
+      "from from from from from"
+      "description quantity price total menu";
+    padding: var(--space-2) 0 0;
+    border: 0;
+    border-top: 1px solid var(--divider);
+    border-radius: 0;
+  }
+  /* The column headings label the fields; the labels stay for screen readers. */
+  .quote-line-title,
+  .quote-line-grid .quote-field label,
+  .quote-line-total .supporting {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .quote-line-total {
+    justify-content: flex-end;
+    align-self: center;
+    margin: 0;
+    text-align: right;
+  }
+}
 .quote-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
+}
+.quote-unpriced {
+  color: var(--secondary);
+  font-size: var(--font-small);
 }
 .quote-totals {
   border-top: 1px solid var(--divider);
@@ -130,9 +241,6 @@
     height: 100dvh;
     max-height: 100dvh;
     border-radius: 0;
-  }
-  .quote-line-total {
-    text-align: left;
   }
   .quote-modal .quote-footer button {
     flex: 1;
