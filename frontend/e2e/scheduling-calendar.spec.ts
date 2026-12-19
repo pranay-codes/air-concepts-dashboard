@@ -180,6 +180,9 @@ test.describe("touch", () => {
     ).toHaveAttribute("aria-pressed", "true");
     expect(await contained(page)).toBe(true);
     // Tapping a commitment opens a bottom sheet within the viewport.
+    // Back to the fixture's Tuesday: the day swiped to has no commitments at a weekend.
+    for (let day = addDays(today, 1); day > tuesday(); day = addDays(day, -1))
+      await page.getByRole("button", { name: "Previous", exact: true }).click();
     await page.getByRole("combobox", { name: "Calendar view" }).selectOption({ label: "Agenda" });
     const item = page
       .getByRole("region", { name: "Agenda" })
@@ -202,7 +205,7 @@ test.describe("touch", () => {
 
   test("SCHED-CAL-10 landscape phone keeps the calendar usable", async ({ page }) => {
     await open(page, 844, 8, 390);
-    await expect(page.getByRole("region", { name: "Work week schedule" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Week schedule" })).toBeVisible();
     expect(await contained(page)).toBe(true);
   });
 });

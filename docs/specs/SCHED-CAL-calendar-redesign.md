@@ -21,7 +21,7 @@
 ## Acceptance criteria
 - AC-01 (SCHED-CAL-01 layout): The toolbar has the following, in a single compact row on desktop: Today, Previous/Next, a date picker, a range label, a view selector, an employee filter, an entity filter, Create, and collapsible extra filters. The calendar takes the remaining space.
 - AC-02 (SCHED-CAL-02 views): Day, Work week (Mon–Fri), Week, Month, Agenda and Team (employee columns) views are available.
-  - The default view is Work week on desktop and Day below 48 rem.
+  - The default view is Week on desktop (changed from Work week, human decision 19 December 2026) and Day below 48 rem.
   - The chosen view is remembered per user.
   - Week, Work week and Day are combined timelines for all selected employees.
 - AC-03 (SCHED-CAL-03 colours): Each employee has a stable colour derived from their ID from an accessible 12-colour palette. The colour is the same in every view, date and device.
