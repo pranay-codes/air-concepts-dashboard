@@ -65,7 +65,7 @@ async function open(page: Page) {
   );
   await signIn(page, "mywork");
   await openDestination(page, "vWork jobs");
-  await page.getByRole("link", { name: "QU-0035", exact: true }).first().click();
+  await page.getByRole("button", { name: "QU-0035", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "QU-0035" })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
 }

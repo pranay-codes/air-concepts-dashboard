@@ -55,6 +55,7 @@ export function ManualGridActions({
       </Button>
       <Button
         variant="text"
+        destructive
         className="forecast-grid-manual-action"
         busy={action.busy}
         onClick={() => void open("remove")}
@@ -215,10 +216,14 @@ function ManualGridDialog({
         {validation ? <p role="alert">{validation}</p> : null}
         {action.error ? <Failure error={action.error} /> : null}
         <div className="forecast-actions">
-          <Button variant="primary" type="submit" busy={action.busy}>
+          <Button
+            variant={mode === "edit" ? "primary" : "destructive"}
+            type="submit"
+            busy={action.busy}
+          >
             {action.busy ? "Saving…" : mode === "edit" ? "Save changes" : "Remove line"}
           </Button>
-          <Button variant="tertiary" busy={action.busy} onClick={close}>
+          <Button variant="tertiary" disabled={action.busy} onClick={close}>
             Cancel
           </Button>
         </div>
