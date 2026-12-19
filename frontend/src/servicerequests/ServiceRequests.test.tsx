@@ -604,7 +604,7 @@ test("SR-UX-09 a possible duplicate can be opened, after confirming the discard"
   show(api);
   await openForm();
   fillRequired();
-  const other = await screen.findByRole("link", { name: "Open SR-0009" });
+  const other = await screen.findByRole("button", { name: "Open SR-0009" });
   fireEvent.click(other);
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   confirm.mockReturnValue(true);
