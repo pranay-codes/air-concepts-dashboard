@@ -8,7 +8,7 @@ Source: human task, 19 December 2026. No pricing, permission or workflow rule ch
 - QUI-03: the character count appears from 90% of the 4,000 limit.
 - QUI-04: move up, move down, duplicate and remove sit in a per-line menu usable by keyboard; Escape closes it without closing the dialog.
 - QUI-05: the guidance on a visit says whether a draft quote will be created, or that the existing quote is not replaced.
-- QUI-06: "Mark visit complete" is the primary action on a visit; validation problems show beside it; "Cancel commitment" is separated and confirmed.
+- QUI-06: superseded by SCHED-ACT (PR #208): the visit actions, their confirmations and validation follow that design. QUI-05 also applies to the completion confirmation.
 - QUI-07: a linked quote on a request shows the descriptions of its Xero line items instead of its amount, with Show more / Show less. "No description provided." when the lines have none.
 - QUI-08: Remove Quote sits in the quote's actions menu and keeps its confirmation.
 

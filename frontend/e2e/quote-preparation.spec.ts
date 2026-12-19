@@ -191,7 +191,8 @@ for (const [name, width, height] of sizes) {
     await noSidewaysScroll(page);
     await page.getByRole("region", { name: "Quote details" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/visit-${name}.png` });
-    await page.getByRole("button", { name: "Mark visit complete" }).click();
+    await page.getByRole("button", { name: "Complete visit" }).click();
+    await page.getByRole("button", { name: "Confirm completion" }).click();
     await expect
       .poll(() => state.completion?.quoteLines)
       .toEqual([{ description: SCOPE, quantity: 1, unitAmount: null }]);

@@ -787,6 +787,16 @@ label {
   background: var(--surface);
   border-bottom: 1px solid var(--divider);
 }
+.context-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.context-primary > .new-request-button {
+  flex: none;
+}
 .entity-selector {
   display: flex;
   align-items: center;
@@ -1050,9 +1060,15 @@ label {
     min-height: 44px;
     text-overflow: ellipsis;
   }
-  .context-bar > .new-request-button {
-    grid-column: 2;
+  .context-primary {
+    grid-column: 1 / -1;
     grid-row: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+  .context-primary > p {
+    grid-column: 1 / -1;
   }
   .connection-info {
     grid-column: 1;

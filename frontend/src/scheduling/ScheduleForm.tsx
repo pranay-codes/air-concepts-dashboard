@@ -25,6 +25,11 @@ import {
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
 import { outcomeLabels } from "../servicerequests/text";
 import { assessmentProblem, chosenTemplate, emptyAssessment, VisitOutcome } from "./VisitOutcome";
+import {
+  CompleteVisitDialog,
+  completionEffect,
+  ScheduleActionDialog,
+} from "./ScheduleActionDialog";
 import { VisitQuoteDetails } from "./VisitQuoteDetails";
 import { toDrafts } from "../quotes/lines";
 import {
@@ -143,7 +148,8 @@ export function ScheduleForm({
   selection: ScheduleSelection;
   canPrepareQuote?: boolean;
   onClose(): void;
-  onSaved(): HTMLElement | null | void;
+  /** `notice` replaces the page's default confirmation, as when a visit is completed. */
+  onSaved(notice?: string): HTMLElement | null | void;
   /** Some, but not all, work periods were saved and the form stays open. */
   onPartialSave?(): void;
   onAddPeriod?(entry: ScheduleEntry): void;
@@ -246,6 +252,9 @@ export function ScheduleForm({
   const [invalidAttempt, setInvalidAttempt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The workflow action waiting for the user's explicit confirmation.
+  const [confirming, setConfirming] = useState<"complete" | "cancel" | null>(null);
+  const acting = useRef(false);
   const [edited, setEdited] = useState(
     !!entry &&
       ((selection.startsAt !== undefined && selection.startsAt !== entry.startsAt) ||
@@ -260,10 +269,6 @@ export function ScheduleForm({
   const saving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const errorSummary = useRef<HTMLParagraphElement>(null);
-  /** What is missing before the visit can be completed, shown beside that button. */
-  const [completionProblem, setCompletionProblem] = useState("");
-  const completionAlert = useRef<HTMLParagraphElement>(null);
-  useEffect(() => completionAlert.current?.focus(), [completionProblem]);
   const [requestQuote, setRequestQuote] = useState<{ requestId: string; linked: boolean }>();
   const quoteLookup =
     entry?.status === "SCHEDULED" && assessment.outcome === "QUOTE_NEEDED"
@@ -284,6 +289,10 @@ export function ScheduleForm({
     load().catch(() => {});
     return () => abort.abort();
   }, [api, quoteLookup]);
+  const quoteLinked =
+    requestQuote && requestQuote.requestId === entry?.serviceRequestId
+      ? requestQuote.linked
+      : undefined;
   const editor = useRef<HTMLElement>(null);
   const startField = useRef<HTMLInputElement>(null);
   const jobField = useRef<HTMLInputElement>(null);
@@ -313,9 +322,6 @@ export function ScheduleForm({
     (profile.role !== "STANDARD_USER" ||
       entry.responsibleId === profile.subject ||
       managesUpcoming(entry, serviceManagerEntityIds));
-  /** The visit can be completed here, so that is the next step. */
-  const completable =
-    workflow && entry.status === "SCHEDULED" && (!!entry.serviceRequestId || canPrepareQuote);
   const operational = kind === "OPERATIONAL";
   const multiplePeriods = operational && !entry;
   const shownPeriods = multiplePeriods ? periods : periods.slice(0, 1);
@@ -432,46 +438,52 @@ export function ScheduleForm({
     if (worker) setEmployees([worker]);
     setTimeout(() => startField.current?.focus(), 0);
   }
-  async function action(name: "complete" | "quote" | "cancel", quote?: string) {
+  /** What stops a visit being completed, or null. Shows the reason when `report` is set. */
+  function completionBlock(report: boolean): string | null {
+    if (!entry) return null;
+    const fail = (message: string) => {
+      if (report) setError(message);
+      return message;
+    };
+    if (edited) return fail("Save your changes before completing this visit.");
+    if (!entry.serviceRequestId) return null;
+    if (report) setAssessmentChecked(true);
+    const problem = assessmentProblem(assessment);
+    if (problem) return fail(problem);
+    if (
+      assessment.outcome === "QUOTE_NEEDED" &&
+      jobTypes?.length &&
+      !chosenTemplate(assessment, jobTypes)
+    )
+      return fail("Choose a vWork job type before completing the visit.");
+    if (
+      assessment.outcome === "QUOTE_NEEDED" &&
+      jobTypes === null &&
+      !(jobTypesOwner === jobTypesFor && jobTypesFailed)
+    )
+      return fail("Wait for the vWork templates to finish loading.");
+    return null;
+  }
+  function askToComplete() {
     if (!entry || busy || contactBusy) return;
+    setError("");
+    if (completionBlock(true)) return;
+    setConfirming("complete");
+  }
+  async function action(name: "complete" | "quote" | "cancel", quote?: string) {
+    if (!entry || busy || contactBusy || acting.current) return;
     if (edited) {
       setError("Save or discard your schedule edits before changing its workflow status.");
+      setConfirming(null);
       return;
     }
-    setCompletionProblem("");
     // A visit on a service request records what it found; other appointments complete as before.
     const records = name === "complete" && !!entry.serviceRequestId;
-    if (records) {
-      setAssessmentChecked(true);
-      const problem = assessmentProblem(assessment);
-      if (problem) {
-        setCompletionProblem(problem);
-        return;
-      }
-      if (
-        assessment.outcome === "QUOTE_NEEDED" &&
-        jobTypes?.length &&
-        !chosenTemplate(assessment, jobTypes)
-      ) {
-        setCompletionProblem("Choose a vWork job type before completing the visit.");
-        return;
-      }
-      if (
-        assessment.outcome === "QUOTE_NEEDED" &&
-        jobTypes === null &&
-        !(jobTypesOwner === jobTypesFor && jobTypesFailed)
-      ) {
-        setCompletionProblem("Wait for the vWork templates to finish loading.");
-        return;
-      }
-    }
-    if (
-      name === "cancel" &&
-      !window.confirm(
-        `Cancel this commitment for ${entry.entityName}? Its job and history will be retained.`,
-      )
-    )
+    if (name === "complete" && completionBlock(true)) {
+      setConfirming(null);
       return;
+    }
+    acting.current = true;
     setBusy(true);
     setError("");
     try {
@@ -486,13 +498,26 @@ export function ScheduleForm({
         });
       } else await api.scheduleAction(entry.id, name, entry.version, quote);
       onDirty(false);
-      savedFocus.current = onSaved() ?? null;
+      setConfirming(null);
+      savedFocus.current = onSaved(name === "complete" ? completionNotice() : undefined) ?? null;
     } catch (e) {
+      setConfirming(null);
       if (isAccessFailure(e)) onAccessDenied();
       setError(apiMessage(e));
     } finally {
+      acting.current = false;
       setBusy(false);
     }
+  }
+  /** The page notice after a completion, naming the next step. */
+  function completionNotice(): string {
+    if (!entry) return "";
+    const { status, draftQuote } = completionEffect(entry, assessment, quoteLinked);
+    return draftQuote
+      ? "Visit completed. A draft quote is being created in Xero and will not be sent to the customer."
+      : status === "Awaiting quote"
+        ? "Visit completed. It is now awaiting a quote; link one from its details."
+        : "Visit completed.";
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -584,7 +609,9 @@ export function ScheduleForm({
       : "Finish"
     : shownPeriods.length > 1
       ? `Save ${shownPeriods.length} work periods`
-      : "Save schedule";
+      : entry
+        ? "Save changes"
+        : "Save schedule";
   // With no service request, a new quoting appointment can only be linked through a contact.
   const contactRequired = !entry && !operational;
   const contactPicker = entityId ? (
@@ -1043,12 +1070,17 @@ export function ScheduleForm({
             </fieldset>
 
             {workflow && (entry.status === "SCHEDULED" || entry.status === "AWAITING_QUOTE") ? (
-              <section className="schedule-workflow" aria-label="Visit workflow">
-                {edited ? (
-                  <p>Save or discard schedule edits before progressing quote preparation.</p>
-                ) : null}
+              <section className="schedule-workflow" aria-labelledby="schedule-visit-heading">
+                <div className="schedule-workflow-head">
+                  <h3 id="schedule-visit-heading">Visit status</h3>
+                  <span className="badge information">{statusName(entry.status)}</span>
+                </div>
                 {entry.status === "SCHEDULED" ? (
                   <>
+                    <p className="supporting">
+                      Saving changes does not complete the visit. Completing it is a separate step
+                      that updates its workflow status.
+                    </p>
                     {entry.serviceRequestId ? (
                       <VisitOutcome
                         value={assessment}
@@ -1061,15 +1093,10 @@ export function ScheduleForm({
                           setJobTypesAttempt((attempt) => attempt + 1);
                         }}
                         disabled={frozen || edited}
-                        quoteLinked={
-                          requestQuote && requestQuote.requestId === entry.serviceRequestId
-                            ? requestQuote.linked
-                            : undefined
-                        }
+                        quoteLinked={quoteLinked}
                         onChange={(value) => {
                           setAssessment(value);
                           setError("");
-                          setCompletionProblem("");
                           onDirty(true);
                         }}
                       />
@@ -1079,28 +1106,27 @@ export function ScheduleForm({
                         Completing this visit requires Quotes write access.
                       </p>
                     ) : null}
-                    {completionProblem ? (
-                      <p
-                        role="alert"
-                        className="schedule-error"
-                        ref={completionAlert}
-                        tabIndex={-1}
-                      >
-                        {completionProblem}
+                    {edited ? (
+                      <p className="supporting" id="schedule-complete-hint">
+                        Save your changes before completing this visit.
                       </p>
                     ) : null}
                     <button
                       type="button"
-                      className="primary"
+                      className="schedule-complete"
+                      aria-describedby={edited ? "schedule-complete-hint" : undefined}
                       disabled={frozen || edited || (!entry.serviceRequestId && !canPrepareQuote)}
-                      onClick={() => void action("complete")}
+                      onClick={askToComplete}
                     >
-                      Mark visit complete
+                      Complete visit
                     </button>
                   </>
                 ) : (
                   <fieldset disabled={frozen || edited}>
-                    <h3>Prepare quote</h3>
+                    <h4>Prepare quote</h4>
+                    {edited ? (
+                      <p>Save or discard schedule edits before progressing quote preparation.</p>
+                    ) : null}
                     <p>Choose an existing quote from this entity to complete the My Work task.</p>
                     <ScheduleSearch
                       api={api}
@@ -1169,16 +1195,19 @@ export function ScheduleForm({
               </section>
             ) : null}
             {entry && editable ? (
-              <div className="schedule-danger">
+              <section className="schedule-danger-zone" aria-label="Cancel">
                 <button
                   type="button"
                   className="danger schedule-cancel"
-                  onClick={() => void action("cancel")}
+                  onClick={() => setConfirming("cancel")}
                   disabled={frozen || edited}
                 >
-                  Cancel commitment
+                  {operational ? "Cancel work period" : "Cancel appointment"}
                 </button>
-              </div>
+                {edited ? (
+                  <p className="supporting">Save or discard your changes before cancelling.</p>
+                ) : null}
+              </section>
             ) : null}
           </div>
 
@@ -1188,10 +1217,11 @@ export function ScheduleForm({
               {editable ? (
                 <button
                   type="submit"
-                  // One primary action at a time: completing the visit, until the schedule is edited.
-                  className={completable && !edited ? undefined : "primary"}
+                  className="primary"
                   aria-disabled={busy}
-                  disabled={contactBusy || (!!conflict && !accepted)}
+                  disabled={
+                    contactBusy || (!!conflict && !accepted) || (!!entry && !edited && !busy)
+                  }
                 >
                   {busy ? "Saving…" : saveLabel}
                 </button>
@@ -1203,6 +1233,33 @@ export function ScheduleForm({
           </div>
         </form>
       </section>
+      {entry && confirming === "complete" ? (
+        <CompleteVisitDialog
+          entry={entry}
+          assessment={assessment}
+          quoteLinked={quoteLinked}
+          problem={completionBlock(false)}
+          busy={busy}
+          onConfirm={() => void action("complete")}
+          onBack={() => setConfirming(null)}
+        />
+      ) : null}
+      {entry && confirming === "cancel" ? (
+        <ScheduleActionDialog
+          title={operational ? "Cancel this work period?" : "Cancel this appointment?"}
+          confirmLabel={operational ? "Cancel work period" : "Cancel appointment"}
+          backLabel="Keep it"
+          busyLabel="Cancelling…"
+          busy={busy}
+          destructive
+          onConfirm={() => void action("cancel")}
+          onBack={() => setConfirming(null)}
+        >
+          <p>
+            Cancel this commitment for {entry.entityName}? Its job and history will be retained.
+          </p>
+        </ScheduleActionDialog>
+      ) : null}
     </Modal>
   );
 }
