@@ -659,7 +659,7 @@ test("contact link copies physical address and details, preserves visit edits an
   await expect(page.getByRole("textbox", { name: "Site address", exact: true })).toHaveValue(
     "Actual visit: 2 Site Road",
   );
-  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.saves[1]?.xeroContactId).toBeNull();
   expect(state.saves[1]?.siteAddress).toBe("Actual visit: 2 Site Road");
@@ -696,7 +696,8 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
 }) => {
   const state = await open(page);
   await openEntry(page, page.locator(".schedule-event").first());
-  await page.getByRole("button", { name: "Mark visit complete" }).click();
+  await page.getByRole("button", { name: "Complete visit" }).click();
+  await page.getByRole("button", { name: "Confirm completion" }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.completed).toBe(1);
   await openDestination(page, "My Work");
@@ -726,11 +727,14 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   await expect(page.getByText(/Operational job status: Assigned/)).toBeVisible();
   const today = businessDate();
   await setPeriod(page.getByRole("dialog"), today, "10:00", "11:00");
-  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Cancel commitment", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel work period", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Cancel this work period?" })
+    .getByRole("button", { name: "Cancel work period", exact: true })
+    .click();
   await expect(page.getByRole("button", { name: /Operations client.*104 ·/ })).toBeVisible();
   expect(state.saves).toHaveLength(2);
   for (const save of state.saves) {
@@ -796,7 +800,7 @@ test("AC-11 successful native drag persists the whole shared entry", async ({ pa
     new Date(`${businessDate()}T12:00:00Z`).getUTCDay() === 1 ? slots.last() : slots.first();
   await nativeDrag(page, page.locator(".schedule-event").first(), target);
   await expect(page.getByRole("heading", { name: "Schedule details" })).toBeVisible();
-  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.saves[0]?.employeeIds).toEqual([STAFF_A, OTHER]);
   expect(state.entries).toHaveLength(1);
@@ -820,7 +824,7 @@ test("FR-07 native duration resize changes the shared end without moving its sta
     }),
   );
   await expect(page.getByRole("heading", { name: "Schedule details" })).toBeVisible();
-  await page.getByRole("button", { name: "Save schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.saves[0]?.startsAt).toBe(start);
   // SCHED-CAL-09: the end follows the 15-minute block under the pointer (10:00 + 12 px ≈ 10:12).
@@ -837,7 +841,7 @@ test("AC-12 AC-13 Standard user can create a future shared visit but cannot edit
   await expect(page.getByText(/View only/)).toBeVisible();
   await page.getByRole("button", { name: "Open details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save schedule", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Mark visit complete" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Complete visit" })).toBeEnabled();
   await page.getByRole("button", { name: "Back to calendar" }).click();
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   await linkContact(page);
@@ -890,3 +894,31 @@ test("FR-04 FR-07 several work periods are planned in one form and a further one
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
 });
+
+/** SCHED-ACT: comparable before/after screenshots for the PR, captured only when SCHED_ACT_SHOTS is set. */
+for (const [name, width, height] of [
+  ["desktop", 1440, 900],
+  ["tablet", 768, 1024],
+  ["mobile", 390, 844],
+] as const) {
+  test(`SCHED-ACT screenshot schedule details ${name}`, async ({ page }) => {
+    const label = process.env.SCHED_ACT_SHOTS;
+    test.skip(!label, "Screenshots are captured only on request.");
+    await open(page, width);
+    await page.setViewportSize({ width, height });
+    await openEntry(page, page.locator(".schedule-event").first());
+    await page.getByRole("dialog").waitFor();
+    await page.waitForTimeout(300);
+    const dir = "../docs/ui/schedule-actions-header";
+    await page.screenshot({ path: `${dir}/${label}-details-${name}.png` });
+    await page.locator(".schedule-body").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${dir}/${label}-details-${name}-bottom.png` });
+    const complete = page.getByRole("button", { name: "Complete visit" });
+    if (label === "after" && (await complete.isEnabled().catch(() => false))) {
+      await complete.click();
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: `${dir}/${label}-confirm-${name}.png` });
+    }
+  });
+}

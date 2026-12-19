@@ -253,6 +253,14 @@ it("HEADER-01 keeps one global request action on the Requests page", async () =>
   const buttons = screen.getAllByRole("button", { name: "New Request" });
   expect(buttons).toHaveLength(1);
   expect(buttons[0]!.closest("header.context-bar")).not.toBeNull();
+  // HEADER-02: New Request follows the Entity selector, ahead of the connection and sync controls.
+  const group = buttons[0]!.closest(".context-primary")!;
+  expect(group.querySelector(".entity-selector")).not.toBeNull();
+  expect(
+    group.querySelector(".entity-selector")!.compareDocumentPosition(buttons[0]!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(group.parentElement!.querySelector(".connection-info")).not.toBeNull();
   fireEvent.click(buttons[0]!);
   expect(await screen.findByRole("dialog", { name: "New service request" })).toBeInTheDocument();
 });
