@@ -141,7 +141,7 @@ describe("DEF-009 a work period whose vWork job is completed", () => {
     ).toBeInTheDocument();
     expect(within(editor).queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
     expect(
-      within(editor).queryByRole("button", { name: "Cancel commitment" }),
+      within(editor).queryByRole("button", { name: /^Cancel (appointment|work period)/ }),
     ).not.toBeInTheDocument();
     expect(
       within(editor).queryByRole("button", { name: "Add another work period" }),

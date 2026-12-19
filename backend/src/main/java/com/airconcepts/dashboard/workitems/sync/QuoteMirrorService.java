@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,11 +62,14 @@ public class QuoteMirrorService {
       var next = created.get().state();
       String origin = config.get().firstSync() && status == StageMachine.QuoteStatus.ACCEPTED ? "BACKFILL" : "SYNC";
       UUID id = repository.insert(mapping, quote, next, now, null, origin);
+      describe(entity, id, quote);
       repository.audit(entity, id, null, next, "ITEM_CREATED");
       return Outcome.CREATED;
     }
     var stored = old.get();
     if (stored.quote().updatedAt() != null && quote.updatedAt().isBefore(stored.quote().updatedAt())) return Outcome.STALE;
+    // Before the unchanged check: a full read fills descriptions on quotes that have not changed since.
+    describe(entity, stored.id(), quote);
     var previous = stored.quote().status() == null ? null : StageMachine.QuoteStatus.valueOf(stored.quote().status().name());
     var transition = StageMachine.apply(stored.state(), new StageMachine.QuoteObserved(status, previous), config.get().owners());
     if (transition.event() == null && sameMirror(stored.quote(), quote)) return Outcome.UNCHANGED;
@@ -83,6 +87,14 @@ public class QuoteMirrorService {
     }
     if (transition.event() != null) repository.audit(entity, stored.id(), stored.state(), transition.state(), transition.event());
     return Outcome.UPDATED;
+  }
+
+  /** One paragraph for each described line; empty when there is none. Left alone when the lines were not read. */
+  private void describe(UUID entity, UUID item, XeroQuoteClient.Quote quote) {
+    if (quote.lines() == null) return;
+    repository.describe(entity, item, quote.lines().stream().map(XeroQuoteClient.Line::description)
+        .filter(Objects::nonNull).map(String::strip).filter(text -> !text.isEmpty())
+        .collect(Collectors.joining("\n")));
   }
 
   private static boolean sameMirror(XeroQuoteClient.Quote a, XeroQuoteClient.Quote b) {

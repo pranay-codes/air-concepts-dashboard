@@ -92,6 +92,15 @@ public class QuoteMirrorRepository {
         codes(state.attention()), origin));
   }
 
+  /**
+   * QUI-07: kept apart from {@link #update} so that filling it in never changes the version a user or an in-flight
+   * write is working against.
+   */
+  public void describe(UUID entity, UUID id, String description) {
+    jdbc.update("update public.work_items set quote_description=? where entity_id=? and id=? and quote_description is distinct from ?",
+        description, entity, id, description);
+  }
+
   public int update(UUID entity, UUID id, XeroQuoteClient.Quote q, StageMachine.State state, int version,
       Instant now, boolean stageChanged, LocalDate lateAfter) {
     return jdbc.update("""

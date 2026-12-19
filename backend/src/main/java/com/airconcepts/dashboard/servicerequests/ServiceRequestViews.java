@@ -96,7 +96,8 @@ public final class ServiceRequestViews {
   /** total and currency are omitted for Standard Users. */
   public record ServiceRequestQuote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiryDate,
       boolean expired, LocalDate followUpDate, ServiceRequestPerson owner, String total, String currency, String xeroUrl,
-      boolean removed, boolean archived, String vworkJobIssue) {}
+      boolean removed, boolean archived, String vworkJobIssue,
+      String description) {}
 
   public record ServiceRequestJob(UUID id, String vworkJobId, String reference, String vworkStatus, String invoicingStatus,
       boolean scheduled, String workerName, String invoiceNumber, String invoiceStatus, String invoiceUrl, UUID invoiceId) {

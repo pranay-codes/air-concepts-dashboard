@@ -542,12 +542,16 @@ export default function Scheduling({
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
   }
   const filterCount = [entityFilter, mode !== "all", type, showCancelled].filter(Boolean).length;
-  function saved() {
+  function saved(message?: string) {
+    const editing = !!selection?.entry;
     setSelection(null);
     setPageDirty(false);
     resource.revalidate();
     setQueueRevision((value) => value + 1);
-    setNotice("Schedule updated. Check each operational entry for its separate vWork sync status.");
+    setNotice(
+      message ??
+        `${editing ? "Changes saved" : "Schedule updated"}. Check each operational entry for its separate vWork sync status.`,
+    );
     return newButton.current;
   }
   const entitySelect = (label: string) => (

@@ -570,28 +570,31 @@ function WorkspaceContent({
       </aside>
       <div className="workspace-content">
         <header className="context-bar">
-          {currentRoute === "scheduling" ? (
-            <p>
-              <strong>All authorised entities</strong> · Scheduling
-            </p>
-          ) : (
-            <EntitySelector
-              entities={entities}
-              selectedId={aggregate ? "__all__" : (selected?.id ?? null)}
-              allowAll={
-                currentRoute === "mywork" ||
-                currentRoute === "requests" ||
-                currentRoute === "overview" ||
-                currentRoute === "forecast"
-              }
-              onSelect={(id) => {
-                if (dirty && !window.confirm("Discard unsaved changes before switching entity?"))
-                  return;
-                setDirty(false);
-                changeChoice(id);
-              }}
-            />
-          )}
+          <div className="context-primary">
+            {currentRoute === "scheduling" ? (
+              <p>
+                <strong>All authorised entities</strong> · Scheduling
+              </p>
+            ) : (
+              <EntitySelector
+                entities={entities}
+                selectedId={aggregate ? "__all__" : (selected?.id ?? null)}
+                allowAll={
+                  currentRoute === "mywork" ||
+                  currentRoute === "requests" ||
+                  currentRoute === "overview" ||
+                  currentRoute === "forecast"
+                }
+                onSelect={(id) => {
+                  if (dirty && !window.confirm("Discard unsaved changes before switching entity?"))
+                    return;
+                  setDirty(false);
+                  changeChoice(id);
+                }}
+              />
+            )}
+            {requestQuickAction}
+          </div>
           <div
             className="connection-info"
             hidden={aggregate || !canSeeConnections}
@@ -648,7 +651,6 @@ function WorkspaceContent({
             ) : null}
           </div>
           {canSync && <SyncWorkflowsControl sync={sync} />}
-          {requestQuickAction}
         </header>
         <SyncRevisionContext.Provider value={pageRevisions}>
           <RequestNavigationContext.Provider value={requestNavigation}>

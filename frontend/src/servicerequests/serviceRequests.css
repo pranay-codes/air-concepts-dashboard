@@ -73,6 +73,17 @@
 .request-records p {
   margin: var(--space-1) 0 0;
 }
+.request-quote-description {
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.request-text-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
 .request-record-head {
   display: flex;
   flex-wrap: wrap;

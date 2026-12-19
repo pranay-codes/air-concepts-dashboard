@@ -62,7 +62,7 @@ it("AC-22 preserves exact existing instants when only notes are edited", async (
   fireEvent.change(screen.getByLabelText("Notes (optional)"), {
     target: { value: "Updated note" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(api.saveSchedule).toHaveBeenCalledWith(
       entry.id,
@@ -106,7 +106,7 @@ it("AC-22 retains the second autumn occurrence and its sub-minute precision", as
   fireEvent.change(screen.getByLabelText("Notes (optional)"), {
     target: { value: "History note" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(api.saveSchedule).toHaveBeenCalledWith(
       entry.id,
@@ -163,7 +163,7 @@ it("AC-03 workflow actions preserve unsaved scheduling edits", () => {
   fireEvent.change(screen.getByLabelText("Notes (optional)"), {
     target: { value: "Unsaved details" },
   });
-  expect(screen.getByRole("button", { name: "Mark visit complete" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Complete visit" })).toBeDisabled();
   expect(screen.getByLabelText("Notes (optional)")).toHaveValue("Unsaved details");
   expect(api.scheduleAction).not.toHaveBeenCalled();
 });

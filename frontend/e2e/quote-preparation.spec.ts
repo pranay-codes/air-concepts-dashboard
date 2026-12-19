@@ -183,7 +183,7 @@ for (const [name, width, height] of sizes) {
     await page.getByRole("button", { name: "Open details", exact: true }).click();
     await page.getByRole("radio", { name: "Quote needed", exact: true }).check();
     await page.getByLabel("What did you find?").fill("Compressor failed");
-    await page.getByRole("button", { name: "Add line" }).click();
+    await page.getByRole("button", { name: "Add line item" }).click();
     const description = page.getByRole("textbox", { name: /^Description/ });
     await description.fill(SCOPE);
     // The box grows with its text instead of hiding it.
@@ -191,7 +191,8 @@ for (const [name, width, height] of sizes) {
     await noSidewaysScroll(page);
     await page.getByRole("region", { name: "Quote details" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/visit-${name}.png` });
-    await page.getByRole("button", { name: "Mark visit complete" }).click();
+    await page.getByRole("button", { name: "Complete visit" }).click();
+    await page.getByRole("button", { name: "Confirm completion" }).click();
     await expect
       .poll(() => state.completion?.quoteLines)
       .toEqual([{ description: SCOPE, quantity: 1, unitAmount: null }]);

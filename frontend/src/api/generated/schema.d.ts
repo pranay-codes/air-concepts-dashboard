@@ -2125,6 +2125,7 @@ export interface components {
             removed?: boolean;
             archived?: boolean;
             vworkJobIssue?: string;
+            description?: string;
         };
         ServiceRequestSummary: {
             /** Format: uuid */

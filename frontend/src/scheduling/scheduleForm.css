@@ -62,9 +62,6 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.schedule-cancel {
-  margin-top: var(--space-4);
-}
 
 .schedule-editor fieldset {
   min-width: 0;
@@ -396,5 +393,87 @@
   .schedule-editor .schedule-kind {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
+  }
+}
+
+/* Visit status, confirmation dialogs and the separated cancel zone. */
+.schedule-workflow {
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+.schedule-workflow-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.schedule-workflow-head h3,
+.schedule-workflow p,
+.schedule-workflow h4 {
+  margin: 0;
+}
+.schedule-editor button.schedule-complete {
+  justify-self: start;
+  min-height: 2.75rem;
+  background: var(--selected);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.schedule-danger-zone {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+.schedule-danger-zone p {
+  margin: 0;
+}
+.schedule-danger-zone .schedule-cancel {
+  justify-self: start;
+  margin-top: 0;
+}
+.modal.schedule-confirm {
+  width: min(32rem, calc(100vw - 2rem));
+}
+.schedule-confirm-body > :first-child {
+  margin-top: 0;
+}
+.schedule-confirm-details {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.schedule-confirm-details > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.schedule-confirm-details dt {
+  color: var(--secondary);
+  font-size: var(--font-small);
+}
+.schedule-confirm-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.schedule-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+@media (width < 36rem) {
+  .schedule-confirm-details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .schedule-confirm-actions > button {
+    flex: 1;
+  }
+  .schedule-body {
+    padding-bottom: var(--space-4);
   }
 }

@@ -112,8 +112,9 @@ test("DEF-096 adds and removes lines and asks before discarding them", async () 
   show({});
   await loaded();
   await open();
-  fireEvent.click(screen.getByRole("button", { name: "Add line" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add line item" }));
   expect(screen.getAllByLabelText(/^Description/)).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Actions for line 2" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove line 2" }));
   expect(screen.getAllByLabelText(/^Description/)).toHaveLength(1);
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -114,6 +114,13 @@ function show(selection: ScheduleSelection, profile: Profile = director, jobType
 
 const existing = { id: entry.id, entry, day: "2099-12-11" };
 
+/** Selects Complete visit and, when its confirmation opens, confirms it. */
+function completeVisit() {
+  fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+  const confirm = screen.queryByRole("button", { name: "Confirm completion" });
+  if (confirm) fireEvent.click(confirm);
+}
+
 test("SR-FR-12 an appointment booked from a request starts filled in and stays linked", async () => {
   const api = show({
     id: "new-visit",
@@ -144,7 +151,7 @@ test("SR-FR-12 an appointment booked from a request starts filled in and stays l
 
 test("SR-FR-13 completing a request visit needs an outcome", () => {
   const api = show(existing);
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   expect(screen.getByRole("alert")).toHaveTextContent("Choose the visit outcome.");
   expect(api.scheduleAction).not.toHaveBeenCalled();
 });
@@ -152,14 +159,14 @@ test("SR-FR-13 completing a request visit needs an outcome", () => {
 test("SR-FR-14 a quote or on-site fix needs findings, then both are sent", async () => {
   const api = show(existing);
   fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   expect(screen.getByRole("alert")).toHaveTextContent("Record what you found");
   expect(api.scheduleAction).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("What did you find?"), {
     target: { value: "Replaced a fuse" },
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "This visit is chargeable" }));
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() =>
     expect(api.scheduleAction).toHaveBeenCalledWith("v1", "complete", 1, undefined, {
       outcome: "RESOLVED_ON_SITE",
@@ -173,7 +180,7 @@ test("an appointment outside a request completes as before", async () => {
   const unlinked = { ...entry, serviceRequestId: null, serviceRequestReference: null };
   const api = show({ id: "v1", entry: unlinked, day: "2099-12-11" });
   expect(screen.queryByRole("radio", { name: "Resolved on site" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() =>
     expect(api.scheduleAction).toHaveBeenCalledWith("v1", "complete", 1, undefined),
   );
@@ -193,6 +200,7 @@ test("saving the schedule protects an unfinished visit outcome", () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
   fireEvent.click(screen.getByText("Resolved on site"));
   expect(screen.getByRole("radio", { name: "Resolved on site" })).toBeChecked();
+  fireEvent.change(screen.getByLabelText("Notes (optional)"), { target: { value: "Note" } });
   fireEvent.click(screen.getByRole("button", { name: /^(Save|Create)/ }));
   expect(confirm).toHaveBeenCalled();
   expect(api.saveSchedule).not.toHaveBeenCalled();
@@ -280,7 +288,8 @@ test("SR-FR-12 an existing appointment is not asked for a link again", () => {
   expect(
     screen.queryByRole("combobox", { name: "Search service requests" }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+  fireEvent.change(screen.getByLabelText("Notes (optional)"), { target: { value: "Note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(api.saveSchedule).toHaveBeenCalled();
 });
 
@@ -303,7 +312,7 @@ test("DEF-005 a visit that needs a quote chooses the vWork job type", async () =
   fireEvent.change(screen.getByLabelText("What did you find?"), {
     target: { value: "Outside unit motor isn't working" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() =>
     expect(api.scheduleAction).toHaveBeenCalledWith("v1", "complete", 1, undefined, {
       outcome: "QUOTE_NEEDED",
@@ -319,7 +328,7 @@ test("DEF-005 the selected default job type is sent", async () => {
   fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
   fireEvent.change(await screen.findByLabelText("vWork job type"), { target: { value: "101" } });
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
   expect(api.scheduleAction.mock.calls[0]?.[4]).toMatchObject({ vworkTemplateRef: "101" });
 });
@@ -329,13 +338,13 @@ test("DEF-005 a standard user must select a template before completing a quote v
   fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
   await screen.findByRole("option", { name: "Repair" });
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   expect(
     screen.getByText("Choose a vWork job type before completing the visit."),
   ).toBeInTheDocument();
   expect(api.scheduleAction).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("vWork job type"), { target: { value: "202" } });
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
   expect(api.scheduleAction.mock.calls[0]?.[4]).toMatchObject({ vworkTemplateRef: "202" });
 });
@@ -354,7 +363,7 @@ test("DEF-005 a visit can complete with a manual recovery warning when templates
   fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
   await screen.findByText(/job may need to be created manually/);
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
   expect(api.scheduleAction.mock.calls[0]?.[4]?.vworkTemplateRef).toBeUndefined();
 });
@@ -366,7 +375,7 @@ test("DEF-005 other outcomes, or an entity without templates, send no job type",
   expect(screen.getByLabelText("vWork job type")).toBeDisabled();
   fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Fuse" } });
-  fireEvent.click(screen.getByRole("button", { name: "Mark visit complete" }));
+  completeVisit();
   await waitFor(() => expect(api.scheduleAction).toHaveBeenCalled());
   expect(api.scheduleAction.mock.calls[0]?.[4]?.vworkTemplateRef).toBeUndefined();
 });
@@ -395,4 +404,101 @@ test("DEF-006 the vWork result of a work period is explained", () => {
   );
   expect(syncMessage("FAILED", "VWORK_UNAVAILABLE")).toMatch(/could not be reached/);
   expect(syncMessage("FAILED", "VWORK_SCHEDULE_REJECTED")).toMatch(/rejected/);
+});
+
+test("SCHED-ACT-01 Save changes stays disabled until something changes and never completes the visit", async () => {
+  const api = show(existing);
+  const save = screen.getByRole("button", { name: "Save changes" });
+  expect(save).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Save schedule" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Notes (optional)"), {
+    target: { value: "Gate code 12" },
+  });
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await waitFor(() => expect(api.saveSchedule).toHaveBeenCalledTimes(1));
+  expect(api.scheduleAction).not.toHaveBeenCalled();
+});
+
+test("SCHED-ACT-02 Visit status shows the status and Complete visit asks before acting", async () => {
+  const api = show(existing);
+  const section = screen.getByRole("region", { name: "Visit status" });
+  expect(section).toHaveTextContent("Scheduled");
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  fireEvent.change(await screen.findByLabelText("vWork job type"), { target: { value: "202" } });
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+  const dialog = screen.getByRole("dialog", { name: "Complete this visit?" });
+  expect(dialog).toHaveTextContent("Kiwi Cafe");
+  expect(dialog).toHaveTextContent("Awaiting quote");
+  expect(dialog).toHaveTextContent("create a draft quote in Xero");
+  expect(dialog).toHaveTextContent("will not be sent to the customer");
+  expect(api.scheduleAction).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+  expect(screen.queryByRole("dialog", { name: "Complete this visit?" })).not.toBeInTheDocument();
+  expect(api.scheduleAction).not.toHaveBeenCalled();
+});
+
+test("QUI-05 the confirmation promises no second quote when one is already linked", async () => {
+  const api = show(existing);
+  const detail = await api.serviceRequests.get();
+  api.serviceRequests.get.mockResolvedValue({
+    ...detail,
+    quotes: [{ removed: false, xeroStatus: "DRAFT" }],
+  });
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  fireEvent.change(await screen.findByLabelText("vWork job type"), { target: { value: "202" } });
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  await screen.findByText(/existing Xero quote will not be replaced/);
+  fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+  const dialog = screen.getByRole("dialog", { name: "Complete this visit?" });
+  expect(dialog).toHaveTextContent("The existing Xero quote will not be replaced");
+  expect(dialog).not.toHaveTextContent("create a draft quote in Xero");
+});
+
+test("SCHED-ACT-03 an on-site fix says no Xero quote is created", () => {
+  show(existing);
+  fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Fuse" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "This visit is chargeable" }));
+  fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+  const dialog = screen.getByRole("dialog", { name: "Complete this visit?" });
+  expect(dialog).toHaveTextContent("Completed");
+  expect(dialog).toHaveTextContent("Yes");
+  expect(dialog).toHaveTextContent("No quote is created in Xero");
+});
+
+test("SCHED-ACT-04 confirming twice completes the visit, and creates a quote, once", async () => {
+  const api = show(existing);
+  api.scheduleAction.mockReturnValue(new Promise(() => {}));
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  fireEvent.change(await screen.findByLabelText("vWork job type"), { target: { value: "202" } });
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+  const confirm = screen.getByRole("button", { name: "Confirm completion" });
+  fireEvent.click(confirm);
+  fireEvent.click(screen.getByRole("button", { name: /Completing/ }));
+  expect(api.scheduleAction).toHaveBeenCalledTimes(1);
+});
+
+test("SCHED-ACT-05 unsaved changes must be saved before the visit can be completed", () => {
+  const api = show(existing);
+  fireEvent.change(screen.getByLabelText("Notes (optional)"), { target: { value: "Edited" } });
+  expect(screen.getByRole("button", { name: "Complete visit" })).toBeDisabled();
+  expect(screen.getByText("Save your changes before completing this visit.")).toBeInTheDocument();
+  expect(api.scheduleAction).not.toHaveBeenCalled();
+});
+
+test("SCHED-ACT-06 cancelling is separate, named for the commitment and needs confirmation", async () => {
+  const api = show(existing);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel appointment" }));
+  expect(screen.getByRole("dialog", { name: "Cancel this appointment?" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+  expect(api.scheduleAction).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel appointment" }));
+  const dialog = screen.getByRole("dialog", { name: "Cancel this appointment?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel appointment" }));
+  await waitFor(() =>
+    expect(api.scheduleAction).toHaveBeenCalledWith("v1", "cancel", 1, undefined),
+  );
 });

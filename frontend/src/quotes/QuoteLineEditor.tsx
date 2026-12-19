@@ -1,8 +1,10 @@
 import { Button } from "../ui/Action";
-import { useId, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 import { formatMoney } from "../ui/format";
+import { ActionMenu } from "../ui/ActionMenu";
 import {
   DESCRIPTION_MAX,
+  isBlank,
   lineCents,
   lineProblems,
   MAX_LINES,
@@ -24,8 +26,11 @@ function Description(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight + 2}px`;
   }, [props.value]);
-  return <textarea ref={field} rows={4} {...props} />;
+  return <textarea ref={field} rows={1} {...props} />;
 }
+
+/** The character count is shown from here on; before that it is noise. */
+const COUNT_FROM = DESCRIPTION_MAX * 0.9;
 
 /** QP-01: the line items of a quote, shared by the draft quote and the details captured on a visit. */
 export function QuoteLineEditor({
@@ -55,13 +60,42 @@ export function QuoteLineEditor({
   const ids = useId();
   const sums = totals(lines, taxRate);
   const full = lines.length >= MAX_LINES;
+  const refocus = useRef<string | null>(null);
   const change = (key: number, field: "description" | "quantity" | "unitAmount", value: string) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, [field]: value } : line)));
   const move = (index: number, by: -1 | 1) => {
     const next = [...lines];
     [next[index], next[index + by]] = [next[index + by]!, next[index]!];
+    refocus.current = `${ids}-description-${lines[index]!.key}`;
     onChange(next);
   };
+  const duplicate = (index: number) => {
+    const next = [...lines];
+    // A copy is a new line: it must not claim the original's identity in Xero.
+    const copy: LineValue & { lineItemId?: string } = { ...lines[index]!, key: nextKey(lines) };
+    delete copy.lineItemId;
+    next.splice(index + 1, 0, copy);
+    refocus.current = `${ids}-description-${copy.key}`;
+    onChange(next);
+  };
+  const remove = (index: number) => {
+    const next = lines.filter((_, at) => at !== index);
+    const neighbour = next[Math.min(index, next.length - 1)];
+    refocus.current = neighbour ? `${ids}-description-${neighbour.key}` : `${ids}-add`;
+    onChange(next);
+  };
+  const add = () => {
+    const line = newLine(lines);
+    refocus.current = `${ids}-description-${line.key}`;
+    onChange([...lines, line]);
+  };
+  // The field to focus once a change to the list has rendered.
+  useEffect(() => {
+    if (!refocus.current) return;
+    document.getElementById(refocus.current)?.focus();
+    refocus.current = null;
+  }, [lines]);
+  const unpriced = lines.filter((line) => !isBlank(line) && lineCents(line) === null).length;
 
   return (
     <div
@@ -72,19 +106,34 @@ export function QuoteLineEditor({
           event.preventDefault();
       }}
     >
+      {lines.length ? (
+        <div className="quote-columns" aria-hidden="true">
+          <span>Description</span>
+          <span>Quantity</span>
+          <span>Unit price{suffix}</span>
+          <span>Total{suffix}</span>
+        </div>
+      ) : (
+        <p className="quote-empty">No quote items added.</p>
+      )}
       {lines.map((line, index) => {
         const show = submitted || !!line.visitId;
         const problems = lineProblems(line, requirePricing);
         const long = line.description.trim().length > DESCRIPTION_MAX;
         const description = show || long ? problems.description : null;
+        const counted = line.description.length >= COUNT_FROM;
         const id = (name: string) => `${ids}-${name}-${line.key}`;
         const cents = lineCents(line);
         const from = line.visitId ? visitLabel?.(line.visitId) : undefined;
         const number = <span className="visually-hidden"> (line {index + 1})</span>;
+        const describedBy =
+          [counted ? id("count") : "", description ? `${id("description")}-error` : ""]
+            .filter(Boolean)
+            .join(" ") || undefined;
         const amount = (name: "quantity" | "unitAmount", label: string) => {
           const problem = show || line[name].trim() ? problems[name] : null;
           return (
-            <div className="quote-field">
+            <div className={`quote-field quote-${name}`}>
               <label htmlFor={id(name)}>
                 {label}
                 {number}
@@ -108,108 +157,116 @@ export function QuoteLineEditor({
         };
         return (
           <fieldset key={line.key} className="quote-line">
-            <legend>
+            <legend className="visually-hidden">
               Line {index + 1}
-              {from ? <span className="supporting"> · {from}</span> : null}
+              {from ? ` · ${from}` : ""}
             </legend>
-            <div className="quote-field">
-              <label htmlFor={id("description")}>
-                Description
-                {number}
-              </label>
-              <Description
-                id={id("description")}
-                disabled={disabled}
-                data-autofocus={index === 0 || undefined}
-                value={line.description}
-                aria-invalid={description ? true : undefined}
-                aria-describedby={`${id("count")}${description ? ` ${id("description")}-error` : ""}`}
-                onChange={(event) => change(line.key, "description", event.target.value)}
-              />
-              <span id={id("count")} className="supporting quote-count">
-                {line.description.length.toLocaleString("en-NZ")} of{" "}
-                {DESCRIPTION_MAX.toLocaleString("en-NZ")} characters
-              </span>
-              {description ? (
-                <p id={`${id("description")}-error`} className="quote-error">
-                  {description}
+            <div className="quote-line-grid">
+              <p className="quote-line-title" aria-hidden="true">
+                Line {index + 1}
+              </p>
+              {from ? (
+                <p className="supporting quote-line-from" aria-hidden="true">
+                  {from}
                 </p>
               ) : null}
-            </div>
-            <div className="quote-amounts">
+              <div className="quote-field quote-description">
+                <label htmlFor={id("description")}>
+                  Description
+                  {number}
+                </label>
+                <Description
+                  id={id("description")}
+                  disabled={disabled}
+                  data-autofocus={index === 0 || undefined}
+                  value={line.description}
+                  aria-invalid={description ? true : undefined}
+                  aria-describedby={describedBy}
+                  onChange={(event) => change(line.key, "description", event.target.value)}
+                />
+                {counted ? (
+                  <span id={id("count")} className="supporting quote-count">
+                    {line.description.length.toLocaleString("en-NZ")} of{" "}
+                    {DESCRIPTION_MAX.toLocaleString("en-NZ")} characters
+                  </span>
+                ) : null}
+                {description ? (
+                  <p id={`${id("description")}-error`} className="quote-error">
+                    {description}
+                  </p>
+                ) : null}
+              </div>
               {amount("quantity", "Quantity")}
               {amount("unitAmount", `Unit price${suffix}`)}
               <p className="quote-line-total">
                 <span className="supporting">Line total{suffix}</span>
                 <strong>{cents === null ? "Not yet priced" : money(cents)}</strong>
               </p>
-            </div>
-            <div className="quote-line-actions">
-              <Button
-                variant="text"
-                disabled={disabled || index === 0}
-                onClick={() => move(index, -1)}
-
-                aria-label={`Move up line ${index + 1}`}
-              >
-                Move up
-              </Button>
-              <Button
-                variant="text"
-                disabled={disabled || index === lines.length - 1}
-                onClick={() => move(index, 1)}
-
-                aria-label={`Move down line ${index + 1}`}
-              >
-                Move down
-              </Button>
-              <Button
-                variant="text"
-                disabled={disabled || full}
-                onClick={() => {
-                  const next = [...lines];
-                  // A copy is a new line: it must not claim the original's identity in Xero.
-                  const copy: LineValue & { lineItemId?: string } = {
-                    ...line,
-                    key: nextKey(lines),
-                  };
-                  delete copy.lineItemId;
-                  next.splice(index + 1, 0, copy);
-                  onChange(next);
-                }}
-
-                aria-label={`Duplicate line ${index + 1}`}
-              >
-                Duplicate
-              </Button>
-              {lines.length > minimum ? (
-                <Button
-                  variant="text"
-                  disabled={disabled}
-                  onClick={() => onChange(lines.filter((other) => other.key !== line.key))}
-
-                  aria-label={`Remove line ${index + 1}`}
-                >
-                  Remove
-                </Button>
-              ) : null}
+              <ActionMenu
+                className="quote-line-menu"
+                label={`Actions for line ${index + 1}`}
+                disabled={disabled}
+                actions={[
+                  {
+                    label: "Move up",
+                    name: `Move up line ${index + 1}`,
+                    disabled: index === 0,
+                    run: () => move(index, -1),
+                  },
+                  {
+                    label: "Move down",
+                    name: `Move down line ${index + 1}`,
+                    disabled: index === lines.length - 1,
+                    run: () => move(index, 1),
+                  },
+                  {
+                    label: "Duplicate",
+                    name: `Duplicate line ${index + 1}`,
+                    disabled: full,
+                    run: () => duplicate(index),
+                  },
+                  ...(lines.length > minimum
+                    ? [
+                        {
+                          label: "Remove",
+                          name: `Remove line ${index + 1}`,
+                          destructive: true,
+                          run: () => remove(index),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           </fieldset>
         );
       })}
-      <Button disabled={disabled || full} onClick={() => onChange([...lines, newLine(lines)])}>
-        Add line
+      <Button
+        id={`${ids}-add`}
+        type="button"
+        className="quote-add"
+        disabled={disabled || full}
+        onClick={add}
+      >
+        <span aria-hidden="true">+ </span>Add line item
       </Button>
       {lines.length ? (
         <div className="quote-totals">
           <p>
             <strong>
-              Subtotal{suffix}: {money(sums.subtotal)}
+              {unpriced ? "Priced items subtotal" : "Subtotal"}
+              {suffix}: {money(sums.subtotal)}
             </strong>
             {taxRate === undefined && basis === "EXCLUSIVE" ? (
               <span className="supporting"> Xero adds GST.</span>
             ) : null}
           </p>
+          {unpriced ? (
+            <p className="quote-unpriced">
+              {unpriced === 1 ? "1 item is" : `${unpriced} items are`} not yet priced and not
+              included.
+            </p>
+          ) : null}
           {taxRate !== undefined ? (
             <>
               <p>

@@ -8,7 +8,7 @@
 The service request gives a short quote summary, Scheduling captures assessment details, and the Quotes page is where a quote is read and edited. No new workflow stages, statuses or transitions.
 
 ## Requirement IDs and acceptance criteria
-- QV-01: the service request shows reference, status, total, expiry, assigned user and applicable actions for each quote; no line items or descriptions; Remove link sits in an actions menu.
+- QV-01: the service request shows reference, status, description, expiry, assigned user and applicable actions for each quote; no amounts or line editing; Remove sits in an actions menu. Amended 19 December 2026 by QUI-07 and QUI-08 (QUI-quote-details-ui.md).
 - QV-02: before a Xero quote exists, the request offers Edit quote details (saved to the existing records) and Create draft quote (prefilled from them).
 - QV-03: the quote page is read-only by default and shows number, status, customer, billing and site addresses, quote and expiry dates, assigned user, linked request, appointments, vWork job and invoice, lines with line breaks preserved, subtotal, GST and total.
 - QV-04: a person with Quotes write access edits a Draft quote's lines and expiry date with the existing line editor; the change is written to Xero. A failed save keeps what was typed.
