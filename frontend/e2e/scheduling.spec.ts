@@ -370,21 +370,21 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920])
   }) => {
     await open(page, width, "DIRECTOR", null);
     const contained = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-    // SCHED-CAL-02: Work week on desktop, Day on mobile.
+    // SCHED-CAL-02: Week on desktop, Day on mobile.
     const mobile = width < 768;
     await expect(
-      page.getByRole("region", { name: mobile ? "Day schedule" : "Work week schedule" }),
+      page.getByRole("region", { name: mobile ? "Day schedule" : "Week schedule" }),
     ).toBeVisible();
     if (mobile)
       await expect(page.getByRole("combobox", { name: "Calendar view" })).toHaveValue("Day");
     else
-      await expect(page.getByRole("button", { name: "Work week", exact: true })).toHaveAttribute(
+      await expect(page.getByRole("button", { name: "Week", exact: true })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
     expect(await contained()).toBe(true);
     for (const [view, region] of [
-      ["Week", "Week schedule"],
+      ["Work week", "Work week schedule"],
       ["Month", "Month calendar"],
       ["Agenda", "Agenda"],
       ["Team", "Team schedule by employee"],

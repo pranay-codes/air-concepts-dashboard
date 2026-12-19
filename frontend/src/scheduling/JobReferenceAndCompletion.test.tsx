@@ -63,7 +63,7 @@ async function open(entry: ScheduleEntry) {
       onOpenJob={onOpenJob}
     />,
   );
-  await screen.findByRole("region", { name: "Work week schedule" });
+  await screen.findByRole("region", { name: "Week schedule" });
   fireEvent.click(screen.getByRole("button", { name: "Day" }));
   const table = await screen.findByRole("region", { name: "Day schedule" });
   return { table, onOpenJob };

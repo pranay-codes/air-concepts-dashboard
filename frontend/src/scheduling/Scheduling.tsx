@@ -110,8 +110,8 @@ export default function Scheduling({
     [profile.subject],
   );
   const [day, setDay] = useState(businessDate);
-  // SCHED-CAL-02: the remembered view, else Work week on desktop and Day on mobile.
-  const view: CalendarView = preferences.view ?? (mobile ? "Day" : "WorkWeek");
+  // SCHED-CAL-02: the remembered view, else Week on desktop and Day on mobile.
+  const view: CalendarView = preferences.view ?? (mobile ? "Day" : "Week");
   const setView = (value: CalendarView) => updatePreferences({ view: value });
   // A remembered entity applies only while the user is still authorised for it.
   const entityFilter = entities.some((e) => e.id === preferences.entityId)

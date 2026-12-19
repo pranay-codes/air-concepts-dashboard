@@ -202,7 +202,7 @@ test.describe("touch", () => {
 
   test("SCHED-CAL-10 landscape phone keeps the calendar usable", async ({ page }) => {
     await open(page, 844, 8, 390);
-    await expect(page.getByRole("region", { name: "Work week schedule" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Week schedule" })).toBeVisible();
     expect(await contained(page)).toBe(true);
   });
 });
