@@ -269,6 +269,30 @@ export function ScheduleForm({
   const saving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const errorSummary = useRef<HTMLParagraphElement>(null);
+  const [requestQuote, setRequestQuote] = useState<{ requestId: string; linked: boolean }>();
+  const quoteLookup =
+    entry?.status === "SCHEDULED" && assessment.outcome === "QUOTE_NEEDED"
+      ? entry.serviceRequestId
+      : null;
+  useEffect(() => {
+    if (!quoteLookup) return;
+    const abort = new AbortController();
+    const load = async () => {
+      const detail = await api.serviceRequests!.get(quoteLookup, abort.signal);
+      // The same quotes that stop a completed visit drafting another one (QV-05).
+      const linked = detail.quotes.some(
+        (quote) => !quote.removed && !["DELETED", "DECLINED"].includes(quote.xeroStatus ?? ""),
+      );
+      if (!abort.signal.aborted) setRequestQuote({ requestId: quoteLookup, linked });
+    };
+    // Without access to the request the guidance stays general; nothing else depends on this.
+    load().catch(() => {});
+    return () => abort.abort();
+  }, [api, quoteLookup]);
+  const quoteLinked =
+    requestQuote && requestQuote.requestId === entry?.serviceRequestId
+      ? requestQuote.linked
+      : undefined;
   const editor = useRef<HTMLElement>(null);
   const startField = useRef<HTMLInputElement>(null);
   const jobField = useRef<HTMLInputElement>(null);
@@ -488,7 +512,7 @@ export function ScheduleForm({
   /** The page notice after a completion, naming the next step. */
   function completionNotice(): string {
     if (!entry) return "";
-    const { status, draftQuote } = completionEffect(entry, assessment);
+    const { status, draftQuote } = completionEffect(entry, assessment, quoteLinked);
     return draftQuote
       ? "Visit completed. A draft quote is being created in Xero and will not be sent to the customer."
       : status === "Awaiting quote"
@@ -1069,6 +1093,7 @@ export function ScheduleForm({
                           setJobTypesAttempt((attempt) => attempt + 1);
                         }}
                         disabled={frozen || edited}
+                        quoteLinked={quoteLinked}
                         onChange={(value) => {
                           setAssessment(value);
                           setError("");
@@ -1212,6 +1237,7 @@ export function ScheduleForm({
         <CompleteVisitDialog
           entry={entry}
           assessment={assessment}
+          quoteLinked={quoteLinked}
           problem={completionBlock(false)}
           busy={busy}
           onConfirm={() => void action("complete")}

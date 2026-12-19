@@ -54,7 +54,12 @@ public class ServiceRequestRepository {
   public record Usage(int appointments, int quotes, int jobs, int invoices, boolean draftQuotePending, boolean contactPending) {}
 
   public record Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
-      ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId, boolean removed, boolean archived, String vworkJobIssue) {
+      ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId, boolean removed, boolean archived, String vworkJobIssue,
+      String description) {
+    public Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
+        ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId, boolean removed, boolean archived, String vworkJobIssue) {
+      this(id, quoteNumber, xeroStatus, stage, expiry, followUp, owner, total, currency, xeroQuoteId, removed, archived, vworkJobIssue, null);
+    }
     public Quote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiry, LocalDate followUp,
         ServiceRequestPerson owner, String total, String currency, UUID xeroQuoteId, boolean removed, boolean archived) {
       this(id, quoteNumber, xeroStatus, stage, expiry, followUp, owner, total, currency, xeroQuoteId, removed, archived, null);
@@ -655,7 +660,7 @@ public class ServiceRequestRepository {
   public List<Quote> quotes(UUID entity, UUID request) {
     return jdbc.query("""
         select w.id,w.quote_number,w.xero_quote_status,w.stage,w.quote_expiry_date,w.follow_up_date,w.quote_total,w.quote_currency,
-          w.xero_quote_id,w.dashboard_removed_at,w.dashboard_archived_at,
+          w.xero_quote_id,w.dashboard_removed_at,w.dashboard_archived_at,w.quote_description,
           case when w.vwork_job_id is null or w.vwork_job_issue='STEP_ADDRESSES_NOT_SET' then w.vwork_job_issue end vwork_job_issue,
           u.id person_id,u.display_name person_name,u.active person_active
         from public.work_items w left join public.staff_users u on u.id=w.owner_id
@@ -664,7 +669,7 @@ public class ServiceRequestRepository {
         date(r, "quote_expiry_date"), date(r, "follow_up_date"), person(r, "person_id", "person_name", "person_active"),
         r.getBigDecimal("quote_total") == null ? null : r.getBigDecimal("quote_total").toPlainString(),
         r.getString("quote_currency"), uuid(r, "xero_quote_id"), r.getTimestamp("dashboard_removed_at") != null,
-        r.getTimestamp("dashboard_archived_at") != null, r.getString("vwork_job_issue")), entity, request);
+        r.getTimestamp("dashboard_archived_at") != null, r.getString("vwork_job_issue"), r.getString("quote_description")), entity, request);
   }
 
   public List<ServiceRequestJob> jobs(UUID entity, UUID request) {

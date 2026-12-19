@@ -5,17 +5,25 @@ import { outcomeLabels } from "../servicerequests/text";
 import { dateLabel, localInput, timeLabel } from "./calendarModel";
 
 /** What completing a visit does, taken from the backend rules in ScheduleService.complete. */
-export function completionEffect(entry: ScheduleEntry, assessment: VisitAssessment) {
+export function completionEffect(
+  entry: ScheduleEntry,
+  assessment: VisitAssessment,
+  quoteLinked?: boolean,
+) {
   const quoteNeeded = entry.serviceRequestId ? assessment.outcome === "QUOTE_NEEDED" : true;
-  const draftQuote = !!entry.serviceRequestId && assessment.outcome === "QUOTE_NEEDED";
+  const needsQuote = !!entry.serviceRequestId && assessment.outcome === "QUOTE_NEEDED";
+  // A request that already has a quote does not get another one (QV-05).
+  const draftQuote = needsQuote && !quoteLinked;
   return {
     status: quoteNeeded ? "Awaiting quote" : "Completed",
     draftQuote,
     message: draftQuote
       ? "Completing this visit will update its status and create a draft quote in Xero. The quote will not be sent to the customer."
-      : quoteNeeded
-        ? "Completing this visit will move it to Awaiting quote and give its owner a task to link a quote. No quote is created in Xero."
-        : "Completing this visit will update its status to Completed. No quote is created in Xero.",
+      : needsQuote
+        ? "Completing this visit will update its status. The existing Xero quote will not be replaced."
+        : quoteNeeded
+          ? "Completing this visit will move it to Awaiting quote and give its owner a task to link a quote. No quote is created in Xero."
+          : "Completing this visit will update its status to Completed. No quote is created in Xero.",
   };
 }
 
@@ -75,6 +83,7 @@ export function ScheduleActionDialog({
 export function CompleteVisitDialog({
   entry,
   assessment,
+  quoteLinked,
   problem,
   busy,
   onConfirm,
@@ -82,13 +91,14 @@ export function CompleteVisitDialog({
 }: {
   entry: ScheduleEntry;
   assessment: VisitAssessment;
+  quoteLinked?: boolean;
   /** What is still missing before the visit can be completed, or null. */
   problem: string | null;
   busy: boolean;
   onConfirm(): void;
   onBack(): void;
 }) {
-  const effect = completionEffect(entry, assessment);
+  const effect = completionEffect(entry, assessment, quoteLinked);
   const day = dateLabel(localInput(entry.startsAt).slice(0, 10));
   return (
     <ScheduleActionDialog

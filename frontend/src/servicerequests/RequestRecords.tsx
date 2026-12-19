@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { InvoiceLink } from "../invoices/InvoiceLink";
-import { formatDate, formatFetchTime, formatMoney } from "../ui/format";
+import { ActionMenu } from "../ui/ActionMenu";
+import { formatDate, formatFetchTime } from "../ui/format";
 import { vworkJobIssueText } from "../workitems/vworkJobIssue";
 import type { RecordType, RequestDetail, Timeline } from "./contracts";
+import { QuoteDescription } from "./QuoteDescription";
 import { outcomeLabels, recordTypeLabels, sentence, statusLabels } from "./text";
 
 /** The records on a request (SR-FR-09), its merged activity and the customer's other requests. */
@@ -33,22 +35,16 @@ export function RequestRecords({
   onEditPreparation?(): void;
 }) {
   const entityId = detail.summary.entityId;
-  const removeButton = (
-    type: RecordType,
-    recordId: string,
-    label: string,
-    text = "Remove",
-    className = "text-button",
-  ) =>
+  const removeButton = (type: RecordType, recordId: string, label: string) =>
     detail.capabilities.unlink ? (
       <button
         type="button"
-        className={className}
+        className="text-button"
         disabled={busy}
         aria-label={`Remove ${label} from request`}
         onClick={() => onUnlink(type, recordId, label)}
       >
-        {text}
+        Remove
       </button>
     ) : null;
 
@@ -135,9 +131,11 @@ export function RequestRecords({
                   </p>
                 ) : null}
                 {!quote.removed ? (
+                  <QuoteDescription text={quote.description} quoteNumber={quote.quoteNumber} />
+                ) : null}
+                {!quote.removed ? (
                   <p className="supporting">
                     {[
-                      quote.total ? formatMoney(quote.total, quote.currency) : null,
                       quote.expiryDate ? `Expires ${formatDate(quote.expiryDate)}` : null,
                       quote.followUpDate ? `Follow up ${formatDate(quote.followUpDate)}` : null,
                       quote.owner ? `Assigned to ${quote.owner.name}` : "No quote owner",
@@ -177,13 +175,20 @@ export function RequestRecords({
                       <span className="visually-hidden"> (quote {quote.quoteNumber}, new tab)</span>
                     </a>
                   ) : null}
-                  {removeButton(
-                    "QUOTE",
-                    quote.id,
-                    `quote ${quote.quoteNumber}`,
-                    "Remove Quote",
-                    "text-button destructive",
-                  )}
+                  {detail.capabilities.unlink ? (
+                    <ActionMenu
+                      label={`More actions for quote ${quote.quoteNumber}`}
+                      disabled={busy}
+                      actions={[
+                        {
+                          label: "Remove Quote",
+                          name: `Remove quote ${quote.quoteNumber} from request`,
+                          destructive: true,
+                          run: () => onUnlink("QUOTE", quote.id, `quote ${quote.quoteNumber}`),
+                        },
+                      ]}
+                    />
+                  ) : null}
                 </div>
               </li>
             ))}

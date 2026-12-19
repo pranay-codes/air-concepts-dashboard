@@ -439,6 +439,23 @@ test("SCHED-ACT-02 Visit status shows the status and Complete visit asks before 
   expect(api.scheduleAction).not.toHaveBeenCalled();
 });
 
+test("QUI-05 the confirmation promises no second quote when one is already linked", async () => {
+  const api = show(existing);
+  const detail = await api.serviceRequests.get();
+  api.serviceRequests.get.mockResolvedValue({
+    ...detail,
+    quotes: [{ removed: false, xeroStatus: "DRAFT" }],
+  });
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  fireEvent.change(await screen.findByLabelText("vWork job type"), { target: { value: "202" } });
+  fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Leak" } });
+  await screen.findByText(/existing Xero quote will not be replaced/);
+  fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+  const dialog = screen.getByRole("dialog", { name: "Complete this visit?" });
+  expect(dialog).toHaveTextContent("The existing Xero quote will not be replaced");
+  expect(dialog).not.toHaveTextContent("create a draft quote in Xero");
+});
+
 test("SCHED-ACT-03 an on-site fix says no Xero quote is created", () => {
   show(existing);
   fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
