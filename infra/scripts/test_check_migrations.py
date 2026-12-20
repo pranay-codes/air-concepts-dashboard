@@ -171,6 +171,7 @@ def test_the_first_live_push_needs_a_human_acknowledgement_for_the_constraint_dr
     # 20261208010000 replaces checks for manually invoiced jobs and notes; both drops require review.
     # 20261211020000 widens the schedule entry status check and the work item attention codes check; both need review.
     # 20261217020000 widens module_permissions_level_check to allow NO_ACCESS so Scheduling can default to Read Only; it needs review too.
+    # 20261220010000 widens service_requests_status_check to allow PAID; it only adds a value and needs review before a Live release.
     assert {name for name, _, _ in flagged} == {
         "20261106050000_uc5_staff_and_dynamic_entities.sql",
         "20261111010000_uc4_generated_forecast_months.sql",
@@ -182,5 +183,6 @@ def test_the_first_live_push_needs_a_human_acknowledgement_for_the_constraint_dr
         "20261208010000_gl_vj06_manual_invoiced.sql",
         "20261211020000_service_request_assessment.sql",
         "20261217020000_module_permission_defaults.sql",
+        "20261220010000_service_request_paid_status.sql",
     }
     assert {reason for _, reason, _ in flagged} == {"ALTER TABLE ... DROP"}

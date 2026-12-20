@@ -263,6 +263,8 @@ Migration `20261211020000_service_request_assessment.sql` replaces two check con
 
 Migration `20261217020000_module_permission_defaults.sql` replaces `module_permissions_level_check` with a wider one that also allows `NO_ACCESS`, so Scheduling can default to Read Only with an explicit No Access stored per user. Existing rows satisfy it. Review the drop and its replacement before acknowledging a Live release; it does not delete or rewrite rows, but existing non-Director users with no Scheduling row become Read Only.
 
+Migration `20261220010000_service_request_paid_status.sql` replaces `service_requests_status_check` with one that also allows `PAID`. Existing rows satisfy it and no rows are changed; the application recalculates open requests before reading them. Review the drop and its replacement before acknowledging a Live release.
+
 ### 6.3 What to watch
 The job runs, in order: confirm the target is the Live instance, check the image came from Test, copy it to the Live repository and verify the digest, list pending migrations, stop on destructive statements, apply migrations and run the read-only schema tests, record the in-flight release, deploy the backend (waits for health), build and publish the frontend, smoke test (including a 401 for an unauthenticated call), record the release. A failed step stops the run; the host restores the previous backend by itself if the new one is not healthy.
 
