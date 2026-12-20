@@ -23,7 +23,11 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
       className="sync-action"
       busy={sync.busy}
       disabled={sync.cooldownSeconds > 0}
-      onClick={() => void sync.start()}
+      onClick={(event) => {
+        // On a phone the panel is a popover; close it so it does not cover the page while the sync runs.
+        event.currentTarget.closest("details")?.removeAttribute("open");
+        void sync.start();
+      }}
     >
       {sync.busy ? (
         <>
