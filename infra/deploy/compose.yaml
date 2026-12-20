@@ -15,6 +15,8 @@ services:
     environment:
       # Spring's test profile disables database health checks; use hosted here.
       SPRING_PROFILES_ACTIVE: hosted
+      # Test and Live share a vWork account; this keeps each to its own jobs (ENV-VWORK-01).
+      VWORK_ENVIRONMENT: ${ENVIRONMENT:?Select test or live}
       JAVA_TOOL_OPTIONS: >-
         -XX:InitialRAMPercentage=10 -XX:MaxRAMPercentage=50
         -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m

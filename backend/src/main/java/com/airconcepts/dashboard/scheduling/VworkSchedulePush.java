@@ -50,6 +50,7 @@ public class VworkSchedulePush {
       var remote = access.provider().job(access.credential(), target.vworkJobId());
       if (!target.entityId().equals(VworkJobMatcher.ownerOf(remote.groupIds(), groups.owners()).entity()))
         return "VWORK_JOB_OWNERSHIP_CHANGED";
+      if (access.provider().ignores(remote)) return "VWORK_JOB_OTHER_ENVIRONMENT";
       long seconds = Duration.between(target.startsAt(), target.endsAt()).toSeconds();
       access.provider().updatePlannedTime(access.credential(), target.vworkJobId(), target.startsAt(), seconds);
       return null;

@@ -20,7 +20,7 @@ class VworkConfigTest {
   @Test void mockAndLiveAreSeparateExplicitModes() {
     context.withPropertyValues("dashboard.vwork.mode=mock")
         .run(application -> assertThat(application.getBean(VworkClient.class)).isInstanceOf(MockVworkClient.class));
-    context.withPropertyValues("dashboard.vwork.mode=live")
+    context.withPropertyValues("dashboard.vwork.mode=live", "dashboard.vwork.environment=test")
         .run(application -> assertThat(application.getBean(VworkClient.class)).isInstanceOf(VworkLiveClient.class));
   }
   @Test void explicitlySelectedMockRemainsAvailableInHostedProfile() {

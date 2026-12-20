@@ -114,6 +114,8 @@ export function syncMessage(status: string, error: string | null): string {
       return "vWork: not sent, because the job is completed or deleted in vWork.";
     case "VWORK_JOB_OWNERSHIP_CHANGED":
       return "vWork: not sent, because the job no longer belongs to this entity's vWork group. Check the job in vWork.";
+    case "VWORK_JOB_OTHER_ENVIRONMENT":
+      return "vWork: not sent, because the job belongs to the other environment (Test or Live).";
     case "VWORK_SCHEDULE_REJECTED":
       return "vWork: the job's planned start was not updated; vWork rejected the change. Check the job in vWork.";
     case "VWORK_SCHEDULING_UNSUPPORTED":

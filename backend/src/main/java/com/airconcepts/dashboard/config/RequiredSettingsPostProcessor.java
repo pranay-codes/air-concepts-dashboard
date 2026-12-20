@@ -77,6 +77,9 @@ public class RequiredSettingsPostProcessor implements EnvironmentPostProcessor, 
     if (!StringUtils.hasText(mode)) return;
     if (!mode.equals("mock") && !mode.equals("live"))
       throw new IllegalStateException("VWORK_MODE (dashboard.vwork.mode) must be mock or live when configured.");
+    var selected = com.airconcepts.dashboard.vwork.VworkEnvironment.parse(environment.getProperty("dashboard.vwork.environment"));
+    if (mode.equals("live") && selected == com.airconcepts.dashboard.vwork.VworkEnvironment.UNSEPARATED)
+      throw new IllegalStateException("VWORK_ENVIRONMENT (dashboard.vwork.environment) must be test or live in live mode.");
     String configured = environment.getProperty("VWORK_CREDENTIAL_ENCRYPTION_KEY", "");
     try {
       byte[] key = Base64.getDecoder().decode(configured);

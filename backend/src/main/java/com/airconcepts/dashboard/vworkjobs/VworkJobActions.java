@@ -176,6 +176,9 @@ public class VworkJobActions {
     var result = refresh.refresh(entity, jobId, VworkJobSink.Source.SYNC);
     if (result == VworkJobRefresh.Result.OTHER_ENTITY || result == VworkJobRefresh.Result.UNMAPPED)
       throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_JOB_UNMAPPED", "This job is no longer in a vWork group mapped to this entity.");
+    if (result == VworkJobRefresh.Result.OTHER_ENVIRONMENT)
+      throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_JOB_OTHER_ENVIRONMENT",
+          "This vWork job belongs to the other environment, so it was not refreshed.");
     if (result == VworkJobRefresh.Result.REFRESHED) {
       try { workflow.evaluate(entity, jobId); } catch (RuntimeException failure) { log.warn("Refresh evaluation deferred"); }
     }

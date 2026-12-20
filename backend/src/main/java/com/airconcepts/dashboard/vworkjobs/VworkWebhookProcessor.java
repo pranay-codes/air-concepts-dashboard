@@ -41,7 +41,8 @@ public class VworkWebhookProcessor {
       int attempts = entry.getValue().stream().mapToInt(VworkWebhookInbox.Due::attempts).max().orElse(1);
       try {
         var result = refresh.refresh(null, entry.getKey(), VworkJobSink.Source.WEBHOOK);
-        if (result == VworkJobRefresh.Result.UNMAPPED || result == VworkJobRefresh.Result.OTHER_ENTITY || result == VworkJobRefresh.Result.INVALID_ID)
+        if (result == VworkJobRefresh.Result.UNMAPPED || result == VworkJobRefresh.Result.OTHER_ENTITY
+            || result == VworkJobRefresh.Result.OTHER_ENVIRONMENT || result == VworkJobRefresh.Result.INVALID_ID)
           inbox.ignored(ids, result.name());
         else { inbox.processed(ids); refreshed++; }
       } catch (VworkFailure | ApiFailure failure) {
