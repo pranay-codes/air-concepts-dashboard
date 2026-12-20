@@ -31,7 +31,7 @@ describe("GL-06 entity vWork templates", () => {
     });
     expect(dirty).toHaveBeenLastCalledWith(true);
     fireEvent.submit(form);
-    expect(await within(form).findByText("vWork templates saved.")).toBeInTheDocument();
+    expect(await screen.findByText("vWork templates saved.")).toBeInTheDocument();
     const calls = fetcher.mock.calls.filter(([, init]) => init?.method === "PUT");
     expect(calls).toHaveLength(1);
     expect(String(calls[0]![0])).toContain(`/entities/${entities[0]!.id}/vwork-templates`);

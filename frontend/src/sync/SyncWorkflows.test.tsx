@@ -107,7 +107,13 @@ function open({
   };
 }
 const button = () => screen.findByRole("button", { name: "Sync Workflows" });
-const result = () => screen.findByRole("region", { name: "Sync result" }, POLL);
+/** The toast announcing the outcome of a sync. */
+const result = () =>
+  waitFor(() => {
+    const toast = document.querySelector<HTMLElement>(".toaster .toast");
+    if (!toast) throw new Error("No notification yet");
+    return toast;
+  }, POLL);
 const header = () => document.querySelector<HTMLElement>(".context-bar")!;
 
 beforeEach(() => localStorage.clear());
@@ -144,7 +150,7 @@ describe("GL-SYNC-10 global Sync Workflows", () => {
       expect(view.posts()).toEqual([ENTITY_A]);
       fireEvent.click(screen.getByRole("link", { name: "Quotes" }));
       expect(await screen.findByRole("heading", { name: "Quotes" })).toBeInTheDocument();
-      expect(screen.getByText("Syncing workflows. You can keep working.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Syncing…" })).toHaveAttribute("aria-busy", "true");
       done = true;
       expect(await result()).toHaveTextContent("Sync complete. The latest data is shown.");
       expect(await button()).toBeEnabled();
@@ -161,7 +167,7 @@ describe("GL-SYNC-10 global Sync Workflows", () => {
     await waitFor(() => expect(view.workLoads()).toBe(2));
   });
 
-  it("names the failed steps of a partly completed sync and can be dismissed", async () => {
+  it("names the failed steps of a partly completed sync in a toast that stays until dismissed", async () => {
     open({
       post: (id) =>
         status(id, {
@@ -180,17 +186,29 @@ describe("GL-SYNC-10 global Sync Workflows", () => {
       "vWork jobs: Not connected. Ask a Director to check Settings.",
     );
     expect(report).not.toHaveTextContent("Xero quotes:");
-    fireEvent.click(within(report).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("region", { name: "Sync result" })).toBeNull();
+    fireEvent.click(within(report).getByRole("button", { name: /^Dismiss notification/ }));
+    expect(document.querySelector(".toaster .toast")).toBeNull();
   });
 
-  it("explains a refused sync and allows another attempt", async () => {
-    open({ post: () => problem("SYNC_RATE_LIMITED", 429) });
-    fireEvent.click(await button());
-    const report = await result();
-    expect(report).toHaveTextContent("Sync failed.");
-    expect(report).toHaveTextContent("Wait one minute before syncing this entity again.");
-    expect(await button()).toBeEnabled();
+  it("treats a refused sync as a warning and waits out the cooldown before allowing another", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const view = open({ post: () => problem("SYNC_RATE_LIMITED", 429) });
+      fireEvent.click(await button());
+      const notice = await result();
+      expect(notice).toHaveClass("warning");
+      expect(notice).toHaveTextContent("Sync was run a moment ago.");
+      expect(notice).not.toHaveTextContent("Sync failed");
+      const waiting = await screen.findByRole("button", { name: /Sync available in 1:00/ });
+      expect(waiting).toBeDisabled();
+      fireEvent.click(waiting);
+      expect(view.posts()).toEqual([ENTITY_A]);
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(await screen.findByRole("button", { name: "Sync Workflows" }, POLL)).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it(

@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { apiMessage, isAccessFailure, ApiError } from "../api/client";
+import { toast } from "../ui/toast/toastStore";
 import type { Entity, Profile, WorkflowSyncStatus } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { stepLabels, syncErrorMessage } from "./syncMessages";
@@ -7,6 +8,8 @@ import type { SyncRevisions } from "./syncRevision";
 
 export const POLL_MS = 2000;
 const MAX_POLL_FAILURES = 5;
+/** The server allows one sync per entity a minute; it sends no wait time for this, so the default is used. */
+export const COOLDOWN_MS = 60_000;
 const lostMessage = "The sync result is unknown. Run Sync Workflows again.";
 const unreachableMessage = "Sync status is unavailable. Check again later before syncing.";
 
@@ -159,6 +162,9 @@ export function useWorkflowSync({
 }) {
   const [state, dispatch] = useReducer(reduce, empty);
   const [starting, setStarting] = useState(false);
+  /** entity ID to the time its sync cooldown ends */
+  const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(Date.now);
   const inFlight = useRef(false);
   const viewKey = inView.map((entity) => entity.id).join(",");
   const watchKey = Object.keys(state.watched).sort().join(",");
@@ -219,6 +225,18 @@ export function useWorkflowSync({
   }, [api, watchKey, onAccessDenied]);
 
   const permitted = inView.filter((entity) => state.statuses[entity.id]?.canSync !== false);
+  const cooling = Object.values(cooldowns).some((until) => until > now);
+  useEffect(() => {
+    if (!cooling) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [cooling]);
+  const available = permitted.filter((entity) => (cooldowns[entity.id] ?? 0) <= now);
+  // The button waits only when every entity it would sync is cooling down.
+  const cooldownSeconds =
+    permitted.length && !available.length
+      ? Math.ceil(Math.max(...permitted.map((entity) => cooldowns[entity.id]! - now)) / 1000)
+      : 0;
   const running = inView.some((entity) => entity.id in state.watched);
   const busy = starting || running;
   const visible =
@@ -227,12 +245,13 @@ export function useWorkflowSync({
       inView.some((entity) => state.statuses[entity.id]?.canSync));
 
   async function start() {
-    if (inFlight.current || running || !permitted.length) return;
+    if (inFlight.current || running || !available.length) return;
     inFlight.current = true;
     setStarting(true);
     dispatch({ type: "clear" });
+    const throttled: string[] = [];
     await Promise.all(
-      permitted.map(async (entity) => {
+      available.map(async (entity) => {
         try {
           const status = await api.startWorkflowSync(entity.id);
           dispatch({ type: "status", source: "start", status });
@@ -240,11 +259,25 @@ export function useWorkflowSync({
           // In "All entities", an entity this user may not sync is left out rather than reported.
           const forbidden = error instanceof ApiError && error.status === 403;
           if (forbidden && permitted.length > 1) return;
+          // Syncing too soon is a wait, not a failure.
+          if (error instanceof ApiError && error.code === "SYNC_RATE_LIMITED") {
+            const until = error.retryAt ?? Date.now() + COOLDOWN_MS;
+            setCooldowns((current) => ({ ...current, [entity.id]: until }));
+            setNow(Date.now());
+            throttled.push(entity.id);
+            return;
+          }
           dispatch({ type: "failed", entityId: entity.id, message: apiMessage(error) });
           if (isAccessFailure(error)) onAccessDenied();
         }
       }),
     );
+    if (throttled.length)
+      toast.warning({
+        key: "sync-cooldown",
+        title: "Sync was run a moment ago.",
+        detail: ["Try again in about a minute."],
+      });
     inFlight.current = false;
     setStarting(false);
   }
@@ -258,15 +291,31 @@ export function useWorkflowSync({
   const loaded = permitted.every((entity) => state.statuses[entity.id]);
   const unavailable = permitted.some((entity) => state.unavailable[entity.id]);
 
+  const outcome = starting ? null : report(state, entities, inView);
+  const latest = useRef(outcome);
+  useEffect(() => {
+    latest.current = outcome;
+  });
+  const signature = outcome ? JSON.stringify(outcome) : "";
+  // The outcome is announced once as a toast; success is brief, a failure stays until dismissed.
+  useEffect(() => {
+    const result = latest.current;
+    if (!signature || !result) return;
+    const message = { key: "sync-result", title: result.title, detail: result.lines };
+    if (result.tone === "success") toast.success(message);
+    else if (result.tone === "warning") toast.warning({ ...message, duration: 0 });
+    else toast.error(message);
+    dispatch({ type: "clear" });
+  }, [signature]);
+
   return {
     visible,
     busy,
+    cooldownSeconds,
     start,
     revisions: state.revisions,
     lastSuccessfulAt,
     freshness: loaded ? "known" : unavailable ? "unavailable" : "loading",
-    report: starting ? null : report(state, entities, inView),
-    dismiss: () => dispatch({ type: "clear" }),
   } as const;
 }
 export type WorkflowSync = ReturnType<typeof useWorkflowSync>;

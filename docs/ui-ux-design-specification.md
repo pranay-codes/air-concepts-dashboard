@@ -142,6 +142,8 @@ Show connection status using text plus an icon or colour and the last successful
 
 Before consequential actions, show the entity, record and action clearly. Protect unsaved changes during navigation and confirm success only after confirmation from the service. Error messages should explain recovery in business language.
 
+Notification patterns (toast, inline banner, field error), durations and accessibility rules are defined in the [Notification Standard](notification-standard.md).
+
 For destructive or financially consequential actions already permitted by requirements, provide a review/confirmation step showing affected records and amounts, consequences and a safe Cancel choice. Offer undo only when supported by the service. Preserve edits on failure, explain recovery and do not automatically retry an uncertain financial write; reconcile its server outcome before offering another attempt. Notifications must not be the only location of an actionable error. Keep success messages non-interrupting and critical errors persistent.
 
 ## 5. Responsive design

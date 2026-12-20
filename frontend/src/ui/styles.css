@@ -264,10 +264,21 @@ label {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+/* Inline banner: compact, in flow, for persistent or contextual states (docs/notification-standard.md). */
 .notice {
-  padding: var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
+  border-left: 4px solid currentColor;
+  font-size: var(--font-small);
+  line-height: 1.4;
   overflow-wrap: anywhere;
+}
+.notice > :is(p, ul):first-child {
+  margin-top: 0;
+}
+.notice > :is(p, ul):last-child {
+  margin-bottom: 0;
 }
 .error {
   background: var(--error-surface);
@@ -981,13 +992,6 @@ button.action[aria-busy="true"] {
   to {
     transform: rotate(360deg);
   }
-}
-.sync-feedback > :not(.visually-hidden) {
-  margin: 0 0 var(--space-3);
-}
-.sync-feedback ul {
-  margin: var(--space-2) 0;
-  padding-left: var(--space-4);
 }
 .workspace-main {
   min-width: 0;

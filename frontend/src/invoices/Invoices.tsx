@@ -18,6 +18,7 @@ import { InvoiceFilters } from "./InvoiceFilters";
 import { InvoiceList } from "./InvoiceList";
 import { InvoiceDetailPanel } from "./InvoiceDetailPanel";
 import { useRefreshOnSync } from "../sync/syncRevision";
+import { Announce } from "../ui/toast/Toaster";
 
 interface Props {
   api: DashboardApi;
@@ -272,9 +273,7 @@ export function Invoices({
           </Button>
         ))}
       </div>
-      {assignmentNotice?.scope === scope ? (
-        <Notice tone="success">{assignmentNotice.message}</Notice>
-      ) : null}
+      {assignmentNotice?.scope === scope ? <Announce message={assignmentNotice.message} /> : null}
       {assignment.busy ? <Notice>Saving assignment…</Notice> : null}
       {assignment.error ? <Failure error={assignment.error} /> : null}
       {canAssign && staff.status === "error" ? (

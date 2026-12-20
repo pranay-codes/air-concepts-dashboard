@@ -9,6 +9,7 @@ import { Failure, Loading, Notice } from "../ui/Feedback";
 import { VworkConnectionSection } from "./VworkConnectionSection";
 import { VworkGroupsSection } from "./VworkGroupsSection";
 import { VworkTemplatesSection } from "./VworkTemplatesSection";
+import { Announce } from "../ui/toast/Toaster";
 
 interface Props {
   api: DashboardApi;
@@ -461,7 +462,7 @@ function WorkflowForm({
         </p>
       ) : null}
       {action.error ? <Failure error={action.error} /> : null}
-      {success ? <Notice tone="success">Workflow settings saved.</Notice> : null}
+      {success ? <Announce message="Workflow settings saved." /> : null}
       <Button variant="primary" type="submit" busy={action.busy}>
         {action.busy ? "Saving…" : "Save workflow settings"}
       </Button>

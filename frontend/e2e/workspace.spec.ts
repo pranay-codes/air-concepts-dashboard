@@ -19,7 +19,7 @@ test("FR-UC15-05_07_11_30 sales details, confirmed assignment and entity isolati
   await expect(page.getByText("Service work", { exact: true })).toBeVisible();
   await expect(page.getByText("Bank payment")).toBeVisible();
   await page.getByRole("button", { name: "Sync Workflows" }).click();
-  await expect(page.getByRole("region", { name: "Sync result" })).toContainText("Sync complete.");
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText("Sync complete.");
   await expect(page.getByText("Service work", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to invoices" }).click();
   await expect(

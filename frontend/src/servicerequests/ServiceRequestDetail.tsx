@@ -8,7 +8,7 @@ import { useResource } from "../api/useResource";
 import { CreateJobForm } from "../workitems/CreateJobForm";
 import type { ScheduleChoice } from "../scheduling/contracts";
 import { useRefreshOnSync } from "../sync/syncRevision";
-import { Failure, Loading, Notice } from "../ui/Feedback";
+import { Failure, Loading } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { PageHeader, ResponsiveSecondaryActions } from "../ui/PageHeader";
 import type { ContactResult, RecordType } from "./contracts";
@@ -25,6 +25,7 @@ import { RequestRecords } from "./RequestRecords";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { actionLabels, closeReasonLabels, daysText, flagLabels, statusLabels, who } from "./text";
 import "./serviceRequests.css";
+import { Announce } from "../ui/toast/Toaster";
 
 export type RequestRecordHandlers = {
   /** edit opens the quote in its editor. */
@@ -461,7 +462,7 @@ export function ServiceRequestDetail({
           {error}
         </p>
       ) : null}
-      {message ? <Notice tone="success">{message}</Notice> : null}
+      {message ? <Announce message={message} /> : null}
 
       <div className="card request-section">
         <RequestProgress status={summary.status} closeReason={detail.closeReason} />

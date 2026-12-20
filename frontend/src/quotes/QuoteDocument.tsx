@@ -13,6 +13,7 @@ import { linesNotOnQuote, type EditLine, type QuoteDocumentData } from "./docume
 import { QuoteLineEditor } from "./QuoteLineEditor";
 import { fromSaved, hasProblems, isBlank, newLine, nextKey, MAX_LINES } from "./lines";
 import "./quotes.css";
+import { Announce } from "../ui/toast/Toaster";
 
 type Draft = { lines: EditLine[]; expiryDate: string; revision: string; operationId: string };
 
@@ -233,11 +234,7 @@ function Content({
 
   return (
     <>
-      {message ? (
-        <p role="status" className="notice success">
-          {message}
-        </p>
-      ) : null}
+      {message ? <Announce message={message} /> : null}
       <dl className="quote-customer">
         <div>
           <dt>Customer</dt>
