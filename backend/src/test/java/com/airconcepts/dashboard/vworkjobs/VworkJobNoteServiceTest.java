@@ -41,6 +41,18 @@ class VworkJobNoteServiceTest {
     assertThat(VworkJobNoteService.body(" ")).isEqualTo("invoice - number pending");
   }
 
+  @Test void envVwork01_noNoteIsWrittenToAJobBelongingToTheOtherEnvironment() {
+    var testClient = new MockVworkClient(com.airconcepts.dashboard.vwork.VworkEnvironment.TEST);
+    var service = service();
+    var liveJob = testClient.manualJob(Set.of("9001"), List.of("A real customer job")).id();
+    when(connections.syncAccess()).thenReturn(new VworkConnectionService.Access("1", credential, testClient, true));
+    when(repository.claim(eq(noteId), anyBoolean(), anyInt(), any())).thenReturn(Optional.of(new VworkJobNoteRepository.Note(
+        noteId, entity, jobUuid, liveJob, VworkJobNoteService.Kind.INVOICED, body, "PENDING", 1)));
+    assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.FAILED);
+    assertThat(testClient.noteCalls()).isZero();
+    verify(repository).markFailed(eq(noteId), eq(false), eq("VWORK_JOB_OTHER_ENVIRONMENT"), any());
+  }
+
   @Test void glvj06_theNoteIsAppendedAndEveryExistingNoteIsPreserved() {
     var service = service();
     assertThat(service.deliver(noteId).outcome()).isEqualTo(VworkJobNoteService.Outcome.POSTED);

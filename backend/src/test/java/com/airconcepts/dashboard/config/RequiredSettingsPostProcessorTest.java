@@ -43,6 +43,22 @@ class RequiredSettingsPostProcessorTest {
   }
 
   @Test
+  void envVwork01_liveVworkModeRequiresTheEnvironment() {
+    var environment = allRequiredSettings();
+    environment.setProperty("dashboard.vwork.mode", "live");
+    environment.setProperty("VWORK_CREDENTIAL_ENCRYPTION_KEY", java.util.Base64.getEncoder().encodeToString(new byte[32]));
+    for (String unusable : java.util.List.of("", "prod")) {
+      environment.setProperty("dashboard.vwork.environment", unusable);
+      assertThatThrownBy(() -> processor.postProcessEnvironment(environment, new SpringApplication()))
+          .isInstanceOf(IllegalStateException.class).hasMessageContaining("VWORK_ENVIRONMENT");
+    }
+    for (String usable : java.util.List.of("test", "live")) {
+      environment.setProperty("dashboard.vwork.environment", usable);
+      assertThatCode(() -> processor.postProcessEnvironment(environment, new SpringApplication())).doesNotThrowAnyException();
+    }
+  }
+
+  @Test
   void cfg01_refusesEveryRenamedSettingAndNamesTheReplacementWithoutValues() {
     var renamed = java.util.Map.of(
         "dashboard.green-line.xero.read-enabled", "XERO_QUOTE_WORKFLOW_ENABLED",

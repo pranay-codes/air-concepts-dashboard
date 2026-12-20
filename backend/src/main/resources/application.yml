@@ -51,6 +51,8 @@ dashboard:
     # mock or live; blank leaves vWork off. DASHBOARD_VWORK_MODE is the older name.
     mode: ${VWORK_MODE:${DASHBOARD_VWORK_MODE:}}
     job-creation-enabled: ${VWORK_JOB_CREATION_ENABLED:false}
+    # test or live; required in live mode. Test and Live share a vWork account, and each acts only on its own jobs.
+    environment: ${VWORK_ENVIRONMENT:}
     # https URL with {id}, for links to a vWork job in emails and pages (DEF-007). The default is the vWork web app's job
     # page as confirmed by the client; vWork does not document it. Set the variable to blank to show no link.
     job-url-template: ${VWORK_JOB_URL_TEMPLATE:https://go.vworkapp.com/html_client/jobs/{id}}

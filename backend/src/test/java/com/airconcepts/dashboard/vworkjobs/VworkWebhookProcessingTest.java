@@ -43,6 +43,15 @@ class VworkWebhookProcessingTest {
     when(groups.groupOwners()).thenReturn(Map.of("9001", entity));
   }
 
+  @Test void envVwork01_aJobBelongingToTheOtherEnvironmentIsNeverRecorded() {
+    var liveClient = new MockVworkClient(com.airconcepts.dashboard.vwork.VworkEnvironment.LIVE);
+    var testJob = liveClient.manualJob(Set.of("9001"), List.of(com.airconcepts.dashboard.vwork.VworkEnvironment.MARKER));
+    when(connections.syncAccess()).thenReturn(new VworkConnectionService.Access("1", credential, liveClient, true));
+    when(groups.groupOwners()).thenReturn(Map.of("9001", entity));
+    assertThat(refresh.refresh(null, testJob.id(), VworkJobSink.Source.WEBHOOK)).isEqualTo(VworkJobRefresh.Result.OTHER_ENVIRONMENT);
+    verifyNoInteractions(ingest);
+  }
+
   @Test void glvj09_theEntityComesFromTheJobsGroupsNeverFromThePayload() {
     connected();
     assertThat(refresh.refresh(null, job.id(), VworkJobSink.Source.WEBHOOK)).isEqualTo(VworkJobRefresh.Result.REFRESHED);

@@ -26,11 +26,17 @@ public class VworkConfig {
   }
   @Bean
   @ConditionalOnProperty(name = "dashboard.vwork.mode", havingValue = "mock")
-  VworkClient mockVworkClient() { return new MockVworkClient(); }
+  VworkClient mockVworkClient(@Value("${dashboard.vwork.environment:}") String environment) {
+    return new MockVworkClient(VworkEnvironment.parse(environment));
+  }
 
   @Bean
   @ConditionalOnProperty(name = "dashboard.vwork.mode", havingValue = "live")
-  VworkClient liveVworkClient(Clock clock, ProviderAuditRecorder audit) {
-    return VworkLiveClient.production(clock, transport -> new VworkAuditTransport(transport, audit));
+  VworkClient liveVworkClient(Clock clock, ProviderAuditRecorder audit,
+      @Value("${dashboard.vwork.environment:}") String environment) {
+    var selected = VworkEnvironment.parse(environment);
+    if (selected == VworkEnvironment.UNSEPARATED)
+      throw new IllegalStateException("VWORK_ENVIRONMENT (dashboard.vwork.environment) must be test or live in live mode.");
+    return VworkLiveClient.production(clock, selected, transport -> new VworkAuditTransport(transport, audit));
   }
 }

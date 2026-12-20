@@ -130,6 +130,8 @@ public interface VworkClient {
     throw new UnsupportedOperationException("This vWork provider cannot read template steps");
   }
   List<Job> findByReference(VworkCredential credential, String reference);
+  /** ENV-VWORK-01: true when the job belongs to the other environment sharing this vWork account. */
+  default boolean ignores(Job job) { return false; }
   Job create(VworkCredential credential, NewJob draft);
   /**
    * Appends one note to an existing job without touching its other fields (documented `PUT /v5/jobs/{id}.xml`). A failure

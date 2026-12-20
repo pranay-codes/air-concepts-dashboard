@@ -47,16 +47,28 @@ public final class VworkLiveClient implements VworkClient {
   }
   private final Transport transport;
   private final Clock clock;
+  private final VworkEnvironment environment;
   public VworkLiveClient(Transport transport, Clock clock) {
+    this(transport, clock, VworkEnvironment.UNSEPARATED);
+  }
+  public VworkLiveClient(Transport transport, Clock clock, VworkEnvironment environment) {
     this.transport = Objects.requireNonNull(transport); this.clock = Objects.requireNonNull(clock);
+    this.environment = Objects.requireNonNull(environment);
+  }
+
+  @Override public boolean ignores(Job job) { return environment.ignores(job); }
+
+  /** The job as this environment knows it: Test drops its own third-party ID prefix. */
+  private Job own(Job job) {
+    String reference = environment.inbound(job.reference());
+    return Objects.equals(reference, job.reference()) ? job : new Job(job.id(), reference, job.templateId(), job.templateName(),
+        job.status(), job.workerName(), job.plannedStart(), job.completedAt(), job.groupIds(), job.notes(), job.customerName(),
+        job.description());
   }
 
   /** A dedicated HTTP client has no redirects, request logging or shared Xero interceptors. */
-  public static VworkLiveClient production(Clock clock) {
-    return production(clock, java.util.function.UnaryOperator.identity());
-  }
-
-  public static VworkLiveClient production(Clock clock, java.util.function.UnaryOperator<Transport> wrap) {
+  public static VworkLiveClient production(Clock clock, VworkEnvironment environment,
+      java.util.function.UnaryOperator<Transport> wrap) {
     HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
         .followRedirects(HttpClient.Redirect.NEVER).build();
     Transport transport = new Transport() {
@@ -80,7 +92,7 @@ public final class VworkLiveClient implements VworkClient {
         return exchange(http, method, uri, body, headers);
       }
     };
-    return new VworkLiveClient(wrap.apply(transport), clock);
+    return new VworkLiveClient(wrap.apply(transport), clock, environment);
   }
 
   private static Response exchange(HttpClient http, String method, URI uri, byte[] body, Map<String, String> headers)
@@ -105,7 +117,7 @@ public final class VworkLiveClient implements VworkClient {
 
   @Override public Job job(VworkCredential credential, String id) {
     if (id == null || !id.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid vWork job ID");
-    var result = parseJob(request(credential, "/" + id + ".xml", ""));
+    var result = own(parseJob(request(credential, "/" + id + ".xml", "")));
     if (!id.equals(result.id())) throw malformed();
     return result;
   }
@@ -113,7 +125,7 @@ public final class VworkLiveClient implements VworkClient {
   @Override public VworkJobSheet jobSheet(VworkCredential credential, String id, java.util.function.Predicate<Set<String>> permitted) {
     if (id == null || !id.matches("[0-9]{1,32}")) throw malformed();
     var root = document(jobSheetRead(credential, "/jobs/" + id + ".xml", "application/xml"));
-    var job = parseJob(root);
+    var job = own(parseJob(root));
     if (!id.equals(job.id()) || !permitted.test(job.groupIds()))
       throw new VworkFailure("VWORK_JOB_OWNERSHIP_CHANGED", "Job ownership changed.", 422, null);
     long deadline = System.nanoTime() + java.time.Duration.ofMinutes(2).toNanos();
@@ -161,10 +173,10 @@ public final class VworkLiveClient implements VworkClient {
   @Override public List<Job> findByReference(VworkCredential credential, String reference) {
     if (reference == null || reference.isBlank() || reference.length() > 256) throw new IllegalArgumentException("Invalid reference");
     try {
-      var root = request(credential, "/" + encode(reference) + ".xml", "&use_third_party_id=true");
-      var result = parseJob(root);
+      var root = request(credential, "/" + encode(environment.outbound(reference)) + ".xml", "&use_third_party_id=true");
+      var result = own(parseJob(root));
       if (!reference.equals(result.reference())) throw malformed();
-      return List.of(result);
+      return ignores(result) ? List.of() : List.of(result);
     } catch (VworkFailure failure) {
       if ("VWORK_JOB_NOT_FOUND".equals(failure.code())) return List.of();
       throw failure;
@@ -173,7 +185,7 @@ public final class VworkLiveClient implements VworkClient {
 
   @Override public Page jobs(VworkCredential credential, int page) {
     if (page < 1) throw new IllegalArgumentException("Page must be positive");
-    return page(request(credential, ".xml", "&page=" + page + "&per_page=" + PAGE_SIZE), page, PAGE_SIZE);
+    return own(page(request(credential, ".xml", "&page=" + page + "&per_page=" + PAGE_SIZE), page, PAGE_SIZE));
   }
 
   /** Documented search filters: group_ids, updated_at (jobs updated after), sort_by, sort_dir, page and per_page. */
@@ -184,8 +196,12 @@ public final class VworkLiveClient implements VworkClient {
         || groupIds.stream().anyMatch(id -> id == null || !id.matches("[0-9]{1,32}"))) throw new IllegalArgumentException("Invalid groups");
     String groups = String.join(",", new TreeSet<>(groupIds));
     String since = QUERY_TIME.format(after.atOffset(ZoneOffset.UTC));
-    return page(request(credential, ".xml", "&group_ids=" + encode(groups) + "&updated_at=" + encode(since)
-        + "&sort_by=updated_at&sort_dir=asc&page=" + page + "&per_page=" + SEARCH_PAGE_SIZE), page, SEARCH_PAGE_SIZE);
+    return own(page(request(credential, ".xml", "&group_ids=" + encode(groups) + "&updated_at=" + encode(since)
+        + "&sort_by=updated_at&sort_dir=asc&page=" + page + "&per_page=" + SEARCH_PAGE_SIZE), page, SEARCH_PAGE_SIZE));
+  }
+
+  private Page own(Page page) {
+    return new Page(page.jobs().stream().map(this::own).toList(), page.page(), page.perPage(), page.totalPages(), page.totalEntries());
   }
 
   /** Documented groups list (GL-COMPLETE-01). Only the ID and name are read. */
@@ -447,7 +463,7 @@ public final class VworkLiveClient implements VworkClient {
   @Override public Job create(VworkCredential credential, NewJob draft) {
     Objects.requireNonNull(credential, "credential");
     Objects.requireNonNull(draft, "draft");
-    byte[] body = clonePayload(draft);
+    byte[] body = clonePayload(draft, environment);
     URI uri = URI.create(BASE + "/clone.xml?api_key=" + encode(credential.value()));
     Response response;
     try {
@@ -459,7 +475,7 @@ public final class VworkLiveClient implements VworkClient {
     if (response == null) throw unavailable();
     if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
     Element root = document(response);
-    Job result = parseJob(root);
+    Job result = own(parseJob(root));
     if (!draft.reference().equals(result.reference())) throw malformed();
     return result;
   }
@@ -468,6 +484,10 @@ public final class VworkLiveClient implements VworkClient {
    * The clone payload includes the resolved vWork customer ID and descriptive job notes.
    */
   static byte[] clonePayload(NewJob draft) {
+    return clonePayload(draft, VworkEnvironment.UNSEPARATED);
+  }
+
+  static byte[] clonePayload(NewJob draft, VworkEnvironment environment) {
     String reference = required(draft.reference(), 255, "reference");
     String template = required(draft.templateId(), 120, "template");
     String customer = required(draft.customerThirdPartyId(), 64, "customer");
@@ -475,7 +495,7 @@ public final class VworkLiveClient implements VworkClient {
     var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<job>");
     if (template.matches("[0-9]{1,32}")) element(xml, "template_id", template);
     else element(xml, "template_name", template);
-    element(xml, "third_party_id", reference);
+    element(xml, "third_party_id", environment.outbound(reference));
     element(xml, "customer_id", customer);
     if (draft.groupId() != null) {
       if (!draft.groupId().matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid group ID");
@@ -498,6 +518,7 @@ public final class VworkLiveClient implements VworkClient {
       xml.append("</steps>");
     }
     String notes = notesText(draft);
+    if (environment == VworkEnvironment.TEST) notes = (VworkEnvironment.MARKER + "\n" + notes).strip();
     if (!notes.isEmpty()) {
       xml.append("<notes type=\"array\"><note>");
       element(xml, "body", notes);
@@ -528,7 +549,8 @@ public final class VworkLiveClient implements VworkClient {
       }
     }
     line(text, "Notes", draft.notes());
-    if (text.length() > MAX_NOTES) throw new IllegalArgumentException("Job notes are too long");
+    // Room for the Test marker line is kept in every environment, so a draft that fits here fits when it is sent.
+    if (text.length() > MAX_NOTES - VworkEnvironment.MARKER.length() - 1) throw new IllegalArgumentException("Job notes are too long");
     return text.toString().strip();
   }
 

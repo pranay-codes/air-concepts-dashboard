@@ -21,6 +21,8 @@ class ConfigurationAlignmentTest {
 
   /** Read only so that an older deployment keeps working. */
   private static final Set<String> LEGACY = Set.of("DASHBOARD_VWORK_MODE");
+  /** Set by infra/deploy/compose.yaml from ENVIRONMENT, so a host cannot disagree with itself (ENV-VWORK-01). */
+  private static final Set<String> SET_BY_COMPOSE = Set.of("VWORK_ENVIRONMENT");
   /** Mock providers need the local or test profile; the audience keeps its default everywhere. */
   private static final Set<String> NOT_DEPLOYED =
       Set.of("XERO_QUOTE_ACCEPT_MODE", "SUPABASE_JWT_AUDIENCE");
@@ -43,10 +45,15 @@ class ConfigurationAlignmentTest {
     String deploy = read("infra/deploy/deploy-backend.sh");
     String parameters = read("infra/scripts/setup-parameters.py");
     for (String variable : variables()) {
-      if (LEGACY.contains(variable) || NOT_DEPLOYED.contains(variable)) continue;
+      if (LEGACY.contains(variable) || NOT_DEPLOYED.contains(variable) || SET_BY_COMPOSE.contains(variable)) continue;
       assertThat(deploy).as("deploy-backend.sh").contains("]=" + variable + "\n");
       assertThat(parameters).as("setup-parameters.py").containsPattern("API " + variable + "\\b");
     }
+  }
+
+  @Test
+  void envVwork01_theDeployedEnvironmentComesFromCompose() throws IOException {
+    assertThat(read("infra/deploy/compose.yaml")).contains("VWORK_ENVIRONMENT: ${ENVIRONMENT:?");
   }
 
   @Test

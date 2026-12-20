@@ -65,6 +65,7 @@ public class VworkJobNoteService {
     try {
       // Settle any earlier attempt first: an identical note already on the job means the write did succeed.
       VworkClient.Job current = access.provider().job(access.credential(), note.vworkJobId());
+      if (access.provider().ignores(current)) return failed(note, "VWORK_JOB_OTHER_ENVIRONMENT", false);
       if (current.notes().stream().anyMatch(existing -> same(existing, note.body()))) {
         repository.markPosted(note);
         return new Delivery(Outcome.POSTED, null);

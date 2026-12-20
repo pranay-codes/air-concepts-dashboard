@@ -76,6 +76,17 @@ class VworkSchedulePushTest {
     verify(repo).syncResult(job, target, "FAILED", "VWORK_JOB_OWNERSHIP_CHANGED");
   }
 
+  @Test void envVwork01_aJobBelongingToTheOtherEnvironmentIsNeverUpdated() {
+    var liveClient = new MockVworkClient(VworkEnvironment.LIVE);
+    vworkJobId = liveClient.manualJob(Set.of("9001"), List.of(VworkEnvironment.MARKER)).id();
+    when(connections.syncAccess()).thenReturn(new VworkConnectionService.Access("r1", credential, liveClient, true));
+    var target = target(false);
+    when(repo.pushTarget(job)).thenReturn(Optional.of(target));
+    push.push(entry, actor);
+    assertThat(liveClient.plannedTimeCalls()).isZero();
+    verify(repo).syncResult(job, target, "FAILED", "VWORK_JOB_OTHER_ENVIRONMENT");
+  }
+
   @Test void def006_aCompletedOrDeletedJobIsNotSent() {
     var target = target(true);
     when(repo.pushTarget(job)).thenReturn(Optional.of(target));

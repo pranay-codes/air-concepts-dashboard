@@ -16,6 +16,10 @@ public final class MockVworkClient implements VworkClient {
   private VworkFailure noteFailure;
   private boolean noteAppliedDespiteFailure;
   private int noteCalls;
+  private final VworkEnvironment environment;
+  public MockVworkClient() { this(VworkEnvironment.UNSEPARATED); }
+  public MockVworkClient(VworkEnvironment environment) { this.environment = Objects.requireNonNull(environment); }
+  @Override public boolean ignores(Job job) { return environment.ignores(job); }
 
   @Override public synchronized List<Customer> customers(VworkCredential credential) {
     Objects.requireNonNull(credential, "credential");
@@ -38,7 +42,8 @@ public final class MockVworkClient implements VworkClient {
     if (jobs.values().stream().anyMatch(job -> draft.reference().equals(job.reference())))
       throw failure("VWORK_DUPLICATE_REFERENCE", "A job already uses this reference.", 409);
     return put(new Job(nextId(), draft.reference(), draft.templateId(), null, Status.UNASSIGNED, null, null, null,
-        draft.groupId() == null ? Set.of() : Set.of(draft.groupId()), List.of()));
+        draft.groupId() == null ? Set.of() : Set.of(draft.groupId()),
+        environment == VworkEnvironment.TEST ? List.of(VworkEnvironment.MARKER) : List.of()));
   }
   @Override public synchronized void updateCustomer(VworkCredential credential, String customerId, NewJob draft) {
     Objects.requireNonNull(credential, "credential");
@@ -94,7 +99,7 @@ public final class MockVworkClient implements VworkClient {
   }
   @Override public synchronized List<Job> findByReference(VworkCredential credential, String reference) {
     Objects.requireNonNull(credential, "credential");
-    return jobs.values().stream().filter(job -> Objects.equals(job.reference(), reference)).toList();
+    return jobs.values().stream().filter(job -> Objects.equals(job.reference(), reference) && !ignores(job)).toList();
   }
   /** Test hook: the next note call fails; with applied=true the note is still stored, as when a response is lost. */
   public synchronized void failNextNote(VworkFailure failure, boolean applied) { noteFailure = failure; noteAppliedDespiteFailure = applied; }

@@ -69,6 +69,7 @@ public class VworkSync {
           "Too many vWork job changes to read in one run. Ask an administrator to review the vWork sync.");
       for (var job : result.jobs()) {
         if (job == null || job.id() == null || !seen.add(job.id())) continue;
+        if (current.provider().ignores(job)) { ignored++; continue; }
         var ownership = VworkJobMatcher.ownerOf(job.groupIds(), owners);
         if (ownership.owner() != VworkJobMatcher.Owner.OWNED || !entity.equals(ownership.entity())) { ignored++; continue; }
         try { jobs.observe(entity, job, readAt, backfillFrom.isPresent() ? VworkJobSink.Source.BACKFILL : VworkJobSink.Source.SYNC); }

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class VworkJobRefresh {
-  public enum Result { REFRESHED, UNMAPPED, OTHER_ENTITY, DELETED, INVALID_ID }
+  public enum Result { REFRESHED, UNMAPPED, OTHER_ENTITY, OTHER_ENVIRONMENT, DELETED, INVALID_ID }
   private final VworkConnectionService connections;
   private final VworkMirrorRepository groups;
   private final VworkJobIngest ingest;
@@ -34,6 +34,7 @@ public class VworkJobRefresh {
     var readAt = clock.instant();
     try {
       var job = access.provider().job(access.credential(), vworkJobId);
+      if (access.provider().ignores(job)) return Result.OTHER_ENVIRONMENT;
       var ownership = VworkJobMatcher.ownerOf(job.groupIds(), groups.groupOwners());
       if (ownership.owner() != VworkJobMatcher.Owner.OWNED) return Result.UNMAPPED;
       if (expectedEntity != null && !expectedEntity.equals(ownership.entity())) return Result.OTHER_ENTITY;
