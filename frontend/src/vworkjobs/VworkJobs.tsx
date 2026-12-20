@@ -1,4 +1,5 @@
 import { Button, recordPath, Link } from "../ui/Action";
+import { isFinanceRole } from "../api/contracts";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -73,10 +74,7 @@ export function VworkJobs({
   const scope = `${profile.subject}:${profile.role}:${entity.id}`;
   const ids = useId();
   const canReadInvoices = invoiceAccess !== "NO_ACCESS";
-  const canManage =
-    !readOnly &&
-    invoiceAccess === "READ_WRITE" &&
-    (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
+  const canManage = !readOnly && invoiceAccess === "READ_WRITE" && isFinanceRole(profile.role);
   const compact = useMediaQuery("(width < 48rem)");
   const [state, setState] = useState(() => ({
     scope,

@@ -30,7 +30,7 @@ public class ServiceRequestSettingsService {
     entities.get(user, entity);
     var team = repo.team(entity);
     return new ServiceRequestSettings(entity, team.overdueWorkingDays(), repo.shortCode(entity),
-        ServiceRequestPolicy.manager(user), user.role() == Role.DIRECTOR, repo.staff(), team.serviceManagerId(),
+        ServiceRequestPolicy.manager(user), user.hasFullAccess(), repo.staff(), team.serviceManagerId(),
         repo.quoteExpiryDays(entity));
   }
 

@@ -2312,7 +2312,7 @@ export interface components {
             id?: string;
             displayName?: string;
             /** @enum {string} */
-            role?: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
+            role?: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER" | "ADMIN";
             active?: boolean;
             modules?: components["schemas"]["EffectiveModule"][];
         };
@@ -2565,7 +2565,7 @@ export interface components {
             email: string;
             displayName: string;
             /** @enum {string} */
-            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
+            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER" | "ADMIN";
         };
         StaffMember: {
             /** Format: uuid */
@@ -2573,7 +2573,7 @@ export interface components {
             email: string;
             displayName: string;
             /** @enum {string} */
-            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
+            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER" | "ADMIN";
             active: boolean;
         };
         ServiceRequestContactCreate: {
@@ -3208,7 +3208,7 @@ export interface components {
         UpdateStaff: {
             displayName: string;
             /** @enum {string} */
-            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
+            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER" | "ADMIN";
             active: boolean;
         };
         RenameEntity: {
@@ -3542,7 +3542,7 @@ export interface components {
         MeResponse: {
             subject: string;
             /** @enum {string} */
-            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER";
+            role: "DIRECTOR" | "FINANCIAL_ADMIN" | "STANDARD_USER" | "ADMIN";
             displayName: string;
         };
         CombinedView: {

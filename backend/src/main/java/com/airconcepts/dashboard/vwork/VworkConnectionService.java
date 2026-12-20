@@ -28,7 +28,7 @@ public class VworkConnectionService {
 
   public View get(CurrentUser user) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
-    return repository.read().map(row -> view(row, user.role() == Role.DIRECTOR))
+    return repository.read().map(row -> view(row, user.hasFullAccess()))
         .orElse(new View("DISCONNECTED", null, null, null, null));
   }
 

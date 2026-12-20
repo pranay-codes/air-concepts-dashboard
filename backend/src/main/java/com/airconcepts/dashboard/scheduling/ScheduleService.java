@@ -85,7 +85,7 @@ public class ScheduleService {
       if (d.serviceRequestId()!=null) requests.requireLinkable(user,d.entityId(),d.serviceRequestId());
     }
     var retainedHistorical=prior!=null && SchedulePolicy.manager(user) && prior.startsAt().isBefore(clock.instant()) && d.startsAt().isBefore(clock.instant())?prior.employeeIds():List.<UUID>of();
-    if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active employees. Existing inactive employees may be retained only on historical entries.");
+    if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active, schedulable employees (Admin users cannot be assigned). Existing inactive employees may be retained only on historical entries.");
     if(d.xeroContactId()!=null)repo.contactTenant(d.entityId(),d.xeroContactId());
     if (d.kind().equals("OPERATIONAL")) {
       if (prior==null?repo.job(d.entityId(),d.jobId()).isEmpty():!repo.existingJob(d.entityId(),d.jobId())) invalid("Choose an existing active vWork job for this entity.");

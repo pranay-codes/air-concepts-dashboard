@@ -214,7 +214,7 @@ public class VworkJobInvoiceService {
       repository.lockJob(jobId);
       if (actor != null) {
         Role role = staff.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
-        if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
+        if (!role.fullAccess() && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
       }
       var row = repository.lockInEntity(entity, jobId).orElseThrow(VworkJobInvoiceService::notFound);
       if (row.version() != version || row.hasInvoice() || !row.completed()) throw changed();

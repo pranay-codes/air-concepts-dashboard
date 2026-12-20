@@ -34,7 +34,7 @@ public class QuoteLifecycleService {
     Role role = repository.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
     var item = repository.lockItemIncludingArchived(entity, id).orElseThrow(() ->
         new ApiFailure(HttpStatus.NOT_FOUND, "WORK_ITEM_NOT_FOUND", "This work item is unavailable."));
-    if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN && !actor.equals(item.ownerId()))
+    if (!role.fullAccess() && role != Role.FINANCIAL_ADMIN && !actor.equals(item.ownerId()))
       throw new AccessDeniedException("Only the owner or finance can change this quote.");
     if (item.version() != version) throw changed();
     int updated = archive ? jdbc.update("""

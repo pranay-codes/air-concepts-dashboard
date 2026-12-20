@@ -13,7 +13,7 @@ public final class ServiceRequestPolicy {
   public static void view(CurrentUser user) { user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER); }
 
   public static boolean manager(CurrentUser user) {
-    return user.role() == Role.DIRECTOR || user.role() == Role.FINANCIAL_ADMIN;
+    return user.hasFullAccess() || user.role() == Role.FINANCIAL_ADMIN;
   }
 
   public static void create(CurrentUser user) { user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN); }

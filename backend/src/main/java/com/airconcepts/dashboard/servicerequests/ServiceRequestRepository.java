@@ -373,11 +373,11 @@ public class ServiceRequestRepository {
   }
 
   public Set<UUID> activeStaff() {
-    return new HashSet<>(jdbc.queryForList("select id from public.staff_users where active", UUID.class));
+    return new HashSet<>(jdbc.queryForList("select id from public.staff_users where active and role<>'ADMIN'", UUID.class));
   }
 
   public List<ServiceRequestPerson> staff() {
-    return jdbc.query("select id,display_name,active from public.staff_users where active order by lower(display_name),id",
+    return jdbc.query("select id,display_name,active from public.staff_users where active and role<>'ADMIN' order by lower(display_name),id",
         (r, n) -> new ServiceRequestPerson(uuid(r, "id"), r.getString("display_name"), r.getBoolean("active")));
   }
 

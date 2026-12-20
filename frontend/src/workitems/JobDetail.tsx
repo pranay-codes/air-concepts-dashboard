@@ -1,4 +1,5 @@
 import { Button, recordPath, Link } from "../ui/Action";
+import { isFinanceRole } from "../api/contracts";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -335,10 +336,7 @@ function DetailContent({
   const hasPrimaryAction =
     allowed.has("MARK_ACCEPTED") || (allowed.has("CREATE_JOB") && !jobSubmitted);
   const canManageArchive =
-    !readOnly &&
-    (profile.role === "DIRECTOR" ||
-      profile.role === "FINANCIAL_ADMIN" ||
-      current.summary.owner?.id === profile.subject);
+    !readOnly && (isFinanceRole(profile.role) || current.summary.owner?.id === profile.subject);
   const canArchive =
     current.summary.xeroQuoteStatus === "SENT" &&
     current.summary.quoteExpiryDate &&

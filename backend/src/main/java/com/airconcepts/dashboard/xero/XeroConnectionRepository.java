@@ -25,7 +25,7 @@ public class XeroConnectionRepository {
 
   public OAuthAttempt createAttempt(UUID id, UUID director, UUID entity, String hash, Instant expires) {
     int inserted = jdbc.update("insert into public.xero_oauth_attempts(id,director_id,entity_id,state_hash,expires_at,status) "
-        + "select ?,?,?,?,?, 'AWAITING_CALLBACK' where exists(select 1 from public.staff_users where id=? and active and role='DIRECTOR')",
+        + "select ?,?,?,?,?, 'AWAITING_CALLBACK' where exists(select 1 from public.staff_users where id=? and active and role in ('DIRECTOR','ADMIN'))",
         id, director, entity, hash, Timestamp.from(expires), director);
     if (inserted != 1) throw new org.springframework.security.access.AccessDeniedException("Director access is required.");
     return new OAuthAttempt(id, director, entity, null, expires, OAuthAttempt.State.AWAITING_CALLBACK, null, null);
@@ -34,7 +34,7 @@ public class XeroConnectionRepository {
   public Optional<OAuthAttempt> claimAttempt(String hash, Instant now) {
     return jdbc.query("update public.xero_oauth_attempts a set status='PROCESSING' where state_hash=? "
         + "and status='AWAITING_CALLBACK' and expires_at>? and exists(select 1 from public.staff_users u "
-        + "where u.id=a.director_id and u.active and u.role='DIRECTOR') returning a.*",
+        + "where u.id=a.director_id and u.active and u.role in ('DIRECTOR','ADMIN')) returning a.*",
         ATTEMPT, hash, Timestamp.from(now)).stream().findFirst();
   }
 
@@ -103,7 +103,7 @@ public class XeroConnectionRepository {
         || !Objects.equals(current.grantId(), attempt.grantId()) || !current.entityId().equals(attempt.entityId())) {
       throw conflict("The authorisation attempt changed or expired. Connect Xero again.");
     }
-    Integer directors = jdbc.queryForObject("select count(*) from public.staff_users where id=? and active and role='DIRECTOR'", Integer.class, attempt.directorId());
+    Integer directors = jdbc.queryForObject("select count(*) from public.staff_users where id=? and active and role in ('DIRECTOR','ADMIN')", Integer.class, attempt.directorId());
     if (directors == null || directors != 1) throw new org.springframework.security.access.AccessDeniedException("Director access is required.");
     Integer duplicate = jdbc.queryForObject("select count(*) from public.xero_entity_connections where tenant_id=? and entity_id<>?",
         Integer.class, selected.tenantId(), attempt.entityId());

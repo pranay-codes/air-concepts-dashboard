@@ -62,7 +62,7 @@ class InvoiceServiceTest {
       when(provider.detail(access, InvoiceType.ACCREC, invoiceId)).thenReturn(detail);
       var result = linking.detail(user, entity, InvoiceType.ACCREC, invoiceId);
       assertThat(result.invoice().linkedJob()).isEqualTo(linked);
-      boolean allowed = role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN;
+      boolean allowed = role == Role.DIRECTOR || role == Role.ADMIN || role == Role.FINANCIAL_ADMIN;
       assertThat(result.xeroUrl()).isEqualTo(allowed ? "https://go.xero.com/app/!abc12/invoicing/edit/" + invoiceId : null);
     }
   }

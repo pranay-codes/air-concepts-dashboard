@@ -31,7 +31,14 @@ export type VworkGroup = Schemas["VworkGroup"];
 export type GreenLineSyncStatus = Schemas["GreenLineSyncStatus"];
 export type WorkflowSyncStatus = Schemas["WorkflowSyncStatus"];
 
-const roles = new Set(["DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER"]);
+const roles = new Set(["DIRECTOR", "ADMIN", "FINANCIAL_ADMIN", "STANDARD_USER"]);
+
+/** Director and Admin have fixed unrestricted access to every module and administrative function. */
+export const hasFullAccess = (role: Role) => role === "DIRECTOR" || role === "ADMIN";
+/** Finance actions: full access or Financial Admin. */
+export const isFinanceRole = (role: Role) => hasFullAccess(role) || role === "FINANCIAL_ADMIN";
+/** Admin users are never schedulable or assignable. */
+export const isSchedulable = (role: Role) => role !== "ADMIN";
 const statuses = new Set(["DRAFT", "SUBMITTED", "AUTHORISED", "PAID", "VOIDED", "DELETED"]);
 const connectionStates = new Set(["CONNECTED", "NOT_CONNECTED", "NEEDS_RECONNECTION"]);
 const quoteAccessStates = new Set(["NOT_ENABLED", "UNKNOWN", "READY", "RECONNECT_REQUIRED"]);

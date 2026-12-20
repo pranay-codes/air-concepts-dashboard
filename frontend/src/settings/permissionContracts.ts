@@ -64,8 +64,9 @@ export const levelMeta: Record<
   NO_ACCESS: { label: "No Access", tone: "none" },
 };
 export const pendingKey = (userId: string, moduleId: string) => `${userId}:${moduleId}`;
-/** A Director or an inactive user is never editable, so never part of a bulk change. */
-export const isLocked = (user: PermissionUser) => user.role === "DIRECTOR" || !user.active;
+/** A Director, an Admin (fixed access, normally not listed at all) or an inactive user is never editable, so never part of a bulk change. */
+export const isLocked = (user: PermissionUser) =>
+  user.role === "DIRECTOR" || user.role === "ADMIN" || !user.active;
 export function currentLevel(user: PermissionUser, moduleId: string): PermissionLevel {
   return user.modules.find((entry) => entry.id === moduleId)?.level ?? "NO_ACCESS";
 }

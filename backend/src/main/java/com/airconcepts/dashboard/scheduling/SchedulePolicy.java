@@ -10,7 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 public final class SchedulePolicy {
   private SchedulePolicy() {}
   public static void active(CurrentUser user) { user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER); }
-  public static boolean manager(CurrentUser user) { return user.role() == Role.DIRECTOR || user.role() == Role.FINANCIAL_ADMIN; }
+  public static boolean manager(CurrentUser user) { return user.hasFullAccess() || user.role() == Role.FINANCIAL_ADMIN; }
   public static boolean overlaps(Instant start, Instant end, Instant otherStart, Instant otherEnd) {
     return start.isBefore(otherEnd) && otherStart.isBefore(end);
   }

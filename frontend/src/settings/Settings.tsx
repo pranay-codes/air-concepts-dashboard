@@ -1,4 +1,5 @@
 import { Button } from "../ui/Action";
+import { hasFullAccess } from "../api/contracts";
 import { useState } from "react";
 import type { Entity, Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -19,7 +20,7 @@ export interface SettingsProps {
   openAuthorization?(url: string): void;
 }
 export default function Settings(props: SettingsProps) {
-  if (props.profile.role !== "DIRECTOR")
+  if (!hasFullAccess(props.profile.role))
     return <Notice tone="warning">Only a Director can manage entities and users.</Notice>;
   return <DirectorSettings {...props} />;
 }

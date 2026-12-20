@@ -50,7 +50,7 @@ public class VworkGroupsService {
     UUID actor;
     try { actor = UUID.fromString(user.subject()); }
     catch (IllegalArgumentException | NullPointerException invalid) { throw new AccessDeniedException("Director access is required."); }
-    if (settings.lockActor(actor).orElse(null) != Role.DIRECTOR) throw new AccessDeniedException("Director access is required.");
+    if (settings.lockActor(actor).filter(Role::fullAccess).isEmpty()) throw new AccessDeniedException("Director access is required.");
     groups.lockAssignments();
     if (entity == null || !settings.lockEntity(entity)) throw unavailable();
     groups.replace(entity, actor, desired);

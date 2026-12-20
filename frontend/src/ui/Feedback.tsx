@@ -77,6 +77,7 @@ export function InvoiceStatus({ invoice }: { invoice: Invoice }) {
 }
 export const roleNames: Record<Role, string> = {
   DIRECTOR: "Director",
+  ADMIN: "Admin",
   FINANCIAL_ADMIN: "Financial Admin",
   STANDARD_USER: "Standard user",
 };

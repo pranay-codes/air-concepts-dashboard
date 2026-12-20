@@ -23,7 +23,14 @@ const roleOptions = ["DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER"];
 export function PermissionSettings({ api, onDirty }: Props) {
   const load = useCallback((signal: AbortSignal) => api.permissions(signal), [api]);
   const resource = useResource("permissions", load);
-  const matrix = resource.data;
+  // Admin access is fixed, so an Admin is never listed or editable here, whatever the server returns.
+  const matrix = useMemo(
+    () =>
+      resource.data
+        ? { ...resource.data, users: resource.data.users.filter((user) => user.role !== "ADMIN") }
+        : resource.data,
+    [resource.data],
+  );
   const mobile = useMediaQuery("(max-width: 640px)");
   const [pending, setPending] = useState<Map<string, PermissionChange>>(new Map());
   const [viewChoice, setViewChoice] = useState<"matrix" | "user" | null>(null);
@@ -102,7 +109,9 @@ export function PermissionSettings({ api, onDirty }: Props) {
     if (!matrix) return { users: [], modules: [] };
     const allowed = matrix.users.filter(
       (user) =>
-        (!userFilter || user.id === userFilter) && (!roleFilter || user.role === roleFilter),
+        user.role !== "ADMIN" &&
+        (!userFilter || user.id === userFilter) &&
+        (!roleFilter || user.role === roleFilter),
     );
     const inCategory = matrix.modules;
     if (!term) return { users: allowed, modules: inCategory };

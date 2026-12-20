@@ -1,4 +1,5 @@
 import { Button } from "../ui/Action";
+import { isFinanceRole } from "../api/contracts";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile, StaffOption } from "../api/contracts";
@@ -79,9 +80,7 @@ function FollowUp({
   const canEdit =
     !readOnly &&
     item.stage !== "CLOSED" &&
-    (profile.role === "DIRECTOR" ||
-      profile.role === "FINANCIAL_ADMIN" ||
-      item.owner?.id === profile.subject);
+    (isFinanceRole(profile.role) || item.owner?.id === profile.subject);
   const todayParts = new Intl.DateTimeFormat("en-NZ", {
     timeZone: "Pacific/Auckland",
     year: "numeric",
@@ -294,8 +293,7 @@ export function JobsList({
   );
   const resource = useResource(JSON.stringify([scope, state.query]), load, state.scope === scope);
   useRefreshOnSync(resource.revalidate, entity.id);
-  const canAssignOwner =
-    !readOnly && (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
+  const canAssignOwner = !readOnly && isFinanceRole(profile.role);
   const loadChoices = useCallback((signal: AbortSignal) => api.staff(signal), [api]);
   const choices = useResource(`owner-choices:${profile.subject}`, loadChoices, canAssignOwner);
   const compact = useMediaQuery(compactQuery);

@@ -36,7 +36,7 @@ public class ExternalLinks {
     return xeroInvoice(null, invoiceId, role);
   }
   public String xeroInvoice(String shortCode, UUID invoiceId, Role role) {
-    return role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN ? xeroEdit(shortCode, "invoicing", invoiceId) : null;
+    return role != null && role.fullAccess() || role == Role.FINANCIAL_ADMIN ? xeroEdit(shortCode, "invoicing", invoiceId) : null;
   }
   private static String xeroEdit(String shortCode, String area, UUID id) {
     if (id == null) return null;

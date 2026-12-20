@@ -87,7 +87,7 @@ public class WorkflowSyncService implements AutoCloseable {
   /** Checks entity access first, so nothing about an unavailable entity is read. */
   private Access access(CurrentUser user, UUID entity) {
     boolean mayRunWorkflow = workflow.mayRun(user, entity);
-    return new Access(mayRunWorkflow, user.role() == Role.DIRECTOR || user.role() == Role.FINANCIAL_ADMIN);
+    return new Access(mayRunWorkflow, user.hasFullAccess() || user.role() == Role.FINANCIAL_ADMIN);
   }
 
   private void dispatch(CurrentUser user, UUID entity, Run run) {

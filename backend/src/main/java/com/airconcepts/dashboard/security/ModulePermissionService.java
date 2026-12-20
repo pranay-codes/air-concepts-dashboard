@@ -36,7 +36,7 @@ public class ModulePermissionService {
 
   public ModulePermission effective(CurrentUser user, String module) {
     if (user == null || user.role() == null) return ModulePermission.NO_ACCESS;
-    if (user.role() == Role.DIRECTOR) return ModulePermission.READ_WRITE;
+    if (user.role().fullAccess()) return ModulePermission.READ_WRITE;
     if (MY_WORK.id().equals(module)) return ModulePermission.READ_WRITE;
     if (MODULES.stream().noneMatch(m -> m.id().equals(module))) return ModulePermission.NO_ACCESS;
     final UUID id;
@@ -61,7 +61,7 @@ public class ModulePermissionService {
     // Coordinate with staff administration before validating the actor or locking target rows.
     jdbc.execute("select pg_advisory_xact_lock(150016)");
     jdbc.execute("select pg_advisory_xact_lock(150087)");
-    var directors = jdbc.query("select id from public.staff_users where id = ? and active = true and role = 'DIRECTOR'",
+    var directors = jdbc.query("select id from public.staff_users where id = ? and active = true and role in ('DIRECTOR','ADMIN')",
         (row, number) -> row.getObject(1, UUID.class), UUID.fromString(actor.subject()));
     if (directors.isEmpty()) throw new AccessDeniedException("Director access is required.");
     var seen = new HashSet<String>();
@@ -72,7 +72,7 @@ public class ModulePermissionService {
         throw new ApiFailure(HttpStatus.BAD_REQUEST, "PERMISSION_INVALID", "Invalid permission changes.");
       var roles = jdbc.query("select role from public.staff_users where id = ? and active = true for update",
           (row, number) -> Role.valueOf(row.getString(1)), change.userId());
-      if (roles.size() != 1 || roles.getFirst() == Role.DIRECTOR)
+      if (roles.size() != 1 || roles.getFirst().fullAccess())
         throw new ApiFailure(HttpStatus.BAD_REQUEST, "PERMISSION_INVALID", "This user cannot be changed.");
       var target = new CurrentUser(change.userId().toString(), roles.getFirst());
       var previous = effective(target, change.moduleId());

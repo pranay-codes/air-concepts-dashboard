@@ -63,7 +63,7 @@ public class GreenLineSettingsController {
     var user = users.from(jwt);
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(SettingsResponse.from(settings.get(user, entityId), user.role() == Role.DIRECTOR, automaticSyncAvailable));
+        .body(SettingsResponse.from(settings.get(user, entityId), user.hasFullAccess(), automaticSyncAvailable));
   }
 
   @PutMapping
