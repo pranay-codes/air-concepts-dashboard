@@ -707,7 +707,9 @@ test("AC-04 AC-05 visit completion creates My Work preparation and quote linking
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   expect(state.entries[0]?.status).toBe("QUOTED");
   await openDestination(page, "My Work");
-  await expect(page.getByText("No quotes are awaiting your preparation.")).toBeVisible();
+  // The queue has settled once its counts are numbers, and the finished task is gone.
+  await expect(page.getByRole("button", { name: /^All work \d+$/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Prepare quote · Synthetic client/ })).toHaveCount(0);
 });
 
 test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", async ({ page }) => {

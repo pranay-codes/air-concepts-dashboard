@@ -1,0 +1,119 @@
+.queue-section {
+  margin-bottom: var(--space-4);
+}
+.queue-section h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+}
+.queue-section .data-grid-scroll {
+  margin-bottom: 0;
+}
+/* The whole table fits a desktop window: the action column wraps instead of stretching. */
+.queue-grid {
+  width: 100%;
+}
+.queue-grid th,
+.queue-grid td {
+  vertical-align: top;
+}
+.queue-grid tbody th {
+  width: 30%;
+  min-width: 14rem;
+  white-space: normal;
+}
+.queue-grid tbody tr.due > th:first-child {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.queue-inline-action {
+  margin-top: var(--space-2);
+}
+@media (width < 75rem) {
+  .queue-grid tbody th {
+    min-width: 11rem;
+  }
+  .queue-grid td.wrap {
+    min-width: 7rem;
+  }
+}
+.queue-problem {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-small);
+  color: var(--error);
+}
+.queue-grid tbody th .supporting {
+  margin-top: var(--space-1);
+}
+.queue-refs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.queue-refs .supporting {
+  margin: 0;
+}
+.queue-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* A contextual action: a button, or a link drawn as one because it opens another screen. */
+.queue-grid .queue-action,
+.queue-card .queue-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--row-control, 1.75rem);
+  padding: 2px var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: var(--font-small);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.queue-grid .queue-action:hover,
+.queue-card .queue-action:hover {
+  background: var(--selected);
+}
+
+.queue-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.queue-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+.queue-card h3,
+.queue-card p {
+  margin: 0;
+}
+.queue-card .supporting {
+  display: block;
+}
+.queue-card.urgent {
+  border-left: 3px solid var(--warning);
+}
+.queue-card.due {
+  border-left: 3px solid var(--accent);
+}
+.queue-card .queue-action {
+  min-height: 2.75rem;
+  margin-top: var(--space-1);
+}
+@media (pointer: coarse) {
+  .queue-grid .queue-action {
+    min-height: 2.75rem;
+  }
+}

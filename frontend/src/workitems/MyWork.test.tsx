@@ -94,7 +94,7 @@ describe("GL-10 My Work", () => {
   it("shows work categories, action and age and validates selected entity", async () => {
     const { api, fetcher } = testApi(() => result(entities[0]!.id));
     render(view(api));
-    expect(await screen.findByRole("button", { name: "Needs your action 1" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "Needs action 1" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -184,15 +184,15 @@ describe("GL-10 My Work", () => {
       "aria-pressed",
       "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Needs attention 1" }));
-    expect(screen.getByRole("button", { name: "Needs attention 1" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: "Blocked 1" }));
+    expect(screen.getByRole("button", { name: "Blocked 1" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     expect(screen.getByText("Q-200")).toBeInTheDocument();
     expect(screen.queryByText("Q-100")).not.toBeInTheDocument();
     expect(screen.queryByText("Q-300")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Waiting 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Upcoming or waiting 1" }));
     expect(screen.getByText("Q-300")).toBeInTheDocument();
     expect(screen.queryByText("Q-200")).not.toBeInTheDocument();
   });
@@ -209,7 +209,7 @@ describe("GL-10 My Work", () => {
       }),
     );
     render(view(api));
-    await screen.findByRole("button", { name: "Needs your action 3" });
+    await screen.findByRole("button", { name: "Needs action 3" });
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "OVERDUE" } });
     const openRows = () =>
       screen.getAllByRole("button", { name: /^Open Q-/ }).map((button) => button.textContent);
@@ -286,13 +286,15 @@ describe("UI-ALIGN My Work matches the forecast screen", () => {
     expect(fetcher.mock.calls.some(([url]) => String(url).includes("green-line/sync"))).toBe(false);
   });
 
-  it("UI-ALIGN-04 and UI-ALIGN-05 shows a captioned grid with subtle row actions", async () => {
+  it("UI-ALIGN-04 and UI-ALIGN-05 shows a captioned grid with row actions", async () => {
     const { api } = testApi(() => result(entities[0]!.id));
     render(view(api));
     const table = await screen.findByRole("table", { name: "My work · First entity" });
     expect(table).toHaveClass("data-grid");
     expect(screen.getByRole("region", { name: "My work items" })).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("button", { name: "Follow Up Quote Q-100" })).toHaveClass("row-action");
+    expect(screen.getByRole("button", { name: "Follow Up Quote Q-100" })).toHaveClass(
+      "queue-action",
+    );
     expect(screen.getByRole("button", { name: "Open Q-100" })).toHaveClass("row-title");
   });
 });
