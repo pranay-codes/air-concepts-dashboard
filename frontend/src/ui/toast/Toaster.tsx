@@ -42,8 +42,8 @@ function ToastView({ item }: { item: ToastItem }) {
     <div
       className={`toast ${item.tone}`}
       role={urgent ? "alert" : "status"}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      onPointerEnter={(event) => setPaused(event.pointerType === "mouse")}
+      onPointerLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       onKeyDown={(event) => {

@@ -58,10 +58,10 @@ describe("notification standard: toasts", () => {
   it("pauses while hovered and closes on Escape", () => {
     act(() => void toast.success("Saved."));
     const item = toasts()[0]!;
-    fireEvent.mouseEnter(item);
+    fireEvent.pointerEnter(item, { pointerType: "mouse" });
     act(() => void vi.advanceTimersByTime(30_000));
     expect(toasts()).toHaveLength(1);
-    fireEvent.mouseLeave(item);
+    fireEvent.pointerLeave(item);
     act(() => void vi.advanceTimersByTime(5100));
     expect(toasts()).toHaveLength(0);
     act(() => void toast.success("Again."));

@@ -31,10 +31,10 @@ toast.error({ key: "sync-result", title: "Sync failed.", detail: ["Xero quotes: 
 
 ## Visual and behavioural rules
 
-- Toasts are fixed-position (bottom right on desktop, top full-width on screens under 768 px, respecting safe areas), so they never move page content.
+- Toasts are fixed-position (bottom right on desktop; full-width above the bottom navigation on screens under 768 px, so the header and page heading are never covered; safe areas respected), so they never move page content.
 - At most 3 are visible; the oldest is dropped first.
 - Tone is shown by icon and a visually hidden label as well as colour. Colours come from the shared `--success`, `--information`, `--warning` and `--error` tokens.
-- One dismiss control (✕), 28 px minimum and 44 px on touch screens. Escape closes the focused toast. Hover or keyboard focus pauses the timer.
+- One dismiss control (✕), 28 px minimum and 44 px on touch screens. Escape closes the focused toast. Hover with a mouse, or keyboard focus, pauses the timer.
 - `success`, `information` and `warning` use `role="status"` (polite); `error` uses `role="alert"`. All sit in one labelled "Notifications" region.
 - Animation is brief and disabled by `prefers-reduced-motion`.
 - Banners use the same tones and tokens, a 4 px left accent, small text and `--space-2`/`--space-3` padding.

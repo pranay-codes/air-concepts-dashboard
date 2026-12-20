@@ -85,8 +85,9 @@
 }
 @media (max-width: 767px) {
   .toaster {
-    top: max(var(--space-2), env(safe-area-inset-top));
-    bottom: auto;
+    /* Above the bottom navigation, so the header and page heading stay uncovered. */
+    top: auto;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
     left: max(var(--space-2), env(safe-area-inset-left));
     right: max(var(--space-2), env(safe-area-inset-right));
     width: auto;
