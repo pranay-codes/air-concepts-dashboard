@@ -184,3 +184,25 @@ it("DEF-087 defaults to the by-user view on a phone", async () => {
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   vi.unstubAllGlobals();
 });
+
+it("ADMIN-ROLE never lists an Admin on the Permissions page or in its role filter", async () => {
+  const { api } = testApi(() => new Promise(() => {}));
+  const withAdmin: PermissionMatrix = {
+    ...matrix,
+    users: [
+      ...matrix.users,
+      {
+        id: "admin",
+        displayName: "Administrator",
+        role: "ADMIN",
+        active: true,
+        modules: row("READ_WRITE"),
+      },
+    ],
+  };
+  vi.spyOn(api, "permissions").mockResolvedValue(withAdmin);
+  render(<PermissionSettings api={api} onDirty={vi.fn()} />);
+  await screen.findByRole("table");
+  expect(screen.queryByText("Administrator")).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /^Admin$/ })).not.toBeInTheDocument();
+});

@@ -79,7 +79,7 @@ class ModulePermissionsTest {
   @Test void def087_myWorkCannotBeChangedThroughThePermissionApi() {
     var jdbc = mock(JdbcTemplate.class);
     var director = UUID.randomUUID();
-    when(jdbc.query(contains("role = 'DIRECTOR'"), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class)))
+    when(jdbc.query(contains("role in ('DIRECTOR','ADMIN')"), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class)))
         .thenReturn(List.of(director));
     var service = new ModulePermissionService(jdbc);
     var change = new ModulePermissionService.Change(UUID.randomUUID(), "mywork", ModulePermission.READ_WRITE, ModulePermission.NO_ACCESS);
@@ -91,7 +91,7 @@ class ModulePermissionsTest {
     var jdbc = mock(JdbcTemplate.class);
     var director = UUID.randomUUID();
     var target = UUID.randomUUID();
-    when(jdbc.query(contains("role = 'DIRECTOR'"), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class)))
+    when(jdbc.query(contains("role in ('DIRECTOR','ADMIN')"), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class)))
         .thenReturn(List.of(director));
     when(jdbc.query(contains("select role"), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class)))
         .thenReturn(List.of(Role.STANDARD_USER));

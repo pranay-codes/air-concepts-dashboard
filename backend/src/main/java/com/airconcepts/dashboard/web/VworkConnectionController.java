@@ -70,6 +70,6 @@ public class VworkConnectionController {
 
   private ResponseEntity<ConnectionResponse> response(CurrentUser user) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-        .body(ConnectionResponse.from(connection.get(user), user.role() == Role.DIRECTOR));
+        .body(ConnectionResponse.from(connection.get(user), user.hasFullAccess()));
   }
 }

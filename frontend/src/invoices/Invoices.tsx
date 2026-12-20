@@ -7,6 +7,7 @@ import {
   type InvoiceQuery,
   type InvoiceType,
   type Profile,
+  hasFullAccess,
 } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -326,7 +327,7 @@ export function Invoices({
           {resource.error ? (
             <>
               <Failure error={resource.error} onRetry={resource.refresh} label="Retry invoices" />
-              {profile.role === "DIRECTOR" &&
+              {hasFullAccess(profile.role) &&
               resource.error instanceof ApiError &&
               resource.error.code.startsWith("XERO_") ? (
                 <Button onClick={onSettings}>Check Xero connection</Button>

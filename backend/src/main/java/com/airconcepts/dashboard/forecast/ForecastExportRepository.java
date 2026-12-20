@@ -19,7 +19,7 @@ public class ForecastExportRepository {
     var closing=grid.months().getLast().closing();
     int inserted=jdbc.update("insert into public.forecast_exports(id,entity_id,start_month,generated_by,generated_at,template_version,receipts_total,payments_total,closing_total,reconciled,warnings) "
         +"select ?,?,?,?,?,'grid-v2',?,?,?,true,'[]'::jsonb where exists(select 1 from public.entities where id=? and archived_at is null) "
-        +"and exists(select 1 from public.staff_users where id=? and active and role in ('DIRECTOR','FINANCIAL_ADMIN'))",UUID.randomUUID(),entity,start.atDay(1),actor,Timestamp.from(generated),receipts,payments,closing==null?null:new BigDecimal(closing),entity,actor);
+        +"and exists(select 1 from public.staff_users where id=? and active and role in ('DIRECTOR','ADMIN','FINANCIAL_ADMIN'))",UUID.randomUUID(),entity,start.atDay(1),actor,Timestamp.from(generated),receipts,payments,closing==null?null:new BigDecimal(closing),entity,actor);
     if(inserted!=1)throw ForecastValidation.missing();
   }
 }

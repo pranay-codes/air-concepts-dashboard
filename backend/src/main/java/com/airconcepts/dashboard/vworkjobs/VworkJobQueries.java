@@ -131,12 +131,12 @@ public class VworkJobQueries {
   /** The user's outstanding invoicing actions. A Director also sees unassigned jobs and jobs needing review. */
   @Transactional(readOnly = true)
   public List<VworkJobViews.Job> myWork(CurrentUser user, UUID actor, UUID entity) {
-    if (user.role() != Role.DIRECTOR && user.role() != Role.FINANCIAL_ADMIN) return List.of();
+    if (!user.hasFullAccess() && user.role() != Role.FINANCIAL_ADMIN) return List.of();
     return jdbc.query(BASE + """
         where (cast(? as uuid) is null or j.entity_id=?) and j.invoicing_status in ('READY_TO_INVOICE','INVOICE_CREATED','NEEDS_REVIEW')
           and (j.owner_id=? or (?='DIRECTOR' and (j.owner_id is null or j.invoicing_status='NEEDS_REVIEW')))
         order by j.completed_at nulls last,j.id limit 201
-        """, (rs, n) -> job(rs, user.role()), entity, entity, actor, user.role().name());
+        """, (rs, n) -> job(rs, user.role()), entity, entity, actor, user.hasFullAccess() ? "DIRECTOR" : user.role().name());
   }
 
   private VworkJobViews.Job job(ResultSet rs, Role role) throws SQLException {

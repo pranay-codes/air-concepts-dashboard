@@ -58,7 +58,7 @@ public class VworkConnectionRepository {
     jdbc.execute("select pg_advisory_xact_lock(150016)");
     var role = jdbc.query("select role from public.staff_users where id=? and active",
         (row, index) -> Role.valueOf(row.getString("role")), actor).stream().findFirst();
-    if (role.orElse(null) != Role.DIRECTOR) throw new AccessDeniedException("Director access is required.");
+    if (role.isEmpty() || !role.get().fullAccess()) throw new AccessDeniedException("Director access is required.");
     // Serialise even the first insert, when no singleton row exists to lock.
     jdbc.execute("select pg_advisory_xact_lock(150022)");
     String actual = read(true).map(Stored::revision).orElse(null);

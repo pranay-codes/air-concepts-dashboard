@@ -73,7 +73,7 @@ public class StaffRepository {
   public StaffMember update(UUID actor, UUID id, String displayName, Role role, boolean active) {
     lockAdministration();
     var currentActor = findById(actor);
-    if (currentActor.isEmpty() || !currentActor.get().active() || currentActor.get().role() != Role.DIRECTOR) {
+    if (currentActor.isEmpty() || !currentActor.get().active() || !currentActor.get().role().fullAccess()) {
       throw new org.springframework.security.access.AccessDeniedException("Director access is required.");
     }
     var previous = findById(id).orElseThrow(() -> new ApiFailure(HttpStatus.NOT_FOUND,

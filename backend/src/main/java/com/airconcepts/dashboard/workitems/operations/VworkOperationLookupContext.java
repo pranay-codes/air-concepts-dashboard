@@ -28,7 +28,7 @@ public class VworkOperationLookupContext {
     Role role=items.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
     items.lockItem(entity,item).orElseThrow(VworkOperationLookupContext::unavailable);
     var relation=operations.context(entity,item);
-    if (role != Role.DIRECTOR && !actor.equals(relation.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
+    if (!role.fullAccess() && !actor.equals(relation.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
     var stored=operations.lockOperation(entity,item,operation).orElseThrow(VworkOperationLookupContext::unavailable);
     if (stored.kind()!=ExternalOperationRepository.Kind.VWORK_CREATE_JOB || stored.status()!=OperationState.Status.UNKNOWN
         || stored.lookupReference()==null || stored.lookupReference().isBlank())

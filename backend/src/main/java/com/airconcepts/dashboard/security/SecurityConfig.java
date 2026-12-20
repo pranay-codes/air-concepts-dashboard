@@ -43,7 +43,7 @@ class SecurityConfig {
                 return new org.springframework.security.authorization.AuthorizationDecision(false);
               var role = roles.findRole(jwt.getSubject()).orElse(null);
               if (role == null) return new org.springframework.security.authorization.AuthorizationDecision(false);
-              if (role == Role.DIRECTOR) return new org.springframework.security.authorization.AuthorizationDecision(true);
+              if (role.fullAccess()) return new org.springframework.security.authorization.AuthorizationDecision(true);
               var request = context.getRequest();
               var requirement = RequestAccessPolicy.classify(request.getMethod(), request.getRequestURI().substring(request.getContextPath().length()));
               if (requirement == null) return new org.springframework.security.authorization.AuthorizationDecision(false);

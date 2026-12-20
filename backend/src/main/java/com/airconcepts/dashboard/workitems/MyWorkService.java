@@ -63,7 +63,7 @@ public class MyWorkService {
           var summary = views.row(rs, user).summary();
           return new Candidate(summary, summary.stage(), summary.owner() == null ? null : summary.owner().id(),
               summary.followUpDate(), summary.attention(), rs.getBoolean("designated"), rs.getBoolean("unlinked"));
-        }, actor, actor, entity, entity, actor, actor, actor, user.role().name(), user.role().name(), actor, actor, actor);
+        }, actor, actor, entity, entity, actor, actor, actor, (user.hasFullAccess() ? "DIRECTOR" : user.role().name()), (user.hasFullAccess() ? "DIRECTOR" : user.role().name()), actor, actor, actor);
     var action = new ArrayList<WorkItemReadService.Summary>();
     var waiting = new ArrayList<WorkItemReadService.Summary>();
     var attention = new ArrayList<WorkItemReadService.Summary>();
@@ -85,9 +85,9 @@ public class MyWorkService {
     if (item.stage() == WorkItemStage.CLOSED || item.stage() == WorkItemStage.JOB_CREATED) return Bucket.IGNORE;
     boolean owner = actor.equals(item.owner());
     if (!item.attention().isEmpty())
-      return owner || role == Role.DIRECTOR || (item.owner() == null && item.unlinked() && (item.designated() || role == Role.FINANCIAL_ADMIN))
+      return owner || role.fullAccess() || (item.owner() == null && item.unlinked() && (item.designated() || role == Role.FINANCIAL_ADMIN))
           || (item.owner() == null && item.designated()) ? Bucket.ATTENTION : Bucket.IGNORE;
-    if (item.owner() == null && item.unlinked() && (item.designated() || role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN)) return Bucket.NEEDS_ACTION;
+    if (item.owner() == null && item.unlinked() && (item.designated() || role.fullAccess() || role == Role.FINANCIAL_ADMIN)) return Bucket.NEEDS_ACTION;
     if (!owner) return Bucket.IGNORE;
     boolean action = switch (item.stage()) {
       case QUOTED -> item.followUp() == null || !item.followUp().isAfter(today);

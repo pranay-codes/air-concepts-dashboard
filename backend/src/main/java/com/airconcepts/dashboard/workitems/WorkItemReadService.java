@@ -158,7 +158,7 @@ public class WorkItemReadService {
             rs.getString("before"), rs.getString("after"),
             staff(rs.getObject("previous_id", UUID.class), rs.getString("previous_name")),
             staff(rs.getObject("assigned_id", UUID.class), rs.getString("assigned_name")), details(rs)), entity, id);
-    boolean mayLookup = user.role() == Role.DIRECTOR || manager;
+    boolean mayLookup = user.hasFullAccess() || manager;
     var operations = jdbc.query("""
         select op.id,op.kind,op.status,op.outcome,op.requested_at,op.attempt,
           not exists(select 1 from public.external_operations newer where newer.entity_id=op.entity_id

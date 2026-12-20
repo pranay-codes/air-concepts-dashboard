@@ -54,11 +54,11 @@ public class ScheduleRepository {
     return jdbc.query(SELECT+" join public.xero_entity_connections c on c.entity_id=s.entity_id where e.archived_at is null and s.starts_at<? and s.ends_at>? order by s.starts_at,s.id limit 2001",ROW,Timestamp.from(to),Timestamp.from(from));
   }
   public List<ScheduleEmployee> employees() {
-    return jdbc.query("select id,display_name,active from public.staff_users order by lower(display_name),id",
+    return jdbc.query("select id,display_name,active from public.staff_users where role<>'ADMIN' order by lower(display_name),id",
         (r,n)-> new ScheduleEmployee(r.getObject("id",UUID.class),r.getString("display_name"),r.getBoolean("active")));
   }
   public boolean employeesValid(List<UUID> ids,List<UUID> retainedHistorical) {
-    var staff=jdbc.queryForList("select id,active from public.staff_users where id in ("+marks(ids.size())+") order by id for share",ids.toArray());
+    var staff=jdbc.queryForList("select id,active from public.staff_users where role<>'ADMIN' and id in ("+marks(ids.size())+") order by id for share",ids.toArray());
     return staff.size()==ids.size() && staff.stream().allMatch(row->Boolean.TRUE.equals(row.get("active"))||retainedHistorical.contains(row.get("id")));
   }
   public List<ScheduleConflict> conflicts(UUID exclude, Instant from, Instant to, List<UUID> employees) {

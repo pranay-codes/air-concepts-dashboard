@@ -43,7 +43,7 @@ public class VworkJobDraftContext {
     templates.lockAssignments();
     var item = items.lockItem(entity, itemId).orElseThrow(VworkJobDraftContext::unavailable);
     var relation = operations.context(entity, itemId);
-    if (role != Role.DIRECTOR && !actor.equals(relation.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
+    if (!role.fullAccess() && !actor.equals(relation.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
     if (item.stage() != WorkItemStage.TO_SCHEDULE || relation.jobId() != null) throw changed();
     var latest = operations.latest(entity, itemId, ExternalOperationRepository.Kind.VWORK_CREATE_JOB);
     if (latest.isPresent() && latest.get().status() != OperationState.Status.FAILED)

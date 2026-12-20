@@ -33,14 +33,14 @@ public class InvoiceAssignmentRepository {
     // Same lock as staff administration: target deactivation and actor demotion cannot race this commit.
     jdbc.execute("select pg_advisory_xact_lock(150016)");
     Integer authorised = jdbc.queryForObject("select count(*) from public.staff_users where id=? and active "
-        + "and role in ('DIRECTOR','FINANCIAL_ADMIN')", Integer.class, actor);
+        + "and role in ('DIRECTOR','ADMIN','FINANCIAL_ADMIN')", Integer.class, actor);
     if (authorised == null || authorised != 1) throw new AccessDeniedException("Assignment access is required.");
     var mapping = jdbc.query("select entity_id from public.xero_entity_connections where entity_id=? and grant_id=? and tenant_id=? for share",
         (r, n) -> r.getObject("entity_id", UUID.class), access.entityId(), access.grantId(), access.tenantId());
     if (mapping.isEmpty()) throw new ApiFailure(HttpStatus.CONFLICT, "XERO_CONNECTION_CHANGED", "The connection changed. Refresh the invoice before assigning it.");
     InvoiceViews.Owner owner = null;
     if (target != null) {
-      owner = jdbc.query("select id,display_name,active from public.staff_users where id=? and active",
+      owner = jdbc.query("select id,display_name,active from public.staff_users where id=? and active and role<>'ADMIN'",
           (r, n) -> new InvoiceViews.Owner(r.getObject("id", UUID.class), r.getString("display_name"), r.getBoolean("active")), target)
           .stream().findFirst().orElseThrow(() -> new ApiFailure(HttpStatus.CONFLICT, "ASSIGNEE_UNAVAILABLE", "Choose a currently active dashboard user."));
     }

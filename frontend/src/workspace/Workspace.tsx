@@ -1,4 +1,5 @@
 import { Button, Link } from "../ui/Action";
+import { hasFullAccess } from "../api/contracts";
 import { Footer } from "../ui/Footer";
 import type { ScheduleChoice } from "../scheduling/contracts";
 import { NewRequestButton } from "../servicerequests/NewRequestButton";
@@ -169,7 +170,7 @@ function WorkspaceContent({
   const [location, setLocation] = useState(readLocation);
   useLayoutEffect(() => {
     if (
-      profile.role === "DIRECTOR" &&
+      hasFullAccess(profile.role) &&
       window.location.pathname === "/" &&
       new URLSearchParams(window.location.search).has("xeroAttempt")
     ) {
@@ -194,7 +195,7 @@ function WorkspaceContent({
     ([key]) =>
       modules.some((module) => module.id === moduleFor[key] && module.level !== "NO_ACCESS") &&
       (key !== "requests" || Boolean(api.serviceRequests)) &&
-      (key !== "settings" || profile.role === "DIRECTOR"),
+      (key !== "settings" || hasFullAccess(profile.role)),
   );
   const route = permitted.some(([key]) => key === location.route)
     ? location.route
@@ -244,7 +245,7 @@ function WorkspaceContent({
       (route === "mywork" ||
         route === "requests" ||
         route === "forecast" ||
-        (route === "overview" && profile.role === "DIRECTOR")));
+        (route === "overview" && hasFullAccess(profile.role))));
   const selected = aggregate
     ? undefined
     : (entities.find((entity) => entity.id === activeChoice) ?? entities[0]);
@@ -748,7 +749,7 @@ function WorkspaceContent({
                       }}
                     />
                   </Suspense>
-                ) : currentRoute === "settings" && profile.role === "DIRECTOR" ? (
+                ) : currentRoute === "settings" && hasFullAccess(profile.role) ? (
                   <Suspense fallback={<Loading label="Opening Settings…" />}>
                     <Settings
                       api={api}
@@ -925,7 +926,7 @@ function WorkspaceContent({
                     </h1>
                     <Notice>
                       No entities are available.{" "}
-                      {profile.role === "DIRECTOR" ? (
+                      {hasFullAccess(profile.role) ? (
                         <Link
                           href={pathFor({ route: "settings", entityId: activeChoice ?? undefined })}
                           onNavigate={() => navigate("settings")}

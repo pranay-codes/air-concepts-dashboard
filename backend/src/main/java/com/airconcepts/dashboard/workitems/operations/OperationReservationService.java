@@ -66,10 +66,10 @@ public class OperationReservationService {
     if (item.version() != version) throw failure(HttpStatus.CONFLICT, "WORK_ITEM_CHANGED", "This work item changed. Refresh and try again.");
     var context = operations.context(entity, itemId);
     if (kind == ExternalOperationRepository.Kind.VWORK_CREATE_JOB) {
-      if (user != null && role != Role.DIRECTOR && !actor.equals(context.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
+      if (user != null && !role.fullAccess() && !actor.equals(context.serviceManagerId())) throw new AccessDeniedException("Service Manager access is required.");
       if (item.stage() != WorkItemStage.TO_SCHEDULE || context.jobId() != null) throw stage();
     } else if (kind == ExternalOperationRepository.Kind.XERO_ACCEPT_QUOTE) {
-      if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
+      if (!role.fullAccess() && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
       if (item.stage() != WorkItemStage.QUOTED || !"SENT".equals(operations.quoteStatus(entity, itemId).orElse(null))) throw stage();
     } else {
       // Report attachment has a different policy and is not wired until its own workflow is implemented.

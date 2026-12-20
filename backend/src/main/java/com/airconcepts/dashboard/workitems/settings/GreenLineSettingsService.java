@@ -31,7 +31,7 @@ public class GreenLineSettingsService {
     }
     UUID actor = actorId(user);
     Role role = repository.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Director access is required."));
-    if (role != Role.DIRECTOR) throw new AccessDeniedException("Director access is required.");
+    if (!role.fullAccess()) throw new AccessDeniedException("Director access is required.");
     if (!repository.lockEntity(settings.entityId())) {
       throw new ApiFailure(HttpStatus.NOT_FOUND, "ENTITY_UNAVAILABLE", "This entity is unavailable.");
     }

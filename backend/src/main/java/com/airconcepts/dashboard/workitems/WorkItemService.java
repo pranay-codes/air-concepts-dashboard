@@ -50,7 +50,7 @@ public class WorkItemService {
     UUID actor = actorId(user);
     Role role = repository.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
     WorkItemRepository.Item item = item(entity, id);
-    boolean finance = role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN;
+    boolean finance = role.fullAccess() || role == Role.FINANCIAL_ADMIN;
     if (!finance && !actor.equals(item.ownerId())) throw new AccessDeniedException("Only the owner or finance can edit this item.");
     boolean ownerRequested = ownerProvided || clearOwner;
     if (ownerRequested && !finance) throw new AccessDeniedException("Only a Director or Financial Admin can change the owner.");
@@ -82,7 +82,7 @@ public class WorkItemService {
     }
     UUID actor = actorId(user);
     Role role = repository.lockActor(actor).orElseThrow(() -> new AccessDeniedException("Active user access is required."));
-    if (role != Role.DIRECTOR && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
+    if (!role.fullAccess() && role != Role.FINANCIAL_ADMIN) throw new AccessDeniedException("Finance access is required.");
     WorkItemRepository.Item item = item(entity, id);
     if (item.stage() != WorkItemStage.QUOTED) throw stageConflict();
     requireVersion(item, version);

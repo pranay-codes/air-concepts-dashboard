@@ -46,7 +46,7 @@ public class PermissionController {
   @Operation(operationId = "getPermissionMatrix")
   public ResponseEntity<Matrix> matrix(@AuthenticationPrincipal Jwt jwt) {
     users.from(jwt).requireRole(Role.DIRECTOR);
-    var rows = staff.findAll().stream().map(person -> new User(person.id(), person.displayName(), person.role(),
+    var rows = staff.findAll().stream().filter(person -> person.role() != Role.ADMIN).map(person -> new User(person.id(), person.displayName(), person.role(),
         person.active(), modules(new CurrentUser(person.id().toString(), person.active() ? person.role() : null)))).toList();
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Matrix(ModulePermissionService.MODULES, rows));
   }

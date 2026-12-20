@@ -1,4 +1,5 @@
 import { Button } from "../ui/Action";
+import { isFinanceRole } from "../api/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { apiMessage, isAccessFailure } from "../api/client";
 import type { Entity, Profile } from "../api/contracts";
@@ -113,7 +114,7 @@ export function QuoteRequestActions({
         >
           Link existing request
         </Button>{" "}
-        {profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN" ? (
+        {isFinanceRole(profile.role) ? (
           <Button onClick={() => setDialog("create")}>Create service request</Button>
         ) : null}
       </section>

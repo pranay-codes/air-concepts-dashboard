@@ -9,12 +9,12 @@ public final class WorkItemPolicy {
   public static boolean allowed(WorkItemAction action, Role role, boolean active, boolean owner,
       boolean serviceManager, WorkItemStage stage, boolean hasJob) {
     if (!active || role == null || action == null || stage == null) return false;
-    boolean finance = role == Role.DIRECTOR || role == Role.FINANCIAL_ADMIN;
+    boolean finance = role.fullAccess() || role == Role.FINANCIAL_ADMIN;
     return switch (action) {
       case EDIT_NOTES -> stage != WorkItemStage.CLOSED && (finance || owner);
       case CLOSE_LOST -> stage == WorkItemStage.QUOTED && finance;
       case CREATE_JOB -> stage == WorkItemStage.TO_SCHEDULE && !hasJob
-          && (role == Role.DIRECTOR || serviceManager);
+          && (role.fullAccess() || serviceManager);
       case MARK_ACCEPTED -> stage == WorkItemStage.QUOTED && !hasJob && finance;
     };
   }

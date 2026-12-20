@@ -1,4 +1,5 @@
 import { Button, recordPath, Link } from "../ui/Action";
+import { isFinanceRole } from "../api/contracts";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { isAccessFailure } from "../api/client";
 import type { Profile, StaffOption } from "../api/contracts";
@@ -122,8 +123,7 @@ export function VworkJobPanel({
   invoiceReadOnly?: boolean;
   canReadQuotes?: boolean;
 }) {
-  const canManageJobs =
-    !readOnly && (profile.role === "DIRECTOR" || profile.role === "FINANCIAL_ADMIN");
+  const canManageJobs = !readOnly && isFinanceRole(profile.role);
   const canManage = canManageJobs && !invoiceReadOnly;
   const scope = `${profile.subject}:${entityId}:${jobId}`;
   const load = useCallback(

@@ -6671,7 +6671,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER" ]
+            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER", "ADMIN" ]
           },
           "active" : {
             "type" : "boolean"
@@ -7362,7 +7362,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER" ]
+            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER", "ADMIN" ]
           }
         },
         "required" : [ "displayName", "email", "role" ]
@@ -7382,7 +7382,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER" ]
+            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER", "ADMIN" ]
           },
           "active" : {
             "type" : "boolean"
@@ -9125,7 +9125,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER" ]
+            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER", "ADMIN" ]
           },
           "active" : {
             "type" : "boolean"
@@ -10035,7 +10035,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER" ]
+            "enum" : [ "DIRECTOR", "FINANCIAL_ADMIN", "STANDARD_USER", "ADMIN" ]
           },
           "displayName" : {
             "type" : "string"
