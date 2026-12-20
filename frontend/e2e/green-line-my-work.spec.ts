@@ -5,7 +5,20 @@ for (const width of [390, 1440]) {
   test(`GL-10 My Work entity and detail journey at ${width}px`, async ({ page }) => {
     test.setTimeout(25000);
     page.on("console", (m) => console.log("DIAG console", m.type(), m.text()));
-    setTimeout(() => void page.locator("body").innerText().then((t) => console.log("DIAG BODY " + t.slice(0, 1500))).catch(() => {}), 22000);
+    setTimeout(
+      () =>
+        void page
+          .evaluate(() => {
+            const b = [...document.querySelectorAll("button")].find((x) => /Back to My Work/.test(x.textContent ?? ""));
+            if (!b) return "NO BUTTON";
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return JSON.stringify({ rect: [r.x, r.y, r.width, r.height], vh: innerHeight, vw: innerWidth, scrollY, disabled: (b as HTMLButtonElement).disabled, hit: hit?.outerHTML.slice(0, 300), hitIsBtn: hit === b || b.contains(hit), toasts: document.querySelector(".toaster")?.outerHTML.slice(0, 600) });
+          })
+          .then((t) => console.log("DIAG HIT " + t))
+          .catch((e) => console.log("DIAG ERR " + e)),
+      22000,
+    );
     await page.setViewportSize({ width, height: 900 });
 
     console.log("DIAG step 0");
