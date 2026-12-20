@@ -179,6 +179,7 @@ function resolve(
         detail.jobs.filter((job) => job.invoicingStatus === "INVOICED" && !settled(job)),
       );
     case "CONFIRM_CLOSE":
+    case "CLOSE_REQUEST":
       return detail.capabilities.close
         ? single("close", handlers.onCloseRequest)
         : unavailable("A Director or Financial Admin closes this request.");

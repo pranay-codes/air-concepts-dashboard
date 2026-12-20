@@ -15,6 +15,7 @@ const stageForStatus: Record<RequestStatus, Stage> = {
   INVOICE_DRAFT: "Invoice",
   INVOICED: "Invoice",
   CLOSURE_TO_CONFIRM: "Invoice",
+  PAID: "Paid",
   CLOSED: "Closed",
 };
 

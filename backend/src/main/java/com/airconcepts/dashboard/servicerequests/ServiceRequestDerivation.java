@@ -58,6 +58,7 @@ public final class ServiceRequestDerivation {
     var live = new ArrayList<Branch>();
     var flags = EnumSet.noneOf(ServiceRequestFlag.class);
     int paid = 0, unbilled = 0;
+    boolean advanced = false; // a job at or past completion supersedes appointments that were skipped
 
     for (var job : input.jobs()) {
       String invoicing = job.invoicingStatus();
@@ -68,6 +69,8 @@ public final class ServiceRequestDerivation {
         continue;
       }
       var biller = finance;
+      if ("COMPLETED".equals(job.vworkStatus()) || Set.of("READY_TO_INVOICE", "NEEDS_REVIEW", "INVOICE_CREATED", "INVOICED").contains(invoicing))
+        advanced = true;
       switch (invoicing) {
         case "NOT_COMPLETED" -> {
           if ("COMPLETED".equals(job.vworkStatus())) {
@@ -136,10 +139,10 @@ public final class ServiceRequestDerivation {
     for (var visit : input.visits()) {
       if (visit.chargeable() && !"CANCELLED".equals(visit.status())) flags.add(ServiceRequestFlag.CHARGEABLE_VISIT);
       switch (visit.status()) {
-        case "SCHEDULED" -> live.add(new Branch(Kind.VISIT, ASSESSMENT_SCHEDULED, COMPLETE_VISIT,
-            person(people, visit.responsibleId(), owner)));
-        case "AWAITING_QUOTE" -> live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
-            person(people, visit.responsibleId(), owner)));
+        case "SCHEDULED" -> { if (!advanced) live.add(new Branch(Kind.VISIT, ASSESSMENT_SCHEDULED, COMPLETE_VISIT,
+            person(people, visit.responsibleId(), owner))); }
+        case "AWAITING_QUOTE" -> { if (!advanced) live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
+            person(people, visit.responsibleId(), owner))); }
         case "COMPLETED" -> {
           if (latestCompleted == null || visit.startsAt().isAfter(latestCompleted.startsAt())) latestCompleted = visit;
         }
@@ -150,7 +153,7 @@ public final class ServiceRequestDerivation {
 
     boolean unmatchedQuote = input.quotes().stream().anyMatch(q -> !q.linkedVisit() && !q.hasJob()
         && (!"CLOSED".equals(q.stage()) || decision));
-    if (decision && unmatchedQuote && live.stream().allMatch(b -> b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE))
+    if (decision && unmatchedQuote && !advanced && live.stream().allMatch(b -> b.kind() == Kind.VISIT && b.status() == AWAITING_QUOTE))
       return result(QUOTE_DECISION, DECIDE_QUOTE, owner, flags, people, 0, 0, false);
     if (!live.isEmpty()) {
       var primary = live.stream().min(Comparator.comparingInt((Branch b) ->
@@ -164,7 +167,7 @@ public final class ServiceRequestDerivation {
     }
     if (decision) return result(QUOTE_DECISION, DECIDE_QUOTE, owner, flags, people, 0, 0, false);
     boolean furtherVisit = "FURTHER_VISIT".equals(outcome);
-    if (paid > 0 && !furtherVisit && unbilled == 0) return result(CLOSURE_TO_CONFIRM, CONFIRM_CLOSE, finance, flags, people, 0, 0, true);
+    if (paid > 0 && !furtherVisit && unbilled == 0) return result(PAID, CLOSE_REQUEST, finance, flags, people, 0, 0, true);
     if (furtherVisit) return result(NEW, BOOK_VISIT, owner, flags, people, 0, 0, false);
     boolean visitSettled = outcome != null && Set.of("RESOLVED_ON_SITE", "NO_QUOTE_NEEDED", "CUSTOMER_DECLINED").contains(outcome);
     if (unbilled > 0 || visitSettled) return result(CLOSURE_TO_CONFIRM, CONFIRM_CLOSE, finance, flags, people, 0, 0, false);

@@ -421,7 +421,7 @@ class ServiceRequestPersistenceTest {
     assertThat(closed.summary().status()).isEqualTo(ServiceRequestStatus.CLOSED);
     assertThat(closed.closeReason()).isEqualTo(ServiceRequestCloseReason.PAID);
     var reopened = tx.execute(s -> service.reopen(DIRECTOR, id, new ServiceRequestReopen(closed.summary().version())));
-    assertThat(reopened.summary().status()).isEqualTo(ServiceRequestStatus.CLOSURE_TO_CONFIRM);
+    assertThat(reopened.summary().status()).isEqualTo(ServiceRequestStatus.PAID);
   }
 
   @Test void srInt07_manualCloseRejectsAnOutdatedVersionAtomically() {

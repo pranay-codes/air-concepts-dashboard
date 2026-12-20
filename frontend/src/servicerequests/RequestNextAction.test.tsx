@@ -175,6 +175,12 @@ describe("SR-NA-01 next action destinations", () => {
     expect(onCloseRequest).toHaveBeenCalled();
   });
 
+  it("CLOSE_REQUEST opens closing", () => {
+    const { onCloseRequest } = show("CLOSE_REQUEST");
+    press("CLOSE_REQUEST");
+    expect(onCloseRequest).toHaveBeenCalled();
+  });
+
   it("shows no control when there is no further action", () => {
     show("NONE");
     expect(screen.getByText(actionLabels.NONE, { exact: false })).toBeVisible();
