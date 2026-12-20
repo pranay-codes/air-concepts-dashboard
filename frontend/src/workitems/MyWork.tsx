@@ -30,7 +30,6 @@ import {
   buildQueue,
   byUrgency,
   inView,
-  urgency,
   type QueueCategory,
   type QueueRow,
   type QueueView,
@@ -39,13 +38,16 @@ import {
 import { QueueTable } from "./QueueTable";
 import { stageLabels } from "./stageText";
 
-/** Sections keep this order when they are equally urgent. */
+/**
+ * UI-003: a service request is the root of the work, so its section comes first and its supporting work follows in
+ * workflow order. The order is fixed; counts, urgency and filters never move a section.
+ */
 const categories: { key: QueueCategory; title: string }[] = [
-  { key: "appointments", title: "Appointments" },
   { key: "requests", title: "Service requests" },
+  { key: "appointments", title: "Scheduled visits and assessments" },
   { key: "preparation", title: "Quotes to prepare" },
-  { key: "invoicing", title: "Invoicing" },
   { key: "quotes", title: "Quote follow-up and jobs" },
+  { key: "invoicing", title: "Invoicing" },
 ];
 const views: { key: QueueView; label: string }[] = [
   { key: "ALL", label: "All work" },
@@ -251,17 +253,11 @@ export function MyWork({
   const loading =
     resource.status === "loading" || sources.some((s) => s.resource.status === "loading");
   const failed = !!resource.error || sources.some((s) => !!s.resource.error);
-  const sections = categories
-    .map((category) => {
-      const rows = sectionRows(category.key);
-      return {
-        ...category,
-        rows,
-        source: sources.find((s) => s.category === category.key),
-        rank: rows.length ? urgency(rows[0]!) : 9,
-      };
-    })
-    .sort((a, b) => a.rank - b.rank);
+  const sections = categories.map((category) => ({
+    ...category,
+    rows: sectionRows(category.key),
+    source: sources.find((s) => s.category === category.key),
+  }));
   const shownCount = sections.reduce((total, section) => total + section.rows.length, 0);
 
   function openTarget(target: Target) {
