@@ -19,11 +19,22 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
   }, []);
   if (!sync.visible) return null;
   const syncButton = (
-    <Button className="sync-action" busy={sync.busy} onClick={() => void sync.start()}>
+    <Button
+      className="sync-action"
+      busy={sync.busy}
+      disabled={sync.cooldownSeconds > 0}
+      onClick={(event) => {
+        // On a phone the panel is a popover; close it so it does not cover the page while the sync runs.
+        event.currentTarget.closest("details")?.removeAttribute("open");
+        void sync.start();
+      }}
+    >
       {sync.busy ? (
         <>
           <span className="sync-spinner" aria-hidden="true" /> Syncing…
         </>
+      ) : sync.cooldownSeconds > 0 ? (
+        <>Sync available in {formatWait(sync.cooldownSeconds)}</>
       ) : (
         <>
           <svg
@@ -71,7 +82,13 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
             }
           }}
         >
-          <summary aria-label="Workflow sync details">{sync.busy ? "Syncing…" : "Sync"}</summary>
+          <summary aria-label="Workflow sync details">
+            {sync.busy
+              ? "Syncing…"
+              : sync.cooldownSeconds > 0
+                ? formatWait(sync.cooldownSeconds)
+                : "Sync"}
+          </summary>
           <div className="mobile-sync-panel">
             {syncButton}
             {syncTime}
@@ -98,39 +115,16 @@ export function SyncWorkflowsControl({ sync }: { sync: WorkflowSync }) {
   );
 }
 
-/** Progress and the outcome, above the page content so they stay with the user across pages. */
-export function SyncWorkflowsFeedback({ sync, held }: { sync: WorkflowSync; held: boolean }) {
-  const { report } = sync;
-  return (
-    <div className="sync-feedback">
-      <p role="status" className={sync.busy ? "supporting" : "visually-hidden"}>
-        {sync.busy ? "Syncing workflows. You can keep working." : (report?.title ?? "")}
-      </p>
-      {held ? (
-        <p className="notice information">
-          Page data reloads after you save or discard your changes.
-        </p>
-      ) : null}
-      {report && !sync.busy ? (
-        <section
-          aria-label="Sync result"
-          className={`notice ${report.tone === "error" ? "error" : report.tone}`}
-        >
-          <p role={report.tone === "success" ? undefined : "alert"}>
-            <strong>{report.title}</strong>
-          </p>
-          {report.lines.length ? (
-            <ul>
-              {report.lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          ) : null}
-          <Button variant="tertiary" onClick={sync.dismiss}>
-            Dismiss
-          </Button>
-        </section>
-      ) : null}
-    </div>
-  );
+/** Waits are shown as m:ss so the button does not change width every second. */
+function formatWait(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** The outcome appears as a toast. Only the held-reload state, which lasts while the user edits, stays in the page. */
+export function SyncWorkflowsFeedback({ held }: { held: boolean }) {
+  return held ? (
+    <p className="notice information sync-held" role="status">
+      Page data reloads after you save or discard your changes.
+    </p>
+  ) : null;
 }

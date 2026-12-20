@@ -179,6 +179,7 @@
 
 ## 14. UI/UX and frontend standards
 - Before planning, implementing or reviewing frontend components, layouts, navigation, forms, tables, charts or UI states, read and follow [UI/UX Design Specification](docs/ui-ux-design-specification.md). It is the shared UI/UX standard; approved task specifications govern business capabilities and permissions. Raise conflicts before implementation.
+- Show notifications only as the [Notification Standard](docs/notification-standard.md) describes: `toast` or `<Announce>` for routine outcomes, `Notice`/`Failure` for persistent context, field errors beside their fields. Do not add new ad-hoc alert cards.
 - Preserve the wireframes' light-only visual direction and shared design tokens. Apply the specification's responsive, WCAG 2.2 AA, financial-data, feedback and recovery standards across all relevant states.
 - Use the approved React/Vite/strict TypeScript architecture and the specification's component, state, API and cache boundaries. Select optional libraries only for demonstrated needs; recommendations do not authorise dependency or architecture changes.
 - Populate organisation selection from authorised server data and isolate organisation-specific requests, state and caches using stable IDs. Verify switching, stale responses and permission changes; backend authorisation remains mandatory.

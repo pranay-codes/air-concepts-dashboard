@@ -22,6 +22,7 @@ import { NewRequestButton } from "./NewRequestButton";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { actionLabels, flagLabels, otherWork, statusLabels, waitingText, who } from "./text";
 import "./serviceRequests.css";
+import { Announce } from "../ui/toast/Toaster";
 
 type CountKey = "open" | "needsMe" | "unassigned" | "overdue";
 const tiles: { key: RequestFilter; label: string; count?: CountKey }[] = [
@@ -426,7 +427,7 @@ export function ServiceRequests({
       ) : null}
       {deleted ? (
         <div ref={confirmation} tabIndex={-1}>
-          <Notice tone="success">{deleted} deleted.</Notice>
+          <Announce message={`${deleted} deleted.`} />
         </div>
       ) : null}
       <p className="work-count" aria-live="polite">

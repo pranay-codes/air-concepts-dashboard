@@ -236,7 +236,7 @@ describe("GL workflow settings", () => {
       target: { value: "30" },
     });
     fireEvent.submit(workflow);
-    expect(await within(workflow).findByText("Workflow settings saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Workflow settings saved.")).toBeInTheDocument();
     expect(dirty).toHaveBeenLastCalledWith(true);
     expect(within(templates).getByLabelText("Template references")).toHaveValue("unsaved-template");
   });
@@ -291,7 +291,7 @@ describe("GL workflow settings", () => {
       lateThresholdWorkingDays: 3,
       backfillDays: 90,
     });
-    expect(await within(form).findByText("Workflow settings saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Workflow settings saved.")).toBeInTheDocument();
     expect(dirty).toHaveBeenLastCalledWith(false);
   });
 
@@ -351,7 +351,7 @@ describe("GL workflow settings", () => {
       target: { value: "30" },
     });
     fireEvent.submit(first);
-    expect(await within(first).findByText("Workflow settings saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Workflow settings saved.")).toBeInTheDocument();
     expect(dirty).toHaveBeenLastCalledWith(true);
     expect(within(second).getByLabelText("Backfill window in days")).toHaveValue(30);
   });

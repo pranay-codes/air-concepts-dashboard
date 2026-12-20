@@ -16,6 +16,7 @@ import { formatFetchTime } from "../ui/format";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { EntitySelector } from "./EntitySelector";
 import { RequestNavigationContext, type RequestBooking } from "../servicerequests/navigation";
+import { Toaster } from "../ui/toast/Toaster";
 import { InvoiceNavigationContext } from "../invoices/navigation";
 import type { EffectiveModule } from "../settings/permissionContracts";
 
@@ -477,6 +478,7 @@ function WorkspaceContent({
       <Link className="skip-link" href="#workspace-main">
         Skip to content
       </Link>
+      <Toaster />
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="brand">
           <strong>Air Concepts</strong>
@@ -661,7 +663,7 @@ function WorkspaceContent({
           <RequestNavigationContext.Provider value={requestNavigation}>
             <InvoiceNavigationContext.Provider value={invoiceNavigation}>
               <main id="workspace-main" className="workspace-main" tabIndex={-1}>
-                <SyncWorkflowsFeedback sync={sync} held={pageRevisions !== sync.revisions} />
+                <SyncWorkflowsFeedback held={pageRevisions !== sync.revisions} />
                 {backToRequest ? (
                   <Button variant="text" onClick={() => window.history.back()}>
                     ← Back to service request

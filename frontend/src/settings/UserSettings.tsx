@@ -5,7 +5,8 @@ import type { Profile, Role, Staff } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
-import { Failure, Loading, Notice, roleNames } from "../ui/Feedback";
+import { Failure, Loading, roleNames } from "../ui/Feedback";
+import { Announce } from "../ui/toast/Toaster";
 
 interface Props {
   api: DashboardApi;
@@ -44,7 +45,7 @@ export function UserSettings(props: Props) {
         Only active registered staff can sign in. Roles apply across configured entities. Keep at
         least one active Director.
       </p>
-      {success ? <Notice tone="success">{success}</Notice> : null}
+      {success ? <Announce message={success} /> : null}
       {resource.status === "loading" ? <Loading label="Loading registered staff…" /> : null}
       {resource.status === "error" ? (
         <Failure error={resource.error} onRetry={resource.refresh} />

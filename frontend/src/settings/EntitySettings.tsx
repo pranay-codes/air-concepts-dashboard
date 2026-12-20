@@ -9,6 +9,7 @@ import { Failure, Loading, Notice } from "../ui/Feedback";
 import { ArchiveEntityDialog, RenameEntityDialog } from "./EntityActions";
 import { EntityDialog, type EntityDialogMode } from "./EntityDialog";
 import type { SettingsProps } from "./Settings";
+import { Announce } from "../ui/toast/Toaster";
 
 type Dialog =
   | EntityDialogMode
@@ -80,14 +81,7 @@ export function EntitySettings(props: SettingsProps) {
           <span aria-hidden="true">+ </span>Add entity
         </Button>
       </div>
-      {success ? (
-        <Notice tone="success">
-          {success}{" "}
-          <Button variant="tertiary" onClick={() => setSuccess("")}>
-            Dismiss
-          </Button>
-        </Notice>
-      ) : null}
+      {success ? <Announce message={success} /> : null}
       {invalidReturn ? (
         <Notice tone="warning">This authorisation link is invalid. Start a new connection.</Notice>
       ) : null}

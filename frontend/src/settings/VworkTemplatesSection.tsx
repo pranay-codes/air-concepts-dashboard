@@ -6,7 +6,8 @@ import { isVworkTemplateRef } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { useAction } from "../api/useAction";
 import { useResource } from "../api/useResource";
-import { Failure, Loading, Notice } from "../ui/Feedback";
+import { Failure, Loading } from "../ui/Feedback";
+import { Announce } from "../ui/toast/Toaster";
 
 interface Props {
   api: DashboardApi;
@@ -158,7 +159,7 @@ function TemplatesForm({
         </p>
       ) : null}
       {action.error ? <Failure error={action.error} /> : null}
-      {saved ? <Notice tone="success">vWork templates saved.</Notice> : null}
+      {saved ? <Announce message="vWork templates saved." /> : null}
       <Button variant="primary" type="submit" busy={action.busy}>
         {action.busy ? "Saving…" : "Save vWork templates"}
       </Button>

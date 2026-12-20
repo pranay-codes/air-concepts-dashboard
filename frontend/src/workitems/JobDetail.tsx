@@ -19,6 +19,7 @@ import { QuoteDocument } from "../quotes/QuoteDocument";
 import { QuoteRequestActions } from "../servicerequests/QuoteRequestActions";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import { businessToday } from "./myWorkModel";
+import { Announce } from "../ui/toast/Toaster";
 
 /** Outcomes where Xero may already have changed: the page must not offer another write until reviewed. */
 const holdCodes = new Set(["EXTERNAL_OUTCOME_UNKNOWN", "QUOTE_ACCEPT_RECORD_FAILED"]);
@@ -466,11 +467,7 @@ function DetailContent({
       ) : null}
 
       <RequestChip api={api} entityId={entity.id} type="QUOTE" recordId={itemId} />
-      {message ? (
-        <p role="status" className="notice success">
-          {message}
-        </p>
-      ) : null}
+      {message ? <Announce message={message} /> : null}
       {action.error && !notesSaveFailed && !dialog ? <Failure error={action.error} /> : null}
 
       {vworkJobIssueText(current.vworkJobIssue) ? (

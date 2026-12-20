@@ -26,6 +26,7 @@ import {
 import { useRefreshOnSync } from "../sync/syncRevision";
 import { RequestChip } from "../servicerequests/RequestChip";
 import "./vwork-job-detail.css";
+import { Announce } from "../ui/toast/Toaster";
 
 type Dialog =
   "quote-link" | "invoice" | "mark" | "link" | "unlink" | "no-invoice" | "recreate-sheet" | null;
@@ -268,7 +269,7 @@ export function VworkJobPanel({
         }
       />
       <RequestChip api={api} entityId={entityId} type="JOB" recordId={jobId} />
-      {notice ? <Notice tone="success">{notice}</Notice> : null}
+      {notice ? <Announce message={notice} /> : null}
       {action.error ? <Failure error={action.error} /> : null}
       {resource.error ? (
         <Failure error={resource.error} onRetry={resource.refresh} label="Retry job" />
