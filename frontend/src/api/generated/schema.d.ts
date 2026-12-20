@@ -2514,16 +2514,14 @@ export interface components {
             amount?: string | null;
             reset?: boolean;
         };
-        Split: {
-            /** Format: int32 */
-            sequence?: number;
+        SplitLine: {
             /** Format: date */
             expectedDate?: string;
             /** Format: decimal */
             amount?: string;
         };
         SplitsRequest: {
-            lines?: components["schemas"]["Split"][];
+            lines?: components["schemas"]["SplitLine"][];
         };
         AdjustmentState: {
             /** Format: uuid */
@@ -2539,6 +2537,14 @@ export interface components {
             /** Format: date */
             newXeroDate?: string;
             lines?: components["schemas"]["Split"][];
+        };
+        Split: {
+            /** Format: int32 */
+            sequence?: number;
+            /** Format: date */
+            expectedDate?: string;
+            /** Format: decimal */
+            amount?: string;
         };
         AdjustmentChange: {
             /** Format: date */

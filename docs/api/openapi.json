@@ -7229,13 +7229,9 @@
           }
         }
       },
-      "Split" : {
+      "SplitLine" : {
         "type" : "object",
         "properties" : {
-          "sequence" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
           "expectedDate" : {
             "type" : "string",
             "format" : "date"
@@ -7252,7 +7248,7 @@
           "lines" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Split"
+              "$ref" : "#/components/schemas/SplitLine"
             }
           }
         }
@@ -7291,6 +7287,23 @@
             "items" : {
               "$ref" : "#/components/schemas/Split"
             }
+          }
+        }
+      },
+      "Split" : {
+        "type" : "object",
+        "properties" : {
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "expectedDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "amount" : {
+            "type" : "string",
+            "format" : "decimal"
           }
         }
       },
