@@ -220,7 +220,7 @@ const invoicing: Record<string, { title: string; label: string }> = {
   REVIEW_INVOICE_MATCH: { title: "Review the invoice match", label: "Review match" },
 };
 
-export function invoicingRow(job: VworkJob): QueueRow {
+export function invoicingRow(job: VworkJob, link?: RecordLink): QueueRow {
   const next = invoicing[job.nextAction ?? ""] ?? { title: "Review the job", label: "Review" };
   const name = job.reference || `vWork job ${job.id}`;
   const target: Target = { type: "vworkjob", entityId: job.entityId, id: job.id };
@@ -242,6 +242,8 @@ export function invoicingRow(job: VworkJob): QueueRow {
     title: next.title,
     customer: customer(job.customerName),
     reference: { label: name, target },
+    request:
+      link?.requestId && link.reference ? { id: link.requestId, label: link.reference } : undefined,
     related,
     details: [
       `vWork: ${vworkStatusLabels[job.vworkStatus] ?? job.vworkStatus}`,
@@ -397,6 +399,9 @@ export function buildQueue(source: Sources): QueueRow[] {
   const quoteLinks = new Map(
     source.links.filter((l) => l.type === "QUOTE").map((l) => [l.recordId, l]),
   );
+  const jobLinks = new Map(
+    source.links.filter((l) => l.type === "JOB").map((l) => [l.externalId, l]),
+  );
   const requestsByRecord = new Map(
     source.links.flatMap((l) =>
       l.requestId
@@ -407,7 +412,7 @@ export function buildQueue(source: Sources): QueueRow[] {
   const rows = [
     ...source.appointments.map((entry) => appointmentRow(entry, source.now)),
     ...source.preparation.map(preparationRow),
-    ...source.jobs.map(invoicingRow),
+    ...source.jobs.map((job) => invoicingRow(job, jobLinks.get(job.id))),
     ...source.quotes.map((row) => quoteRow(row, source.today, quoteLinks.get(row.item.id))),
   ].sort(byUrgency);
   for (const request of source.requests) {

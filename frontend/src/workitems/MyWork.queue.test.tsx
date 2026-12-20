@@ -161,3 +161,88 @@ it("keeps other work visible when one source fails, and does not claim there is 
   expect(screen.getByText(/counts are incomplete/)).toBeInTheDocument();
   expect(screen.queryByText(/No open work/)).not.toBeInTheDocument();
 });
+
+const quote = {
+  id: "q1",
+  entityId: "a",
+  entityName: "Services",
+  quoteNumber: "QU-1",
+  customerName: "Quote Co",
+  nextAction: "FOLLOW_UP",
+  stage: "QUOTED",
+  attention: [],
+  flags: [],
+  late: false,
+  daysInStage: 1,
+  stageEnteredAt: "2026-12-19T00:00:00Z",
+};
+const job = {
+  id: "8001",
+  entityId: "a",
+  entityName: "Services",
+  customerName: "Invoice Co",
+  vworkStatus: "COMPLETED",
+  nextAction: "READY_TO_INVOICE",
+};
+const headings = () =>
+  screen
+    .getAllByRole("heading", { level: 2 })
+    .map((h) => (h.textContent ?? "").replace(/\s*\d+$/, ""));
+const hierarchy = [
+  "Service requests",
+  "Scheduled visits and assessments",
+  "Quotes to prepare",
+  "Quote follow-up and jobs",
+  "Invoicing",
+];
+function hierarchyApi() {
+  return fakeApi({
+    myWork: vi.fn().mockResolvedValue({ ...empty, needsAction: [quote], vworkJobs: [job] }),
+    // The visit ended long ago, so appointments are the most urgent section.
+    assignedSchedule: vi.fn().mockResolvedValue([entry("one", "a", "Bayside Club")]),
+    preparationTasks: vi.fn().mockResolvedValue([task("p", "a", "John Smith")]),
+    serviceRequests: {
+      myWork: vi.fn().mockResolvedValue({
+        items: [{ ...summary, nextAction: "SCHEDULE_JOB", flags: [] }],
+        links: [
+          {
+            type: "JOB",
+            recordId: "u",
+            externalId: "8001",
+            requestId: "r1",
+            reference: "SR-0001",
+            customerName: null,
+            canLink: false,
+          },
+        ],
+        truncated: false,
+      }),
+    },
+  });
+}
+
+it("UI-003 lists sections in service request workflow order, whatever is most urgent", async () => {
+  render(view(hierarchyApi()));
+  await screen.findByText("Bayside Club");
+  await screen.findByText("Invoice Co");
+  expect(headings()).toEqual(hierarchy);
+});
+
+it("UI-003 keeps the section order when a workload tile filters the work", async () => {
+  render(view(hierarchyApi()));
+  await screen.findByText("Bayside Club");
+  fireEvent.click(screen.getByRole("button", { name: /^Overdue/ }));
+  const shown = headings();
+  expect(shown).toEqual(hierarchy.filter((title) => shown.includes(title)));
+  expect(shown).not.toContain("Service requests");
+  fireEvent.click(screen.getByRole("button", { name: /^Needs action/ }));
+  expect(headings()[0]).toBe("Service requests");
+});
+
+it("UI-003 shows the request reference on supporting work", async () => {
+  render(view(hierarchyApi()));
+  const invoicing = (await screen.findAllByRole("region", { name: /^Invoicing \d/ }))[0]!;
+  expect(
+    await within(invoicing).findByRole("link", { name: "Open service request SR-0001" }),
+  ).toBeInTheDocument();
+});

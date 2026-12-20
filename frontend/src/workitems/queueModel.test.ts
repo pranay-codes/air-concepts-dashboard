@@ -142,4 +142,27 @@ describe("UI-002 My Work queue", () => {
     expect(queued).toMatchObject({ blocked: false, waiting: true });
     expect(inView(queued!, "ACTION")).toBe(false);
   });
+  it("UI-003 shows the service request reference on invoicing work, and leaves unlinked jobs standalone", () => {
+    const job = (id: string) =>
+      ({
+        id,
+        entityId: "a",
+        entityName: "Services",
+        vworkStatus: "COMPLETED",
+        nextAction: "READY_TO_INVOICE",
+      }) as unknown as VworkJob;
+    const link = {
+      type: "JOB",
+      recordId: "uuid",
+      externalId: "8001",
+      requestId: "r9",
+      reference: "SR-0009",
+    } as unknown as RecordLink;
+    const rows = queue({ links: [link], jobs: [job("8001"), job("8002")] });
+    expect(rows.find((row) => row.key === "invoicing:a:8001")!.request).toEqual({
+      id: "r9",
+      label: "SR-0009",
+    });
+    expect(rows.find((row) => row.key === "invoicing:a:8002")!.request).toBeUndefined();
+  });
 });
