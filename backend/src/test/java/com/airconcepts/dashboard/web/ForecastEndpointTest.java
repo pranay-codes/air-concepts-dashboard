@@ -137,6 +137,15 @@ class ForecastEndpointTest {
         .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("FORECAST_EXCLUSION_REASON_REQUIRED"));
     verify(adjustments,never()).splits(any(),any(),any(),any());verify(adjustments,never()).adjust(any(),any(),any(),any());
   }
+  @Test void frUc04_15_splitScheduleAcceptsLinesWithoutSequence()throws Exception {
+    as(Role.DIRECTOR);var id=UUID.randomUUID();
+    when(adjustments.document(entity,id)).thenReturn(new ForecastAdjustmentRepository.DocumentState(id,new BigDecimal("840.00"),true));
+    mvc.perform(put(base()+"/documents/"+id+"/splits").header("Authorization","Bearer "+TestJwts.TOKEN).contentType("application/json")
+        .content("{\"lines\":[{\"expectedDate\":\"2026-11-29\",\"amount\":\"400.00\"},{\"expectedDate\":\"2027-01-14\",\"amount\":\"440.00\"}]}"))
+        .andExpect(status().isOk());
+    verify(adjustments).splits(eq(entity),eq(id),eq(UUID.fromString(subject)),argThat(lines->lines.size()==2
+        &&lines.get(1).expectedDate().equals(LocalDate.of(2027,1,14))&&lines.get(1).amount().compareTo(new BigDecimal("440"))==0));
+  }
   @Test void sec_frUc04_15_adjustmentOnSettledDocumentIs409()throws Exception {
     as(Role.DIRECTOR);var id=UUID.randomUUID();
     when(adjustments.document(entity,id)).thenReturn(new ForecastAdjustmentRepository.DocumentState(id,BigDecimal.ZERO,false));
