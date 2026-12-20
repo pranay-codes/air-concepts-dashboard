@@ -11,7 +11,8 @@
   pointer-events: none;
 }
 .toast {
-  pointer-events: auto;
+  /* The message never blocks a click on the page beneath it; only its dismiss control takes pointer input. */
+  pointer-events: none;
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -67,6 +68,7 @@
   font-weight: 400;
 }
 .toast-dismiss {
+  pointer-events: auto;
   flex: none;
   min-width: 1.75rem;
   min-height: 1.75rem;
