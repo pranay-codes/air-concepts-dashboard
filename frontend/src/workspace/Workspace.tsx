@@ -1,4 +1,5 @@
 import { Button, Link } from "../ui/Action";
+import { Footer } from "../ui/Footer";
 import type { ScheduleChoice } from "../scheduling/contracts";
 import { NewRequestButton } from "../servicerequests/NewRequestButton";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -125,14 +126,18 @@ export function Workspace(props: Props) {
   if (!resource.data) return <Loading label="Loading permissions…" />;
   if (!resource.data.some((module) => module.level !== "NO_ACCESS"))
     return (
-      <main>
-        <Notice tone="warning">
-          You do not have access to any dashboard pages. Ask a Director to update your permissions.
-        </Notice>
-        <Button variant="tertiary" onClick={props.onSignOut}>
-          Sign out
-        </Button>
-      </main>
+      <>
+        <main>
+          <Notice tone="warning">
+            You do not have access to any dashboard pages. Ask a Director to update your
+            permissions.
+          </Notice>
+          <Button variant="tertiary" onClick={props.onSignOut}>
+            Sign out
+          </Button>
+        </main>
+        <Footer />
+      </>
     );
   // Remount screen state when grants change so previously loaded protected data is discarded.
   const permissionKey = JSON.stringify(
@@ -932,6 +937,7 @@ function WorkspaceContent({
                   </>
                 )}
               </main>
+              <Footer />
             </InvoiceNavigationContext.Provider>
           </RequestNavigationContext.Provider>
         </SyncRevisionContext.Provider>

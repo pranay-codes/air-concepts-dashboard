@@ -857,6 +857,8 @@ button.action[aria-busy="true"] {
   display: none;
 }
 .workspace-content {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .context-bar {
@@ -993,6 +995,13 @@ button.action[aria-busy="true"] {
   min-width: 0;
   padding: var(--space-8);
   scroll-margin-top: var(--space-6);
+}
+.app-footer {
+  margin-top: auto;
+  padding: var(--space-3) var(--space-4);
+  color: var(--secondary);
+  font-size: var(--font-small);
+  text-align: center;
 }
 .settings-tabs {
   margin-bottom: var(--space-6);
@@ -1204,7 +1213,11 @@ button.action[aria-busy="true"] {
     margin-bottom: var(--space-3);
   }
   .workspace-main {
-    padding: var(--space-3) var(--space-4) calc(6rem + env(safe-area-inset-bottom));
+    padding: var(--space-3) var(--space-4);
+  }
+  /* Clears the fixed mobile navigation. */
+  .workspace-content > .app-footer {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
   html {
     scroll-padding-bottom: 6rem;
