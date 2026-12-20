@@ -220,12 +220,50 @@ class ServiceRequestDerivationTest {
   @Test void srFr30_unfinishedWorkBlocksAutomaticClosure() {
     var paid = job("COMPLETED", "INVOICED", "PAID");
     assertThat(jobs(paid, job("ASSIGNED", "NOT_COMPLETED", null)).paidAndFinished()).isFalse();
-    assertThat(derive(List.of(visit("SCHEDULED", null)), List.of(), List.of(paid)).paidAndFinished()).isFalse();
     assertThat(derive(List.of(), List.of(quote("SENT", "QUOTED")), List.of(paid)).paidAndFinished()).isFalse();
     assertThat(derive(List.of(visit("COMPLETED", "FURTHER_VISIT")), List.of(), List.of(paid)).paidAndFinished()).isFalse();
+  }
+
+  // Progress regression (SR-0046): a skipped assessment or quote must not hold back a paid job.
+  @Test void srProgress_paidJobOverridesAnAssessmentThatWasNeverCompleted() {
+    var paid = job("COMPLETED", "INVOICED", "PAID");
+    for (var stale : List.of(visit("SCHEDULED", null), visit("AWAITING_QUOTE", "QUOTE_NEEDED"))) {
+      var result = derive(List.of(stale), List.of(), List.of(paid));
+      assertThat(result.status()).as(stale.status()).isEqualTo(PAID);
+      assertThat(result.action()).isEqualTo(CLOSE_REQUEST);
+      assertThat(result.actionOwnerId()).isEqualTo(FINANCE);
+      assertThat(result.paidAndFinished()).isTrue();
+    }
     var completedQuote = new QuoteBranch("ACCEPTED", "JOB_CREATED", null, true, true, SELLER, null);
-    assertThat(derive(List.of(visit("AWAITING_QUOTE", "QUOTE_NEEDED")), List.of(completedQuote), List.of(paid))
-        .paidAndFinished()).isFalse();
+    assertThat(derive(List.of(visit("SCHEDULED", null)), List.of(completedQuote), List.of(paid)).status()).isEqualTo(PAID);
+  }
+
+  @Test void srProgress_unpaidInvoiceKeepsAdvancedStageEvenWithAStaleAssessment() {
+    var stale = visit("SCHEDULED", null);
+    assertThat(derive(List.of(stale), List.of(), List.of(job("COMPLETED", "INVOICED", "AUTHORISED"))).status()).isEqualTo(INVOICED);
+    assertThat(derive(List.of(stale), List.of(), List.of(job("COMPLETED", "INVOICE_CREATED", "DRAFT"))).status()).isEqualTo(INVOICE_DRAFT);
+    assertThat(derive(List.of(stale), List.of(), List.of(job("COMPLETED", "INVOICED", null))).paidAndFinished()).isFalse();
+  }
+
+  @Test void srProgress_aStaleAssessmentStillRulesWhenNoJobHasAdvanced() {
+    var inProgress = job("STARTED", "NOT_COMPLETED", null);
+    assertThat(derive(List.of(visit("SCHEDULED", null)), List.of(), List.of(inProgress)).status()).isEqualTo(ASSESSMENT_SCHEDULED);
+  }
+
+  @Test void srProgress_everyInvoiceMustBePaidBeforeTheRequestIsPaid() {
+    var paid = job("COMPLETED", "INVOICED", "PAID");
+    var stale = visit("SCHEDULED", null);
+    assertThat(derive(List.of(stale), List.of(), List.of(paid, job("COMPLETED", "INVOICED", "AUTHORISED"))).status()).isEqualTo(INVOICED);
+    assertThat(derive(List.of(stale), List.of(), List.of(paid, job("COMPLETED", "INVOICED", "VOIDED"))).status()).isEqualTo(READY_TO_INVOICE);
+    assertThat(derive(List.of(stale), List.of(), List.of(paid, job("COMPLETED", "READY_TO_INVOICE", null))).status()).isEqualTo(READY_TO_INVOICE);
+    assertThat(derive(List.of(stale), List.of(), List.of(paid, job("ASSIGNED", "NOT_COMPLETED", null))).paidAndFinished()).isFalse();
+    assertThat(derive(List.of(stale), List.of(), List.of(paid, job("COMPLETED", "INVOICED", "PAID"))).status()).isEqualTo(PAID);
+  }
+
+  @Test void srProgress_anOpenQuoteStillBlocksPaid() {
+    var result = derive(List.of(visit("SCHEDULED", null)), List.of(quote("SENT", "QUOTED")), List.of(job("COMPLETED", "INVOICED", "PAID")));
+    assertThat(result.status()).isEqualTo(QUOTE_OUT);
+    assertThat(result.paidAndFinished()).isFalse();
   }
 
   @Test void srFr18And30_paidJobDoesNotCloseAnUnresolvedDeclinedExtraQuote() {

@@ -16,6 +16,7 @@ const cases: [RequestStatus, string][] = [
   ["INVOICE_DRAFT", "Invoice"],
   ["INVOICED", "Invoice"],
   ["CLOSURE_TO_CONFIRM", "Invoice"],
+  ["PAID", "Paid"],
   ["CLOSED", "Closed"],
 ];
 test.each(cases)("DEF-021 shows %s at %s", (status, stage) => {

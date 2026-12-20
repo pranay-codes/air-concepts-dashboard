@@ -2082,7 +2082,7 @@ export interface components {
             reference?: string;
             issueDescription?: string;
             /** @enum {string} */
-            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED" | "PAID";
             /** Format: date-time */
             createdAt?: string;
         };
@@ -2138,9 +2138,9 @@ export interface components {
             siteAddress?: string;
             issueDescription?: string;
             /** @enum {string} */
-            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED" | "PAID";
             /** @enum {string} */
-            nextAction?: "ARRANGE_ASSESSMENT" | "BOOK_VISIT" | "COMPLETE_VISIT" | "PREPARE_QUOTE" | "FOLLOW_UP_QUOTE" | "DECIDE_QUOTE" | "CREATE_JOB" | "SCHEDULE_JOB" | "COMPLETE_JOB" | "CREATE_INVOICE" | "REVIEW_INVOICE" | "SEND_INVOICE" | "AWAIT_PAYMENT" | "CONFIRM_CLOSE" | "NONE";
+            nextAction?: "ARRANGE_ASSESSMENT" | "BOOK_VISIT" | "COMPLETE_VISIT" | "PREPARE_QUOTE" | "FOLLOW_UP_QUOTE" | "DECIDE_QUOTE" | "CREATE_JOB" | "SCHEDULE_JOB" | "COMPLETE_JOB" | "CREATE_INVOICE" | "REVIEW_INVOICE" | "SEND_INVOICE" | "AWAIT_PAYMENT" | "CONFIRM_CLOSE" | "NONE" | "CLOSE_REQUEST";
             owner?: components["schemas"]["ServiceRequestPerson"];
             actionOwner?: components["schemas"]["ServiceRequestPerson"];
             flags?: ("UNASSIGNED" | "QUOTE_DECISION_NEEDED" | "CHARGEABLE_VISIT" | "INVOICE_NEEDS_REVIEW" | "VWORK_JOB_CANCELLED" | "OVERDUE")[];
@@ -3405,7 +3405,7 @@ export interface components {
         };
         ServiceRequestStatusCount: {
             /** @enum {string} */
-            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED" | "PAID";
             /** Format: int32 */
             count?: number;
         };
@@ -3465,7 +3465,7 @@ export interface components {
             customerName?: string;
             siteAddress?: string;
             /** @enum {string} */
-            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+            status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED" | "PAID";
         };
         ServiceRequestChoice: {
             /** Format: uuid */
@@ -6435,7 +6435,7 @@ export interface operations {
             query?: {
                 entityId?: string;
                 filter?: "OPEN" | "NEEDS_ME" | "UNASSIGNED" | "OVERDUE" | "CLOSED" | "ALL" | "UNSCHEDULED";
-                status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED";
+                status?: "NEW" | "ASSESSMENT_SCHEDULED" | "AWAITING_QUOTE" | "QUOTE_OUT" | "QUOTE_DECISION" | "JOB_TO_CREATE" | "JOB_TO_SCHEDULE" | "JOB_SCHEDULED" | "READY_TO_INVOICE" | "INVOICE_DRAFT" | "INVOICED" | "CLOSURE_TO_CONFIRM" | "CLOSED" | "PAID";
                 search?: string;
                 page?: number;
                 sort?: "WAITING" | "CUSTOMER" | "REFERENCE";

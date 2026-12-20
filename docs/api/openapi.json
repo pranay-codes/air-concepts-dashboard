@@ -4078,7 +4078,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED", "PAID" ]
           }
         }, {
           "name" : "search",
@@ -6053,7 +6053,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED", "PAID" ]
           },
           "createdAt" : {
             "type" : "string",
@@ -6197,11 +6197,11 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED", "PAID" ]
           },
           "nextAction" : {
             "type" : "string",
-            "enum" : [ "ARRANGE_ASSESSMENT", "BOOK_VISIT", "COMPLETE_VISIT", "PREPARE_QUOTE", "FOLLOW_UP_QUOTE", "DECIDE_QUOTE", "CREATE_JOB", "SCHEDULE_JOB", "COMPLETE_JOB", "CREATE_INVOICE", "REVIEW_INVOICE", "SEND_INVOICE", "AWAIT_PAYMENT", "CONFIRM_CLOSE", "NONE" ]
+            "enum" : [ "ARRANGE_ASSESSMENT", "BOOK_VISIT", "COMPLETE_VISIT", "PREPARE_QUOTE", "FOLLOW_UP_QUOTE", "DECIDE_QUOTE", "CREATE_JOB", "SCHEDULE_JOB", "COMPLETE_JOB", "CREATE_INVOICE", "REVIEW_INVOICE", "SEND_INVOICE", "AWAIT_PAYMENT", "CONFIRM_CLOSE", "NONE", "CLOSE_REQUEST" ]
           },
           "owner" : {
             "$ref" : "#/components/schemas/ServiceRequestPerson"
@@ -9667,7 +9667,7 @@
         "properties" : {
           "status" : {
             "type" : "string",
-            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED", "PAID" ]
           },
           "count" : {
             "type" : "integer",
@@ -9824,7 +9824,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED" ]
+            "enum" : [ "NEW", "ASSESSMENT_SCHEDULED", "AWAITING_QUOTE", "QUOTE_OUT", "QUOTE_DECISION", "JOB_TO_CREATE", "JOB_TO_SCHEDULE", "JOB_SCHEDULED", "READY_TO_INVOICE", "INVOICE_DRAFT", "INVOICED", "CLOSURE_TO_CONFIRM", "CLOSED", "PAID" ]
           }
         }
       },

@@ -46,7 +46,7 @@ class ServiceRequestRefresherTest {
     paidJob();
     refresher.refresh(List.of(id));
     verify(repo, never()).close(any(), any(), any(), any());
-    verify(repo).applyDerived(eq(id), eq("CLOSURE_TO_CONFIRM"), eq("CONFIRM_CLOSE"), eq(owner), any(), eq(0), eq(0), eq(NOW), any());
+    verify(repo).applyDerived(eq(id), eq("PAID"), eq("CLOSE_REQUEST"), eq(owner), any(), eq(0), eq(0), eq(NOW), any());
   }
 
   @Test void srFr24_theOverdueDateCountsWorkingDaysFromEnteringTheStatus() {

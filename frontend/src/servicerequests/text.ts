@@ -21,6 +21,7 @@ export const statusLabels: Record<RequestStatus, string> = {
   INVOICE_DRAFT: "Invoice in draft",
   INVOICED: "Invoiced, awaiting payment",
   CLOSURE_TO_CONFIRM: "Closure to confirm",
+  PAID: "Paid",
   CLOSED: "Closed",
 };
 
@@ -39,6 +40,7 @@ export const actionLabels: Record<RequestAction, string> = {
   SEND_INVOICE: "Approve and send the invoice in Xero",
   AWAIT_PAYMENT: "Waiting for payment",
   CONFIRM_CLOSE: "Confirm and close",
+  CLOSE_REQUEST: "Close request",
   NONE: "No further action",
 };
 
