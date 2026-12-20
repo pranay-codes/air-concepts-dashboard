@@ -21,7 +21,6 @@ begin
   return new;
 end $$;
 
-drop trigger if exists schedule_assignments_no_admin on public.schedule_assignments;
 create trigger schedule_assignments_no_admin before insert or update of employee_id
   on public.schedule_assignments for each row execute function public.reject_admin_schedule_assignment();
 
