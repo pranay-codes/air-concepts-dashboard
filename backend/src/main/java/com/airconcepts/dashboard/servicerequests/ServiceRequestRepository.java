@@ -656,7 +656,8 @@ public class ServiceRequestRepository {
     return Boolean.TRUE.equals(jdbc.queryForObject("""
         select exists(select 1 from public.vwork_jobs where service_request_id=? and not vwork_deleted and vwork_status<>'CANCELED'
           and invoicing_status in ('NOT_COMPLETED','READY_TO_INVOICE','NEEDS_REVIEW','INVOICE_CREATED'))
-          or exists(select 1 """ + PENDING_BOOKING + " and o.request_id=?)", Boolean.class, request, request));
+          or exists(select 1
+        """ + PENDING_BOOKING + " and o.request_id=?)", Boolean.class, request, request));
   }
 
   // ---- linked record detail

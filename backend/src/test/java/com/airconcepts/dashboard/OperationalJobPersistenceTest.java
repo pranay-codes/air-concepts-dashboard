@@ -108,6 +108,7 @@ class OperationalJobPersistenceTest {
     UUID request = request(), first = book(request, "MAINTENANCE", null), second = book(request, "MAINTENANCE", first);
     assertThat(jdbc.queryForObject("select count(*) from public.schedule_job_operations where request_id=?", Integer.class, request)).isEqualTo(1);
     assertThat(requests.get(DIRECTOR, request).summary().status()).isEqualTo(ServiceRequestStatus.JOB_TO_CREATE);
+    assertThat(requestRepo.hasUnfinishedJob(request)).isTrue();
 
     var claimed = claim(first, NOW).orElseThrow();
     assertThat(claimed.issue()).isEqualTo("No cooling");

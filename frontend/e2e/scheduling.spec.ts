@@ -966,13 +966,7 @@ for (const width of [1440, 375])
         json: { ...state.entries[0], jobId: OP_JOB, externalJobId: "104", syncStatus: "SYNCED" },
       }),
     );
-    if (
-      !(await page
-        .getByRole("region", { name: /schedule$/ })
-        .first()
-        .isVisible())
-    )
-      await openDestination(page, "Scheduling");
+    await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeVisible();
     await openEntry(
       page,
       page.getByRole("button", { name: /^Breakdown · Synthetic client/ }).first(),
