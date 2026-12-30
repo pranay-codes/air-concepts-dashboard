@@ -293,6 +293,11 @@ public class ServiceRequestService {
     return detail(user, require(user, id));
   }
 
+  private void requireMovableVisit(UUID entity, UUID visit) {
+    if (repo.visitInvoiceLocksRequest(entity, visit))
+      throw conflict("SERVICE_REQUEST_VISIT_INVOICE_LOCKED", "This visit cannot be moved while its invoice is pending, unconfirmed or already created.");
+  }
+
   /** The record and everything that must travel with it: a visit's quote or job, a quote's job, a job's quote. */
   private void collect(ServiceRequestRepository.Row row, ServiceRequestRepository.Linkable record,
       List<ServiceRequestRepository.Linkable> chain) {
@@ -304,6 +309,7 @@ public class ServiceRequestService {
     chain.add(record);
     switch (record.type()) {
       case APPOINTMENT -> {
+        if (record.requestId() == null) requireMovableVisit(row.entityId(), record.id());
         if (record.quoteItemId() != null) collect(row, target(row, ServiceRequestRecordType.QUOTE, record.quoteItemId()), chain);
         if (record.jobId() != null) collect(row, target(row, ServiceRequestRecordType.JOB, record.jobId()), chain);
       }
@@ -330,6 +336,7 @@ public class ServiceRequestService {
       case APPOINTMENT -> {
         if (target.jobId() != null && id.equals(target(row, ServiceRequestRecordType.JOB, target.jobId()).requestId()))
           throw conflict("SERVICE_REQUEST_LINKED_THROUGH", "This work period follows its job. Remove the job instead.");
+        requireMovableVisit(entity, target.id());
         if (repo.awaitingJob(entity, target.id()))
           throw conflict("SERVICE_REQUEST_BOOKING_OPEN", "This booking has no vWork job yet, so it needs its request. Cancel the booking instead.");
         repo.setLink(ServiceRequestRecordType.APPOINTMENT, entity, target.id(), null);

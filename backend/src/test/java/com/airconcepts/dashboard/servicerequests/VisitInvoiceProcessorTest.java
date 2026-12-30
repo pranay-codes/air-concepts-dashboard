@@ -103,6 +103,12 @@ class VisitInvoiceProcessorTest {
     verify(repo).failed(op, "INVOICE_LOOKUP_UNAVAILABLE", false);
     verify(gateway, times(1)).create(any(), any(), any());
   }
+  @Test void bug02_aRequestTimeoutCannotProveThatNoInvoiceExists() {
+    when(gateway.create(any(), any(), any())).thenThrow(new ProviderFailure("XERO_UNAVAILABLE", "timeout", 408, null));
+    processor.processBackground();
+    verify(repo).failed(op, "XERO_OUTCOME_UNKNOWN", true);
+  }
+
   @Test void bug02_aReservedDailyBudgetWaitsInsteadOfFailing() {
     when(gateway.find(any(), any(), any())).thenThrow(new ApiFailure(HttpStatus.TOO_MANY_REQUESTS, "XERO_DAILY_BUDGET_RESERVED", "wait"));
     processor.processBackground();

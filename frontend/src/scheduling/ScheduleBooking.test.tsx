@@ -153,6 +153,19 @@ describe("FR-01 booking breakdown and maintenance work", () => {
     );
   });
 
+  it("FR-01 keeps the request when correcting a failed booking", async () => {
+    const { api } = show({ id: "day-1", entry: booked, day: "2099-12-11" });
+    fireEvent.click(screen.getByRole("radio", { name: "Maintenance" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.saveSchedule).toHaveBeenCalled());
+    expect(api.saveSchedule.mock.calls[0]![1]).toMatchObject({
+      serviceRequestId: "r1",
+      bookingId: "day-1",
+      jobType: "MAINTENANCE",
+      jobId: null,
+    });
+  });
+
   it("retries the vWork job from the saved booking", async () => {
     const { api, onSaved } = show({ id: "day-1", entry: booked, day: "2099-12-11" });
     expect(screen.getByText(/No vWork template is chosen/)).toBeInTheDocument();
@@ -187,6 +200,7 @@ describe("FR-01 booking breakdown and maintenance work", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(api.saveSchedule.mock.calls[0]![1]).not.toHaveProperty("serviceRequestId");
     expect(api.saveSchedule).toHaveBeenCalledWith(
       "day-2",
       expect.objectContaining({ jobId: "job-1", jobType: "BREAKDOWN", bookingId: "day-1" }),

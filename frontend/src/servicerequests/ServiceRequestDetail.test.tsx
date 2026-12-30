@@ -82,6 +82,39 @@ test("SR-FR-12 books an assessment with the request details filled in", async ()
   });
 });
 
+test.each([
+  ["QUEUED", null, false],
+  ["UNKNOWN", "XERO_OUTCOME_UNKNOWN", false],
+  ["CREATED", null, false],
+  ["FAILED", "INVOICE_LOOKUP_UNAVAILABLE", false],
+  ["FAILED", "XERO_INVOICE_REJECTED", true],
+] as const)("BUG-02 visit removal for %s %s", async (state, errorCode, removable) => {
+  show({
+    ...detail,
+    capabilities: { ...detail.capabilities, unlink: true },
+    appointments: [
+      {
+        id: "visit",
+        kind: "QUOTING",
+        status: "COMPLETED",
+        startsAt: "2026-12-09T20:00:00Z",
+        endsAt: "2026-12-09T21:00:00Z",
+        responsible: null,
+        employeeNames: [],
+        outcome: "RESOLVED_ON_SITE",
+        findings: "Replaced a fuse",
+        chargeable: true,
+        quoteItemId: null,
+        jobId: null,
+        syncStatus: null,
+        invoice: { state, errorCode },
+      },
+    ],
+  });
+  await loaded();
+  expect(!!screen.queryByRole("button", { name: /Remove appointment/ })).toBe(removable);
+});
+
 test("SR-FR-05 SR-FR-17 SR-FR-19 lists linked records with the visit findings, and opens each", async () => {
   const { onOpenQuote, onOpenVworkJob, onOpenSchedule } = show({
     ...detail,

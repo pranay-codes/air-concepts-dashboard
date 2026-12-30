@@ -16,13 +16,26 @@ import { QuoteDescription } from "./QuoteDescription";
 import { outcomeLabels, recordTypeLabels, sentence, statusLabels } from "./text";
 
 /** BUG-02: where a chargeable visit's own invoice has got to. */
+function invoiceLocksVisit(invoice: VisitInvoice) {
+  return (
+    invoice.state !== "FAILED" ||
+    !!invoice.invoiceId ||
+    ![
+      "AUTOMATIC_INVOICES_OFF",
+      "INVOICE_CREATE_UNAVAILABLE",
+      "XERO_CONTACT_REQUIRED",
+      "XERO_INVOICE_REJECTED",
+    ].includes(invoice.errorCode ?? "")
+  );
+}
+
 function VisitInvoiceLine({ invoice }: { invoice: VisitInvoice }) {
   if (invoice.state === "QUEUED" || invoice.state === "PENDING")
     return <p className="supporting">The draft invoice is being created in Xero.</p>;
   if (invoice.state !== "CREATED")
     return (
       <p className="notice warning">
-        {invoice.state === "UNKNOWN"
+        {invoiceLocksVisit(invoice)
           ? "Xero did not confirm the draft invoice. Check Xero before creating one by hand."
           : invoice.errorCode === "AUTOMATIC_INVOICES_OFF"
             ? "Automatic draft invoices are off for this entity. Create the invoice in Xero."
@@ -107,7 +120,9 @@ export function RequestRecords({
                       {when}
                     </Link>
                     <span className="badge neutral">{sentence(visit.status)}</span>
-                    {removeButton("APPOINTMENT", visit.id, `appointment ${when}`)}
+                    {visit.invoice && invoiceLocksVisit(visit.invoice)
+                      ? null
+                      : removeButton("APPOINTMENT", visit.id, `appointment ${when}`)}
                   </div>
                   <p className="supporting">
                     {activityLabel(visit)}

@@ -80,7 +80,8 @@ public class VisitInvoiceProcessor {
     } catch (RuntimeException failure) {
       if (budget(failure)) tx.executeWithoutResult(s -> operations.requeue(op));
       else if (failure instanceof XeroInvoiceValidationFailure) fail(op, "XERO_INVOICE_REJECTED", false);
-      else if (failure instanceof ProviderFailure provider && provider.upstreamStatus() >= 400 && provider.upstreamStatus() < 500)
+      else if (failure instanceof ProviderFailure provider && provider.upstreamStatus() >= 400 && provider.upstreamStatus() < 500
+          && provider.upstreamStatus() != 408 && provider.upstreamStatus() != 409)
         fail(op, "XERO_INVOICE_REJECTED", false);
       else fail(op, "XERO_OUTCOME_UNKNOWN", true);
       return;

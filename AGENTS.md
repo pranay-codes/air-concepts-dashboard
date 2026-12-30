@@ -88,6 +88,7 @@
 - For the Green Line main flow, defer edge-case work unless it is needed for safe invoice handling (human reminder, 21 November 2026).
 - In deployed profiles, user-initiated draft invoice creation must use Xero without a mode or write-enable flag; retain the draft-only and explicit-action safeguards (human instruction, 2 December 2026).
 - Finish the Green Line invoice review and mock submission, link the created invoice, and verify the synthetic quote-to-job-to-invoice journey before marking the goal complete; document CI and provider verification as follow-up (human instruction, 21 November 2026).
+- BUG-02: Lock a chargeable visit to its request once invoicing is queued. Allow relinking only after confirmed failure with no invoice. Timeouts and uncertain lookups keep the link locked (human decision, 30 December 2026).
 
 ## 1. Core rules
 - Change one task at a time. One branch and one session per task. — Raise unrelated findings as a new task; do not fix them here.

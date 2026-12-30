@@ -158,6 +158,14 @@ class ScheduleBookingTest {
     when(repo.find(id)).thenReturn(Optional.of(entry(null, job, null, null)));
     assertThat(service.bookingToCreate(user, id)).isEmpty();
   }
+  @Test void fr01_retryRequiresEditPermissionEvenWhenTheEntryIsVisible() {
+    var other = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);
+    when(repo.find(id)).thenReturn(Optional.of(entry("BREAKDOWN", null, id, "FAILED")));
+    assertThatThrownBy(() -> service.bookingToCreate(other, id))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    when(repo.isServiceManager(entity, UUID.fromString(other.subject()))).thenReturn(true);
+    assertThat(service.bookingToCreate(other, id)).contains(id);
+  }
   @Test void fr01_standardUsersFollowTheExistingSchedulingRules() {
     var past = draft("BREAKDOWN", null, request, null, -1);
     var started = new ScheduleDraft(entity, "OPERATIONAL", null, null, null, null, null, "", NOW.minusSeconds(3600), NOW.plusSeconds(60), past.employeeIds(),

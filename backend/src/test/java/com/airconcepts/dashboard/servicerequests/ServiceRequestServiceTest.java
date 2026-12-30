@@ -208,6 +208,19 @@ class ServiceRequestServiceTest {
     verify(refresher).refresh(List.of(id));
   }
 
+  @Test void bug02_invoiceLocksBothLinkAndUnlink() {
+    existing("NEW", 0);
+    var visit = UUID.randomUUID();
+    var type = ServiceRequestRecordType.APPOINTMENT;
+    var action = new ServiceRequestLinkAction(0, type, visit);
+    when(repo.visitInvoiceLocksRequest(entity, visit)).thenReturn(true);
+    record(type, visit, entity, null, null, null, null);
+    assertThatThrownBy(() -> service.link(finance, id, action)).hasMessageContaining("invoice");
+    record(type, visit, entity, id, null, null, null);
+    assertThatThrownBy(() -> service.unlink(finance, id, action)).hasMessageContaining("invoice");
+    verify(repo, never()).setLink(any(), any(), any(), any());
+  }
+
   @Test void srFr06_standardUserMayLinkSameEntityAppointment() {
     existing("NEW", 0);
     when(repo.bump(id, 0)).thenReturn(1);

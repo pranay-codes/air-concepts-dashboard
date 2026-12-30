@@ -36,7 +36,9 @@ public class SchedulingController {
   }
   /** FR-01: after a booking has committed, create its vWork job if it has none, then send the first day's time. */
   private ScheduleEntry booked(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) {
-    if (entry!=null) service.bookingToCreate(user,entry.id()).ifPresent(jobs::create);
+    // The save already authorised this new or edited period. Manual retries check edit access separately.
+    if (entry!=null && entry.bookingId()!=null && entry.jobId()==null && "SCHEDULED".equals(entry.status()))
+      jobs.create(entry.bookingId());
     return pushed(user,entry);
   }
   private com.airconcepts.dashboard.security.CurrentUser current(Jwt jwt) { var user=users.from(jwt); SchedulePolicy.active(user); return user; }
@@ -54,7 +56,13 @@ public class SchedulingController {
   @PutMapping("/{id}") @Operation(operationId="saveScheduleEntry",summary="Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally")
   public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { var user=current(jwt); var saved=service.save(user,id,body); return ok(saved.saved()?new ScheduleSave(true,booked(user,saved.entry()),saved.conflicts(),saved.acknowledgement()):saved); }
   @PostMapping("/{id}/vwork-job") @Operation(operationId="createScheduledVworkJob",summary="Create the vWork job of a saved breakdown or maintenance booking that has none; an unconfirmed earlier attempt is looked up first")
-  public ResponseEntity<ScheduleEntry> vworkJob(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { var user=current(jwt); return ok(booked(user,service.get(user,id))); }
+  public ResponseEntity<ScheduleEntry> vworkJob(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {
+    var user=current(jwt);
+    var booking=service.bookingToCreate(user,id);
+    if (booking.isEmpty()) return ok(view(user,service.get(user,id)));
+    jobs.create(booking.get());
+    return ok(pushed(user,service.get(user,id)));
+  }
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
   public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) {
     var user=current(jwt);

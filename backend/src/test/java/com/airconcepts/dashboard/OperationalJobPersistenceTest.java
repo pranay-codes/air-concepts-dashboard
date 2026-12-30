@@ -114,6 +114,7 @@ class OperationalJobPersistenceTest {
     assertThat(requests.get(DIRECTOR, request).summary().status()).isEqualTo(ServiceRequestStatus.JOB_TO_CREATE);
     assertThat(requestRepo.hasUnfinishedJob(request)).isTrue();
 
+    assertThat(new ScheduleRepository(jdbc).jobOf(first)).isEmpty();
     var claimed = claim(first, NOW).orElseThrow();
     assertThat(claimed.issue()).isEqualTo("No cooling");
     assertThat(claimed.phone()).isEqualTo("021 000 000");
@@ -137,6 +138,28 @@ class OperationalJobPersistenceTest {
     });
     assertThat(new VworkJobRepository(jdbc).bookedWork(B, job)).isEmpty();
     assertThat(requests.get(DIRECTOR, request).jobs()).hasSize(1);
+
+    // FR-01 AC-5: the add-day form sends the job and booking, without the request.
+    Instant start = NOW.plus(Duration.ofDays(++day));
+    UUID third = UUID.randomUUID();
+    var period = new ScheduleDraft(A, "OPERATIONAL", job, null, null, null, null, "", start, start.plusSeconds(3600),
+        List.of(STAFF), null, -1, null, null, null, "MAINTENANCE", first);
+    assertThat(tx.execute(s -> schedule.save(DIRECTOR, third, period)).saved()).isTrue();
+    var saved = schedule.get(DIRECTOR, third);
+    assertThat(saved.serviceRequestId()).isEqualTo(request);
+    assertThat(saved.bookingId()).isEqualTo(first);
+    assertThat(saved.jobId()).isEqualTo(job);
+
+    // FR-02 AC-8: follow-up quoting stays on the same request, independent of the maintenance booking.
+    var visit = UUID.randomUUID();
+    Instant next = NOW.plus(Duration.ofDays(++day));
+    var followUp = new ScheduleDraft(A, "QUOTING", null, "Synthetic customer", "Alex", "12 Queen Street, Auckland",
+        "Price replacement", "", next, next.plusSeconds(3600), List.of(STAFF), STAFF, -1, null, null, request);
+    assertThat(tx.execute(s -> schedule.save(DIRECTOR, visit, followUp)).saved()).isTrue();
+    tx.execute(s -> schedule.complete(DIRECTOR, visit, 0, "QUOTE_NEEDED", "Replacement required", false));
+    assertThat(jdbc.queryForObject("select count(*) from public.schedule_draft_quote_operations where request_id=? and entry_id=? and status='QUEUED'",
+        Integer.class, request, visit)).isEqualTo(1);
+    assertThat(schedule.get(DIRECTOR, visit).jobId()).isNull();
   }
 
   @Test void fr01_anotherEntitysVworkJobIsNeverLinked() {
@@ -187,7 +210,12 @@ class OperationalJobPersistenceTest {
     for (int i = 0; i < 2; i++) tx.execute(s -> schedule.complete(DIRECTOR, visit, 0, "RESOLVED_ON_SITE", "Reset the unit", true));
     assertThat(jdbc.queryForObject("select count(*) from public.schedule_visit_invoice_operations where entry_id=?", Integer.class, visit)).isEqualTo(1);
 
+    assertThat(requestRepo.visitInvoiceLocksRequest(A, visit)).isTrue();
+    int version = requests.get(DIRECTOR, request).summary().version();
+    assertThatThrownBy(() -> tx.execute(s -> requests.unlink(DIRECTOR, request,
+        new ServiceRequestLinkAction(version, ServiceRequestRecordType.APPOINTMENT, visit)))).hasMessageContaining("invoice");
     var op = tx.execute(s -> invoices.claim()).orElseThrow();
+    assertThat(requestRepo.visitInvoiceLocksRequest(A, visit)).isTrue();
     assertThat(op.entryId()).isEqualTo(visit);
     assertThat(op.contactId()).isEqualTo(CONTACT);
     assertThat(op.issue()).isEqualTo("No cooling");
@@ -201,6 +229,29 @@ class OperationalJobPersistenceTest {
     assertThat(detail.summary().status()).isEqualTo(ServiceRequestStatus.INVOICE_DRAFT);
     assertThat(detail.appointments()).singleElement().satisfies(a -> assertThat(a.invoice().invoiceNumber()).isEqualTo("INV-9"));
     assertThat(requestRepo.awaitingPayment(A)).isTrue();
+    assertThat(requestRepo.visitInvoiceLocksRequest(A, visit)).isTrue();
+    assertThat(requestRepo.visitInvoiceLocksRequest(B, visit)).isFalse();
+  }
+
+  @Test void bug02_onlyConfirmedNonCreationReleasesTheVisitLink() {
+    UUID request = request(), visit = UUID.randomUUID();
+    Instant start = NOW.plus(Duration.ofDays(++day));
+    tx.execute(s -> schedule.save(DIRECTOR, visit, new ScheduleDraft(A, "QUOTING", null, "Synthetic customer", "Alex", "12 Queen Street, Auckland",
+        "No cooling", "", start, start.plusSeconds(3600), List.of(STAFF), STAFF, -1, null, null, request)));
+    tx.execute(s -> schedule.complete(DIRECTOR, visit, 0, "RESOLVED_ON_SITE", "Reset the unit", true));
+    var op = tx.execute(s -> invoices.claim()).orElseThrow();
+    assertThat(op.entryId()).isEqualTo(visit);
+    invoices.failed(op, "INVOICE_LOOKUP_UNAVAILABLE", false);
+    assertThat(requestRepo.visitInvoiceLocksRequest(A, visit)).isTrue();
+    jdbc.update("update public.schedule_visit_invoice_operations set error_code='XERO_INVOICE_REJECTED' where entry_id=?", visit);
+    assertThat(requestRepo.visitInvoiceLocksRequest(A, visit)).isFalse();
+    int version = requests.get(DIRECTOR, request).summary().version();
+    tx.execute(s -> requests.unlink(DIRECTOR, request, new ServiceRequestLinkAction(version, ServiceRequestRecordType.APPOINTMENT, visit)));
+    UUID other = request();
+    int otherVersion = requests.get(DIRECTOR, other).summary().version();
+    tx.execute(s -> requests.link(DIRECTOR, other, new ServiceRequestLinkAction(otherVersion, ServiceRequestRecordType.APPOINTMENT, visit)));
+    assertThat(schedule.get(DIRECTOR, visit).serviceRequestId()).isEqualTo(other);
+    assertThat(tx.<Optional<VisitInvoiceRepository.Operation>>execute(s -> invoices.claim())).isEmpty();
   }
 
   @Test void migration_theNewTablesAreClosedToBrowserRoles() {

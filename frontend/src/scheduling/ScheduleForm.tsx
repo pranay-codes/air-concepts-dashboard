@@ -237,10 +237,10 @@ export function ScheduleForm({
   const [linkedRequest, setLinkedRequest] = useState<{ id: string; reference: string } | null>(
     booking
       ? { id: booking.requestId, reference: booking.reference }
-      : selection.from?.bookingId && selection.from.serviceRequestId
+      : source?.bookingId && source.serviceRequestId
         ? {
-            id: selection.from.serviceRequestId,
-            reference: selection.from.serviceRequestReference ?? "",
+            id: source.serviceRequestId,
+            reference: source.serviceRequestReference ?? "",
           }
         : null,
   );
@@ -659,7 +659,7 @@ export function ScheduleForm({
           acknowledgement:
             accepted && conflict?.periodId === period.id ? conflict.acknowledgement : null,
           xeroContactId: linkedContact?.id ?? null,
-          ...((!operational || fromRequest) && linkedRequest
+          ...((!operational || (fromRequest && !jobId)) && linkedRequest
             ? { serviceRequestId: linkedRequest.id }
             : {}),
           ...(operational && type !== "OPERATIONAL" ? { jobType: type } : {}),

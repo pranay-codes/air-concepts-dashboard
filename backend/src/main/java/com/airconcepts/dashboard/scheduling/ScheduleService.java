@@ -99,6 +99,8 @@ public class ScheduleService {
     var conflicts=repo.conflicts(id,d.startsAt(),d.endsAt(),d.employeeIds());
     String acknowledgement=conflicts.isEmpty()?null:hash(json.writeValueAsString(conflicts));
     if (!conflicts.isEmpty() && !Objects.equals(acknowledgement,d.acknowledgement())) return new ScheduleSave(false,null,conflicts,acknowledgement);
+    if (prior!=null && prior.bookingId()!=null && !Objects.equals(prior.jobType(),d.jobType()))
+      repo.changeBookingType(d.entityId(),prior.bookingId(),d.jobType());
     if (prior==null && id.equals(d.bookingId())) repo.createBooking(id,d.entityId(),d.serviceRequestId(),d.jobType(),actor(user));
     if (prior==null) repo.insert(id,d,actor(user),fingerprint); else repo.update(id,d,prior.version());
     var after=repo.find(id).orElseThrow();
@@ -235,7 +237,6 @@ public class ScheduleService {
     if (!type.equals(prior.jobType())) {
       var booking=repo.booking(d.entityId(),prior.bookingId()).orElse(null);
       if (!bookable(type) || booking==null || !Set.of("QUEUED","FAILED").contains(booking.status())) invalid("The job type cannot be changed once its vWork job exists.");
-      repo.changeBookingType(d.entityId(),prior.bookingId(),type);
     }
     var details=prior.jobId()==null
         ?bookingDetails(d.entityId(),prior.serviceRequestId())
@@ -259,11 +260,13 @@ public class ScheduleService {
         r==null?d.description():r.issue(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId(),request,type,booking);
   }
   private static boolean bookable(String type) { return "BREAKDOWN".equals(type) || "MAINTENANCE".equals(type); }
-  /** FR-01: the booking whose vWork job may be created now, for a caller who can use this entity; empty when there is none to create. */
+  /** FR-01: manual retries require the same permission as editing the saved period. */
   @Transactional(readOnly=true)
   public Optional<UUID> bookingToCreate(CurrentUser user,UUID id) {
     var entry=accessible(user,id);
-    return entry.bookingId()==null || entry.jobId()!=null || !"SCHEDULED".equals(entry.status())?Optional.empty():Optional.of(entry.bookingId());
+    if (entry.bookingId()==null || entry.jobId()!=null || !"SCHEDULED".equals(entry.status())) return Optional.empty();
+    SchedulePolicy.edit(user,entry.startsAt(),entry.employeeIds(),entry.startsAt(),entry.employeeIds(),clock.instant(),serviceManager(user,entry.entityId()));
+    return Optional.of(entry.bookingId());
   }
   private void workflow(CurrentUser user,ScheduleEntry entry) {
     if (!entry.kind().equals("QUOTING")) invalid("Only quoting appointments have a quote preparation workflow.");

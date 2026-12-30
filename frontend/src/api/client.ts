@@ -172,6 +172,8 @@ const messages = {
   SERVICE_REQUEST_CHANGED: "This request changed. Reload it before continuing.",
   SERVICE_REQUEST_CLOSED: "This request is closed. Reopen it before making changes.",
   SERVICE_REQUEST_INVALID: "Check the request details and try again.",
+  SERVICE_REQUEST_VISIT_INVOICE_LOCKED:
+    "This visit must stay on its original request. Ask finance to check the invoice status.",
   SERVICE_REQUEST_LINKED_THROUGH:
     "This record follows its quote or job. Remove that record instead.",
   SERVICE_REQUEST_NOT_DELETABLE: "This request now has linked records, so it cannot be deleted.",

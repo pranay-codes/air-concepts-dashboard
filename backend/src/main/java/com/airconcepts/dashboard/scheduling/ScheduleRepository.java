@@ -305,7 +305,7 @@ public class ScheduleRepository {
         r.getBoolean("closed"),instant(r,"starts_at"),instant(r,"ends_at")),job).stream().findFirst();
   }
   public Optional<UUID> jobOf(UUID entry) {
-    return jdbc.query("select job_id from public.schedule_entries where id=? and kind='OPERATIONAL'",(r,n)->r.getObject("job_id",UUID.class),entry).stream().findFirst();
+    return jdbc.query("select job_id from public.schedule_entries where id=? and kind='OPERATIONAL' and job_id is not null",(r,n)->r.getObject("job_id",UUID.class),entry).stream().findFirst();
   }
   /**
    * DEF-006: records the push result without bumping the version, so an open form stays current. The first period's result is
