@@ -826,7 +826,7 @@ public class ServiceRequestRepository {
     jdbc.update("update " + table + " set service_request_id=?,updated_at=now() where entity_id=? and id=?", request, entity, record);
   }
 
-  // BUG-02: only a known refusal or a failure before submission can release the request link.
+  // BUG-02: release the request link only for the listed outcomes that confirm no invoice was created.
   // A failed or ambiguous invoice lookup does not establish that there is no invoice.
   private static final String LOCKED_VISIT = """
       exists (select 1 from public.schedule_visit_invoice_operations v
@@ -835,8 +835,9 @@ public class ServiceRequestRepository {
           ('AUTOMATIC_INVOICES_OFF','INVOICE_CREATE_UNAVAILABLE','XERO_CONTACT_REQUIRED','XERO_INVOICE_REJECTED')))
       """;
   public boolean visitInvoiceLocksRequest(UUID entity, UUID entry) {
-    return Boolean.TRUE.equals(jdbc.queryForObject("select " + LOCKED_VISIT +
-        " from public.schedule_entries s where s.entity_id=? and s.id=?", Boolean.class, entity, entry));
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists (select 1 from public.schedule_entries s where s.entity_id=? and s.id=? and " + LOCKED_VISIT + ")",
+        Boolean.class, entity, entry));
   }
 
   /** FR-01: a breakdown or maintenance booking whose vWork job does not exist yet. */
