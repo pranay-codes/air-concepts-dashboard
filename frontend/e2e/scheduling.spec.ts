@@ -337,7 +337,10 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
     page.locator(".schedule-event").filter({ hasText: "vWork synced" }).first(),
   ).toBeVisible();
   expect(state.saves).toHaveLength(1);
-  await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
+  await openEntry(
+    page,
+    page.locator(".schedule-event").filter({ hasText: "Supply and installation · 104" }).first(),
+  );
   await expect(
     page.getByText("vWork: planned start and duration updated on the job.", { exact: true }),
   ).toBeVisible();
@@ -410,7 +413,7 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920])
     ).toBe(true);
     await expect(dialog.getByRole("button", { name: "Save schedule" })).toBeInViewport();
     await page.screenshot({ path: `../output/playwright/scheduling-editor-${width}.png` });
-    await dialog.getByRole("radio", { name: "Operational job", exact: true }).check();
+    await dialog.getByRole("radio", { name: "Supply and installation", exact: true }).check();
     await dialog.getByRole("button", { name: "Add work period", exact: true }).click();
     expect(
       await dialog
@@ -568,7 +571,7 @@ test("FR-07 Enter in contact, quote or job search never submits a schedule", asy
   await quotes.press("Enter");
   await expect(dialog).toBeVisible();
   expect(state.saves).toHaveLength(0);
-  await dialog.getByRole("radio", { name: "Operational job", exact: true }).check();
+  await dialog.getByRole("radio", { name: "Supply and installation", exact: true }).check();
   await dialog.getByRole("combobox", { name: "vWork job", exact: true }).click();
   await dialog.getByRole("option", { name: /104 · Operations client.*Unscheduled/ }).click();
   await expect(dialog.getByLabel("Start time", { exact: true })).toBeFocused();
@@ -724,14 +727,20 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   ).toHaveValue("1 Visit Street Auckland 1010");
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
-  await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
+  await openEntry(
+    page,
+    page.locator(".schedule-event").filter({ hasText: "Supply and installation · 104" }).first(),
+  );
   await expect(page.getByText("Operational service", { exact: true })).toBeVisible();
   await expect(page.getByText(/Operational job status: Assigned/)).toBeVisible();
   const today = businessDate();
   await setPeriod(page.getByRole("dialog"), today, "10:00", "11:00");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
-  await openEntry(page, page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first());
+  await openEntry(
+    page,
+    page.locator(".schedule-event").filter({ hasText: "Supply and installation · 104" }).first(),
+  );
   await page.getByRole("button", { name: "Cancel work period", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Cancel this work period?" })
@@ -757,7 +766,7 @@ test("FR-04 operational periods retain independent worker assignments", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New schedule", exact: true });
-  await dialog.getByRole("radio", { name: "Operational job", exact: true }).check();
+  await dialog.getByRole("radio", { name: "Supply and installation", exact: true }).check();
   await dialog.getByRole("combobox", { name: "vWork job", exact: true }).click();
   await dialog.getByRole("option", { name: /104 · Operations client.*· Scheduled/ }).click();
   const tomorrow = addDays(businessDate(), 1);
@@ -886,7 +895,11 @@ test("FR-04 FR-07 several work periods are planned in one form and a further one
   expect(localInput(String(state.saves[1]?.startsAt))).toBe(`${addDays(businessDate(), 1)}T08:00`);
   expect(localInput(String(state.saves[1]?.endsAt))).toBe(`${addDays(businessDate(), 1)}T12:00`);
 
-  await page.locator(".schedule-event").filter({ hasText: "Job · 104" }).first().click();
+  await page
+    .locator(".schedule-event")
+    .filter({ hasText: "Supply and installation · 104" })
+    .first()
+    .click();
   await dialog.getByRole("button", { name: "Add another work period", exact: true }).click();
   const next = page.getByRole("dialog", { name: "New schedule", exact: true });
   await expect(next.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
@@ -924,3 +937,62 @@ for (const [name, width, height] of [
     }
   });
 }
+
+for (const width of [1440, 375])
+  test(`FR-01 a breakdown booking shows why its vWork job is missing and can be retried at ${width}px`, async ({
+    page,
+  }) => {
+    const state = await open(page, width);
+    const day = addDays(businessDate(), 0);
+    state.entries = [
+      {
+        ...state.entries[0]!,
+        kind: "OPERATIONAL",
+        jobType: "BREAKDOWN",
+        bookingId: state.entries[0]!.id,
+        bookingStatus: "FAILED",
+        responsibleId: null,
+        syncStatus: "FAILED",
+        syncError: "VWORK_TEMPLATE_REQUIRED",
+        serviceRequestId: "00000000-0000-4000-8000-000000000901",
+        serviceRequestReference: "SR-0001",
+        startsAt: wallInstant(`${day}T09:00`),
+        endsAt: wallInstant(`${day}T10:00`),
+      },
+    ];
+    await page.reload();
+    await page.route("**/api/v1/scheduling/*/vwork-job", (route) =>
+      route.fulfill({
+        json: { ...state.entries[0], jobId: OP_JOB, externalJobId: "104", syncStatus: "SYNCED" },
+      }),
+    );
+    if (
+      !(await page
+        .getByRole("region", { name: /schedule$/ })
+        .first()
+        .isVisible())
+    )
+      await openDestination(page, "Scheduling");
+    await openEntry(
+      page,
+      page.getByRole("button", { name: /^Breakdown · Synthetic client/ }).first(),
+    );
+    const dialog = page.getByRole("dialog", { name: "Schedule details", exact: true });
+    await expect(dialog.getByText(/No vWork template is chosen for breakdown work/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Complete visit" })).toHaveCount(0);
+    expect(
+      await dialog
+        .locator(".schedule-body")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+    await page.screenshot({ path: `../output/playwright/booking-breakdown-${width}.png` });
+    await dialog.getByRole("button", { name: "Create vWork job", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("vWork job created.").first()).toBeVisible();
+    await page.getByRole("button", { name: "New schedule", exact: true }).click();
+    const fresh = page.getByRole("dialog", { name: "New schedule", exact: true });
+    await fresh.getByRole("radio", { name: "Breakdown", exact: true }).check();
+    await fresh.getByRole("button", { name: "Save schedule", exact: true }).click();
+    await expect(fresh.getByText("Choose the service request for this work.")).toBeVisible();
+    await page.screenshot({ path: `../output/playwright/booking-new-${width}.png` });
+  });

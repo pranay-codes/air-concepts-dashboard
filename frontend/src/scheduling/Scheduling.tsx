@@ -1,3 +1,4 @@
+import { canAddPeriod, matchesActivity } from "./jobTypes";
 import { Button } from "../ui/Action";
 import {
   useCallback,
@@ -265,7 +266,7 @@ export default function Scheduling({
       people: peopleById,
       shownIds,
       isVisible: (entry) =>
-        (!entityFilter || entry.entityId === entityFilter) && (!type || entry.kind === type),
+        (!entityFilter || entry.entityId === entityFilter) && matchesActivity(entry, type),
       conflicts,
       canDrag: (entry) => allowDrag && canEdit(profile, entry, serviceManagerEntityIds),
       selectedId: preview?.kind === "entry" ? preview.entry.id : null,
@@ -294,7 +295,7 @@ export default function Scheduling({
     setPageDirty(false);
   }
   function addPeriod(entry: ScheduleEntry) {
-    if (!entry.jobId || !entry.externalJobId) return;
+    if (!canAddPeriod(entry)) return;
     const date = addDays(localInput(entry.startsAt).slice(0, 10), 1);
     const sameTime = (instant: string, onDate: string) => {
       try {
@@ -309,14 +310,18 @@ export default function Scheduling({
       day: date,
       employeeId: entry.employeeIds[0],
       entityId: entry.entityId,
-      job: {
-        id: entry.jobId,
-        entityId: entry.entityId,
-        label: jobLabel(entry) ?? entry.externalJobId,
-        customerName: entry.customerName,
-        description: entry.description,
-        schedulingStatus: "Scheduled",
-      },
+      ...(entry.jobId && entry.externalJobId
+        ? {
+            job: {
+              id: entry.jobId,
+              entityId: entry.entityId,
+              label: jobLabel(entry) ?? entry.externalJobId,
+              customerName: entry.customerName,
+              description: entry.description,
+              schedulingStatus: "Scheduled",
+            },
+          }
+        : {}),
       startsAt,
       endsAt: new Date(
         Date.parse(startsAt) + Date.parse(entry.endsAt) - Date.parse(entry.startsAt),
@@ -652,7 +657,8 @@ export default function Scheduling({
         }}
       />
       <p className="supporting">
-        For another work period on a scheduled job, choose New schedule → Operational job.
+        For another day on a scheduled job, open it in the calendar and choose Add another work
+        period.
       </p>
     </div>
   );
@@ -700,7 +706,10 @@ export default function Scheduling({
             <select value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">All activities</option>
               <option value="QUOTING">Quoting appointments</option>
-              <option value="OPERATIONAL">Operational jobs</option>
+              <option value="BREAKDOWN">Breakdown</option>
+              <option value="MAINTENANCE">Maintenance</option>
+              <option value="SUPPLY_INSTALLATION">Supply and installation</option>
+              <option value="OPERATIONAL">All jobs</option>
             </select>
           </label>
           <label className="cal-field">
@@ -816,7 +825,9 @@ export default function Scheduling({
             <summary>Calendar help and vWork synchronisation</summary>
             <ul className="schedule-legend">
               <li className="quoting">Q · Quoting appointment</li>
-              <li className="operational">J · Operational job</li>
+              <li className="operational">
+                J · Job: breakdown, maintenance, or supply and installation
+              </li>
               <li className="busy">Busy · Commitment hidden by a filter</li>
             </ul>
             <p>

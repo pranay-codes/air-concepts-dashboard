@@ -296,7 +296,11 @@ export function InvoiceDialog({
             </div>
             <div>
               <dt>Total before tax</dt>
-              <dd className="money">{formatMoney(review.total, review.currency)}</dd>
+              {review.source === "BOOKING" ? (
+                <dd>Not priced. Add the price, account and tax in Xero.</dd>
+              ) : (
+                <dd className="money">{formatMoney(review.total, review.currency)}</dd>
+              )}
             </div>
           </dl>
           <div className="dialog-actions">

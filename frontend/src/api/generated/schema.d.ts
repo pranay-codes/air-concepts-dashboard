@@ -177,6 +177,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-job-type-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the vWork templates used for breakdown and maintenance bookings */
+        get: operations["getVworkJobTypeTemplates"];
+        /** Choose the vWork templates for breakdown and maintenance bookings (Director only) */
+        put: operations["updateVworkJobTypeTemplates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-groups": {
         parameters: {
             query?: never;
@@ -490,6 +508,23 @@ export interface paths {
         put?: never;
         /** Change who the request is with */
         post: operations["assignServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scheduling/{id}/vwork-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the vWork job of a saved breakdown or maintenance booking that has none; an unconfirmed earlier attempt is looked up first */
+        post: operations["createScheduledVworkJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2023,6 +2058,12 @@ export interface components {
             /** Format: uuid */
             jobId?: string;
             syncStatus?: string;
+            syncError?: string;
+            jobType?: string;
+            /** Format: uuid */
+            bookingId?: string;
+            bookingStatus?: string;
+            invoice?: components["schemas"]["ServiceRequestVisitInvoice"];
         };
         ServiceRequestCapabilities: {
             edit?: boolean;
@@ -2157,6 +2198,15 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        ServiceRequestVisitInvoice: {
+            state?: string;
+            errorCode?: string;
+            /** Format: uuid */
+            invoiceId?: string;
+            invoiceNumber?: string;
+            invoiceStatus?: string;
+            invoiceUrl?: string;
+        };
         QuotePreparationSave: {
             /** Format: int32 */
             version?: number;
@@ -2210,6 +2260,9 @@ export interface components {
             xeroContactId?: string;
             /** Format: uuid */
             serviceRequestId?: string;
+            jobType?: string;
+            /** Format: uuid */
+            bookingId?: string;
         };
         ScheduleConflict: {
             /** Format: uuid */
@@ -2272,6 +2325,10 @@ export interface components {
             chargeable?: boolean;
             vworkTemplateRef?: string;
             jobReference?: string;
+            jobType?: string;
+            /** Format: uuid */
+            bookingId?: string;
+            bookingStatus?: string;
         };
         ScheduleSave: {
             saved?: boolean;
@@ -2403,6 +2460,10 @@ export interface components {
         EntityVworkTemplate: {
             templateRef: string;
             isDefault: boolean;
+        };
+        VworkJobTypeTemplates: {
+            breakdownTemplateRef?: string;
+            maintenanceTemplateRef?: string;
         };
         EntityVworkGroupInput: {
             groupId: string;
@@ -4394,6 +4455,54 @@ export interface operations {
             };
         };
     };
+    getVworkJobTypeTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobTypeTemplates"];
+                };
+            };
+        };
+    };
+    updateVworkJobTypeTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VworkJobTypeTemplates"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkJobTypeTemplates"];
+                };
+            };
+        };
+    };
     listEntityVworkGroups: {
         parameters: {
             query?: never;
@@ -4977,6 +5086,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceRequestDetail"];
+                };
+            };
+        };
+    };
+    createScheduledVworkJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleEntry"];
                 };
             };
         };

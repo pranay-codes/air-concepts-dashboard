@@ -11,7 +11,7 @@ import { useRefreshOnSync } from "../sync/syncRevision";
 import { Failure, Loading } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { PageHeader, ResponsiveSecondaryActions } from "../ui/PageHeader";
-import type { ContactResult, RecordType } from "./contracts";
+import { awaitingVworkJob, type ContactResult, type RecordType } from "./contracts";
 import type { RequestBooking } from "./navigation";
 import { AssigneePicker } from "./AssigneePicker";
 import { DeleteRequestDialog } from "./DeleteRequestDialog";
@@ -363,7 +363,7 @@ export function ServiceRequestDetail({
           onOpenQuote={access.openQuotes ? () => onOpenQuote(entityId, quote.id) : undefined}
         />
       ));
-    if (summary.nextAction === "CREATE_JOB")
+    if (summary.nextAction === "CREATE_JOB" && !detail.appointments.some(awaitingVworkJob))
       return (
         <>
           {actionLabels.CREATE_JOB}
@@ -422,7 +422,7 @@ export function ServiceRequestDetail({
           <>
             {!readOnly && !closed ? (
               <>
-                {bookingIsNext ? null : <Button onClick={book}>Book assessment visit</Button>}
+                {bookingIsNext ? null : <Button onClick={book}>Book visit or job</Button>}
                 <Button onClick={() => setDialog("link")}>
                   {capabilities.link ? "Link a record" : "Link an appointment"}
                 </Button>

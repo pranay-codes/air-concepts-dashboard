@@ -25,6 +25,7 @@ export type GreenLineSettingsRequest = Schemas["SettingsRequest"];
 export type VworkConnection = Schemas["VworkConnection"];
 export type EntityVworkTemplate = Schemas["EntityVworkTemplate"];
 export type EntityVworkTemplatesRequest = Schemas["EntityVworkTemplatesRequest"];
+export type VworkJobTypeTemplates = Schemas["VworkJobTypeTemplates"];
 export type EntityVworkGroup = Schemas["EntityVworkGroup"];
 export type EntityVworkGroupsRequest = Schemas["EntityVworkGroupsRequest"];
 export type VworkGroup = Schemas["VworkGroup"];
@@ -388,6 +389,14 @@ export function isVworkTemplateRef(value: unknown): value is string {
       const code = char.codePointAt(0)!;
       return code < 32 || (code >= 127 && code <= 159);
     })
+  );
+}
+export function isVworkJobTypeTemplates(value: unknown): value is VworkJobTypeTemplates {
+  return (
+    isRecord(value) &&
+    [value.breakdownTemplateRef, value.maintenanceTemplateRef].every(
+      (ref) => ref === undefined || ref === null || isVworkTemplateRef(ref),
+    )
   );
 }
 export function isEntityVworkTemplates(value: unknown): value is EntityVworkTemplate[] {

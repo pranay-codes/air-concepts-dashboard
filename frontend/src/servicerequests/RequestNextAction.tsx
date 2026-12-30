@@ -2,7 +2,13 @@ import { Button } from "../ui/Action";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { InvoiceNavigationContext } from "../invoices/navigation";
 import { formatFetchTime } from "../ui/format";
-import type { LinkedJob, LinkedQuote, RequestDetail } from "./contracts";
+import { activityLabel } from "../scheduling/jobTypes";
+import {
+  awaitingVworkJob,
+  type LinkedJob,
+  type LinkedQuote,
+  type RequestDetail,
+} from "./contracts";
 import { actionLabels } from "./text";
 
 /** The pages and writes this user's module permissions allow, apart from the request itself. */
@@ -82,8 +88,21 @@ function resolve(
           })),
         );
   /** The invoice page where it can be opened, otherwise the job that carries the invoice. */
-  const invoiceChoices = (matches: LinkedJob[]): Resolved => {
-    const choices = matches.flatMap((job): Choice[] => {
+  const invoiceChoices = (matches: LinkedJob[], visitStatuses: string[]): Resolved => {
+    // BUG-02: a chargeable visit's own invoice belongs to no job.
+    const visits = detail.appointments.flatMap((visit): Choice[] => {
+      const invoiceId = visit.invoice?.invoiceId;
+      return openInvoice && invoiceId && visitStatuses.includes(visit.invoice?.invoiceStatus ?? "")
+        ? [
+            {
+              key: visit.id,
+              label: `Invoice ${visit.invoice?.invoiceNumber ?? "draft"}`,
+              run: () => openInvoice(invoiceId),
+            },
+          ]
+        : [];
+    });
+    const jobs = matches.flatMap((job): Choice[] => {
       const label = job.invoiceNumber ? `Invoice ${job.invoiceNumber}` : jobName(job);
       const invoiceId = job.invoiceId;
       if (openInvoice && invoiceId)
@@ -92,6 +111,7 @@ function resolve(
         ? [{ key: job.id, label, run: () => handlers.onOpenVworkJob(job.vworkJobId) }]
         : [];
     });
+    const choices = [...jobs, ...visits];
     if (choices.length) return { choices };
     return unavailable(matches.length ? "You do not have access to this invoice." : NOT_FOUND);
   };
@@ -135,6 +155,16 @@ function resolve(
       const dead = quotes.filter((quote) => lost(quote) || quote.stage === "CLOSED");
       return quoteChoices(dead.length ? dead : quotes, false);
     }
+    // FR-01: a booking whose vWork job is missing; the appointment says why and offers the retry.
+    case "CREATE_JOB":
+      if (!access.openSchedule) return unavailable(NO_SCHEDULE);
+      return found(
+        detail.appointments.filter(awaitingVworkJob).map((day) => ({
+          key: day.id,
+          label: `${activityLabel(day)} ${formatFetchTime(day.startsAt)}`,
+          run: () => handlers.onOpenSchedule(day.id),
+        })),
+      );
     case "SCHEDULE_JOB": {
       const jobs = detail.jobs.filter((job) => open(job) && !started(job));
       if (!jobs.length)
@@ -173,10 +203,12 @@ function resolve(
     case "SEND_INVOICE":
       return invoiceChoices(
         detail.jobs.filter((job) => job.invoicingStatus === "INVOICE_CREATED" && !settled(job)),
+        ["DRAFT", "SUBMITTED"],
       );
     case "AWAIT_PAYMENT":
       return invoiceChoices(
         detail.jobs.filter((job) => job.invoicingStatus === "INVOICED" && !settled(job)),
+        ["AUTHORISED"],
       );
     case "CONFIRM_CLOSE":
     case "CLOSE_REQUEST":

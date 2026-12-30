@@ -24,6 +24,9 @@ export type ScheduleEntry = Omit<
   | "chargeable"
   | "vworkTemplateRef"
   | "jobReference"
+  | "jobType"
+  | "bookingId"
+  | "bookingStatus"
 > & {
   jobId: string | null;
   externalJobId: string | null;
@@ -46,6 +49,11 @@ export type ScheduleEntry = Omit<
   vworkTemplateRef?: string | null;
   /** DEF-008: the job's vWork third-party ID, shown in place of its vWork ID when it has one. */
   jobReference?: string | null;
+  /** FR-01: BREAKDOWN, MAINTENANCE or SUPPLY_INSTALLATION; null on quoting appointments and older job entries. */
+  jobType?: string | null;
+  /** FR-01: the booking shared by every day of one breakdown or maintenance job, and the state of its vWork job. */
+  bookingId?: string | null;
+  bookingStatus?: string | null;
 };
 /** DEF-008: what a person calls the job: its third-party ID, else its vWork job ID. */
 export const jobLabel = (entry: ScheduleEntry) => entry.jobReference || entry.externalJobId;

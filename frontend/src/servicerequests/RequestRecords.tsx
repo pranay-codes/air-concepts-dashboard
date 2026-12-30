@@ -4,9 +4,47 @@ import { InvoiceLink } from "../invoices/InvoiceLink";
 import { ActionMenu } from "../ui/ActionMenu";
 import { formatDate, formatFetchTime } from "../ui/format";
 import { vworkJobIssueText } from "../workitems/vworkJobIssue";
-import type { RecordType, RequestDetail, Timeline } from "./contracts";
+import { activityLabel } from "../scheduling/jobTypes";
+import {
+  awaitingVworkJob,
+  type RecordType,
+  type RequestDetail,
+  type Timeline,
+  type VisitInvoice,
+} from "./contracts";
 import { QuoteDescription } from "./QuoteDescription";
 import { outcomeLabels, recordTypeLabels, sentence, statusLabels } from "./text";
+
+/** BUG-02: where a chargeable visit's own invoice has got to. */
+function VisitInvoiceLine({ invoice }: { invoice: VisitInvoice }) {
+  if (invoice.state === "QUEUED" || invoice.state === "PENDING")
+    return <p className="supporting">The draft invoice is being created in Xero.</p>;
+  if (invoice.state !== "CREATED")
+    return (
+      <p className="notice warning">
+        {invoice.state === "UNKNOWN"
+          ? "Xero did not confirm the draft invoice. Check Xero before creating one by hand."
+          : invoice.errorCode === "AUTOMATIC_INVOICES_OFF"
+            ? "Automatic draft invoices are off for this entity. Create the invoice in Xero."
+            : invoice.errorCode === "XERO_CONTACT_REQUIRED"
+              ? "No draft invoice was created because there is no current Xero contact. Create the invoice in Xero."
+              : "The draft invoice could not be created. Create it in Xero."}
+      </p>
+    );
+  const text = `Invoice ${invoice.invoiceNumber ?? "draft"}`;
+  return (
+    <p>
+      {invoice.invoiceUrl ? (
+        <Link href={invoice.invoiceUrl} target="_blank" rel="noreferrer">
+          Open {text} in Xero
+        </Link>
+      ) : (
+        text
+      )}
+      {invoice.invoiceStatus ? ` · ${sentence(invoice.invoiceStatus)}` : ""}
+    </p>
+  );
+}
 
 /** The records on a request (SR-FR-09), its merged activity and the customer's other requests. */
 export function RequestRecords({
@@ -72,7 +110,7 @@ export function RequestRecords({
                     {removeButton("APPOINTMENT", visit.id, `appointment ${when}`)}
                   </div>
                   <p className="supporting">
-                    {visit.kind === "QUOTING" ? "Assessment visit" : "Work period"}
+                    {activityLabel(visit)}
                     {visit.employeeNames.length ? ` · ${visit.employeeNames.join(", ")}` : ""}
                   </p>
                   {visit.outcome ? (
@@ -82,6 +120,13 @@ export function RequestRecords({
                     </p>
                   ) : null}
                   {visit.findings ? <p className="request-text">{visit.findings}</p> : null}
+                  {awaitingVworkJob(visit) ? (
+                    <p className="notice warning">
+                      The vWork job has not been created yet. Open the appointment to see why and
+                      try again.
+                    </p>
+                  ) : null}
+                  {visit.invoice ? <VisitInvoiceLine invoice={visit.invoice} /> : null}
                 </li>
               );
             })}

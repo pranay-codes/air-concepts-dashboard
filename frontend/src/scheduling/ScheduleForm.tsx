@@ -16,6 +16,16 @@ import type {
 } from "./contracts";
 import { jobLabel } from "./contracts";
 import {
+  activityLabel,
+  activityOf,
+  activityTypes,
+  bookable,
+  bookingProblem,
+  canAddPeriod,
+  typeLabel,
+  type ActivityType,
+} from "./jobTypes";
+import {
   canEdit,
   dateLabel,
   localInput,
@@ -103,6 +113,35 @@ function Field({
   );
 }
 
+function TypeChoice({
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  value: ActivityType;
+  options: ActivityType[];
+  disabled: boolean;
+  onChange(value: ActivityType): void;
+}) {
+  return (
+    <fieldset className="schedule-kind" disabled={disabled}>
+      <legend>Activity type</legend>
+      {options.map((option) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name="schedule-kind"
+            checked={value === option}
+            onChange={() => onChange(option)}
+          />
+          <span>{typeLabel(option)}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 /** DEF-006: what happened when the job's first work period was sent to vWork. */
 export function syncMessage(status: string, error: string | null): string {
   if (status === "SYNCED") return "vWork: planned start and duration updated on the job.";
@@ -179,9 +218,12 @@ export function ScheduleForm({
       entities[0]?.id ??
       "",
   );
-  const [kind, setKind] = useState(entry?.kind ?? (selection.job ? "OPERATIONAL" : "QUOTING"));
+  // FR-01: a further day keeps its booking's type; a job chosen elsewhere is quoted supply and installation work.
+  const [type, setType] = useState<ActivityType>(() =>
+    source ? activityOf(source) : selection.job ? "SUPPLY_INSTALLATION" : "QUOTING",
+  );
   const [job, setJob] = useState<ScheduleChoice | null>(selection.job ?? null);
-  const [customer, setCustomer] = useState(entry?.customerName ?? booking?.customerName ?? "");
+  const [customer, setCustomer] = useState(source?.customerName ?? booking?.customerName ?? "");
   const [contact, setContact] = useState(
     booking?.contactDetails ?? recorded(source?.contactDetails),
   );
@@ -193,11 +235,18 @@ export function ScheduleForm({
   );
   // The service request a new quoting appointment is for; it holds the customer, contact and site (SR-FR-12).
   const [linkedRequest, setLinkedRequest] = useState<{ id: string; reference: string } | null>(
-    booking ? { id: booking.requestId, reference: booking.reference } : null,
+    booking
+      ? { id: booking.requestId, reference: booking.reference }
+      : selection.from?.bookingId && selection.from.serviceRequestId
+        ? {
+            id: selection.from.serviceRequestId,
+            reference: selection.from.serviceRequestReference ?? "",
+          }
+        : null,
   );
   const [postalAddress, setPostalAddress] = useState("");
   const [contactBusy, setContactBusy] = useState(false);
-  const [description, setDescription] = useState(entry?.description ?? booking?.description ?? "");
+  const [description, setDescription] = useState(source?.description ?? booking?.description ?? "");
   const [assessment, setAssessment] = useState(emptyAssessment);
   const [assessmentChecked, setAssessmentChecked] = useState(false);
   // DEF-005: the entity's vWork templates, offered as the job type for a visit that needs a quote.
@@ -325,7 +374,12 @@ export function ScheduleForm({
     (profile.role !== "STANDARD_USER" ||
       entry.responsibleId === profile.subject ||
       managesUpcoming(entry, serviceManagerEntityIds));
-  const operational = kind === "OPERATIONAL";
+  const operational = type !== "QUOTING";
+  // Breakdown and maintenance work takes its details from the service request, until and after its vWork job exists.
+  const fromRequest = bookable(type);
+  const problem = entry ? bookingProblem(entry) : null;
+  const typeEditable =
+    !!entry?.bookingId && !entry.jobId && ["QUEUED", "FAILED"].includes(entry.bookingStatus ?? "");
   const multiplePeriods = operational && !entry;
   const shownPeriods = multiplePeriods ? periods : periods.slice(0, 1);
   const pendingPeriods = shownPeriods.filter((period) => !savedIds.includes(period.id));
@@ -380,7 +434,10 @@ export function ScheduleForm({
       if (!contact.trim()) found.contact = "Enter the contact details.";
       if (!site.trim()) found.site = "Enter the site address.";
       if (!entry && !linkedRequest && !linkedContact) found.link = linkMessage;
-    } else if (!jobId) found.job = "Choose an existing operational job.";
+    } else if (fromRequest) {
+      if (!entry && !jobId && !linkedRequest)
+        found.link = "Choose the service request for this work.";
+    } else if (!jobId) found.job = "Choose an existing vWork job.";
     if (!assigned.length) found.employees = "Choose at least one employee.";
     for (const period of pendingPeriods) {
       try {
@@ -433,6 +490,37 @@ export function ScheduleForm({
     setSite("");
     setDescription("");
     changed();
+  }
+  function chooseType(value: ActivityType) {
+    setType(value);
+    if (bookable(value)) setJob(null);
+  }
+  /** What to say after a save: a booking whose vWork job is missing is saved, but not finished. */
+  function savedNotice(saved: ScheduleEntry | null): string | undefined {
+    if (!saved?.bookingId) return undefined;
+    const reason = bookingProblem(saved);
+    return reason ? `Booking saved. ${reason}` : "Booking saved. Its vWork job has been created.";
+  }
+  async function createJob() {
+    if (!entry || busy || acting.current) return;
+    acting.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.createScheduledVworkJob(entry.id);
+      const reason = bookingProblem(result);
+      if (reason) setError(reason);
+      else {
+        onDirty(false);
+        savedFocus.current = onSaved("vWork job created.") ?? null;
+      }
+    } catch (e) {
+      if (isAccessFailure(e)) onAccessDenied();
+      setError(apiMessage(e));
+    } finally {
+      acting.current = false;
+      setBusy(false);
+    }
   }
   function chooseJob(value: ScheduleChoice) {
     changed();
@@ -522,6 +610,12 @@ export function ScheduleForm({
         ? "Visit completed. It is now awaiting a quote; link one from its details."
         : "Visit completed.";
   }
+  /** Every further day of a breakdown or maintenance booking names the booking, so they share one vWork job. */
+  function bookingOf(firstSaved: string | undefined): { bookingId?: string } {
+    if (!fromRequest) return {};
+    const id = source?.bookingId ?? (entry ? undefined : firstSaved);
+    return id ? { bookingId: id } : {};
+  }
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving.current || contactBusy) return;
@@ -545,12 +639,13 @@ export function ScheduleForm({
     setBusy(true);
     const done = [...savedIds];
     let complete = false;
+    let last: ScheduleEntry | null = null;
     try {
       // One request per work period, each with its own stable ID so that a retry cannot duplicate it.
       for (const period of pendingPeriods) {
         const body: ScheduleDraft = {
           entityId,
-          kind,
+          kind: operational ? "OPERATIONAL" : "QUOTING",
           jobId: operational ? (jobId ?? null) : null,
           customerName: customer,
           contactDetails: contact,
@@ -564,7 +659,11 @@ export function ScheduleForm({
           acknowledgement:
             accepted && conflict?.periodId === period.id ? conflict.acknowledgement : null,
           xeroContactId: linkedContact?.id ?? null,
-          ...(!operational && linkedRequest ? { serviceRequestId: linkedRequest.id } : {}),
+          ...((!operational || fromRequest) && linkedRequest
+            ? { serviceRequestId: linkedRequest.id }
+            : {}),
+          ...(operational && type !== "OPERATIONAL" ? { jobType: type } : {}),
+          ...bookingOf(done[0]),
         };
         const result = await api.saveSchedule(period.id, body);
         if (!result.saved) {
@@ -577,13 +676,14 @@ export function ScheduleForm({
           setError("Review the current conflicts and explicitly acknowledge them before saving.");
           return;
         }
+        last = result.entry;
         done.push(period.id);
         setSavedIds([...done]);
         setConflict(null);
       }
       complete = true;
       onDirty(false);
-      savedFocus.current = onSaved() ?? null;
+      savedFocus.current = onSaved(savedNotice(last)) ?? null;
     } catch (e) {
       if (isAccessFailure(e)) onAccessDenied();
       setConflict(null);
@@ -699,7 +799,7 @@ export function ScheduleForm({
           <div className="schedule-body">
             <p className="supporting">
               {entry
-                ? `${entry.entityName} · ${operational ? "Operational job" : "Quoting appointment"} · ${statusName(entry.status)}. `
+                ? `${entry.entityName} · ${activityLabel(entry)} · ${statusName(entry.status)}. `
                 : ""}
               Pacific/Auckland time.{editable ? " Fields are required unless marked optional." : ""}
             </p>
@@ -737,7 +837,19 @@ export function ScheduleForm({
                 onAccessDenied={onAccessDenied}
               />
             ) : null}
-            {entry?.syncStatus ? (
+            {problem ? (
+              <section className="schedule-sync-warning" aria-label="vWork job">
+                <p role="status">{problem}</p>
+                {editable ? (
+                  <Button busy={busy} disabled={frozen || edited} onClick={() => void createJob()}>
+                    Create vWork job
+                  </Button>
+                ) : null}
+                {editable && edited ? (
+                  <p className="supporting">Save your changes before creating the vWork job.</p>
+                ) : null}
+              </section>
+            ) : entry?.syncStatus ? (
               <p
                 role="status"
                 className={entry.syncStatus === "SYNCED" ? "supporting" : "schedule-sync-warning"}
@@ -826,26 +938,29 @@ export function ScheduleForm({
                         ))}
                       </select>
                     </label>
-                    <fieldset className="schedule-kind" disabled={locked || !!booking}>
-                      <legend>Activity type</legend>
-                      {[
-                        ["QUOTING", "Quoting appointment"],
-                        ["OPERATIONAL", "Operational job"],
-                      ].map(([value = "", label]) => (
-                        <label key={value}>
-                          <input
-                            type="radio"
-                            name="schedule-kind"
-                            checked={kind === value}
-                            onChange={() => setKind(value)}
-                          />
-                          <span>{label}</span>
-                        </label>
-                      ))}
-                    </fieldset>
+                    <TypeChoice
+                      value={type}
+                      // Supply and installation is scheduled from the vWork job its accepted quote created.
+                      options={
+                        selection.from
+                          ? [type]
+                          : activityTypes.filter(
+                              (value) => !booking || value !== "SUPPLY_INSTALLATION",
+                            )
+                      }
+                      disabled={locked}
+                      onChange={chooseType}
+                    />
                   </div>
+                ) : typeEditable ? (
+                  <TypeChoice
+                    value={type}
+                    options={["BREAKDOWN", "MAINTENANCE"]}
+                    disabled={false}
+                    onChange={chooseType}
+                  />
                 ) : null}
-                {operational ? (
+                {operational && (!fromRequest || jobId) ? (
                   entry || job ? (
                     <div className="schedule-job">
                       <dl>
@@ -862,6 +977,12 @@ export function ScheduleForm({
                           <dd>{entry?.description ?? job?.description ?? "Not recorded"}</dd>
                         </div>
                       </dl>
+                      {entry?.bookingId ? (
+                        <p className="supporting">
+                          The job type is fixed now that the vWork job exists. Make address changes
+                          and cancellations in vWork too.
+                        </p>
+                      ) : null}
                       {entry ? (
                         <p className="supporting">
                           Operational job status:{" "}
@@ -895,10 +1016,12 @@ export function ScheduleForm({
                   ) : null
                 ) : (
                   <>
-                    {!entry && entityId ? (
+                    {selection.from ? (
+                      <p>Another day for service request {linkedRequest?.reference}.</p>
+                    ) : !entry && entityId ? (
                       <section
                         className="schedule-link"
-                        aria-label="Service request or contact"
+                        aria-label={fromRequest ? "Service request" : "Service request or contact"}
                         data-link-target
                       >
                         <ScheduleRequestPicker
@@ -913,9 +1036,16 @@ export function ScheduleForm({
                         />
                         {linkedRequest ? (
                           <p className="supporting">
+                            {fromRequest
+                              ? "Saving creates one vWork job for all the days booked here. "
+                              : ""}
                             The customer, contact and site come from the request
                             {linkedContact ? ` and its Xero contact ${linkedContact.name}` : ""}.
                             Add anything extra in the notes.
+                          </p>
+                        ) : fromRequest ? (
+                          <p className="supporting">
+                            No quote is needed. Create the service request first if there is none.
                           </p>
                         ) : (
                           <>
@@ -933,23 +1063,25 @@ export function ScheduleForm({
                           </p>
                         ) : null}
                       </section>
-                    ) : (
+                    ) : fromRequest ? null : (
                       contactPicker
                     )}
-                    <div className="schedule-fields">
-                      <Field label="Customer name" error={errors.customer}>
-                        {(props) => (
-                          <input
-                            {...props}
-                            maxLength={500}
-                            value={customer}
-                            readOnly={!!linkedRequest}
-                            onChange={(e) => setCustomer(e.target.value)}
-                          />
-                        )}
-                      </Field>
-                    </div>
-                    {!entry && entityId ? (
+                    {fromRequest ? null : (
+                      <div className="schedule-fields">
+                        <Field label="Customer name" error={errors.customer}>
+                          {(props) => (
+                            <input
+                              {...props}
+                              maxLength={500}
+                              value={customer}
+                              readOnly={!!linkedRequest}
+                              onChange={(e) => setCustomer(e.target.value)}
+                            />
+                          )}
+                        </Field>
+                      </div>
+                    )}
+                    {!entry && entityId && !fromRequest ? (
                       <details className="schedule-more-fields">
                         <summary>Reuse customer name from an existing quote</summary>
                         <ScheduleLookup
@@ -1032,7 +1164,33 @@ export function ScheduleForm({
 
               <section aria-labelledby="schedule-details-heading">
                 <h3 id="schedule-details-heading">Details</h3>
-                {!operational ? (
+                {fromRequest ? (
+                  entry || linkedRequest ? (
+                    <div className="schedule-job">
+                      <dl>
+                        <div>
+                          <dt>Customer</dt>
+                          <dd>{customer || "Not recorded"}</dd>
+                        </div>
+                        <div>
+                          <dt>Contact</dt>
+                          <dd>{contact || "Not recorded"}</dd>
+                        </div>
+                        <div className="wide">
+                          <dt>Site</dt>
+                          <dd>{site || "Not recorded"}</dd>
+                        </div>
+                        <div className="wide">
+                          <dt>Issue</dt>
+                          <dd>{description || "Not recorded"}</dd>
+                        </div>
+                      </dl>
+                      {jobId ? null : (
+                        <p className="supporting">Correct these on the service request.</p>
+                      )}
+                    </div>
+                  ) : null
+                ) : !operational ? (
                   <>
                     <Field label="Appointment description" error={errors.description}>
                       {(props) => (
@@ -1057,7 +1215,9 @@ export function ScheduleForm({
                 <details className="schedule-more-fields" open={!!entry?.notes}>
                   <summary>Add notes</summary>
                   <label>
-                    Notes (optional)
+                    {fromRequest
+                      ? "Notes for vWork (optional, never on the invoice)"
+                      : "Notes (optional)"}
                     <textarea
                       maxLength={4000}
                       rows={3}
@@ -1139,18 +1299,17 @@ export function ScheduleForm({
               </section>
             ) : null}
 
-            {entry?.externalJobId ? (
+            {entry && (entry.externalJobId || (onAddPeriod && canAddPeriod(entry))) ? (
               <div className="action-row">
-                <Link
-                  href={recordPath("vworkjobs", entry.entityId, entry.externalJobId)}
-                  onNavigate={() => onOpenJob(entry.entityId, entry.externalJobId!)}
-                >
-                  Open vWork job {jobLabel(entry)}
-                </Link>
-                {onAddPeriod &&
-                entry.jobId &&
-                entry.status !== "CANCELLED" &&
-                !["COMPLETED", "CANCELED"].includes(entry.jobStatus ?? "") ? (
+                {entry.externalJobId ? (
+                  <Link
+                    href={recordPath("vworkjobs", entry.entityId, entry.externalJobId)}
+                    onNavigate={() => onOpenJob(entry.entityId, entry.externalJobId!)}
+                  >
+                    Open vWork job {jobLabel(entry)}
+                  </Link>
+                ) : null}
+                {onAddPeriod && canAddPeriod(entry) ? (
                   <Button disabled={frozen || edited} onClick={() => onAddPeriod(entry)}>
                     Add another work period
                   </Button>

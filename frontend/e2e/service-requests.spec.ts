@@ -370,9 +370,9 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await form.getByRole("button", { name: "Create request" }).click();
   const heading = page.getByRole("heading", { level: 1, name: /SR-0001 · Kiwi Cafe/ });
   await expect(heading).toBeVisible();
-  await expect(page.getByText("Arrange an assessment")).toBeVisible();
+  await expect(page.getByText("Book a visit or job")).toBeVisible();
 
-  await page.getByRole("button", { name: "Arrange an assessment" }).click();
+  await page.getByRole("button", { name: "Book a visit or job" }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("For service request SR-0001.")).toBeVisible();
   await expect(drawer.getByLabel("Customer name")).toHaveValue("Kiwi Cafe");
@@ -443,7 +443,7 @@ for (const width of [320, 390, 768, 1024]) {
     await expect(page.getByRole("heading", { level: 1, name: /SR-0001/ })).toBeVisible();
     await checkLayout(page, `detail ${width}`);
     if (width < 768) {
-      await expect(page.getByRole("button", { name: "Arrange an assessment" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Book a visit or job" })).toBeVisible();
       const more = page.getByText("More actions", { exact: true });
       await more.click();
       await expect(page.getByRole("button", { name: "Edit request" })).toBeVisible();

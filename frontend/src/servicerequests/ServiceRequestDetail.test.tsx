@@ -38,7 +38,7 @@ test("SR-FR-08 SR-FR-20 shows the status, the next action and who has it", async
   show();
   await loaded();
   expect(screen.getByText("New")).toBeInTheDocument();
-  expect(screen.getByText("Arrange an assessment")).toBeInTheDocument();
+  expect(screen.getByText("Book a visit or job")).toBeInTheDocument();
   expect(screen.getAllByText("Jay Example").length).toBeGreaterThan(0);
 });
 
@@ -69,7 +69,7 @@ test("SR-FR-08 shows a failed assignee change and keeps the page usable", async 
 test("SR-FR-12 books an assessment with the request details filled in", async () => {
   const { onBookVisit } = show();
   await loaded();
-  fireEvent.click(screen.getByRole("button", { name: "Arrange an assessment" }));
+  fireEvent.click(screen.getByRole("button", { name: "Book a visit or job" }));
   expect(onBookVisit).toHaveBeenCalledWith({
     requestId: "r1",
     reference: "SR-0001",
@@ -356,7 +356,7 @@ test("a closed request shows why, and can be reopened", async () => {
   });
   await loaded();
   expect(screen.getByText(/Went elsewhere/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Book assessment visit" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Book visit or job" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reopen request" }));
   await waitFor(() => expect(serviceRequests.reopen).toHaveBeenCalledWith("r1", 3));
 });
@@ -730,7 +730,7 @@ test("SR-NA-05 keeps one booking control, secondary when another step is next", 
     },
   };
   show(booked);
-  expect(await screen.findByRole("button", { name: "Book assessment visit" })).not.toHaveClass(
+  expect(await screen.findByRole("button", { name: "Book visit or job" })).not.toHaveClass(
     "primary",
   );
 });

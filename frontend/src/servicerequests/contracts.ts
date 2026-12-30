@@ -74,7 +74,25 @@ export type Appointment = {
   quoteItemId: string | null;
   jobId: string | null;
   syncStatus: string | null;
+  syncError?: string | null;
+  /** FR-01: the job type, and the booking whose vWork job may still be missing. */
+  jobType?: string | null;
+  bookingId?: string | null;
+  bookingStatus?: string | null;
+  /** BUG-02: the draft invoice of a chargeable visit; absent without Invoices access. */
+  invoice?: VisitInvoice | null;
 };
+export type VisitInvoice = {
+  state: string;
+  errorCode?: string | null;
+  invoiceId?: string | null;
+  invoiceNumber?: string | null;
+  invoiceStatus?: string | null;
+  invoiceUrl?: string | null;
+};
+/** FR-01: a breakdown or maintenance booking that vWork has no job for yet. */
+export const awaitingVworkJob = (a: Appointment) =>
+  !!a.bookingId && !a.jobId && a.status !== "CANCELLED";
 export type LinkedQuote = {
   vworkJobIssue?: string | null;
   id: string;

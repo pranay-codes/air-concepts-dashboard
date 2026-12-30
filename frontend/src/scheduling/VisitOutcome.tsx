@@ -78,7 +78,16 @@ export function VisitOutcome({
               type="radio"
               name={`${id}-outcome`}
               checked={value.outcome === outcome}
-              onChange={() => onChange({ ...value, outcome })}
+              onChange={() =>
+                onChange({
+                  ...value,
+                  outcome,
+                  // BUG-02: work done on site is normally charged for, so this starts ticked for that outcome only.
+                  chargeable:
+                    outcome === "RESOLVED_ON_SITE" ||
+                    (value.outcome !== "RESOLVED_ON_SITE" && value.chargeable),
+                })
+              }
             />
             <span>{label}</span>
           </label>
@@ -115,6 +124,13 @@ export function VisitOutcome({
           />
           <span>This visit is chargeable</span>
         </label>
+        {value.outcome === "RESOLVED_ON_SITE" ? (
+          <p className="supporting">
+            {value.chargeable
+              ? "A draft invoice is created in Xero for finance to price, when automatic draft invoices are on for this entity. It is not sent."
+              : "No invoice is created for this visit."}
+          </p>
+        ) : null}
       </fieldset>
       {value.outcome === "QUOTE_NEEDED" ? (
         <section aria-labelledby={`${id}-quote-details`}>

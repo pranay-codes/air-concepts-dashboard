@@ -377,7 +377,7 @@ it("FR-04 defaults to the worker already used by the job", () => {
 it("FR-05 keeps quoting assignments when the activity type is switched and back", () => {
   create({});
   fireEvent.click(screen.getByRole("checkbox", { name: "Jay" }));
-  fireEvent.click(screen.getByRole("radio", { name: "Operational job" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Supply and installation" }));
   fireEvent.click(screen.getByRole("radio", { name: "Quoting appointment" }));
   expect(screen.getByRole("checkbox", { name: "Me" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Jay" })).toBeChecked();

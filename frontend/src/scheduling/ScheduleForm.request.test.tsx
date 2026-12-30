@@ -165,7 +165,7 @@ test("SR-FR-14 a quote or on-site fix needs findings, then both are sent", async
   fireEvent.change(screen.getByLabelText("What did you find?"), {
     target: { value: "Replaced a fuse" },
   });
-  fireEvent.click(screen.getByRole("checkbox", { name: "This visit is chargeable" }));
+  expect(screen.getByRole("checkbox", { name: "This visit is chargeable" })).toBeChecked();
   completeVisit();
   await waitFor(() =>
     expect(api.scheduleAction).toHaveBeenCalledWith("v1", "complete", 1, undefined, {
@@ -460,11 +460,12 @@ test("SCHED-ACT-03 an on-site fix says no Xero quote is created", () => {
   show(existing);
   fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
   fireEvent.change(screen.getByLabelText("What did you find?"), { target: { value: "Fuse" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "This visit is chargeable" }));
+  expect(screen.getByRole("checkbox", { name: "This visit is chargeable" })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));
   const dialog = screen.getByRole("dialog", { name: "Complete this visit?" });
   expect(dialog).toHaveTextContent("Completed");
   expect(dialog).toHaveTextContent("Yes");
+  expect(dialog).toHaveTextContent("one draft invoice is created in Xero");
   expect(dialog).toHaveTextContent("No quote is created in Xero");
 });
 
