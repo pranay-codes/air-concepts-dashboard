@@ -176,4 +176,14 @@ class ScheduleAssessmentTest {
         .hasMessageContaining("lengths");
     verify(repo, never()).createQuotePreparation(any(), any(), any(), any(), any());
   }
+
+  @Test void bug02_onlyAChargeableVisitResolvedOnSiteQueuesAnInvoice() {
+    stored(entry("SCHEDULED", request, null));
+    service.complete(director, id, 0, "RESOLVED_ON_SITE", "Reset the unit", false);
+    service.complete(director, id, 0, "NO_QUOTE_NEEDED", "Nothing wrong", true);
+    service.complete(director, id, 0, "QUOTE_NEEDED", "New unit", true);
+    verify(repo, never()).queueVisitInvoice(any(), any());
+    service.complete(director, id, 0, "RESOLVED_ON_SITE", "Reset the unit", true);
+    verify(repo).queueVisitInvoice(id, entity);
+  }
 }

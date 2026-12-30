@@ -26,7 +26,7 @@ export const statusLabels: Record<RequestStatus, string> = {
 };
 
 export const actionLabels: Record<RequestAction, string> = {
-  ARRANGE_ASSESSMENT: "Arrange an assessment",
+  ARRANGE_ASSESSMENT: "Book a visit or job",
   BOOK_VISIT: "Book another visit",
   COMPLETE_VISIT: "Complete the visit",
   PREPARE_QUOTE: "Prepare and send the quote",

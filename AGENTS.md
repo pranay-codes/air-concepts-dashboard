@@ -1,6 +1,9 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Breakdown and maintenance work is booked from a service request without a quote. Saving the booking creates one vWork job, and completing that job creates one unpriced draft invoice. Quoting appointments never create a vWork job, and supply and installation stays quote-first (human decision, 30 December 2026).
+- A booking may span several days with one vWork job and one invoice. After the job is completed in vWork, further work is a new booking (human clarification, 30 December 2026).
+- A quoting visit recorded as Resolved on site starts with chargeable ticked; when chargeable, it creates one draft invoice (human decision, 30 December 2026).
 - UI-001 (19 December 2026). For every interactive change, follow the [interaction standard](docs/ui-ux-design-specification.md#ui-001-interaction-standard). Reuse Button and Link from frontend/src/ui/Action.tsx. Check behaviour, permissions, keyboard focus, action hierarchy and narrow screens. Extend the shared pattern before adding a local style.
 - Keep one global New Request action in the header across pages, including Requests; do not add a duplicate page-level action (human instruction, 18 December 2026).
 - DEF-087 screen permissions are independent; read-only Forecast and Scheduling with no access to other screens is an example, not a fixed user profile (human clarification, 17 December 2026).
@@ -85,6 +88,7 @@
 - For the Green Line main flow, defer edge-case work unless it is needed for safe invoice handling (human reminder, 21 November 2026).
 - In deployed profiles, user-initiated draft invoice creation must use Xero without a mode or write-enable flag; retain the draft-only and explicit-action safeguards (human instruction, 2 December 2026).
 - Finish the Green Line invoice review and mock submission, link the created invoice, and verify the synthetic quote-to-job-to-invoice journey before marking the goal complete; document CI and provider verification as follow-up (human instruction, 21 November 2026).
+- BUG-02: Lock a chargeable visit to its request once invoicing is queued. Allow relinking only after confirmed failure with no invoice. Timeouts and uncertain lookups keep the link locked (human decision, 30 December 2026).
 
 ## 1. Core rules
 - Change one task at a time. One branch and one session per task. — Raise unrelated findings as a new task; do not fix them here.

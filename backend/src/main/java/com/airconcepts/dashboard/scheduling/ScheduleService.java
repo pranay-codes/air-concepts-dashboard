@@ -22,6 +22,7 @@ public class ScheduleService {
   private final Clock clock;
   private final ScheduleRequestHooks requests;
   private final JsonMapper json = JsonMapper.builder().build();
+  private static final Set<String> JOB_TYPES=Set.of("BREAKDOWN","MAINTENANCE","SUPPLY_INSTALLATION");
   private static final Set<String> OUTCOMES=Set.of("QUOTE_NEEDED","RESOLVED_ON_SITE","NO_QUOTE_NEEDED","FURTHER_VISIT","CUSTOMER_DECLINED");
   public ScheduleService(ScheduleRepository repo, EntityService entities, Clock clock) { this(repo,entities,clock,ScheduleRequestHooks.NONE); }
   @Autowired
@@ -66,16 +67,19 @@ public class ScheduleService {
     access(user,d.entityId());
     repo.lockContext(d.entityId());
     var prior=repo.find(id).orElse(null);
-    String fingerprint=hash(json.writeValueAsString(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),-1,null,d.xeroContactId(),d.serviceRequestId())));
+    String fingerprint=hash(json.writeValueAsString(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),-1,null,d.xeroContactId(),d.serviceRequestId(),d.jobType(),d.bookingId())));
     if (d.version()==-1 && prior!=null) {
       if (prior.entityId().equals(d.entityId()) && repo.sameCreate(id,actor(user),fingerprint)) return new ScheduleSave(true,prior,List.of(),null);
       changed();
     }
     if (prior==null && d.version()!=-1) unavailable();
     if (prior!=null) {
-      if (!prior.entityId().equals(d.entityId()) || !prior.kind().equals(d.kind()) || !Objects.equals(prior.jobId(),d.jobId())) invalid("Entity, activity type and job cannot be changed on an existing entry.");
+      // A form opened before the booking's vWork job was created still saves against that job.
+      boolean booked=prior.bookingId()!=null && d.jobId()==null;
+      if (!prior.entityId().equals(d.entityId()) || !prior.kind().equals(d.kind()) || (!booked && !Objects.equals(prior.jobId(),d.jobId()))) invalid("Entity, activity type and job cannot be changed on an existing entry.");
       if (d.serviceRequestId()!=null && !d.serviceRequestId().equals(prior.serviceRequestId())) invalid("Link or remove the service request from the request itself.");
       if (prior.version()!=d.version()) changed();
+      if (d.bookingId()!=null && !d.bookingId().equals(prior.bookingId())) invalid("A work period cannot be moved to another booking.");
       if (!Set.of("SCHEDULED","AWAITING_QUOTE").contains(prior.status())) invalid("Terminal entries cannot be reopened or edited.");
       SchedulePolicy.edit(user,prior.startsAt(),prior.employeeIds(),d.startsAt(),d.employeeIds(),clock.instant(),serviceManager(user,d.entityId()));
     } else {
@@ -87,12 +91,17 @@ public class ScheduleService {
     var retainedHistorical=prior!=null && SchedulePolicy.manager(user) && prior.startsAt().isBefore(clock.instant()) && d.startsAt().isBefore(clock.instant())?prior.employeeIds():List.<UUID>of();
     if (!repo.employeesValid(d.employeeIds(),retainedHistorical)) invalid("Choose active, schedulable employees (Admin users cannot be assigned). Existing inactive employees may be retained only on historical entries.");
     if(d.xeroContactId()!=null)repo.contactTenant(d.entityId(),d.xeroContactId());
-    if (d.kind().equals("OPERATIONAL")) {
+    if (prior!=null && prior.kind().equals("OPERATIONAL")) d=editedPeriod(prior,d);
+    else if (d.kind().equals("OPERATIONAL")) d=newPeriod(id,d);
+    if (d.jobId()!=null) {
       if (prior==null?repo.job(d.entityId(),d.jobId()).isEmpty():!repo.existingJob(d.entityId(),d.jobId())) invalid("Choose an existing active vWork job for this entity.");
     }
     var conflicts=repo.conflicts(id,d.startsAt(),d.endsAt(),d.employeeIds());
     String acknowledgement=conflicts.isEmpty()?null:hash(json.writeValueAsString(conflicts));
     if (!conflicts.isEmpty() && !Objects.equals(acknowledgement,d.acknowledgement())) return new ScheduleSave(false,null,conflicts,acknowledgement);
+    if (prior!=null && prior.bookingId()!=null && !Objects.equals(prior.jobType(),d.jobType()))
+      repo.changeBookingType(d.entityId(),prior.bookingId(),d.jobType());
+    if (prior==null && id.equals(d.bookingId())) repo.createBooking(id,d.entityId(),d.serviceRequestId(),d.jobType(),actor(user));
     if (prior==null) repo.insert(id,d,actor(user),fingerprint); else repo.update(id,d,prior.version());
     var after=repo.find(id).orElseThrow();
     repo.event(id,actor(user),prior==null?"CREATED":"UPDATED",prior,after,acknowledgement);
@@ -135,6 +144,7 @@ public class ScheduleService {
     else if (outcome!=null || chargeable || !found.isEmpty()) repo.assessment(id,outcome,found,chargeable);
     boolean quote=outcome==null || outcome.equals("QUOTE_NEEDED");
     var after=repo.workflow(id,quote?"AWAITING_QUOTE":"COMPLETED",null,version);
+    if ("RESOLVED_ON_SITE".equals(outcome) && chargeable) repo.queueVisitInvoice(id,before.entityId());
     if (quote) repo.createTask(id,before.responsibleId());
     if (quote && before.serviceRequestId()!=null) {
       if (!lines.isEmpty()) repo.createQuotePreparation(id,before.entityId(),before.serviceRequestId(),lines,actor(user));
@@ -197,6 +207,67 @@ public class ScheduleService {
     var after=repo.workflow(id,"CANCELLED",null,version);
     repo.closeTask(id,"CANCELLED"); repo.event(id,actor(user),"CANCELLED",before,after,null); changedRequest(after); return after;
   }
+  /**
+   * FR-01: a new work period belongs to an existing vWork job, or is a breakdown or maintenance booking from a service
+   * request. A booking's details come from the request, so there is one place to correct them.
+   */
+  private ScheduleDraft newPeriod(UUID id,ScheduleDraft d) {
+    if (d.jobId()!=null) {
+      var booking=repo.bookingForJob(d.entityId(),d.jobId()).orElse(null);
+      if (booking==null && bookable(d.jobType())) invalid("Book breakdown and maintenance work from its service request.");
+      if (booking==null) return booked(d,null,d.jobId(),d.jobType(),d.serviceRequestId(),null);
+      return booked(d,booking.id(),d.jobId(),booking.jobType(),d.serviceRequestId(),repo.bookingRequest(d.entityId(),booking.requestId()).orElse(null));
+    }
+    UUID bookingId=d.bookingId()==null?id:d.bookingId();
+    UUID job=null;
+    if (!bookingId.equals(id)) {
+      var booking=repo.booking(d.entityId(),bookingId).orElse(null);
+      if (booking==null || !booking.requestId().equals(d.serviceRequestId()) || !booking.jobType().equals(d.jobType())) invalid("Choose a booking on this service request with the same job type.");
+      job=booking.jobId();
+      if (job!=null && repo.job(d.entityId(),job).isEmpty()) invalid("That vWork job is finished. Book the further work as a new job.");
+    }
+    return booked(d,bookingId,job,d.jobType(),d.serviceRequestId(),bookingDetails(d.entityId(),d.serviceRequestId()));
+  }
+  private ScheduleDraft editedPeriod(ScheduleEntry prior,ScheduleDraft d) {
+    String type=d.jobType()==null?prior.jobType():d.jobType();
+    if (prior.bookingId()==null) {
+      if (!Objects.equals(type,prior.jobType())) invalid("The job type cannot be changed on an existing work period.");
+      return d;
+    }
+    if (!type.equals(prior.jobType())) {
+      var booking=repo.booking(d.entityId(),prior.bookingId()).orElse(null);
+      if (!bookable(type) || booking==null || !Set.of("QUEUED","FAILED").contains(booking.status())) invalid("The job type cannot be changed once its vWork job exists.");
+    }
+    var details=prior.jobId()==null
+        ?bookingDetails(d.entityId(),prior.serviceRequestId())
+        :new ScheduleRepository.BookingRequest(prior.customerName(),prior.contactDetails(),prior.siteAddress(),prior.description(),null,true);
+    return booked(d,prior.bookingId(),prior.jobId(),type,prior.serviceRequestId(),details);
+  }
+  private ScheduleRepository.BookingRequest bookingDetails(UUID entity,UUID request) {
+    var r=repo.bookingRequest(entity,request).orElseThrow(()->new ApiFailure(HttpStatus.NOT_FOUND,"RECORD_UNAVAILABLE","Service request unavailable."));
+    var missing=new ArrayList<String>();
+    if (!com.airconcepts.dashboard.vwork.SiteAddress.valid(r.siteAddress())) missing.add("a physical site address");
+    if (r.phone()==null || r.phone().isBlank()) missing.add("a phone number");
+    if (!r.contactCurrent()) missing.add("a Xero contact");
+    if (!missing.isEmpty()) throw new ApiFailure(HttpStatus.BAD_REQUEST,"SCHEDULE_REQUEST_INCOMPLETE","Add "+list(missing)+" to the service request before booking this work.");
+    return r;
+  }
+  private static String list(List<String> items) {
+    return items.size()==1?items.getFirst():String.join(", ",items.subList(0,items.size()-1))+" and "+items.getLast();
+  }
+  private static ScheduleDraft booked(ScheduleDraft d,UUID booking,UUID job,String type,UUID request,ScheduleRepository.BookingRequest r) {
+    return new ScheduleDraft(d.entityId(),d.kind(),job,r==null?d.customerName():r.customerName(),r==null?d.contactDetails():r.contactDetails(),r==null?d.siteAddress():r.siteAddress(),
+        r==null?d.description():r.issue(),d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId(),request,type,booking);
+  }
+  private static boolean bookable(String type) { return "BREAKDOWN".equals(type) || "MAINTENANCE".equals(type); }
+  /** FR-01: manual retries require the same permission as editing the saved period. */
+  @Transactional(readOnly=true)
+  public Optional<UUID> bookingToCreate(CurrentUser user,UUID id) {
+    var entry=accessible(user,id);
+    if (entry.bookingId()==null || entry.jobId()!=null || !"SCHEDULED".equals(entry.status())) return Optional.empty();
+    SchedulePolicy.edit(user,entry.startsAt(),entry.employeeIds(),entry.startsAt(),entry.employeeIds(),clock.instant(),serviceManager(user,entry.entityId()));
+    return Optional.of(entry.bookingId());
+  }
   private void workflow(CurrentUser user,ScheduleEntry entry) {
     if (!entry.kind().equals("QUOTING")) invalid("Only quoting appointments have a quote preparation workflow.");
     SchedulePolicy.workflow(user,entry.responsibleId(),entry.startsAt(),clock.instant(),serviceManager(user,entry.entityId()));
@@ -213,15 +284,22 @@ public class ScheduleService {
         || d.employeeIds()==null || d.employeeIds().isEmpty() || d.employeeIds().size()>100 || d.employeeIds().stream().anyMatch(Objects::isNull)
         || new HashSet<>(d.employeeIds()).size()!=d.employeeIds().size() || d.version() < -1) invalid("Check activity, dates and employee allocations.");
     boolean quoting=d.kind().equals("QUOTING");
-    if ((quoting && (d.jobId()!=null || d.responsibleId()==null || !d.employeeIds().contains(d.responsibleId()))) || (!quoting && (d.jobId()==null || d.responsibleId()!=null))) invalid("Check the job or responsible employee.");
-    String customer=quoting?text(d.customerName(),500,true):"From vWork job";
+    if ((quoting && (d.jobId()!=null || d.responsibleId()==null || !d.employeeIds().contains(d.responsibleId()))) || (!quoting && d.responsibleId()!=null)) invalid("Check the job or responsible employee.");
+    if (d.jobType()!=null && (quoting || !JOB_TYPES.contains(d.jobType()))) invalid("Choose a listed job type.");
+    if (quoting && d.bookingId()!=null) invalid("A quoting appointment has no booking.");
+    // Only breakdown and maintenance work may be scheduled before its vWork job exists.
+    boolean booking=!quoting && d.jobId()==null;
+    if (booking && !bookable(d.jobType())) invalid("Choose the vWork job for this work period. Only breakdown and maintenance work can be booked without one.");
+    if (booking && d.serviceRequestId()==null) invalid("Choose the service request for this booking.");
+    String customer=quoting?text(d.customerName(),500,true):booking?"From service request":"From vWork job";
     String contact=text(d.contactDetails(),2000,quoting);
     String site=text(d.siteAddress(),2000,quoting);
     if(!quoting&&contact.isEmpty())contact="Not recorded in local job";
     if(!quoting&&site.isEmpty())site="Not recorded in local job";
-    String description=quoting?text(d.description(),4000,true):"From vWork job";
-    if (!quoting && d.serviceRequestId()!=null) invalid("A work period follows its job's service request.");
-    return new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,text(d.notes(),4000,false),d.startsAt(),d.endsAt(),d.employeeIds().stream().sorted().toList(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId(),d.serviceRequestId());
+    String description=quoting?text(d.description(),4000,true):booking?"From service request":"From vWork job";
+    if (booking) { contact="From service request"; site="From service request"; }
+    if (!quoting && !booking && d.serviceRequestId()!=null) invalid("A work period follows its job's service request.");
+    return new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,text(d.notes(),4000,false),d.startsAt(),d.endsAt(),d.employeeIds().stream().sorted().toList(),d.responsibleId(),d.version(),d.acknowledgement(),booking?null:d.xeroContactId(),d.serviceRequestId(),d.jobType(),d.bookingId());
   }
   private static String text(String value,int max,boolean required) {
     value=value==null?"":value.strip(); if ((required && value.isEmpty()) || value.length()>max || value.chars().anyMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t')) invalid("Check required text fields and their lengths."); return value;

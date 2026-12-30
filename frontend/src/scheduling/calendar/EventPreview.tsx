@@ -1,6 +1,7 @@
 import { Button } from "../../ui/Action";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ScheduleEntry } from "../contracts";
+import { activityLabel, canAddPeriod } from "../jobTypes";
 import { assignees, entryNotes, entryTime, entryTitle, entryLabel } from "./EventCard";
 import type { CardContext } from "./types";
 
@@ -132,10 +133,7 @@ export function EventPreview({
               Open details
             </Button>
             {/* The same rule as the schedule form's own button. */}
-            {entry.jobId &&
-            entry.externalJobId &&
-            entry.status !== "CANCELLED" &&
-            !["COMPLETED", "CANCELED"].includes(entry.jobStatus ?? "") ? (
+            {canAddPeriod(entry) ? (
               <Button onClick={() => onAddPeriod(entry)}>Add another work period</Button>
             ) : null}
           </div>
@@ -152,7 +150,7 @@ function EntryDetails({ entry, ctx }: { entry: ScheduleEntry; ctx: CardContext }
       <dt>When</dt>
       <dd>{entryTime(entry)}</dd>
       <dt>Type</dt>
-      <dd>{entry.kind === "QUOTING" ? "Quoting appointment" : "Operational job"}</dd>
+      <dd>{activityLabel(entry)}</dd>
       <dt>Assigned</dt>
       <dd className="cal-preview-people">
         {assignees(entry, ctx.people).map((p) => (

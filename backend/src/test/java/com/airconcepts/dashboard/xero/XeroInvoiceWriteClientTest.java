@@ -108,4 +108,17 @@ class XeroInvoiceWriteClientTest {
     assertThatThrownBy(() -> client.create(readOnly,draft(),UUID.randomUUID())).isInstanceOf(com.airconcepts.dashboard.web.ApiFailure.class);
     server.verify();
   }
+
+  @Test void fr02_anUnpricedDraftSendsOnlyADescriptionAndInventsNothing() {
+    var id=UUID.randomUUID(); var contact=UUID.randomUUID();
+    var draft=DraftInvoice.unpriced(contact,"Acme","SR-0043-1a2b3c4d",LocalDate.of(2026,12,30),"No cooling");
+    server.expect(method(HttpMethod.PUT)).andExpect(content().json("{\"Invoices\":[{\"Type\":\"ACCREC\",\"Status\":\"DRAFT\",\"Contact\":{\"ContactID\":\""+contact
+        +"\"},\"Date\":\"2026-12-30\",\"Reference\":\"SR-0043-1a2b3c4d\",\"LineItems\":[{\"Description\":\"No cooling\"}]}]}",org.springframework.test.json.JsonCompareMode.STRICT))
+        .andRespond(withSuccess("{\"Invoices\":[{\"InvoiceID\":\""+id+"\",\"Type\":\"ACCREC\",\"Status\":\"DRAFT\"}]}",MediaType.APPLICATION_JSON));
+    assertThat(client.create(access,draft,UUID.randomUUID()).id()).isEqualTo(id);
+  }
+  @Test void fr02_aLongIssueIsCutSoTheSiteAndDateRemain() {
+    String text=DraftInvoice.workDescription("x".repeat(4000),"12 Queen Street\nAuckland","Completed",LocalDate.of(2026,12,30));
+    assertThat(text).hasSizeLessThanOrEqualTo(4000).endsWith("…\nSite: 12 Queen Street, Auckland\nCompleted: 30 December 2026");
+  }
 }

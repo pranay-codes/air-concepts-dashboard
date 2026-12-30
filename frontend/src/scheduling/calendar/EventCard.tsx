@@ -3,6 +3,7 @@ import { memo, type CSSProperties, type DragEvent } from "react";
 import { dateLabel, localInput, timeLabel } from "../calendarModel";
 import { HOUR_PX } from "../calendarLayout";
 import { jobLabel, type ScheduleEntry } from "../contracts";
+import { activityLabel } from "../jobTypes";
 import { NEUTRAL_COLOUR } from "../employeeColours";
 import {
   ENTRY_DRAG,
@@ -15,10 +16,14 @@ import {
 export const statusText = (status: string) =>
   status[0] + status.slice(1).toLowerCase().replaceAll("_", " ");
 
+/** The short word a title starts with; older job work has no recorded type. */
+const typeWord = (entry: ScheduleEntry) =>
+  entry.kind === "QUOTING" ? "Quoting" : entry.jobType ? activityLabel(entry) : "Job";
+
 export function entryTitle(entry: ScheduleEntry) {
-  return entry.externalJobId
-    ? `Job · ${jobLabel(entry)} · ${entry.customerName}`
-    : `Quoting · ${entry.customerName}`;
+  return [typeWord(entry), entry.externalJobId ? jobLabel(entry) : "", entry.customerName]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** "8am", "7:30pm": compact Auckland start times for Month chips. */
@@ -174,7 +179,7 @@ export const EventCard = memo(function EventCard({
           ) : null}
           <span className="cal-event-text">
             {/* The Q/J icon shows the type, so the word is kept for assistive text and search only. */}
-            <span className="cal-kind-word">{entry.externalJobId ? "Job · " : "Quoting · "}</span>
+            <span className="cal-kind-word">{typeWord(entry)} · </span>
             {entry.externalJobId ? `${jobLabel(entry)} · ` : ""}
             {entry.customerName}
           </span>
@@ -195,7 +200,10 @@ export const EventCard = memo(function EventCard({
               ))}
               <span className="cal-event-names">{people.map((p) => p.name).join(", ")}</span>
             </span>
-            <span className="cal-event-meta">{entry.entityName}</span>
+            <span className="cal-event-meta">
+              {entry.jobType ? `${activityLabel(entry)} · ` : ""}
+              {entry.entityName}
+            </span>
           </>
         )}
         {notes.length ? (

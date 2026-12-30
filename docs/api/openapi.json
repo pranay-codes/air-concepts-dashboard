@@ -684,6 +684,76 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-job-type-templates" : {
+      "get" : {
+        "tags" : [ "vwork-job-type-templates-controller" ],
+        "summary" : "Read the vWork templates used for breakdown and maintenance bookings",
+        "operationId" : "getVworkJobTypeTemplates",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobTypeTemplates"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "vwork-job-type-templates-controller" ],
+        "summary" : "Choose the vWork templates for breakdown and maintenance bookings (Director only)",
+        "operationId" : "updateVworkJobTypeTemplates",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VworkJobTypeTemplates"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VworkJobTypeTemplates"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-groups" : {
       "get" : {
         "tags" : [ "vwork-groups-controller" ],
@@ -1613,6 +1683,37 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ServiceRequestDetail"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/scheduling/{id}/vwork-job" : {
+      "post" : {
+        "tags" : [ "scheduling-controller" ],
+        "summary" : "Create the vWork job of a saved breakdown or maintenance booking that has none; an unconfirmed earlier attempt is looked up first",
+        "operationId" : "createScheduledVworkJob",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleEntry"
                 }
               }
             }
@@ -5879,6 +5980,22 @@
           },
           "syncStatus" : {
             "type" : "string"
+          },
+          "syncError" : {
+            "type" : "string"
+          },
+          "jobType" : {
+            "type" : "string"
+          },
+          "bookingId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "bookingStatus" : {
+            "type" : "string"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/ServiceRequestVisitInvoice"
           }
         }
       },
@@ -6242,6 +6359,30 @@
           }
         }
       },
+      "ServiceRequestVisitInvoice" : {
+        "type" : "object",
+        "properties" : {
+          "state" : {
+            "type" : "string"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "invoiceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "invoiceNumber" : {
+            "type" : "string"
+          },
+          "invoiceStatus" : {
+            "type" : "string"
+          },
+          "invoiceUrl" : {
+            "type" : "string"
+          }
+        }
+      },
       "QuotePreparationSave" : {
         "type" : "object",
         "properties" : {
@@ -6401,6 +6542,15 @@
           "serviceRequestId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "jobType" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          },
+          "bookingId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         },
         "required" : [ "employeeIds", "endsAt", "entityId", "kind", "startsAt" ]
@@ -6555,6 +6705,16 @@
             "type" : "string"
           },
           "jobReference" : {
+            "type" : "string"
+          },
+          "jobType" : {
+            "type" : "string"
+          },
+          "bookingId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "bookingStatus" : {
             "type" : "string"
           }
         }
@@ -6946,6 +7106,19 @@
           }
         },
         "required" : [ "isDefault", "templateRef" ]
+      },
+      "VworkJobTypeTemplates" : {
+        "type" : "object",
+        "properties" : {
+          "breakdownTemplateRef" : {
+            "type" : "string",
+            "pattern" : "[0-9]{1,32}"
+          },
+          "maintenanceTemplateRef" : {
+            "type" : "string",
+            "pattern" : "[0-9]{1,32}"
+          }
+        }
       },
       "EntityVworkGroupInput" : {
         "type" : "object",

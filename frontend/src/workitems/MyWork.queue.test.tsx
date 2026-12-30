@@ -85,7 +85,7 @@ it("SR-FR-20 lists a request waiting on the user and opens it", async () => {
   });
   render(view(api, { openRequest }));
   const section = await screen.findByRole("region", { name: /^Service requests 1/ });
-  expect(within(section).getByText("Arrange an assessment")).toBeInTheDocument();
+  expect(within(section).getByText("Book a visit or job")).toBeInTheDocument();
   expect(section).toHaveTextContent("Open Requests to see the rest.");
   fireEvent.click(within(section).getByRole("link", { name: /Open request SR-0001/ }));
   expect(openRequest).toHaveBeenCalledWith("a", "r1");

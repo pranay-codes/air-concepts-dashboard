@@ -20,7 +20,7 @@ public class ScheduleRepository {
    */
   public static final String EFFECTIVE_STATUS = "case when s.kind='OPERATIONAL' and s.status='SCHEDULED' and not coalesce(j.vwork_deleted,false) "
       + "and j.vwork_status='COMPLETED' then 'COMPLETED' else s.status end";
-  private static final String SELECT = "select " + EFFECTIVE_STATUS + " effective_status,j.reference job_reference," + """
+  private static final String SELECT = "select " + EFFECTIVE_STATUS + " effective_status,j.reference job_reference,booking.status booking_status," + """
       s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,sr.reference service_request_reference,
         array(select a.employee_id from public.schedule_assignments a where a.entry_id=s.id order by a.employee_id) employees
       from public.schedule_entries s join public.entities e on e.id=s.entity_id
@@ -28,6 +28,7 @@ public class ScheduleRepository {
       left join public.work_items w on w.id=s.quote_item_id and w.entity_id=s.entity_id
       left join public.schedule_xero_contacts contact on contact.entity_id=s.entity_id and contact.tenant_id=s.contact_tenant_id and contact.contact_id=s.xero_contact_id
       left join public.service_requests sr on sr.id=s.service_request_id and sr.entity_id=s.entity_id and sr.deleted_at is null
+      left join public.schedule_job_operations booking on booking.id=s.job_operation_id and booking.entity_id=s.entity_id
       """;
   private static Instant instant(ResultSet r, String name) throws SQLException {
     var value = r.getTimestamp(name); return value == null ? null : value.toInstant();
@@ -38,7 +39,8 @@ public class ScheduleRepository {
       instant(r,"starts_at"),instant(r,"ends_at"),List.of((UUID[])r.getArray("employees").getArray()),r.getObject("responsible_id",UUID.class),
       r.getString("effective_status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class),r.getString("job_status"),r.getObject("xero_contact_id",UUID.class),r.getString("xero_contact_name"),
       // A deleted request has no reference here, so its cancelled appointments stop pointing at it.
-      r.getString("service_request_reference")==null?null:r.getObject("service_request_id",UUID.class),r.getString("service_request_reference"),r.getString("outcome"),r.getString("findings"),r.getBoolean("chargeable"),r.getString("vwork_template_ref"),r.getString("job_reference"));
+      r.getString("service_request_reference")==null?null:r.getObject("service_request_id",UUID.class),r.getString("service_request_reference"),r.getString("outcome"),r.getString("findings"),r.getBoolean("chargeable"),r.getString("vwork_template_ref"),r.getString("job_reference"),
+      r.getString("job_type"),r.getObject("job_operation_id",UUID.class),r.getString("booking_status"));
 
   /** Serialises overlapping cross-entity writes, including conflict preview+save and workflow changes. */
   public void lock() { jdbc.execute("select pg_advisory_xact_lock(150017)"); }
@@ -68,7 +70,8 @@ public class ScheduleRepository {
         select case when e.id is not null and c.entity_id is not null then s.id else md5(s.id::text||':busy')::uuid end id,
           a.employee_id,u.display_name,s.starts_at,s.ends_at,s.version,
           case when e.id is not null and c.entity_id is not null then
-            (case when s.kind='QUOTING' then 'Quoting appointment' else 'Operational job' end)||' · '||s.customer_name
+            (case when s.kind='QUOTING' then 'Quoting appointment' when s.job_type='BREAKDOWN' then 'Breakdown' when s.job_type='MAINTENANCE' then 'Maintenance'
+              when s.job_type='SUPPLY_INSTALLATION' then 'Supply and installation' else 'Operational job' end)||' · '||s.customer_name
             else 'Busy' end activity
         from public.schedule_entries s join public.schedule_assignments a on a.entry_id=s.id
         join public.staff_users u on u.id=a.employee_id
@@ -122,11 +125,51 @@ public class ScheduleRepository {
   public void insert(UUID id, ScheduleDraft d, UUID actor, String fingerprint) {
     UUID contactTenant=d.xeroContactId()==null?null:contactTenant(d.entityId(),d.xeroContactId());
     jdbc.update("""
-        insert into public.schedule_entries(id,entity_id,kind,job_id,customer_name,contact_details,site_address,description,notes,starts_at,ends_at,responsible_id,sync_status,sync_error,created_by,request_hash,xero_contact_id,contact_tenant_id,service_request_id)
-        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,coalesce(cast(? as uuid),(select j.service_request_id from public.vwork_jobs j where j.id=cast(? as uuid) and j.entity_id=?)))
+        insert into public.schedule_entries(id,entity_id,kind,job_id,customer_name,contact_details,site_address,description,notes,starts_at,ends_at,responsible_id,sync_status,sync_error,created_by,request_hash,xero_contact_id,contact_tenant_id,service_request_id,job_type,job_operation_id)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,coalesce(cast(? as uuid),(select j.service_request_id from public.vwork_jobs j where j.id=cast(? as uuid) and j.entity_id=?)),?,?)
         """,id,d.entityId(),d.kind(),d.jobId(),d.customerName(),d.contactDetails(),d.siteAddress(),d.description(),d.notes(),Timestamp.from(d.startsAt()),Timestamp.from(d.endsAt()),d.responsibleId(),
-        d.kind().equals("OPERATIONAL")?"PENDING":null,null,actor,fingerprint,d.xeroContactId(),contactTenant,d.serviceRequestId(),d.jobId(),d.entityId());
+        d.kind().equals("OPERATIONAL")?"PENDING":null,null,actor,fingerprint,d.xeroContactId(),contactTenant,d.serviceRequestId(),d.jobId(),d.entityId(),d.jobType(),d.bookingId());
     assignments(id,d.employeeIds());
+  }
+  /** FR-01: what a booking takes from its service request. contactCurrent: the contact belongs to the entity's current Xero organisation. */
+  public record BookingRequest(String customerName,String contactDetails,String siteAddress,String issue,String phone,boolean contactCurrent) {
+    @Override public String toString() { return "BookingRequest[redacted]"; }
+  }
+  /** FR-01: the booking shared by every day of one breakdown or maintenance job. */
+  public record Booking(UUID id,UUID requestId,String jobType,String status,UUID jobId) {}
+  private static final RowMapper<Booking> BOOKING=(r,n)->new Booking(r.getObject("id",UUID.class),r.getObject("request_id",UUID.class),r.getString("job_type"),r.getString("status"),r.getObject("job_id",UUID.class));
+  public Optional<BookingRequest> bookingRequest(UUID entity,UUID request) {
+    return jdbc.query("""
+        select r.customer_name,r.contact_details,r.site_address,r.issue_description,coalesce(nullif(btrim(r.contact_phone),''),nullif(btrim(r.contact_mobile),'')) phone,
+          exists(select 1 from public.xero_entity_connections c where c.entity_id=r.entity_id and c.tenant_id=r.contact_tenant_id) and r.xero_contact_id is not null contact_current
+        from public.service_requests r where r.entity_id=? and r.id=? and r.deleted_at is null for share of r
+        """,(r,n)->new BookingRequest(r.getString("customer_name"),r.getString("contact_details"),r.getString("site_address"),r.getString("issue_description"),r.getString("phone"),r.getBoolean("contact_current")),entity,request).stream().findFirst();
+  }
+  public Optional<Booking> booking(UUID entity,UUID id) {
+    return jdbc.query("select * from public.schedule_job_operations where entity_id=? and id=? for update",BOOKING,entity,id).stream().findFirst();
+  }
+  public Optional<Booking> bookingForJob(UUID entity,UUID job) {
+    return jdbc.query("select * from public.schedule_job_operations where entity_id=? and job_id=?",BOOKING,entity,job).stream().findFirst();
+  }
+  /** The reference is unique to the booking, so Test and Live, or two bookings on one request, never share a vWork job. */
+  public void createBooking(UUID id,UUID entity,UUID request,String jobType,UUID actor) {
+    jdbc.update("""
+        insert into public.schedule_job_operations(id,entity_id,request_id,job_type,reference,created_by)
+        select ?,r.entity_id,r.id,?,r.reference||'-'||left(cast(? as text),8),? from public.service_requests r where r.entity_id=? and r.id=?
+        """,id,jobType,id.toString(),actor,entity,request);
+  }
+  public void changeBookingType(UUID entity,UUID booking,String jobType) {
+    jdbc.update("update public.schedule_job_operations set job_type=?,updated_at=now() where entity_id=? and id=?",jobType,entity,booking);
+    jdbc.update("update public.schedule_entries set job_type=?,updated_at=now() where entity_id=? and job_operation_id=?",jobType,entity,booking);
+  }
+  /** BUG-02: one invoice operation for a chargeable visit resolved on site, written in the completion transaction. */
+  public void queueVisitInvoice(UUID entry,UUID entity) {
+    jdbc.update("""
+        insert into public.schedule_visit_invoice_operations(entry_id,entity_id,request_id,operation_id,reference)
+        select s.id,s.entity_id,s.service_request_id,?,coalesce(r.reference||'-V','VISIT-')||left(cast(s.id as text),8)
+        from public.schedule_entries s left join public.service_requests r on r.id=s.service_request_id and r.entity_id=s.entity_id
+        where s.id=? and s.entity_id=? on conflict(entry_id) do nothing
+        """,UUID.randomUUID(),entry,entity);
   }
   public boolean sameCreate(UUID id,UUID actor,String fingerprint) {
     return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from public.schedule_entries where id=? and created_by=? and request_hash=?)",Boolean.class,id,actor,fingerprint));
@@ -262,7 +305,7 @@ public class ScheduleRepository {
         r.getBoolean("closed"),instant(r,"starts_at"),instant(r,"ends_at")),job).stream().findFirst();
   }
   public Optional<UUID> jobOf(UUID entry) {
-    return jdbc.query("select job_id from public.schedule_entries where id=? and kind='OPERATIONAL'",(r,n)->r.getObject("job_id",UUID.class),entry).stream().findFirst();
+    return jdbc.query("select job_id from public.schedule_entries where id=? and kind='OPERATIONAL' and job_id is not null",(r,n)->r.getObject("job_id",UUID.class),entry).stream().findFirst();
   }
   /**
    * DEF-006: records the push result without bumping the version, so an open form stays current. The first period's result is

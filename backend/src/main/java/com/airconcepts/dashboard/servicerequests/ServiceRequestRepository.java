@@ -571,12 +571,16 @@ public class ServiceRequestRepository {
   public Map<UUID, List<ServiceRequestDerivation.Visit>> visits(List<UUID> requests) {
     var result = new HashMap<UUID, List<ServiceRequestDerivation.Visit>>();
     jdbc.query("""
-        select service_request_id,status,outcome,chargeable,responsible_id,starts_at from public.schedule_entries
-        where kind='QUOTING' and service_request_id in (
+        select s.service_request_id,s.status,s.outcome,s.chargeable,s.responsible_id,s.starts_at,
+          case when v.status in ('FAILED','UNKNOWN') then 'REVIEW' when v.status='CREATED' then coalesce(i.status,v.invoice_status) end visit_invoice
+        from public.schedule_entries s
+        left join public.schedule_visit_invoice_operations v on v.entry_id=s.id and v.entity_id=s.entity_id
+        left join public.xero_sales_invoices i on i.entity_id=v.entity_id and i.tenant_id=v.tenant_id and i.invoice_id=v.invoice_id
+        where s.kind='QUOTING' and s.service_request_id in (
         """ + marks(requests.size()) + ")", r -> {
       result.computeIfAbsent(uuid(r, "service_request_id"), k -> new ArrayList<>()).add(new ServiceRequestDerivation.Visit(
           r.getString("status"), r.getString("outcome"), r.getBoolean("chargeable"), uuid(r, "responsible_id"),
-          instant(r, "starts_at")));
+          instant(r, "starts_at"), r.getString("visit_invoice")));
     }, requests.toArray());
     return result;
   }
@@ -599,6 +603,11 @@ public class ServiceRequestRepository {
     return result;
   }
 
+  private static final String PENDING_BOOKING = """
+      from public.schedule_job_operations o where o.status<>'SUCCEEDED'
+        and exists(select 1 from public.schedule_entries s where s.job_operation_id=o.id and s.status<>'CANCELLED')
+      """;
+
   /** Prefer the refreshed invoice copy; fall back to the job's cached status when no copy is available. */
   private static final String JOB_COLUMNS = """
       coalesce(i.status,j.invoice_status) paid_status,
@@ -619,6 +628,11 @@ public class ServiceRequestRepository {
           r.getString("vwork_status"), r.getBoolean("vwork_deleted"), r.getString("invoicing_status"),
           r.getString("paid_status"), uuid(r, "owner_id"), r.getBoolean("scheduled"), uuid(r, "worker_id")));
     }, requests.toArray());
+    // FR-01: a booked breakdown or maintenance job that vWork does not have yet.
+    jdbc.query("select distinct o.id,o.request_id " + PENDING_BOOKING + " and o.request_id in (" + marks(requests.size()) + ")", r -> {
+      result.computeIfAbsent(uuid(r, "request_id"), k -> new ArrayList<>()).add(new ServiceRequestDerivation.JobBranch(
+          ServiceRequestDerivation.NOT_CREATED, false, "NOT_COMPLETED", null, null, true, null));
+    }, requests.toArray());
     return result;
   }
 
@@ -631,14 +645,19 @@ public class ServiceRequestRepository {
             and i.invoice_id=j.xero_invoice_id
           where j.entity_id=? and not j.vwork_deleted and j.invoicing_status='INVOICED'
             and coalesce(i.status,j.invoice_status,'') not in ('PAID','VOIDED','DELETED'))
-        """, Boolean.class, entity));
+          or exists(select 1 from public.schedule_visit_invoice_operations v
+          join public.service_requests r on r.id=v.request_id and r.status<>'CLOSED'
+          left join public.xero_sales_invoices i on i.entity_id=v.entity_id and i.tenant_id=v.tenant_id and i.invoice_id=v.invoice_id
+          where v.entity_id=? and v.status='CREATED' and coalesce(i.status,v.invoice_status,'') not in ('PAID','VOIDED','DELETED'))
+        """, Boolean.class, entity, entity));
   }
 
   public boolean hasUnfinishedJob(UUID request) {
     return Boolean.TRUE.equals(jdbc.queryForObject("""
         select exists(select 1 from public.vwork_jobs where service_request_id=? and not vwork_deleted and vwork_status<>'CANCELED'
           and invoicing_status in ('NOT_COMPLETED','READY_TO_INVOICE','NEEDS_REVIEW','INVOICE_CREATED'))
-        """, Boolean.class, request));
+          or exists(select 1
+        """ + PENDING_BOOKING + " and o.request_id=?)", Boolean.class, request, request));
   }
 
   // ---- linked record detail
@@ -647,14 +666,23 @@ public class ServiceRequestRepository {
     return jdbc.query("select " + ScheduleRepository.EFFECTIVE_STATUS + " effective_status," + """
         s.*,u.id person_id,u.display_name person_name,u.active person_active,
           array(select su.display_name from public.schedule_assignments a join public.staff_users su on su.id=a.employee_id
-            where a.entry_id=s.id order by su.display_name) employee_names
+            where a.entry_id=s.id order by su.display_name) employee_names,
+          booking.status booking_status,v.status visit_invoice_state,v.error_code visit_invoice_error,v.invoice_id visit_invoice_id,
+          coalesce(i.invoice_number,v.invoice_number) visit_invoice_number,coalesce(i.status,v.invoice_status) visit_invoice_status
         from public.schedule_entries s left join public.staff_users u on u.id=s.responsible_id
         left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
+        left join public.schedule_job_operations booking on booking.id=s.job_operation_id and booking.entity_id=s.entity_id
+        left join public.schedule_visit_invoice_operations v on v.entry_id=s.id and v.entity_id=s.entity_id
+        left join public.xero_sales_invoices i on i.entity_id=v.entity_id and i.tenant_id=v.tenant_id and i.invoice_id=v.invoice_id
         where s.entity_id=? and s.service_request_id=? order by s.starts_at,s.id
         """, (r, n) -> new ServiceRequestAppointment(uuid(r, "id"), r.getString("kind"), r.getString("effective_status"),
         instant(r, "starts_at"), instant(r, "ends_at"), person(r, "person_id", "person_name", "person_active"),
         List.of((String[]) r.getArray("employee_names").getArray()), r.getString("outcome"), r.getString("findings"),
-        r.getBoolean("chargeable"), uuid(r, "quote_item_id"), uuid(r, "job_id"), r.getString("sync_status")), entity, request);
+        r.getBoolean("chargeable"), uuid(r, "quote_item_id"), uuid(r, "job_id"), r.getString("sync_status"),
+        r.getString("sync_error"), r.getString("job_type"), uuid(r, "job_operation_id"), r.getString("booking_status"),
+        r.getString("visit_invoice_state") == null ? null : new ServiceRequestVisitInvoice(r.getString("visit_invoice_state"),
+            r.getString("visit_invoice_error"), uuid(r, "visit_invoice_id"), r.getString("visit_invoice_number"),
+            r.getString("visit_invoice_status"), null)), entity, request);
   }
 
   public List<Quote> quotes(UUID entity, UUID request) {
@@ -798,6 +826,26 @@ public class ServiceRequestRepository {
     jdbc.update("update " + table + " set service_request_id=?,updated_at=now() where entity_id=? and id=?", request, entity, record);
   }
 
+  // BUG-02: release the request link only for the listed outcomes that confirm no invoice was created.
+  // A failed or ambiguous invoice lookup does not establish that there is no invoice.
+  private static final String LOCKED_VISIT = """
+      exists (select 1 from public.schedule_visit_invoice_operations v
+        where v.entity_id=s.entity_id and v.entry_id=s.id
+        and (v.status<>'FAILED' or v.invoice_id is not null or coalesce(v.error_code,'') not in
+          ('AUTOMATIC_INVOICES_OFF','INVOICE_CREATE_UNAVAILABLE','XERO_CONTACT_REQUIRED','XERO_INVOICE_REJECTED')))
+      """;
+  public boolean visitInvoiceLocksRequest(UUID entity, UUID entry) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists (select 1 from public.schedule_entries s where s.entity_id=? and s.id=? and " + LOCKED_VISIT + ")",
+        Boolean.class, entity, entry));
+  }
+
+  /** FR-01: a breakdown or maintenance booking whose vWork job does not exist yet. */
+  public boolean awaitingJob(UUID entity, UUID entry) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists(select 1 from public.schedule_entries where entity_id=? and id=? and job_operation_id is not null and job_id is null)",
+        Boolean.class, entity, entry));
+  }
   public void unlinkWorkPeriods(UUID entity, UUID job, UUID request) {
     jdbc.update("""
         update public.schedule_entries set service_request_id=null,updated_at=now()
@@ -825,7 +873,9 @@ public class ServiceRequestRepository {
           """;
       case APPOINTMENT -> """
           select id,to_char(starts_at at time zone 'Pacific/Auckland','DD Mon YYYY HH24:MI') label,customer_name,status detail
-          from public.schedule_entries where entity_id=? and service_request_id is null and kind='QUOTING' and status<>'CANCELLED'
+          from public.schedule_entries s where entity_id=? and service_request_id is null and kind='QUOTING' and status<>'CANCELLED'
+            and not (""" + LOCKED_VISIT + """
+            )
             and (lower(site_address) like ? or lower(customer_name) like ?)
           order by starts_at desc,id limit ?
           """;

@@ -109,3 +109,39 @@ describe("GL-06 entity vWork templates", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("FR-01 breakdown and maintenance templates", () => {
+  it("offers only the entity's templates and saves an unchosen type as missing", async () => {
+    const dirty = vi.fn();
+    const { api, fetcher } = testApi((url, init) =>
+      init?.method === "PUT"
+        ? JSON.parse(String(init.body))
+        : String(url).includes("job-type")
+          ? {}
+          : [{ templateRef: "101", isDefault: true }],
+    );
+    render(
+      <VworkTemplatesSection
+        api={api}
+        entity={entities[0]!}
+        profile={profile}
+        onDirty={dirty}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    const form = await screen.findByRole("form", {
+      name: `Job type templates for ${entities[0]!.displayName}`,
+    });
+    const breakdown = within(form).getByLabelText("Breakdown template");
+    expect(breakdown).toHaveValue("");
+    expect(within(breakdown).getAllByRole("option")).toHaveLength(2);
+    fireEvent.change(breakdown, { target: { value: "101" } });
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    fireEvent.submit(form);
+    expect(await screen.findByText("Job type templates saved.")).toBeInTheDocument();
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(String(put[0])).toContain(`/entities/${entities[0]!.id}/vwork-job-type-templates`);
+    expect(JSON.parse(String(put[1]?.body))).toEqual({ breakdownTemplateRef: "101" });
+  });
+});

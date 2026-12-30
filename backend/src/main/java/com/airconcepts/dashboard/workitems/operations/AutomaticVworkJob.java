@@ -134,7 +134,7 @@ public class AutomaticVworkJob implements AfterSync {
   }
 
   /** Fits the notes inside the job's note limits; a cut note points to the service request for the rest. */
-  static VworkClient.NewJob withNotes(VworkClient.NewJob request, String notes) {
+  public static VworkClient.NewJob withNotes(VworkClient.NewJob request, String notes) {
     if (notes == null) return request;
     String marker = " … (continued on the service request in the dashboard)";
     String text = notes.length() <= MAX_NOTES ? notes : notes.substring(0, MAX_NOTES - marker.length()).strip() + marker;

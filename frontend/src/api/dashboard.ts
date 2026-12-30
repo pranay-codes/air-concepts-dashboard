@@ -179,6 +179,15 @@ export class DashboardApi {
       body,
     });
   }
+  /** FR-01: creates the vWork job of a saved booking that has none. */
+  createScheduledVworkJob(id: string) {
+    return this.client.json(
+      `/api/v1/scheduling/${encodeURIComponent(id)}/vwork-job`,
+      s.isEntry,
+      undefined,
+      { method: "POST" },
+    );
+  }
   scheduleAction(
     id: string,
     action: "complete" | "quote" | "cancel",
@@ -1112,6 +1121,21 @@ export class DashboardApi {
       method: "PUT",
       body,
     });
+  }
+  vworkJobTypeTemplates(entity: string, signal?: AbortSignal) {
+    return this.client.json(
+      `${root(entity)}/vwork-job-type-templates`,
+      c.isVworkJobTypeTemplates,
+      signal,
+    );
+  }
+  saveVworkJobTypeTemplates(entity: string, body: c.VworkJobTypeTemplates, signal?: AbortSignal) {
+    return this.client.json(
+      `${root(entity)}/vwork-job-type-templates`,
+      c.isVworkJobTypeTemplates,
+      signal,
+      { method: "PUT", body },
+    );
   }
   vworkGroups(signal?: AbortSignal) {
     return this.client.json("/api/v1/vwork/groups", c.isVworkGroups, signal);

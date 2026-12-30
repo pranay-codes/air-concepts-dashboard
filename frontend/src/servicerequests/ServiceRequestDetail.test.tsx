@@ -38,7 +38,7 @@ test("SR-FR-08 SR-FR-20 shows the status, the next action and who has it", async
   show();
   await loaded();
   expect(screen.getByText("New")).toBeInTheDocument();
-  expect(screen.getByText("Arrange an assessment")).toBeInTheDocument();
+  expect(screen.getByText("Book a visit or job")).toBeInTheDocument();
   expect(screen.getAllByText("Jay Example").length).toBeGreaterThan(0);
 });
 
@@ -69,7 +69,7 @@ test("SR-FR-08 shows a failed assignee change and keeps the page usable", async 
 test("SR-FR-12 books an assessment with the request details filled in", async () => {
   const { onBookVisit } = show();
   await loaded();
-  fireEvent.click(screen.getByRole("button", { name: "Arrange an assessment" }));
+  fireEvent.click(screen.getByRole("button", { name: "Book a visit or job" }));
   expect(onBookVisit).toHaveBeenCalledWith({
     requestId: "r1",
     reference: "SR-0001",
@@ -80,6 +80,39 @@ test("SR-FR-12 books an assessment with the request details filled in", async ()
     description: "Heat pump not cooling",
     contact: null,
   });
+});
+
+test.each([
+  ["QUEUED", null, false],
+  ["UNKNOWN", "XERO_OUTCOME_UNKNOWN", false],
+  ["CREATED", null, false],
+  ["FAILED", "INVOICE_LOOKUP_UNAVAILABLE", false],
+  ["FAILED", "XERO_INVOICE_REJECTED", true],
+] as const)("BUG-02 visit removal for %s %s", async (state, errorCode, removable) => {
+  show({
+    ...detail,
+    capabilities: { ...detail.capabilities, unlink: true },
+    appointments: [
+      {
+        id: "visit",
+        kind: "QUOTING",
+        status: "COMPLETED",
+        startsAt: "2026-12-09T20:00:00Z",
+        endsAt: "2026-12-09T21:00:00Z",
+        responsible: null,
+        employeeNames: [],
+        outcome: "RESOLVED_ON_SITE",
+        findings: "Replaced a fuse",
+        chargeable: true,
+        quoteItemId: null,
+        jobId: null,
+        syncStatus: null,
+        invoice: { state, errorCode },
+      },
+    ],
+  });
+  await loaded();
+  expect(!!screen.queryByRole("button", { name: /Remove appointment/ })).toBe(removable);
 });
 
 test("SR-FR-05 SR-FR-17 SR-FR-19 lists linked records with the visit findings, and opens each", async () => {
@@ -356,7 +389,7 @@ test("a closed request shows why, and can be reopened", async () => {
   });
   await loaded();
   expect(screen.getByText(/Went elsewhere/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Book assessment visit" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Book visit or job" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reopen request" }));
   await waitFor(() => expect(serviceRequests.reopen).toHaveBeenCalledWith("r1", 3));
 });
@@ -730,7 +763,7 @@ test("SR-NA-05 keeps one booking control, secondary when another step is next", 
     },
   };
   show(booked);
-  expect(await screen.findByRole("button", { name: "Book assessment visit" })).not.toHaveClass(
+  expect(await screen.findByRole("button", { name: "Book visit or job" })).not.toHaveClass(
     "primary",
   );
 });

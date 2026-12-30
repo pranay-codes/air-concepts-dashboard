@@ -249,3 +249,39 @@ describe("SR-NA-03 missing records and permissions", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
+
+describe("FR-01 and BUG-02 next actions", () => {
+  const booking = {
+    ...visit,
+    id: "day-1",
+    kind: "OPERATIONAL",
+    jobType: "BREAKDOWN",
+    bookingId: "day-1",
+    bookingStatus: "FAILED",
+  };
+  it("opens the booking whose vWork job is missing", () => {
+    const { onOpenSchedule } = show("CREATE_JOB", {
+      appointments: [{ ...booking, id: "old", status: "CANCELLED" }, booking],
+    });
+    press("CREATE_JOB");
+    expect(onOpenSchedule).toHaveBeenCalledExactlyOnceWith("day-1");
+  });
+  it("opens a chargeable visit's own draft invoice", () => {
+    const { openInvoice } = show("SEND_INVOICE", {
+      appointments: [
+        {
+          ...visit,
+          status: "COMPLETED",
+          invoice: { state: "CREATED", invoiceId: "inv-1", invoiceStatus: "DRAFT" },
+        },
+      ],
+      jobs: [],
+    });
+    press("SEND_INVOICE");
+    expect(openInvoice).toHaveBeenCalledWith(summary.entityId, "inv-1");
+  });
+  it("shows no invoice action when the server withholds the invoice", () => {
+    show("SEND_INVOICE", { appointments: [{ ...visit, status: "COMPLETED" }], jobs: [] });
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});

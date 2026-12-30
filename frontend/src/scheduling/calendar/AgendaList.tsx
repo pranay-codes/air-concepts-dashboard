@@ -1,3 +1,4 @@
+import { activityLabel } from "../jobTypes";
 import { Button } from "../../ui/Action";
 import {
   addDays,
@@ -107,8 +108,7 @@ export function AgendaList({
                         ))}
                       </span>
                       <span className="cal-agenda-meta">
-                        {entry.kind === "QUOTING" ? "Quoting appointment" : "Operational job"} ·{" "}
-                        {entry.entityName}
+                        {activityLabel(entry)} · {entry.entityName}
                         {notes.length ? ` · ${notes.join(" · ")}` : ""}
                       </span>
                     </span>

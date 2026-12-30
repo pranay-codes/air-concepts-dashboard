@@ -196,7 +196,7 @@ export function isInvoiceReview(v: unknown): v is InvoiceReview {
   return (
     isRecord(v) &&
     typeof v.jobId === "string" &&
-    (v.source === "QUOTE" || v.source === "BILLING") &&
+    (v.source === "QUOTE" || v.source === "BILLING" || v.source === "BOOKING") &&
     typeof v.billingRequired === "boolean" &&
     optionalText(v.customer) &&
     optionalText(v.reference) &&

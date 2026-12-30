@@ -17,8 +17,12 @@ import java.util.*;
 public final class ServiceRequestDerivation {
   private ServiceRequestDerivation() {}
 
-  /** A quoting appointment. */
-  public record Visit(String status, String outcome, boolean chargeable, UUID responsibleId, Instant startsAt) {}
+  /** A quoting appointment. invoiceStatus is the Xero status of its own invoice, or REVIEW when none could be created. */
+  public record Visit(String status, String outcome, boolean chargeable, UUID responsibleId, Instant startsAt, String invoiceStatus) {
+    public Visit(String status, String outcome, boolean chargeable, UUID responsibleId, Instant startsAt) {
+      this(status, outcome, chargeable, responsibleId, startsAt, null);
+    }
+  }
 
   /** A mirrored Xero quote. jobKnown is true when its vWork job is also on the request. */
   public record QuoteBranch(String xeroStatus, String stage, String closeReason, boolean hasJob, boolean jobKnown,
@@ -29,7 +33,14 @@ public final class ServiceRequestDerivation {
     }
   }
 
-  /** A vWork job. scheduled means a non-cancelled local work period exists. */
+  private static boolean invoiced(Visit visit) {
+    return visit.invoiceStatus() != null && java.util.Set.of("DRAFT", "SUBMITTED", "AUTHORISED", "PAID").contains(visit.invoiceStatus());
+  }
+
+  /** A booking whose vWork job has not been created yet (FR-01), as a vworkStatus. */
+  public static final String NOT_CREATED = "NOT_CREATED";
+
+  /** A vWork job, or a booking still waiting for one. scheduled means a non-cancelled local work period exists. */
   public record JobBranch(String vworkStatus, boolean deleted, String invoicingStatus, String invoiceStatus, UUID ownerId,
       boolean scheduled, UUID workerId) {}
 
@@ -73,7 +84,9 @@ public final class ServiceRequestDerivation {
         advanced = true;
       switch (invoicing) {
         case "NOT_COMPLETED" -> {
-          if ("COMPLETED".equals(job.vworkStatus())) {
+          if (NOT_CREATED.equals(job.vworkStatus())) {
+            live.add(new Branch(Kind.JOB, JOB_TO_CREATE, CREATE_JOB, serviceManager));
+          } else if ("COMPLETED".equals(job.vworkStatus())) {
             live.add(new Branch(Kind.JOB, READY_TO_INVOICE, CREATE_INVOICE, biller));
           } else if (job.scheduled() || Set.of("STARTED", "PAUSED").contains(job.vworkStatus())) {
             live.add(new Branch(Kind.JOB, JOB_SCHEDULED, COMPLETE_JOB, person(people, job.workerId(), serviceManager)));
@@ -137,13 +150,21 @@ public final class ServiceRequestDerivation {
 
     Visit latestCompleted = null;
     for (var visit : input.visits()) {
-      if (visit.chargeable() && !"CANCELLED".equals(visit.status())) flags.add(ServiceRequestFlag.CHARGEABLE_VISIT);
+      // Once the visit has its own invoice, the flag would ask finance for a second one.
+      if (visit.chargeable() && !"CANCELLED".equals(visit.status()) && !invoiced(visit)) flags.add(ServiceRequestFlag.CHARGEABLE_VISIT);
       switch (visit.status()) {
         case "SCHEDULED" -> { if (!advanced) live.add(new Branch(Kind.VISIT, ASSESSMENT_SCHEDULED, COMPLETE_VISIT,
             person(people, visit.responsibleId(), owner))); }
         case "AWAITING_QUOTE" -> { if (!advanced) live.add(new Branch(Kind.VISIT, AWAITING_QUOTE, PREPARE_QUOTE,
             person(people, visit.responsibleId(), owner))); }
         case "COMPLETED" -> {
+          switch (visit.invoiceStatus()) {
+            case null -> { }
+            case "PAID" -> paid++;
+            case "DRAFT", "SUBMITTED" -> live.add(new Branch(Kind.VISIT, INVOICE_DRAFT, SEND_INVOICE, finance));
+            case "AUTHORISED" -> live.add(new Branch(Kind.VISIT, INVOICED, AWAIT_PAYMENT, finance));
+            default -> flags.add(ServiceRequestFlag.INVOICE_NEEDS_REVIEW); // not created, voided or deleted
+          }
           if (latestCompleted == null || visit.startsAt().isAfter(latestCompleted.startsAt())) latestCompleted = visit;
         }
         default -> { } // QUOTED is spoken for by its quote; CANCELLED no longer counts.

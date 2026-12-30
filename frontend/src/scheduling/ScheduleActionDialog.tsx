@@ -24,7 +24,9 @@ export function completionEffect(
         ? "Completing this visit will update its status. The existing Xero quote will not be replaced."
         : quoteNeeded
           ? "Completing this visit will move it to Awaiting quote and give its owner a task to link a quote. No quote is created in Xero."
-          : "Completing this visit will update its status to Completed. No quote is created in Xero.",
+          : assessment.outcome === "RESOLVED_ON_SITE" && assessment.chargeable
+            ? "Completing this visit will update its status to Completed. If automatic draft invoices are on for this entity, one draft invoice is created in Xero. It is not approved or sent. No quote is created in Xero."
+            : "Completing this visit will update its status to Completed. No quote is created in Xero.",
   };
 }
 

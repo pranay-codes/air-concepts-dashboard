@@ -16,7 +16,12 @@ public final class ScheduleViews {
       @NotEmpty @Size(max=100) List<@NotNull UUID> employeeIds, UUID responsibleId,
       @Min(-1) int version, @Size(max=64) String acknowledgement, UUID xeroContactId,
       // Omitted when absent, so the create fingerprint of an entry without a request is unchanged (SR-FR-10).
-      @JsonInclude(JsonInclude.Include.NON_NULL) UUID serviceRequestId) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) UUID serviceRequestId,
+      // FR-01: BREAKDOWN, MAINTENANCE or SUPPLY_INSTALLATION on a work period. Omitted when absent for the same reason.
+      @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=40) String jobType,
+      // FR-01: the first day of the booking this day belongs to.
+      @JsonInclude(JsonInclude.Include.NON_NULL) UUID bookingId) {
+    public ScheduleDraft(UUID entityId,String kind,UUID jobId,String customerName,String contactDetails,String siteAddress,String description,String notes,Instant startsAt,Instant endsAt,List<UUID> employeeIds,UUID responsibleId,int version,String acknowledgement,UUID xeroContactId,UUID serviceRequestId){this(entityId,kind,jobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,employeeIds,responsibleId,version,acknowledgement,xeroContactId,serviceRequestId,null,null);}
     public ScheduleDraft(UUID entityId,String kind,UUID jobId,String customerName,String contactDetails,String siteAddress,String description,String notes,Instant startsAt,Instant endsAt,List<UUID> employeeIds,UUID responsibleId,int version,String acknowledgement){this(entityId,kind,jobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,employeeIds,responsibleId,version,acknowledgement,null,null);}
     public ScheduleDraft(UUID entityId,String kind,UUID jobId,String customerName,String contactDetails,String siteAddress,String description,String notes,Instant startsAt,Instant endsAt,List<UUID> employeeIds,UUID responsibleId,int version,String acknowledgement,UUID xeroContactId){this(entityId,kind,jobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,employeeIds,responsibleId,version,acknowledgement,xeroContactId,null);}
   }
@@ -25,7 +30,21 @@ public final class ScheduleViews {
       String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
       String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId, String jobStatus, UUID xeroContactId,String xeroContactName,
       UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable,
-      String vworkTemplateRef, String jobReference) {
+      String vworkTemplateRef, String jobReference,
+      // FR-01: jobType is null on quoting appointments and on work periods recorded before job types. bookingStatus is the
+      // progress of the booking's one vWork job.
+      String jobType, UUID bookingId, String bookingStatus) {
+    public ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId,
+        String externalJobId, String customerName, String contactDetails, String siteAddress, String description,
+        String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
+        String status, UUID quoteItemId, String syncStatus, String syncError, Instant lastSyncedAt, String externalRef, int version, String quoteNumber, UUID xeroQuoteId, String jobStatus, UUID xeroContactId,String xeroContactName,
+        UUID serviceRequestId, String serviceRequestReference, String outcome, String findings, boolean chargeable,
+        String vworkTemplateRef, String jobReference) {
+      this(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,startsAt,endsAt,
+          employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,xeroQuoteId,
+          jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef,
+          jobReference,null,null,null);
+    }
     public ScheduleEntry(UUID id, UUID entityId, String entityName, String kind, UUID jobId,
         String externalJobId, String customerName, String contactDetails, String siteAddress, String description,
         String notes, Instant startsAt, Instant endsAt, List<UUID> employeeIds, UUID responsibleId,
@@ -49,7 +68,8 @@ public final class ScheduleViews {
       if (role != com.airconcepts.dashboard.security.Role.STANDARD_USER || xeroQuoteId == null) return this;
       return new ScheduleEntry(id,entityId,entityName,kind,jobId,externalJobId,customerName,contactDetails,siteAddress,description,notes,
           startsAt,endsAt,employeeIds,responsibleId,status,quoteItemId,syncStatus,syncError,lastSyncedAt,externalRef,version,quoteNumber,
-          null,jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef,jobReference);
+          null,jobStatus,xeroContactId,xeroContactName,serviceRequestId,serviceRequestReference,outcome,findings,chargeable,vworkTemplateRef,jobReference,
+          jobType,bookingId,bookingStatus);
     }
     /** Remove linked module identifiers when their underlying records are not accessible. */
     public ScheduleEntry forModules(boolean quotes, boolean requests, boolean jobs) {
@@ -59,7 +79,7 @@ public final class ScheduleViews {
           lastSyncedAt,jobs ? externalRef : null,version,quotes ? quoteNumber : null,quotes ? xeroQuoteId : null,
           jobs ? jobStatus : null,quotes ? xeroContactId : null,quotes ? xeroContactName : null,requests ? serviceRequestId : null,
           requests ? serviceRequestReference : null,requests ? outcome : null,requests ? findings : null,
-          requests && chargeable,jobs ? vworkTemplateRef : null,jobs ? jobReference : null);
+          requests && chargeable,jobs ? vworkTemplateRef : null,jobs ? jobReference : null,jobType,bookingId,bookingStatus);
     }
   }
   public record ScheduleConflict(UUID entryId, UUID employeeId, String employeeName, String activity,

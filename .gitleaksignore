@@ -1,3 +1,8 @@
 # Test fixture: made-up EC2 instance id under a key named ApiInstanceId (generic-api-key false positive).
 # The fixture value was changed in the next commit; this entry covers the original commit.
 c6c158584c61efb933351e4fe38b37df6b87d096:infra/scripts/test_environment_config.py:generic-api-key:233
+
+# Test fixture: made-up invoice reference SR-0043-V1a2b3c4d passed beside a variable named access (generic-api-key false positive).
+# The fixture was changed in a later commit; these entries cover the original commit.
+a86be68e2c512c6add85b138dc590aedc9d86ce3:backend/src/test/java/com/airconcepts/dashboard/servicerequests/VisitInvoiceProcessorTest.java:generic-api-key:53
+a86be68e2c512c6add85b138dc590aedc9d86ce3:backend/src/test/java/com/airconcepts/dashboard/servicerequests/VisitInvoiceProcessorTest.java:generic-api-key:71

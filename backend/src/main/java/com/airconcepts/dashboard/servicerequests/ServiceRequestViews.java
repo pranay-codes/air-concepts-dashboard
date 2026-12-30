@@ -91,7 +91,17 @@ public final class ServiceRequestViews {
 
   public record ServiceRequestAppointment(UUID id, String kind, String status, Instant startsAt, Instant endsAt,
       ServiceRequestPerson responsible, List<String> employeeNames, String outcome, String findings, boolean chargeable,
-      UUID quoteItemId, UUID jobId, String syncStatus) {}
+      UUID quoteItemId, UUID jobId, String syncStatus, String syncError, String jobType, UUID bookingId, String bookingStatus,
+      ServiceRequestVisitInvoice invoice) {
+    public ServiceRequestAppointment withInvoice(ServiceRequestVisitInvoice value) {
+      return new ServiceRequestAppointment(id, kind, status, startsAt, endsAt, responsible, employeeNames, outcome, findings,
+          chargeable, quoteItemId, jobId, syncStatus, syncError, jobType, bookingId, bookingStatus, value);
+    }
+  }
+
+  /** BUG-02: the draft invoice of a chargeable visit resolved on site. state is QUEUED, PENDING, CREATED, UNKNOWN or FAILED. */
+  public record ServiceRequestVisitInvoice(String state, String errorCode, UUID invoiceId, String invoiceNumber,
+      String invoiceStatus, String invoiceUrl) {}
 
   /** total and currency are omitted for Standard Users. */
   public record ServiceRequestQuote(UUID id, String quoteNumber, String xeroStatus, String stage, LocalDate expiryDate,

@@ -75,7 +75,8 @@ public class ServiceRequestController {
     boolean invoices = canRead(user, "invoices");
     var appointments = scheduling ? detail.appointments().stream().map(a -> new ServiceRequestAppointment(
         a.id(), a.kind(), a.status(), a.startsAt(), a.endsAt(), a.responsible(), a.employeeNames(), a.outcome(),
-        a.findings(), a.chargeable(), quotes ? a.quoteItemId() : null, jobs ? a.jobId() : null, a.syncStatus())).toList() : List.<ServiceRequestAppointment>of();
+        a.findings(), a.chargeable(), quotes ? a.quoteItemId() : null, jobs ? a.jobId() : null, a.syncStatus(),
+        a.syncError(), a.jobType(), a.bookingId(), a.bookingStatus(), invoices ? a.invoice() : null)).toList() : List.<ServiceRequestAppointment>of();
     var visibleJobs = jobs ? detail.jobs().stream().map(j -> new ServiceRequestJob(j.id(), j.vworkJobId(), j.reference(),
         j.vworkStatus(), invoices ? j.invoicingStatus() : null, j.scheduled(), j.workerName(),
         invoices ? j.invoiceNumber() : null, invoices ? j.invoiceStatus() : null, invoices ? j.invoiceUrl() : null,

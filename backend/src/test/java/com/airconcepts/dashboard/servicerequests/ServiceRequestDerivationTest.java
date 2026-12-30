@@ -311,4 +311,30 @@ class ServiceRequestDerivationTest {
     var inactive = visits(new Visit("SCHEDULED", null, false, GONE, WHEN));
     assertThat(inactive.actionOwnerId()).isEqualTo(OWNER);
   }
+
+  @Test void fr01_aBookingWithoutItsVworkJobAsksForTheJob() {
+    var result = jobs(new JobBranch(NOT_CREATED, false, "NOT_COMPLETED", null, null, true, null));
+    assertThat(result.status()).isEqualTo(JOB_TO_CREATE);
+    assertThat(result.action()).isEqualTo(CREATE_JOB);
+    assertThat(result.actionOwnerId()).isEqualTo(SM);
+  }
+
+  @Test void fr02_aFollowUpQuoteContinuesAfterThePaidBreakdown() {
+    var result = derive(List.of(), List.of(quote("SENT", "QUOTED")), List.of(job("COMPLETED", "INVOICED", "PAID")));
+    assertThat(result.status()).isEqualTo(QUOTE_OUT);
+    assertThat(result.paidAndFinished()).isFalse();
+  }
+
+  @Test void bug02_aResolvedVisitsInvoiceDrivesTheRequest() {
+    assertThat(visits(resolved("DRAFT")).status()).isEqualTo(INVOICE_DRAFT);
+    assertThat(visits(resolved("DRAFT")).action()).isEqualTo(SEND_INVOICE);
+    assertThat(visits(resolved("DRAFT")).flags()).doesNotContain(CHARGEABLE_VISIT);
+    assertThat(visits(resolved("AUTHORISED")).status()).isEqualTo(INVOICED);
+    assertThat(visits(resolved("PAID")).paidAndFinished()).isTrue();
+    for (var status : List.of("REVIEW", "VOIDED", "DELETED")) {
+      assertThat(visits(resolved(status)).status()).isEqualTo(CLOSURE_TO_CONFIRM);
+      assertThat(visits(resolved(status)).flags()).contains(INVOICE_NEEDS_REVIEW, CHARGEABLE_VISIT);
+    }
+  }
+  static Visit resolved(String invoice) { return new Visit("COMPLETED", "RESOLVED_ON_SITE", true, TECH, WHEN, invoice); }
 }

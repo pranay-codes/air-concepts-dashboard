@@ -62,7 +62,7 @@ test("SR-FR-20 lists each request with its status, next action and who has it", 
   show(api);
   expect(await screen.findByRole("link", { name: "Open SR-0001" })).toBeInTheDocument();
   expect(screen.getByText("Kiwi Cafe")).toBeInTheDocument();
-  expect(screen.getByText("Arrange an assessment")).toBeInTheDocument();
+  expect(screen.getByText("Book a visit or job")).toBeInTheDocument();
   expect(screen.getByText("Jay Example")).toBeInTheDocument();
   expect(serviceRequests.list).toHaveBeenCalledWith(
     {
@@ -549,7 +549,7 @@ test("SR-UX-04 says which results are shown when there are more pages", async ()
 test("SR-UX-05 the next action opens the request, and Back returns focus to its row", async () => {
   const { api } = fakeApi();
   show(api);
-  fireEvent.click(await screen.findByRole("button", { name: "Arrange an assessment for SR-0001" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Book a visit or job for SR-0001" }));
   fireEvent.click(await screen.findByRole("button", { name: /Back to requests/ }));
   await waitFor(() => expect(screen.getByRole("link", { name: "Open SR-0001" })).toHaveFocus());
 });

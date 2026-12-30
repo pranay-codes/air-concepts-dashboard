@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { emptyAssessment, VisitOutcome } from "./VisitOutcome";
 
@@ -42,4 +42,29 @@ it.each([
     />,
   );
   expect(screen.getByText(text)).toBeInTheDocument();
+});
+
+it("BUG-02 chargeable starts ticked for Resolved on site only", () => {
+  const change = vi.fn();
+  const view = (outcome: string, chargeable: boolean) => (
+    <VisitOutcome
+      value={{ ...emptyAssessment, outcome, chargeable }}
+      disabled={false}
+      onRetryTemplates={vi.fn()}
+      onChange={change}
+    />
+  );
+  const { rerender } = render(view("", false));
+  fireEvent.click(screen.getByRole("radio", { name: "Resolved on site" }));
+  expect(change).toHaveBeenLastCalledWith(
+    expect.objectContaining({ outcome: "RESOLVED_ON_SITE", chargeable: true }),
+  );
+  rerender(view("RESOLVED_ON_SITE", true));
+  expect(screen.getByText(/A draft invoice is created in Xero/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Quote needed" }));
+  expect(change).toHaveBeenLastCalledWith(
+    expect.objectContaining({ outcome: "QUOTE_NEEDED", chargeable: false }),
+  );
+  rerender(view("RESOLVED_ON_SITE", false));
+  expect(screen.getByText("No invoice is created for this visit.")).toBeInTheDocument();
 });

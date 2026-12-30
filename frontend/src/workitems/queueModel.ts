@@ -2,6 +2,7 @@
  * One row shape for every My Work source, so they can be merged, ranked and counted together.
  * Urgency comes only from facts the sources already hold; no new statuses are stored or implied.
  */
+import { activityLabel } from "../scheduling/jobTypes";
 import { dateLabel, localInput } from "../scheduling/calendarModel";
 import type { PreparationTask, ScheduleEntry } from "../scheduling/contracts";
 import { draftQuoteState } from "../scheduling/usePreparationWork";
@@ -160,7 +161,7 @@ export function appointmentRow(entry: ScheduleEntry, now: Date = new Date()): Qu
       entry.serviceRequestId && entry.serviceRequestReference
         ? { id: entry.serviceRequestId, label: entry.serviceRequestReference }
         : undefined,
-    details: [visit ? "Quoting appointment" : "Work period"],
+    details: [visit || entry.jobType ? activityLabel(entry) : "Work period"],
     when: { label: "Starts", value: stamp(entry.startsAt) },
     sortDate: entry.startsAt,
     badges,
