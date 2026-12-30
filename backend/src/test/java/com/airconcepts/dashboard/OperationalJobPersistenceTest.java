@@ -64,6 +64,10 @@ class OperationalJobPersistenceTest {
       jdbc.update("insert into public.xero_entity_connections(entity_id,grant_id,tenant_id,connection_id,tenant_name,verified_at) values (?,?,?,?,?,now())",
           entity, grant, UUID.randomUUID(), UUID.randomUUID(), "Synthetic");
     }
+    jdbc.update("""
+        insert into public.schedule_xero_contacts(entity_id,tenant_id,contact_id,name,contact_details,street_address,postal_address,fetched_at)
+        select entity_id,tenant_id,?,'Synthetic customer','','','',now() from public.xero_entity_connections where entity_id=?
+        """, CONTACT, A);
     var entities = new EntityService(new EntityRepository(jdbc));
     requestRepo = new ServiceRequestRepository(jdbc);
     var refresher = new ServiceRequestRefresher(requestRepo, CLOCK);
@@ -164,7 +168,7 @@ class OperationalJobPersistenceTest {
   }
 
   @Test void fr01_theDirectorsTemplateIsUsedOnlyWhileItBelongsToTheEntity() {
-    jdbc.update("insert into public.vwork_entity_templates(entity_id,template_ref,is_default) values (?,'4242',true)", A);
+    jdbc.update("insert into public.vwork_entity_templates(entity_id,template_ref,is_default,created_by) values (?,'4242',true,?)", A, STAFF);
     var service = new VworkJobTypeTemplatesService(jdbc, new VworkTemplatesRepository(jdbc), new GreenLineSettingsRepository(jdbc));
     var choice = new VworkJobTypeTemplatesService.Choice("4242", null);
     var stored = tx.execute(s -> service.save(DIRECTOR, A, choice));

@@ -20,6 +20,7 @@ import org.springframework.transaction.support.*;
 
 /** BUG-02: a chargeable visit resolved on site makes one unpriced draft invoice. */
 class VisitInvoiceProcessorTest {
+  private static final String REFERENCE = "SR-0043-V1a2b3c4d";
   final UUID entity = UUID.randomUUID(), tenant = UUID.randomUUID(), contact = UUID.randomUUID(), request = UUID.randomUUID();
   final VisitInvoiceRepository repo = mock(VisitInvoiceRepository.class);
   final InvoiceGateway gateway = mock(InvoiceGateway.class);
@@ -36,11 +37,11 @@ class VisitInvoiceProcessorTest {
   final TenantAccess access = new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic", Set.of("accounting.invoices", "accounting.contacts.read"));
   final VisitInvoiceRepository.Operation op = operation(contact, tenant);
   final XeroInvoiceClient.WorkflowInvoice invoice = new XeroInvoiceClient.WorkflowInvoice(UUID.randomUUID(), "INV-1", InvoiceStatus.DRAFT,
-      BigDecimal.ZERO, BigDecimal.ZERO, null, false, "SR-0043-V1a2b3c4d");
+      BigDecimal.ZERO, BigDecimal.ZERO, null, false, REFERENCE);
 
   VisitInvoiceRepository.Operation operation(UUID contact, UUID contactTenant) {
     // 11:30 pm UTC on the 28th is the 29th in Auckland.
-    return new VisitInvoiceRepository.Operation(UUID.randomUUID(), entity, request, UUID.randomUUID(), "SR-0043-V1a2b3c4d", contact, contactTenant,
+    return new VisitInvoiceRepository.Operation(UUID.randomUUID(), entity, request, UUID.randomUUID(), REFERENCE, contact, contactTenant,
         "No cooling", "12 Queen Street", Instant.parse("2026-12-28T23:30:00Z"));
   }
   @BeforeEach void setUp() {
@@ -50,7 +51,7 @@ class VisitInvoiceProcessorTest {
     when(gateway.available()).thenReturn(true);
     when(connections.systemAccess(entity)).thenReturn(access);
     when(contacts.detail(access, contact)).thenReturn(new XeroContactClient.Contact(contact, "Acme Ltd", null, null, null, null, null, null));
-    when(gateway.find(access, "SR-0043-V1a2b3c4d", null)).thenReturn(new InvoiceGateway.Search(List.of(), true));
+    when(gateway.find(access, REFERENCE, null)).thenReturn(new InvoiceGateway.Search(List.of(), true));
     when(gateway.create(any(), any(), any())).thenReturn(invoice);
   }
 
@@ -59,7 +60,7 @@ class VisitInvoiceProcessorTest {
     var draft = ArgumentCaptor.forClass(DraftInvoice.class);
     verify(gateway).create(eq(access), draft.capture(), eq(op.operationId()));
     assertThat(draft.getValue().contactId()).isEqualTo(contact);
-    assertThat(draft.getValue().reference()).isEqualTo("SR-0043-V1a2b3c4d");
+    assertThat(draft.getValue().reference()).isEqualTo(REFERENCE);
     assertThat(draft.getValue().lines()).singleElement().satisfies(line -> {
       assertThat(line.description()).isEqualTo("No cooling\nSite: 12 Queen Street\nVisited: 29 December 2026");
       assertThat(line.unitAmount()).isNull();
@@ -68,7 +69,7 @@ class VisitInvoiceProcessorTest {
       assertThat(line.taxType()).isNull();
     });
     var order = inOrder(repo, gateway, refresher);
-    order.verify(gateway).find(access, "SR-0043-V1a2b3c4d", null);
+    order.verify(gateway).find(access, REFERENCE, null);
     order.verify(gateway).create(any(), any(), any());
     order.verify(repo).created(op, tenant, invoice);
     order.verify(refresher).refresh(List.of(request));
