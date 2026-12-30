@@ -18,13 +18,30 @@ Each work period has a date, start and end; moving the start keeps the duration,
 
 The worker list shows recorded overlaps for the proposed times, read from the calendar endpoint. This is a preview and never confirms availability: the server check and explicit acknowledgement at save remain authoritative.
 
+## Job types (FR-01, FR-02)
+
+| Type | Booked from | vWork job created | Draft invoice created |
+| --- | --- | --- | --- |
+| Quoting appointment | Service request or Xero contact | Never | When completed as Resolved on site and chargeable |
+| Breakdown, Maintenance | Service request, no quote | When the booking is saved | When the job is completed in vWork |
+| Supply and installation | Its vWork job, after the quote is accepted | When the customer accepts the quote | When the job is completed in vWork |
+
+- Older job entries have no recorded type and show "Operational job".
+- A breakdown or maintenance booking takes its customer, site and issue from the service request. The request needs a physical site address, a phone number and a current Xero contact; saving stops and names what is missing.
+- A booking can have several days. They share one row in `schedule_job_operations`, one vWork job and one invoice. Once the job is completed in vWork, further work is a new booking with its own job and invoice.
+- The booking always saves first. If its vWork job cannot be created, the entry says why and offers **Create vWork job**. Each attempt looks the job up in vWork by its reference before creating it, so a retry does not create a second job.
+- A Director chooses the vWork template for each type and entity in Settings. Without one, no job is created; the entity's default template is never used instead.
+- The job type is fixed once the vWork job exists. Address changes and cancellations must also be made in vWork.
+- The draft invoice has one line: the issue, the site and the completion date. It has no price, account or tax, and is never approved or sent. Scheduling notes go to vWork only.
+- Both kinds of automatic invoice follow the entity's automatic draft invoice setting and make one attempt. A vWork job without an invoice stays Ready to Invoice for the manual button. A visit's failed invoice is shown on its service request.
+
 ## Workflow and permissions
 
 Quoting appointments have one or more employees and one responsible employee. Complete visit moves Scheduled → Awaiting Quote and atomically creates one quote-preparation task in My Work. Linking a local quote belonging to the same entity/current Xero tenant moves Awaiting Quote → Quoted and completes the task. Existing acceptance/follow-up and invoicing queues remain separate. Repeated completion/link requests are idempotent. Management can cancel an appointment awaiting a quote, closing its task and retaining the audit history. Quoted/cancelled records cannot be reopened or relinked through this release; quote correction needs review.
 
 A quoting appointment on a [service request](service-requests.md) also needs an outcome when it is completed: Quote needed, Resolved on site, No quote needed, Further visit needed or Customer declined. Findings are required for Quote needed and Resolved on site, and the visit can be marked chargeable. Only Quote needed moves it to Awaiting Quote and creates the preparation task; the other outcomes move it to Completed, which can no longer be edited or cancelled. Appointments without a request complete as before.
 
-Operational periods reference the existing `vwork_jobs` row. Per the 10 December scope amendment, there is exactly one worker per operational job, the same worker across every non-cancelled period, including historic periods. Several independent local periods may reference the same job. Scheduling never creates, deletes, cancels or completes an operational job, and never creates an invoice. Scheduled means at least one non-cancelled period exists; otherwise an active job is Unscheduled. Completed, cancelled and deleted jobs cannot be offered for new work. Their scheduling history remains available.
+Operational periods reference the existing `vwork_jobs` row. Per the 10 December scope amendment, there is exactly one worker per operational job, the same worker across every non-cancelled period, including historic periods. Several independent local periods may reference the same job. Except for the breakdown and maintenance bookings described above, scheduling never creates an operational job. It never deletes, cancels or completes one. Scheduled means at least one non-cancelled period exists; otherwise an active job is Unscheduled. Completed, cancelled and deleted jobs cannot be offered for new work. Their scheduling history remains available.
 
 All existing active roles can view schedules and create future schedules for other employees. Standard Users can edit/cancel only their own sole-assignee entry, whose start has not passed; they cannot change it to affect other employees or move it into the past. Shared entries and historical scheduling edits require Director/Financial Admin. Existing inactive employees can be retained on historical management edits; they cannot be newly assigned or moved into a future commitment. The responsible employee can complete a visit and link a quote after it ends, independently of time-edit permissions. **FR-08 amendment, 11 December 2026:** the entity's designated Service Manager may create, edit, reschedule, cancel, complete and link quotes on any entry in that entity that has not started, including other employees' and shared entries, and it must still not have started after the change. Started entries keep the rules above, and the designation grants nothing in other entities.
 
@@ -54,6 +71,8 @@ All endpoints are authenticated, enforce service-side permissions and return `Ca
 | `GET /api/v1/scheduling/choices?type=JOBS|UNSCHEDULED|QUOTES&entityId=...&search=...&page=1` | Local search; quotes require an entity, job queues can span all connected entities |
 | `POST /api/v1/scheduling/{id}/complete` | Atomic visit completion/task creation; a visit on a service request also takes `outcome`, `findings` and `chargeable`, and with `QUOTE_NEEDED` the selected `vworkTemplateRef` for the automatic vWork job (DEF-005). The API validates a supplied template against vWork. |
 | `GET /api/v1/scheduling/vwork-templates?entityId=...` | All available vWork templates, with the entity default marked when configured (DEF-005). Provider failures are reported rather than treated as an empty list. |
+| `POST /api/v1/scheduling/{id}/vwork-job` | Create the vWork job of a saved breakdown or maintenance booking that has none |
+| `GET`, `PUT /api/v1/entities/{entityId}/vwork-job-type-templates` | The breakdown and maintenance templates; only a Director can change them |
 | `POST /api/v1/scheduling/{id}/quote` | Same-entity quote link/task completion |
 | `POST /api/v1/scheduling/{id}/cancel` | Commitment cancellation; no job/billing mutation |
 | `GET /api/v1/scheduling/preparation-tasks` | Current employee's outstanding My Work tasks |

@@ -1,6 +1,9 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Breakdown and maintenance work is booked from a service request without a quote. Saving the booking creates one vWork job, and completing that job creates one unpriced draft invoice. Quoting appointments never create a vWork job, and supply and installation stays quote-first (human decision, 30 December 2026).
+- A booking may span several days with one vWork job and one invoice. After the job is completed in vWork, further work is a new booking (human clarification, 30 December 2026).
+- A quoting visit recorded as Resolved on site starts with chargeable ticked; when chargeable, it creates one draft invoice (human decision, 30 December 2026).
 - UI-001 (19 December 2026). For every interactive change, follow the [interaction standard](docs/ui-ux-design-specification.md#ui-001-interaction-standard). Reuse Button and Link from frontend/src/ui/Action.tsx. Check behaviour, permissions, keyboard focus, action hierarchy and narrow screens. Extend the shared pattern before adding a local style.
 - Keep one global New Request action in the header across pages, including Requests; do not add a duplicate page-level action (human instruction, 18 December 2026).
 - DEF-087 screen permissions are independent; read-only Forecast and Scheduling with no access to other screens is an example, not a fixed user profile (human clarification, 17 December 2026).
