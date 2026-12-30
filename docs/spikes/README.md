@@ -38,3 +38,4 @@ Scheduling worker/period API feasibility: [scheduling-vwork.md](scheduling-vwork
 | UC4 S5: Apache POI populates, preserves and evaluates the client's forecast template | confirmed | [uc4-poi-template.md](uc4-poi-template.md) |
 | UC4 S6: Xero rate limits for a daily full-outstanding sync across N organisations | partial | [uc4-xero-rate-limits.md](uc4-xero-rate-limits.md) |
 | DEF-003: create a draft quote with no line items | partial (empty draft rejected by Xero on Test; corrected payload awaits UAT) | [def-003-xero-draft-quote.md](def-003-xero-draft-quote.md) |
+| FR-01/02: draft Xero invoice with a description-only line | partial (documentation only; confirm on Test) | [fr-01-02-xero-unpriced-invoice-line.md](fr-01-02-xero-unpriced-invoice-line.md) |
