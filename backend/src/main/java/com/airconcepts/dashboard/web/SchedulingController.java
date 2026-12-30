@@ -22,8 +22,9 @@ public class SchedulingController {
   private final com.airconcepts.dashboard.vwork.VworkConnectionService vwork;
   private final ModulePermissionService permissions;
   private final com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations;
-  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork,ModulePermissionService permissions,com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations) {
-    this.preparations=preparations; this.users=users; this.service=service; this.push=push; this.vwork=vwork; this.permissions=permissions;
+  private final ScheduledJobCreator jobs;
+  public SchedulingController(CurrentUserResolver users,ScheduleService service,VworkSchedulePush push,com.airconcepts.dashboard.vwork.VworkConnectionService vwork,ModulePermissionService permissions,com.airconcepts.dashboard.servicerequests.QuotePreparationService preparations,ScheduledJobCreator jobs) {
+    this.jobs=jobs; this.preparations=preparations; this.users=users; this.service=service; this.push=push; this.vwork=vwork; this.permissions=permissions;
   }
   /** DEF-004: a Standard User is never given the Xero quote ID. */
   private ScheduleEntry view(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) { return entry==null?null:entry.forRole(user.role()).forModules(permissions.effective(user,"quotes").allowsRead(),permissions.effective(user,"requests").allowsRead(),permissions.effective(user,"vwork_jobs").allowsRead()); }
@@ -32,6 +33,11 @@ public class SchedulingController {
     if (entry==null || !"OPERATIONAL".equals(entry.kind())) return view(user,entry);
     push.push(entry.id(),UUID.fromString(user.subject()));
     return view(user,service.get(user,entry.id()));
+  }
+  /** FR-01: after a booking has committed, create its vWork job if it has none, then send the first day's time. */
+  private ScheduleEntry booked(com.airconcepts.dashboard.security.CurrentUser user,ScheduleEntry entry) {
+    if (entry!=null) service.bookingToCreate(user,entry.id()).ifPresent(jobs::create);
+    return pushed(user,entry);
   }
   private com.airconcepts.dashboard.security.CurrentUser current(Jwt jwt) { var user=users.from(jwt); SchedulePolicy.active(user); return user; }
   private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
@@ -46,7 +52,9 @@ public class SchedulingController {
   @GetMapping("/{id}") @Operation(operationId="getScheduleEntry",summary="Read a local schedule entry")
   public ResponseEntity<ScheduleEntry> entry(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { var user=current(jwt); return ok(view(user,service.get(user,id))); }
   @PutMapping("/{id}") @Operation(operationId="saveScheduleEntry",summary="Create with version -1 or update with current version; conflict acknowledgement is revalidated transactionally")
-  public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { var user=current(jwt); var saved=service.save(user,id,body); return ok(saved.saved()?new ScheduleSave(true,pushed(user,saved.entry()),saved.conflicts(),saved.acknowledgement()):saved); }
+  public ResponseEntity<ScheduleSave> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleDraft body) { var user=current(jwt); var saved=service.save(user,id,body); return ok(saved.saved()?new ScheduleSave(true,booked(user,saved.entry()),saved.conflicts(),saved.acknowledgement()):saved); }
+  @PostMapping("/{id}/vwork-job") @Operation(operationId="createScheduledVworkJob",summary="Create the vWork job of a saved breakdown or maintenance booking that has none; an unconfirmed earlier attempt is looked up first")
+  public ResponseEntity<ScheduleEntry> vworkJob(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { var user=current(jwt); return ok(booked(user,service.get(user,id))); }
   @PostMapping("/{id}/complete") @Operation(operationId="completeQuotingAppointment",summary="Complete visit and atomically create one quote preparation task")
   public ResponseEntity<ScheduleEntry> complete(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody ScheduleAction body) {
     var user=current(jwt);

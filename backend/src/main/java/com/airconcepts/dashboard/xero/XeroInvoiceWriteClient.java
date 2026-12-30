@@ -69,12 +69,14 @@ public final class XeroInvoiceWriteClient {
     invoice.put("Type","ACCREC"); invoice.put("Status","DRAFT");
     invoice.put("Contact",Map.of("ContactID",draft.contactId()));
     invoice.put("Date",draft.date().toString()); invoice.put("Reference",draft.reference());
-    invoice.put("CurrencyCode",draft.currency()); invoice.put("LineAmountTypes",canonicalLineAmountTypes(draft.lineAmountTypes()));
+    // Only an unpriced draft has neither; Xero then uses the organisation's own settings (FR-02).
+    put(invoice,"CurrencyCode",draft.currency());
+    if (draft.lineAmountTypes()!=null) invoice.put("LineAmountTypes",canonicalLineAmountTypes(draft.lineAmountTypes()));
     put(invoice,"BrandingThemeID",draft.brandingThemeId());
     List<Map<String,Object>> lines=new ArrayList<>();
     for (var source : draft.lines()) {
       Map<String,Object> line=new LinkedHashMap<>();
-      put(line,"Description",source.description()); line.put("Quantity",source.quantity()); line.put("UnitAmount",source.unitAmount());
+      put(line,"Description",source.description()); put(line,"Quantity",source.quantity()); put(line,"UnitAmount",source.unitAmount());
       put(line,"ItemCode",source.itemCode()); put(line,"AccountCode",source.accountCode()); put(line,"TaxType",source.taxType());
       put(line,"DiscountRate",source.discountRate());
       if (!source.tracking().isEmpty()) {

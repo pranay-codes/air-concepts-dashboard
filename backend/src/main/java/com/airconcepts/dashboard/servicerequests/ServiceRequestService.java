@@ -330,6 +330,8 @@ public class ServiceRequestService {
       case APPOINTMENT -> {
         if (target.jobId() != null && id.equals(target(row, ServiceRequestRecordType.JOB, target.jobId()).requestId()))
           throw conflict("SERVICE_REQUEST_LINKED_THROUGH", "This work period follows its job. Remove the job instead.");
+        if (repo.awaitingJob(entity, target.id()))
+          throw conflict("SERVICE_REQUEST_BOOKING_OPEN", "This booking has no vWork job yet, so it needs its request. Cancel the booking instead.");
         repo.setLink(ServiceRequestRecordType.APPOINTMENT, entity, target.id(), null);
       }
       case QUOTE -> {
@@ -372,6 +374,9 @@ public class ServiceRequestService {
         q.followUp(), q.owner(), manager ? q.total() : null, manager ? q.currency() : null,
         links.xeroQuote(shortCode, q.xeroQuoteId(), user.role()), q.removed(), q.archived(), q.vworkJobIssue(),
         q.description())).toList();
+    var appointments = repo.appointments(row.entityId(), row.id()).stream().map(a -> a.invoice() == null || a.invoice().invoiceId() == null ? a
+        : a.withInvoice(new ServiceRequestVisitInvoice(a.invoice().state(), a.invoice().errorCode(), a.invoice().invoiceId(),
+            a.invoice().invoiceNumber(), a.invoice().invoiceStatus(), links.xeroInvoice(shortCode, a.invoice().invoiceId(), user.role())))).toList();
     var contact = row.xeroContactId() == null ? null
         : new ServiceRequestContact(row.xeroContactId(), row.contactName(), links.xeroContact(row.shortCode(), row.xeroContactId()));
     var history = row.xeroContactId() == null ? List.<ServiceRequestHistoryItem>of()
@@ -379,7 +384,7 @@ public class ServiceRequestService {
     return new ServiceRequestDetail(summary(row, today), row.contactDetails(), row.notes(),
         ServiceRequestSource.valueOf(row.source()), row.equipmentNote(), row.preferredDate(), contact,
         row.closeReason() == null ? null : ServiceRequestCloseReason.valueOf(row.closeReason()), row.closingNote(), row.closedAt(),
-        repo.appointments(row.entityId(), row.id()), quotes, jobs, history,
+        appointments, quotes, jobs, history,
         new ServiceRequestCapabilities(edit, edit, manager && !row.closed(), manager && !row.closed(), manager && row.closed(),
             manager && !row.closed() && row.xeroContactId() == null, manager), row.contactFields());
   }

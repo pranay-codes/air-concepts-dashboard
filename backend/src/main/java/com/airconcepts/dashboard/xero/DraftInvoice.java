@@ -81,6 +81,24 @@ public record DraftInvoice(UUID contactId, String customer, String quoteNumber, 
     return new DraftInvoice(contactId,customer.strip(),null,reference,date,currency.strip().toUpperCase(Locale.ROOT),lineAmountTypes,
         null,total,lines);
   }
+  /**
+   * FR-02: a draft for finance to price. It has one line with only a description; no quantity, amount, account, tax, currency
+   * or tax basis is chosen for them (docs/spikes/fr-01-02-xero-unpriced-invoice-line.md).
+   */
+  public static DraftInvoice unpriced(UUID contactId, String customer, String reference, LocalDate date, String description) {
+    if (contactId==null || blank(customer) || blank(reference) || reference.length()>255 || date==null || blank(description) || description.length()>MAX_LINE)
+      throw new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY,"INVOICE_DETAILS_INCOMPLETE","The customer, reference or work description is missing for this invoice.");
+    return new DraftInvoice(contactId,customer.strip(),null,reference,date,null,null,null,BigDecimal.ZERO,
+        List.of(new Line(description,null,null,null,null,null,null,List.of())));
+  }
+  /** The line text for unpriced work: the issue, the site and when it was done. A long issue is cut so the site and date stay. */
+  public static String workDescription(String issue, String site, String doneLabel, LocalDate done) {
+    String rest="\nSite: "+site.strip().replaceAll("\\s*\\R\\s*",", ")+"\n"+doneLabel+": "+done.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.ENGLISH));
+    String text=issue.strip();
+    int room=MAX_LINE-rest.length();
+    return (text.length()<=room?text:text.substring(0,room-1).strip()+"…")+rest;
+  }
+  private static final int MAX_LINE=4000;
   private static ApiFailure billingIncomplete() { return new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY,"INVOICE_BILLING_INCOMPLETE","Enter the contact, currency and every line with its quantity, unit amount, account code and tax type."); }
   static String lineAmountTypes(String value) {
     if (value == null) return null;

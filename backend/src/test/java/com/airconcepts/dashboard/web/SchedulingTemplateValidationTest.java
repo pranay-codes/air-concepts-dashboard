@@ -19,7 +19,7 @@ class SchedulingTemplateValidationTest {
   final VworkConnectionService vwork = mock(VworkConnectionService.class);
   final ModulePermissionService permissions = mock(ModulePermissionService.class);
   final SchedulingController controller = new SchedulingController(users, service, mock(VworkSchedulePush.class), vwork, permissions,
-      mock(com.airconcepts.dashboard.servicerequests.QuotePreparationService.class));
+      mock(com.airconcepts.dashboard.servicerequests.QuotePreparationService.class), mock(ScheduledJobCreator.class));
   final Jwt jwt = mock(Jwt.class);
   final UUID id = UUID.randomUUID(), entity = UUID.randomUUID();
   final CurrentUser user = new CurrentUser(UUID.randomUUID().toString(), Role.STANDARD_USER);

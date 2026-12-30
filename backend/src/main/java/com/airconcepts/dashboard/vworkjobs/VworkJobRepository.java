@@ -31,6 +31,10 @@ public class VworkJobRepository {
       Instant invoicedAt, Instant checkedAt) {}
   public record QuoteLink(UUID workItemId, UUID xeroQuoteId, String quoteNumber, String quoteStatus, String stage,
       UUID contactId, String customerName, String jobId) {}
+  /** FR-02: the booked breakdown or maintenance work a job was created for, as it was sent to vWork. */
+  public record BookedWork(String reference, UUID contactId, UUID contactTenantId, String issue, String siteAddress) {
+    @Override public String toString() { return "BookedWork[redacted]"; }
+  }
   private final JdbcTemplate jdbc;
   public VworkJobRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
@@ -52,6 +56,12 @@ public class VworkJobRepository {
   public Optional<Row> lockInEntity(UUID entity, String vworkJobId) {
     return jdbc.query("select * from public.vwork_jobs where entity_id=? and vwork_job_id=? for update", (rs, n) -> row(rs), entity, vworkJobId)
         .stream().findFirst();
+  }
+
+  public Optional<BookedWork> bookedWork(UUID entity, UUID job) {
+    return jdbc.query("select * from public.schedule_job_operations where entity_id=? and job_id=? and status='SUCCEEDED'",
+        (rs, n) -> new BookedWork(rs.getString("reference"), rs.getObject("contact_id", UUID.class), rs.getObject("contact_tenant_id", UUID.class),
+            rs.getString("description"), rs.getString("site_address")), entity, job).stream().findFirst();
   }
 
   public UUID insert(UUID entity, String vworkJobId, String reference, String customer, String description, String status,

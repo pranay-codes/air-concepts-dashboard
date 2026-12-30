@@ -26,7 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * GL-VJ-05: a Financial Admin creates, or links, the draft Xero sales invoice for a completed vWork job. GL-VJ-12: the same
- * flow runs once on its own, as the system, for a quote-linked job that has just become Ready to Invoice. Xero is searched
+ * flow runs once on its own, as the system, for a quote-linked job that has just become Ready to Invoice. FR-02: a booked
+ * breakdown or maintenance job has no quote, so its draft is one unpriced line for finance to complete. Xero is searched
  * first; an empty search only permits creation when it is complete; a lost response leaves the operation unknown and the
  * next attempt searches Xero before anything else. Nothing approves or sends the invoice.
  */
@@ -84,10 +85,12 @@ public class VworkJobInvoiceService {
     var job = loadEligible(entity, jobId);
     var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
     if (quote != null) permissions.require(user, "quotes", false);
-    if (quote == null && billing == null) return new Review(jobId, "BILLING", true, null, job.customerName(),
+    boolean booked = quote == null && billing == null && booked(entity, job) != null;
+    if (quote == null && billing == null && !booked) return new Review(jobId, "BILLING", true, null, job.customerName(),
         CompletedJobWorkflow.searchKey(job), null, null, null, null);
     var prepared = prepare(xero.authorisedAccess(user, entity), job, quote, billing);
     var draft = prepared.draft();
+    if (booked) return new Review(jobId, "BOOKING", false, null, draft.customer(), draft.reference(), draft.lines().size(), null, null, draft.fingerprint());
     return new Review(jobId, quote == null ? "BILLING" : "QUOTE", false, draft.quoteNumber(), draft.customer(), draft.reference(),
         draft.lines().size(), draft.quoteTotal().toPlainString(), draft.currency(), draft.fingerprint());
   }
@@ -107,7 +110,7 @@ public class VworkJobInvoiceService {
   }
 
   /**
-   * GL-VJ-12: one automatic attempt for a quote-linked job that has just become Ready to Invoice, as the system and with the
+   * GL-VJ-12, FR-02: one automatic attempt for a quote-linked or booked job that has just become Ready to Invoice, as the system and with the
    * job's own organisation's Xero connection. Returns empty when the job does not qualify or the attempt failed; the
    * operation ledger records a failed or unknown attempt, so no later pass repeats it and the manual button can settle it.
    * Never throws.
@@ -118,7 +121,8 @@ public class VworkJobInvoiceService {
       if (job == null || job.deleted() || !job.completed() || job.historic() || job.manuallyInvoiced() || job.hasInvoice()
           || job.invoicing() != InvoicingStatus.READY_TO_INVOICE) return Optional.empty();
       var quote = tx.execute(status -> repository.quoteFor(entity, jobId)).orElse(null);
-      if (quote == null || (!"ACCEPTED".equals(quote.quoteStatus()) && !"INVOICED".equals(quote.quoteStatus()))) return Optional.empty();
+      if (quote == null ? booked(entity, job) == null
+          : !"ACCEPTED".equals(quote.quoteStatus()) && !"INVOICED".equals(quote.quoteStatus())) return Optional.empty();
       if (tx.execute(status -> operations.latest(job.id())).isPresent()) return Optional.empty();
       if (!gateway.available()) return Optional.empty();
       TenantAccess access = xero.systemAccess(entity);
@@ -278,6 +282,14 @@ public class VworkJobInvoiceService {
       var detail = quotes.detail(access, quote.xeroQuoteId());
       if (!quote.xeroQuoteId().equals(detail.id()) || !quote.quoteNumber().equals(detail.number())) throw changed();
       draft = DraftInvoice.fromQuote(detail, today);
+    } else if (billing == null && booked(access.entityId(), job) != null) {
+      var work = booked(access.entityId(), job);
+      // The contact was chosen in the organisation the job was booked under; another organisation has its own contacts.
+      if (!access.tenantId().equals(work.contactTenantId())) throw changed();
+      var contact = contacts.detail(access, work.contactId());
+      var completed = job.completedAt() != null ? job.completedAt() : job.firstCompletedSeenAt();
+      draft = DraftInvoice.unpriced(work.contactId(), contact.name(), key, today, DraftInvoice.workDescription(work.issue(),
+          work.siteAddress(), "Completed", completed == null ? today : BusinessTime.dateOf(completed)));
     } else {
       if (billing == null) throw new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY, "INVOICE_BILLING_REQUIRED", "Enter the billing details for this job.");
       if (job.reference() == null || job.reference().isBlank())
@@ -293,6 +305,10 @@ public class VworkJobInvoiceService {
       draft = DraftInvoice.fromBilling(contact.id(), contact.name(), job.reference(), today, billing.currency(), billing.lineAmountTypes(), lines);
     }
     return new Prepared(job, quote, access, draft, key);
+  }
+
+  private VworkJobRepository.BookedWork booked(UUID entity, VworkJobRepository.Row job) {
+    return tx.execute(status -> repository.bookedWork(entity, job.id())).orElse(null);
   }
 
   private VworkJobRepository.Row loadEligible(UUID entity, String jobId) {

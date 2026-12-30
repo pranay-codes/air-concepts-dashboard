@@ -85,7 +85,7 @@ public class VworkJobDraftService {
     XeroScopes.require(actual.grantedScopes(), XeroScopes.QUOTES_READ);
     return actual;
   }
-  private static String person(XeroContactClient.Contact contact) {
+  public static String person(XeroContactClient.Contact contact) {
     var primary = join(contact.firstName(),contact.lastName());
     if (!blank(primary)) return primary;
     if (contact.persons() != null) for (var p : contact.persons()) {
@@ -93,7 +93,7 @@ public class VworkJobDraftService {
     }
     return join(contact.firstName(),contact.lastName());
   }
-  private static String phone(XeroContactClient.Contact contact) {
+  public static String phone(XeroContactClient.Contact contact) {
     if (contact.phones() == null) return null;
     for (String type : List.of("DEFAULT", "MOBILE")) for (var p : contact.phones())
       if (p != null && type.equalsIgnoreCase(p.type()) && !blank(p.number())) return join(p.countryCode(),p.areaCode(),p.number());
@@ -113,7 +113,7 @@ public class VworkJobDraftService {
     }
     return null;
   }
-  private static com.airconcepts.dashboard.vwork.VworkContactDetails contactDetails(XeroContactClient.Contact contact) {
+  public static com.airconcepts.dashboard.vwork.VworkContactDetails contactDetails(XeroContactClient.Contact contact) {
     var extra = new StringBuilder();
     if (!blank(contact.email())) extra.append("Primary email: ").append(contact.email()).append('\n');
     if (contact.persons() != null) for (var p : contact.persons()) {

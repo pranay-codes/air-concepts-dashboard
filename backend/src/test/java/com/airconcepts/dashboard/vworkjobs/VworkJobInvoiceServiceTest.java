@@ -551,4 +551,53 @@ class VworkJobInvoiceServiceTest {
     verifyNoInteractions(quotes, contacts);
     verify(gateway, never()).create(any(), any(), any());
   }
+
+  private void booked(UUID contactTenant) {
+    automaticJob(false);
+    when(repository.bookedWork(entity, job.id())).thenReturn(Optional.of(
+        new VworkJobRepository.BookedWork("J-55", contact, contactTenant, "No cooling", "12 Queen Street")));
+    when(contacts.detail(access, contact)).thenReturn(new XeroContactClient.Contact(contact, "Acme Ltd", null, null, null, null, null, null));
+    search(new InvoiceGateway.Search(List.of(), true));
+  }
+
+  @Test void fr02_aCompletedBookingMakesOneUnpricedDraftWithItsJobSheet() {
+    booked(tenant);
+    var invoice = created(InvoiceStatus.DRAFT);
+    when(gateway.create(eq(access), any(), any())).thenReturn(invoice);
+    assertThat(service.createAutomatically(entity, "55")).hasValueSatisfying(r -> assertThat(r.outcome()).isEqualTo("CREATED"));
+    var draft = org.mockito.ArgumentCaptor.forClass(DraftInvoice.class);
+    verify(gateway).create(eq(access), draft.capture(), any());
+    assertThat(draft.getValue().reference()).isEqualTo("J-55");
+    assertThat(draft.getValue().lines()).singleElement().satisfies(line -> {
+      assertThat(line.description()).isEqualTo("No cooling\nSite: 12 Queen Street\nCompleted: 2 December 2026");
+      assertThat(line.quantity()).isNull();
+      assertThat(line.unitAmount()).isNull();
+      assertThat(line.accountCode()).isNull();
+    });
+    verify(sheets).enqueue(entity, job.id(), tenant, invoice.id());
+    verifyNoInteractions(quotes);
+
+    when(operations.latest(job.id())).thenReturn(Optional.of(new VworkJobOperationRepository.Op(operation, "SUCCEEDED", 1, clock.instant())));
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verify(gateway, times(1)).create(any(), any(), any());
+  }
+
+  @Test void fr02_aBookingsContactIsNeverUsedInAnotherXeroOrganisation() {
+    booked(UUID.randomUUID());
+    assertThat(service.createAutomatically(entity, "55")).isEmpty();
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void fr02_financeCanCreateABookingsDraftByHandWithoutTypingBillingDetails() {
+    booked(tenant);
+    when(xero.authorisedAccess(user, entity)).thenReturn(access);
+    var review = service.review(user, entity, "55", null);
+    assertThat(review.source()).isEqualTo("BOOKING");
+    assertThat(review.billingRequired()).isFalse();
+    assertThat(review.total()).isNull();
+    assertThat(review.customer()).isEqualTo("Acme Ltd");
+    when(staff.lockActor(actor)).thenReturn(Optional.of(Role.FINANCIAL_ADMIN));
+    when(gateway.create(eq(access), any(), any())).thenReturn(created(InvoiceStatus.DRAFT));
+    assertThat(service.create(user, entity, "55", 3, review.fingerprint(), null).outcome()).isEqualTo("CREATED");
+  }
 }
