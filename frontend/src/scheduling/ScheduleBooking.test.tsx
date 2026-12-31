@@ -153,6 +153,27 @@ describe("FR-01 booking breakdown and maintenance work", () => {
     );
   });
 
+  it("FR-01 shows the job site without a second contact form", () => {
+    show({
+      id: "new",
+      day: "2099-12-11",
+      job: {
+        id: "job-1",
+        entityId: "a",
+        label: "77",
+        customerName: "Kiwi Cafe",
+        description: "No cooling",
+        schedulingStatus: "Unscheduled",
+        siteAddress: "4 Site Road",
+        contactDetails: "Alex 021 000 000",
+      },
+    });
+    expect(screen.getByText("4 Site Road")).toBeInTheDocument();
+    expect(screen.getByText("Alex 021 000 000")).toBeInTheDocument();
+    expect(screen.queryByText("Contact and site details (optional)")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Search Xero contacts/)).not.toBeInTheDocument();
+  });
+
   it("FR-01 keeps the request when correcting a failed booking", async () => {
     const { api } = show({ id: "day-1", entry: booked, day: "2099-12-11" });
     fireEvent.click(screen.getByRole("radio", { name: "Maintenance" }));

@@ -126,6 +126,8 @@ async function open(
             label: "104",
             customerName: "Operations client",
             description: "Operational service",
+            siteAddress: "1 Visit Street Auckland 1010",
+            contactDetails: "Taylor Contact 021 000 123",
             schedulingStatus: scheduled ? "Scheduled" : "Unscheduled",
           },
         ];
@@ -719,12 +721,11 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   const state = await open(page);
   await page.getByRole("button", { name: /Operations client.*104 ·/ }).click();
   await expect(page.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
-  await page.getByText("Contact and site details (optional)", { exact: true }).click();
-  await contactSearch(page).fill("Linked");
-  await page.getByRole("option", { name: "Linked Xero customer", exact: true }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Site address (optional)", exact: true }),
-  ).toHaveValue("1 Visit Street Auckland 1010");
+  const form = page.getByRole("dialog");
+  await expect(form.getByText("1 Visit Street Auckland 1010")).toBeVisible();
+  await expect(form.getByText("Taylor Contact 021 000 123")).toBeVisible();
+  await expect(contactSearch(page)).toHaveCount(0);
+  await expect(form.getByRole("textbox", { name: /Site address/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Save schedule", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scheduling", exact: true })).toBeVisible();
   await openEntry(
@@ -751,7 +752,8 @@ test("AC-08 AC-09 operational add edit cancel keeps one job and one worker", asy
   for (const save of state.saves) {
     expect(save.jobId).toBe(OP_JOB);
     expect(save.employeeIds).toEqual([STAFF_A]);
-    expect(save.xeroContactId).toBe(CONTACT);
+    expect(save.xeroContactId).toBeNull();
+    expect(save.contactDetails).toBe("Taylor Contact 021 000 123");
     expect(save.siteAddress).toBe("1 Visit Street Auckland 1010");
   }
   expect(state.cancelled).toBe(1);
@@ -884,10 +886,8 @@ test("FR-04 FR-07 several work periods are planned in one form and a further one
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "4 h", exact: true }).click();
   await dialog.getByRole("button", { name: "Add work period", exact: true }).click();
-  await dialog.getByText("Contact and site details (optional)", { exact: true }).click();
-  await dialog
-    .getByRole("textbox", { name: "Site address (optional)", exact: true })
-    .fill("3 Plant Road");
+  await expect(dialog.getByText("1 Visit Street Auckland 1010")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /Site address/ })).toHaveCount(0);
   await page.screenshot({ path: "../output/playwright/scheduling-editor-periods.png" });
   await dialog.getByRole("button", { name: "Save 2 work periods", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -903,9 +903,11 @@ test("FR-04 FR-07 several work periods are planned in one form and a further one
   await dialog.getByRole("button", { name: "Add another work period", exact: true }).click();
   const next = page.getByRole("dialog", { name: "New schedule", exact: true });
   await expect(next.getByRole("checkbox", { name: "Alex Example", exact: true })).toBeChecked();
-  await expect(next.getByRole("textbox", { name: "Site address (optional)" })).toHaveValue(
-    "3 Plant Road",
-  );
+  await expect(next.getByText("1 Visit Street Auckland 1010")).toBeVisible();
+  expect(state.saves.map((save) => save.siteAddress)).toEqual([
+    "1 Visit Street Auckland 1010",
+    "1 Visit Street Auckland 1010",
+  ]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
 });

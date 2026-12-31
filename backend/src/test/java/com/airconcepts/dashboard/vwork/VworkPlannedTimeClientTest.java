@@ -38,6 +38,40 @@ class VworkPlannedTimeClientTest {
     assertThat(call.body()).contains("<job><planned_start_at>2026-12-22T08:00:00+13:00</planned_start_at><planned_duration>7200</planned_duration></job>");
   }
 
+  @Test void def006_groupAndSiteAreReadFromProviderXml() {
+    var client = new VworkLiveClient((uri, headers) -> {
+      String xml = uri.getPath().endsWith("/groups/9.xml")
+          ? "<group><id>9</id><user_ids>42, 78</user_ids></group>"
+          : "<job><id>5</id><status>assigned</status><steps><step><location><formatted_address>Depot</formatted_address></location></step>"
+              + "<step><name>Arrived on Site</name><location><formatted_address>Work site</formatted_address></location></step></steps></job>";
+      return new VworkLiveClient.Response(200, Map.of(), xml.getBytes(StandardCharsets.UTF_8));
+    }, Clock.systemUTC());
+    assertThat(client.workerInGroup(credential,"9","78")).isTrue();
+    assertThat(client.workerInGroup(credential,"9","8")).isFalse();
+    assertThat(client.job(credential,"5").siteAddress()).isEqualTo("Work site");
+  }
+
+  @Test void def006_assignsTheWorkerAndRequiresConfirmationOfTheSameJobAndTime() {
+    var calls = new ArrayList<Sent>();
+    var start = Instant.parse("2026-12-21T19:00:00Z");
+    String reply = "<job><id>5</id><status>assigned</status><worker_id>78</worker_id><planned_start_at>" + start + "</planned_start_at></job>";
+    replying(200, reply, calls).assignPeriod(credential, "5", start, 3600, "78");
+    assertThat(calls.getFirst().method()).isEqualTo("PUT");
+    assertThat(calls.getFirst().body()).contains("<worker_id>78</worker_id>", "<planned_duration>3600</planned_duration>");
+    assertThatThrownBy(() -> replying(200, job("5"), calls).assignPeriod(credential, "5", start, 3600, "78"))
+        .isInstanceOf(VworkFailure.class);
+  }
+
+  @Test void fr02_jobNotesDeduplicateTypedDetailsAndRetainDistinctInstructions() {
+    var contact = new VworkContactDetails("Alex","Doe","alex@example.invalid","027 123 1234",null,
+        "1 Test St,", "1 Test St","Contact person: Alex Doe — alex@example.invalid\nMOBILE: 0271231234\nDEFAULT: 09 123 4321");
+    var draft = new VworkClient.NewJob("Q","1","Repair",java.util.List.of(new VworkClient.ScopeLine("Repair","1"),
+        new VworkClient.ScopeLine("Check filter","2")),"Cafe","Alex Doe","0271231234","1 Test St","Gate A").withContactDetails(contact);
+    assertThat(VworkLiveClient.notesText(draft)).containsOnlyOnce("1 Test St").containsOnlyOnce("Repair")
+        .containsOnlyOnce("Alex Doe").containsOnlyOnce("alex@example.invalid")
+        .contains("09 123 4321","Check filter (qty 2)","Gate A").doesNotContain("Xero contact details","027 123 1234");
+  }
+
   @Test void def006_noWorkerStatusOrOtherFieldIsSent() {
     var calls = new ArrayList<Sent>();
     replying(200, job("5"), calls).updatePlannedTime(credential, "5", Instant.parse("2026-07-01T21:30:00Z"), 3600);

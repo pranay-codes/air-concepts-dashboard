@@ -63,7 +63,7 @@ public final class VworkLiveClient implements VworkClient {
     String reference = environment.inbound(job.reference());
     return Objects.equals(reference, job.reference()) ? job : new Job(job.id(), reference, job.templateId(), job.templateName(),
         job.status(), job.workerName(), job.plannedStart(), job.completedAt(), job.groupIds(), job.notes(), job.customerName(),
-        job.description());
+        job.description(), job.siteAddress(), job.contactDetails(), job.workerId());
   }
 
   /** A dedicated HTTP client has no redirects, request logging or shared Xero interceptors. */
@@ -529,33 +529,10 @@ public final class VworkLiveClient implements VworkClient {
   }
 
   public static String notesText(NewJob draft) {
-    var text = new StringBuilder();
-    line(text, "Description", draft.description());
-    line(text, "Contact", draft.contactPerson());
-    line(text, "Phone", draft.phone());
-    line(text, "Site", draft.siteAddress());
-    if (draft.contactDetails() != null) {
-      var details = draft.contactDetails();
-      line(text,"Email",details.email()); line(text,"Mobile",details.mobile()); line(text,"Fax",details.fax());
-      line(text,"Billing address",details.billingAddress()); line(text,"Delivery address",details.deliveryAddress());
-      line(text,"Xero contact details",details.additionalDetails());
-    }
-    if (!draft.scope().isEmpty()) {
-      text.append("Scope:\n");
-      for (var item : draft.scope()) {
-        text.append("- ").append(item.description());
-        if (item.quantity() != null && !item.quantity().isBlank()) text.append(" (qty ").append(item.quantity()).append(')');
-        text.append('\n');
-      }
-    }
-    line(text, "Notes", draft.notes());
+    String text = new JobNotes().format(draft);
     // Room for the Test marker line is kept in every environment, so a draft that fits here fits when it is sent.
     if (text.length() > MAX_NOTES - VworkEnvironment.MARKER.length() - 1) throw new IllegalArgumentException("Job notes are too long");
-    return text.toString().strip();
-  }
-
-  private static void line(StringBuilder text, String label, String value) {
-    if (value != null && !value.isBlank()) text.append(label).append(": ").append(value.strip()).append('\n');
+    return text;
   }
 
   private static String required(String value, int max, String field) {
@@ -635,7 +612,35 @@ public final class VworkLiveClient implements VworkClient {
     // The documented free-text template_name is not proof of a stable template ID.
     return new Job(id, child(root, "third_party_id"), null, child(root, "template_name"), status,
         child(root, "worker_name"), planned, completedAt(root), groupIds(child(root, "group_ids")), notes(root),
-        limited(child(root, "customer_name"), 500), limited(child(root, "description"), 2000));
+        limited(child(root, "customer_name"), 500), limited(child(root, "description"), 2000), workSite(root),
+        jobContact(root), child(root,"worker_id"));
+  }
+
+  private static String jobContact(Element root) {
+    var lines = new LinkedHashSet<String>();
+    for (var note : notes(root)) for (var line : note.lines().toList())
+      if (line.startsWith("Contact: ") || line.startsWith("Phone: ") || line.startsWith("Email: ")) lines.add(line);
+    return lines.isEmpty() ? limited(child(root,"contact_name"),500) : limited(String.join(" · ",lines),2000);
+  }
+
+  private static String workSite(Element root) {
+    var steps = element(root, "steps");
+    String first = null;
+    if (steps != null) for (var step : elements(steps, "step")) {
+      var location = element(step, "location");
+      var address = location == null ? null : child(location, "formatted_address");
+      if (address == null || address.isBlank()) continue;
+      if ("Arrived on Site".equalsIgnoreCase(child(step,"name"))) return limited(address, 2000);
+      if (first == null) first = limited(address, 2000);
+    }
+    if (first != null) return first;
+    for (var note : notes(root)) for (var line : note.lines().toList()) {
+      if (line.startsWith("Site address: ") || line.startsWith("Site: ")) {
+        String address = line.substring(line.indexOf(':')+1).strip();
+        if (!address.isEmpty()) return limited(address,2000);
+      }
+    }
+    return null;
   }
 
   private static String limited(String value, int max) {
@@ -672,6 +677,22 @@ public final class VworkLiveClient implements VworkClient {
    * (docs/spikes/scheduling-vwork-planned-start.md; unverified against the account).
    */
   @Override public void updatePlannedTime(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds) {
+    updatePeriod(credential, jobId, plannedStart, durationSeconds, null);
+  }
+
+  @Override public boolean workerInGroup(VworkCredential credential, String group, String worker) {
+    if (!group.matches("[0-9]{1,32}")) return false;
+    var root = requestUrl(credential, HOST + "/groups/" + group + ".xml", "");
+    if (!"group".equals(root.getTagName()) || !group.equals(child(root, "id"))) throw malformed();
+    return Arrays.asList(Objects.toString(child(root, "user_ids"), "").split("\\s*,\\s*")).contains(worker);
+  }
+
+  @Override public void assignPeriod(VworkCredential credential, String jobId, Instant start, long seconds, String worker) {
+    if (worker == null || !worker.matches("[1-9][0-9]{0,31}")) throw new IllegalArgumentException("Invalid worker");
+    updatePeriod(credential, jobId, start, seconds, worker);
+  }
+
+  private void updatePeriod(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds, String worker) {
     Objects.requireNonNull(credential, "credential");
     if (jobId == null || !jobId.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid vWork job ID");
     if (plannedStart == null || durationSeconds <= 0 || durationSeconds > 366L * 24 * 3600)
@@ -679,20 +700,25 @@ public final class VworkLiveClient implements VworkClient {
     URI uri = URI.create(BASE + "/" + jobId + ".xml?api_key=" + encode(credential.value()));
     Response response;
     try {
-      response = transport.send("PUT", uri, plannedTimeXml(plannedStart, durationSeconds).getBytes(StandardCharsets.UTF_8),
+      response = transport.send("PUT", uri, plannedTimeXml(plannedStart, durationSeconds, worker).getBytes(StandardCharsets.UTF_8),
           Map.of("Accept-Encoding", "gzip", "Accept", "application/xml", "Content-Type", "application/xml; charset=utf-8"));
     }
     catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw unavailable(); }
     catch (Exception failure) { throw unavailable(); }
     if (response == null) throw unavailable();
     if (response.status() < 200 || response.status() >= 300) throw httpFailure(response);
-    if (!jobId.equals(parseJob(document(response)).id())) throw malformed();
+    var result = parseJob(document(response));
+    if (!jobId.equals(result.id())) throw malformed();
+    if (worker != null && (!worker.equals(result.workerId())
+        || !plannedStart.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).equals(result.plannedStart())))
+      throw new VworkFailure("VWORK_WORKER_UNCONFIRMED", "Check the assigned worker and planned start in vWork.", 0, null);
   }
 
-  static String plannedTimeXml(Instant plannedStart, long durationSeconds) {
+  static String plannedTimeXml(Instant plannedStart, long durationSeconds, String worker) {
     String start = plannedStart.atZone(ZoneId.of("Pacific/Auckland")).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
         .toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
     var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<job>");
+    if (worker != null) element(xml,"worker_id",worker);
     element(xml, "planned_start_at", start);
     element(xml, "planned_duration", Long.toString(durationSeconds));
     return xml.append("</job>").toString();

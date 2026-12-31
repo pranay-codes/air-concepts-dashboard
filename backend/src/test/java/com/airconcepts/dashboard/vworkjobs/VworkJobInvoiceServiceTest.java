@@ -560,6 +560,34 @@ class VworkJobInvoiceServiceTest {
     search(new InvoiceGateway.Search(List.of(), true));
   }
 
+  @Test void fr02_bookingShowsTheRequestButKeepsTheUniqueKeyAndBlocksUncertainRetries() {
+    booked(tenant);
+    String internal = "SR-0020-abc6c892";
+    var generated = spy(job);
+    doReturn(internal).when(generated).reference();
+    when(repository.find(entity, "55")).thenReturn(Optional.of(generated));
+    when(repository.lockInEntity(entity, "55")).thenReturn(Optional.of(generated));
+    when(repository.bookedWork(entity, job.id())).thenReturn(Optional.of(
+        new VworkJobRepository.BookedWork(internal, contact, tenant, "No cooling", "12 Queen Street")));
+    var review = service.review(user, entity, "55", null);
+    assertThat(review.reference()).isEqualTo("SR-0020");
+    when(operations.latest(job.id())).thenReturn(Optional.of(
+        new VworkJobOperationRepository.Op(operation, "UNKNOWN", 1, clock.instant())));
+    assertThatThrownBy(() -> service.create(user, entity, "55", 3, review.fingerprint(), null))
+        .isInstanceOfSatisfying(ApiFailure.class, failure -> assertThat(failure.code()).isEqualTo("INVOICE_LOOKUP_UNAVAILABLE"));
+    verify(gateway).find(access, internal, null);
+    verify(gateway, never()).create(any(), any(), any());
+  }
+
+  @Test void fr02_aManualJobReferenceIsPreservedWhenTheInternalBookingKeyDiffers() {
+    booked(tenant);
+    when(repository.bookedWork(entity, job.id())).thenReturn(Optional.of(
+        new VworkJobRepository.BookedWork("SR-0020-abc6c892", contact, tenant, "No cooling", "12 Queen Street")));
+    when(gateway.create(eq(access), any(), any())).thenReturn(created(InvoiceStatus.DRAFT));
+    service.createAutomatically(entity, "55");
+    verify(gateway).create(eq(access), argThat(draft -> "J-55".equals(draft.reference())), any());
+  }
+
   @Test void fr02_aCompletedBookingMakesOneUnpricedDraftWithItsJobSheet() {
     booked(tenant);
     var invoice = created(InvoiceStatus.DRAFT);

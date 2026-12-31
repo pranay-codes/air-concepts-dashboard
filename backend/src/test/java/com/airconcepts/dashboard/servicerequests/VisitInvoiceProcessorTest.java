@@ -60,7 +60,8 @@ class VisitInvoiceProcessorTest {
     var draft = ArgumentCaptor.forClass(DraftInvoice.class);
     verify(gateway).create(eq(access), draft.capture(), eq(op.operationId()));
     assertThat(draft.getValue().contactId()).isEqualTo(contact);
-    assertThat(draft.getValue().reference()).isEqualTo(REFERENCE);
+    assertThat(draft.getValue().reference()).isEqualTo("SR-0043");
+    verify(gateway, never()).find(access, "SR-0043", null);
     assertThat(draft.getValue().lines()).singleElement().satisfies(line -> {
       assertThat(line.description()).isEqualTo("No cooling\nSite: 12 Queen Street\nVisited: 29 December 2026");
       assertThat(line.unitAmount()).isNull();
@@ -71,8 +72,19 @@ class VisitInvoiceProcessorTest {
     var order = inOrder(repo, gateway, refresher);
     order.verify(gateway).find(access, REFERENCE, null);
     order.verify(gateway).create(any(), any(), any());
+    order.verify(repo).receipt(op, tenant, invoice.id());
     order.verify(repo).created(op, tenant, invoice);
     order.verify(refresher).refresh(List.of(request));
+  }
+  @Test void bug02_aReceiptRecoversTheExactVisitWithoutSearchingBySharedReference() {
+    when(repo.claim()).thenReturn(Optional.empty());
+    when(repo.unconfirmed()).thenReturn(List.of(op));
+    when(repo.receiptId(op, tenant)).thenReturn(Optional.of(invoice.id()));
+    when(gateway.read(access, invoice.id())).thenReturn(invoice);
+    processor.processBackground();
+    verify(repo).created(op, tenant, invoice);
+    verify(gateway, never()).find(any(), any(), any());
+    verify(gateway, never()).create(any(), any(), any());
   }
   @Test void bug02_anInvoiceAlreadyInXeroIsLinkedNotRepeated() {
     when(gateway.find(any(), any(), any())).thenReturn(new InvoiceGateway.Search(List.of(invoice), true));

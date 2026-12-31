@@ -45,13 +45,30 @@ export function VworkTemplatesSection(props: Props) {
 }
 
 function Templates({ initial, onDirty, ...props }: Props & { initial: EntityVworkTemplate[] }) {
+  const load = useCallback(
+    (signal: AbortSignal) => props.api.dispatchTemplates(props.entity.id, signal),
+    [props.api, props.entity.id],
+  );
+  const catalogue = useResource(
+    `vwork-catalogue:${props.profile.subject}:${props.entity.id}`,
+    load,
+  );
+  const names = new Map(catalogue.data?.map((t) => [t.id, t.name]));
   const [assigned, setAssigned] = useState(initial.map((item) => item.templateRef));
   // Two forms share the section's one unsaved-changes flag.
   const [templatesDirty, setTemplatesDirty] = useState(false);
   const [typesDirty, setTypesDirty] = useState(false);
   return (
     <>
+      {catalogue.status === "loading" ? (
+        <Loading label="Reading available vWork templates…" />
+      ) : null}
+      {catalogue.status === "error" ? (
+        <Failure error={catalogue.error} onRetry={catalogue.refresh} />
+      ) : null}
       <TemplatesForm
+        names={names}
+        savedRefs={assigned}
         {...props}
         initial={initial}
         onDirty={(value) => {
@@ -62,7 +79,9 @@ function Templates({ initial, onDirty, ...props }: Props & { initial: EntityVwor
       />
       <JobTypeTemplates
         {...props}
-        assigned={assigned}
+        names={names}
+        onClaim={(refs) => setAssigned((old) => [...new Set([...old, ...refs])])}
+        assigned={[...new Set([...assigned, ...names.keys()])]}
         onDirty={(value) => {
           setTypesDirty(value);
           onDirty(value || templatesDirty);
@@ -73,7 +92,9 @@ function Templates({ initial, onDirty, ...props }: Props & { initial: EntityVwor
 }
 
 /** FR-01: the template for each job type that is booked without a quote. Nothing is assumed when none is chosen. */
-function JobTypeTemplates(props: Props & { assigned: string[] }) {
+type Catalogue = { names: Map<string, string> };
+type TypeProps = Props & Catalogue & { assigned: string[]; onClaim(refs: string[]): void };
+function JobTypeTemplates(props: TypeProps) {
   const { api, entity, profile, onAccessDenied } = props;
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -102,8 +123,10 @@ function JobTypeTemplatesForm({
   onDirty,
   onAccessDenied,
   assigned,
+  names,
+  onClaim,
   initial,
-}: Props & { assigned: string[]; initial: VworkJobTypeTemplates }) {
+}: TypeProps & { initial: VworkJobTypeTemplates }) {
   const [breakdown, setBreakdown] = useState(initial.breakdownTemplateRef ?? "");
   const [maintenance, setMaintenance] = useState(initial.maintenanceTemplateRef ?? "");
   const [saved, setSaved] = useState(false);
@@ -124,6 +147,7 @@ function JobTypeTemplatesForm({
       },
     );
     if (result) {
+      onClaim([current(breakdown), current(maintenance)].filter(Boolean));
       setSaved(true);
       onDirty(false);
     }
@@ -144,7 +168,7 @@ function JobTypeTemplatesForm({
         <option value="">Not chosen</option>
         {assigned.map((ref) => (
           <option key={ref} value={ref}>
-            {ref}
+            {names.get(ref) ? `${names.get(ref)} (${ref})` : ref}
           </option>
         ))}
       </select>
@@ -159,7 +183,8 @@ function JobTypeTemplatesForm({
       <h3>{entity.displayName} breakdown and maintenance templates</h3>
       <p>
         Booking this work creates its vWork job from the template chosen here. Without one, the
-        booking is saved but its vWork job is not created. Save template references above first.
+        booking is saved but its vWork job is not created. Choosing a template here assigns it to
+        this entity.
       </p>
       {choice("Breakdown template", "breakdown", breakdown, setBreakdown)}
       {choice("Maintenance template", "maintenance", maintenance, setMaintenance)}
@@ -180,15 +205,25 @@ function TemplatesForm({
   onAccessDenied,
   initial,
   onSaved,
-}: Props & { initial: EntityVworkTemplate[]; onSaved(refs: string[]): void }) {
-  const [lines, setLines] = useState(initial.map((item) => item.templateRef).join("\n"));
+  savedRefs,
+  names,
+}: Props &
+  Catalogue & {
+    savedRefs: string[];
+    initial: EntityVworkTemplate[];
+    onSaved(refs: string[]): void;
+  }) {
+  const [lines, setLines] = useState<string | null>(null);
+  const [original, setOriginal] = useState(savedRefs);
+  const newRefs = savedRefs.filter((ref) => !original.includes(ref));
+  const effectiveLines = lines === null ? savedRefs.join("\n") : [lines, ...newRefs].join("\n");
   const [selected, setSelected] = useState(
     initial.find((item) => item.isDefault)?.templateRef ?? "",
   );
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const action = useAction(`vwork-templates-save:${profile.subject}:${entity.id}`);
-  const refs = lines
+  const refs = effectiveLines
     .split(/\r?\n/)
     .map((value) => value.trim())
     .filter(Boolean);
@@ -233,7 +268,7 @@ function TemplatesForm({
       },
     );
     if (result) {
-      setLines(result.map((item) => item.templateRef).join("\n"));
+      setLines(null);
       setSelected(result.find((item) => item.isDefault)?.templateRef ?? "");
       setSaved(true);
       onSaved(result.map((item) => item.templateRef));
@@ -250,15 +285,16 @@ function TemplatesForm({
       <h3>{entity.displayName} vWork templates</h3>
       <p>
         Enter one template reference per line. Each reference can belong to only one entity.
-        References are not checked against vWork yet.
+        Choosing an available default adds its reference automatically.
       </p>
       <label htmlFor={`${prefix}-refs`}>Template references</label>
       <textarea
         id={`${prefix}-refs`}
-        value={lines}
+        value={effectiveLines}
         disabled={action.busy}
         aria-describedby={error ? `${prefix}-error` : undefined}
         onChange={(event) => {
+          setOriginal(savedRefs);
           setLines(event.target.value);
           changed();
         }}
@@ -272,14 +308,19 @@ function TemplatesForm({
         aria-invalid={error === "Choose a default template."}
         aria-describedby={error === "Choose a default template." ? `${prefix}-error` : undefined}
         onChange={(event) => {
-          setSelected(event.target.value);
+          const ref = event.target.value;
+          if (ref && !options.includes(ref)) {
+            setOriginal(savedRefs);
+            setLines([...refs, ref].join("\n"));
+          }
+          setSelected(ref);
           changed();
         }}
       >
         <option value="">Choose a default</option>
-        {options.map((ref) => (
+        {[...new Set([...options, ...names.keys()])].map((ref) => (
           <option key={ref} value={ref}>
-            {ref}
+            {names.get(ref) ? `${names.get(ref)} (${ref})` : ref}
           </option>
         ))}
       </select>

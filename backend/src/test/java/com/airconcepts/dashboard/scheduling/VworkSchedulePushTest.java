@@ -35,7 +35,23 @@ class VworkSchedulePushTest {
     doAnswer(call -> { ((Consumer<TransactionStatus>) call.getArgument(0)).accept(null); return null; }).when(tx).executeWithoutResult(any());
   }
   private ScheduleRepository.PushTarget target(boolean closed) {
-    return new ScheduleRepository.PushTarget(entry, entity, vworkJobId, closed, start, end);
+    return new ScheduleRepository.PushTarget(entry, entity, vworkJobId, closed, start, end, 1, "42", 0);
+  }
+
+  @Test void def006_reassignmentUpdatesTheSameJobAndMissingMappingsCannotReportSuccess() {
+    var mapped = new ScheduleRepository.PushTarget(entry, entity, vworkJobId, false, start, end, 1, "42", 1);
+    var reassigned = new ScheduleRepository.PushTarget(entry, entity, vworkJobId, false, start, end, 1, "43", 2);
+    var missing = new ScheduleRepository.PushTarget(entry, entity, vworkJobId, false, start, end, 1, null, 3);
+    var multi = new ScheduleRepository.PushTarget(entry, entity, vworkJobId, false, start, end, 2, "42", 4);
+    for (var target : List.of(mapped, reassigned, missing, multi)) {
+      when(repo.pushTarget(job)).thenReturn(Optional.of(target));
+      push.push(entry, actor);
+    }
+    verify(repo).syncResult(job, mapped, "SYNCED", null);
+    verify(repo).syncResult(job, reassigned, "SYNCED", null);
+    verify(repo).syncResult(job, missing, "FAILED", "VWORK_WORKER_REQUIRED");
+    verify(repo).syncResult(job, multi, "FAILED", "VWORK_MULTIPLE_WORKERS");
+    assertThat(vwork.job(credential, vworkJobId).workerId()).isEqualTo("43");
   }
 
   @Test void def006_theEarliestActivePeriodIsSentAndRecordedAsSynced() {

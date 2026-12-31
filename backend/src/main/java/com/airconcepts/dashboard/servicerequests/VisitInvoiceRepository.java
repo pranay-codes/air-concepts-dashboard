@@ -16,10 +16,15 @@ public class VisitInvoiceRepository {
   /** The contact is the service request's, or the one linked to a visit without a request. */
   public record Operation(UUID entryId, UUID entityId, UUID requestId, UUID operationId, String reference, UUID contactId,
       UUID contactTenantId, String issue, String siteAddress, Instant visitedAt) {
+    // The stored operation key stays unique for legacy lookups. The displayed number need not be unique.
+    public String businessReference() {
+      if (requestId == null) return "Site visit " + com.airconcepts.dashboard.time.BusinessTime.dateOf(visitedAt);
+      return reference.replaceFirst("-V[0-9a-f]{8}$", "");
+    }
     @Override public String toString() { return "VisitInvoiceOperation[redacted]"; }
   }
   private static final String SELECT = """
-      select o.entry_id,o.entity_id,o.request_id,o.operation_id,o.reference,s.description,s.site_address,s.starts_at,
+      select o.entry_id,o.entity_id,o.request_id,o.operation_id,o.reference,s.description,coalesce(nullif(r.site_address,''),s.site_address) site_address,s.starts_at,
         coalesce(r.xero_contact_id,s.xero_contact_id) contact,
         case when r.xero_contact_id is not null then r.contact_tenant_id else s.contact_tenant_id end contact_tenant
       from public.schedule_visit_invoice_operations o
@@ -58,6 +63,18 @@ public class VisitInvoiceRepository {
   public void sending(Operation op, UUID tenant) {
     jdbc.update("update public.schedule_visit_invoice_operations set tenant_id=?,contact_id=?,updated_at=now() where entry_id=? and status='PENDING'",
         tenant, op.contactId(), op.entryId());
+  }
+  public void receipt(Operation op, UUID tenant, UUID invoice) {
+    jdbc.update("""
+        update public.schedule_visit_invoice_operations set confirmed_invoice_id=?,tenant_id=?,updated_at=now()
+        where operation_id=? and entity_id=? and status in ('PENDING','UNKNOWN') and confirmed_invoice_id is null
+        """,invoice,tenant,op.operationId(),op.entityId());
+  }
+  public Optional<UUID> receiptId(Operation op, UUID tenant) {
+    return jdbc.queryForList("""
+        select confirmed_invoice_id from public.schedule_visit_invoice_operations
+        where operation_id=? and entity_id=? and tenant_id=? and confirmed_invoice_id is not null
+        """,UUID.class,op.operationId(),op.entityId(),tenant).stream().findFirst();
   }
   public boolean created(Operation op, UUID tenant, XeroInvoiceClient.WorkflowInvoice invoice) {
     return jdbc.update("""

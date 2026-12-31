@@ -127,7 +127,7 @@ public final class MockVworkClient implements VworkClient {
     var notes = new ArrayList<>(c.notes());
     notes.add(body);
     put(new Job(c.id(), c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(),
-        c.groupIds(), notes, c.customerName(), c.description()));
+        c.groupIds(), notes, c.customerName(), c.description(), c.siteAddress(), c.contactDetails(), c.workerId()));
   }
   private final Map<String, Long> plannedDurations = new HashMap<>();
   private VworkFailure planFailure;
@@ -136,6 +136,15 @@ public final class MockVworkClient implements VworkClient {
   public synchronized void failNextPlannedTime(VworkFailure failure) { planFailure = failure; }
   public synchronized int plannedTimeCalls() { return planCalls; }
   public synchronized Long plannedDuration(String id) { return plannedDurations.get(id); }
+  @Override public boolean workerInGroup(VworkCredential credential, String group, String worker) {
+    return worker.matches("[1-9][0-9]{0,31}");
+  }
+  @Override public synchronized void assignPeriod(VworkCredential credential, String jobId, Instant start, long seconds, String worker) {
+    updatePlannedTime(credential, jobId, start, seconds);
+    var c = get(jobId);
+    put(new Job(jobId, c.reference(), c.templateId(), c.templateName(), Status.ASSIGNED, "Worker " + worker, start, c.completedAt(),
+        c.groupIds(), c.notes(), c.customerName(), c.description(), c.siteAddress(), c.contactDetails(), worker));
+  }
   @Override public synchronized void updatePlannedTime(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds) {
     Objects.requireNonNull(credential, "credential");
     planCalls++;
@@ -144,22 +153,22 @@ public final class MockVworkClient implements VworkClient {
     if (planFailure != null) { var failure = planFailure; planFailure = null; throw failure; }
     plannedDurations.put(jobId, durationSeconds);
     put(new Job(jobId, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), plannedStart, c.completedAt(),
-        c.groupIds(), c.notes(), c.customerName(), c.description()));
+        c.groupIds(), c.notes(), c.customerName(), c.description(), c.siteAddress(), c.contactDetails(), c.workerId()));
   }
   public synchronized void assignGroups(String id, Set<String> groupIds) {
     var c = get(id);
-    put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(), groupIds, c.notes(), c.customerName(), c.description()));
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), c.status(), c.workerName(), c.plannedStart(), c.completedAt(), groupIds, c.notes(), c.customerName(), c.description(), c.siteAddress(), c.contactDetails(), c.workerId()));
   }
   public synchronized void schedule(String id, String worker, Instant start) {
     if (blank(worker) || start == null) throw new IllegalArgumentException("Worker and start are required");
     var c = get(id);
-    put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.ASSIGNED, worker, start, null, c.groupIds(), c.notes(), c.customerName(), c.description()));
+    put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.ASSIGNED, worker, start, null, c.groupIds(), c.notes(), c.customerName(), c.description(), c.siteAddress(), c.contactDetails(), c.workerId()));
   }
   public synchronized void complete(String id, Instant completedAt) {
     Objects.requireNonNull(completedAt, "completedAt");
     var c = get(id);
     put(new Job(id, c.reference(), c.templateId(), c.templateName(), Status.COMPLETED, c.workerName(), c.plannedStart(), completedAt,
-        c.groupIds(), c.notes(), c.customerName(), c.description()));
+        c.groupIds(), c.notes(), c.customerName(), c.description(), c.siteAddress(), c.contactDetails(), c.workerId()));
   }
   private Job put(Job job) {
     jobs.put(job.id(), job);

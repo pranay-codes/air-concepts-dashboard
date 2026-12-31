@@ -77,7 +77,9 @@ export function ScheduleLookup({
         ...items.map((item) => ({
           id: item.id,
           title: `${item.label} · ${item.customerName || "Customer not recorded"}`,
-          detail: [item.description, item.schedulingStatus].filter(Boolean).join(" · "),
+          detail: [item.siteAddress, item.description, item.schedulingStatus]
+            .filter(Boolean)
+            .join(" · "),
         })),
         ...(resource.data?.more ? [{ id: MORE, title: "Show more results" }] : []),
       ]}

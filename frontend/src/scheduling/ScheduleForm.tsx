@@ -76,7 +76,7 @@ export type ScheduleSelection = {
   booking?: RequestBooking;
 };
 
-const recorded = (value: string | undefined) =>
+const recorded = (value: string | null | undefined) =>
   !value || value === "Not recorded in local job" ? "" : value;
 const linkMessage = "Link a service request or a contact.";
 const statusName = (value: string) =>
@@ -147,6 +147,14 @@ export function syncMessage(status: string, error: string | null): string {
   if (status === "SYNCED") return "vWork: planned start and duration updated on the job.";
   if (status === "PENDING") return "vWork: sending the planned start to the job.";
   switch (error) {
+    case "VWORK_MULTIPLE_WORKERS":
+      return "Time sent. Multiple employees are scheduled. Assign the worker in vWork.";
+    case "VWORK_WORKER_REQUIRED":
+      return "Time sent. Ask a Director to map the employee in Settings, then save this period again.";
+    case "VWORK_WORKER_GROUP":
+      return "Check the worker ID in Settings and membership of the job’s vWork group, then save again.";
+    case "VWORK_WORKER_UNCONFIRMED":
+      return "vWork did not confirm the worker and time. Check the job before retrying.";
     case "VWORK_LATER_PERIOD_NOT_SENT":
       return "vWork: only the job's first work period is sent to vWork. Add this later period in vWork if it is needed there.";
     case "VWORK_JOB_CLOSED":
@@ -237,7 +245,7 @@ export function ScheduleForm({
   const [linkedRequest, setLinkedRequest] = useState<{ id: string; reference: string } | null>(
     booking
       ? { id: booking.requestId, reference: booking.reference }
-      : source?.bookingId && source.serviceRequestId
+      : source?.serviceRequestId
         ? {
             id: source.serviceRequestId,
             reference: source.serviceRequestReference ?? "",
@@ -299,7 +307,6 @@ export function ScheduleForm({
       ].filter((id): id is string => !!id),
   );
   const [responsible, setResponsible] = useState(entry?.responsibleId ?? employeeIds[0] ?? "");
-  const [contactOpen] = useState(() => !!(contact || site || linkedContact));
   const [submitted, setSubmitted] = useState(false);
   const [invalidAttempt, setInvalidAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -525,6 +532,10 @@ export function ScheduleForm({
   function chooseJob(value: ScheduleChoice) {
     changed();
     setJob(value);
+    setLinkedContact(null);
+    setLinkedRequest(null);
+    setSite("");
+    setContact("");
     const worker = workerOfJob(value.id);
     if (worker) setEmployees([worker]);
     setTimeout(() => startField.current?.focus(), 0);
@@ -648,8 +659,10 @@ export function ScheduleForm({
           kind: operational ? "OPERATIONAL" : "QUOTING",
           jobId: operational ? (jobId ?? null) : null,
           customerName: customer,
-          contactDetails: contact,
-          siteAddress: site,
+          contactDetails:
+            operational && jobId ? recorded(entry?.contactDetails ?? job?.contactDetails) : contact,
+          siteAddress:
+            operational && jobId ? recorded(entry?.siteAddress ?? job?.siteAddress) : site,
           description,
           notes,
           ...resolvePeriod(period),
@@ -658,7 +671,8 @@ export function ScheduleForm({
           version: entry?.version ?? -1,
           acknowledgement:
             accepted && conflict?.periodId === period.id ? conflict.acknowledgement : null,
-          xeroContactId: linkedContact?.id ?? null,
+          xeroContactId:
+            operational && jobId ? (entry?.xeroContactId ?? null) : (linkedContact?.id ?? null),
           ...((!operational || (fromRequest && !jobId)) && linkedRequest
             ? { serviceRequestId: linkedRequest.id }
             : {}),
@@ -717,23 +731,24 @@ export function ScheduleForm({
         : "Save schedule";
   // With no service request, a new quoting appointment can only be linked through a contact.
   const contactRequired = !entry && !operational;
-  const contactPicker = entityId ? (
-    <ScheduleContactPicker
-      key={entityId}
-      api={api}
-      entityId={entityId}
-      label={contactRequired ? "Search Xero contacts" : undefined}
-      selected={linkedContact}
-      onChoose={chooseContact}
-      onUnlink={() => {
-        setLinkedContact(null);
-        setPostalAddress("");
-        changed();
-      }}
-      onAccessDenied={onAccessDenied}
-      onResolving={setContactBusy}
-    />
-  ) : null;
+  const contactPicker =
+    entityId && !linkedRequest ? (
+      <ScheduleContactPicker
+        key={entityId}
+        api={api}
+        entityId={entityId}
+        label={contactRequired ? "Search Xero contacts" : undefined}
+        selected={linkedContact}
+        onChoose={chooseContact}
+        onUnlink={() => {
+          setLinkedContact(null);
+          setPostalAddress("");
+          changed();
+        }}
+        onAccessDenied={onAccessDenied}
+        onResolving={setContactBusy}
+      />
+    ) : null;
   const visitFields = (
     <div className="schedule-fields">
       <Field label={`Contact details${operational ? " (optional)" : ""}`} error={errors.contact}>
@@ -973,6 +988,20 @@ export function ScheduleForm({
                           <dd>{entry?.customerName ?? job?.customerName ?? "Not recorded"}</dd>
                         </div>
                         <div className="wide">
+                          <dt>Site address</dt>
+                          <dd>
+                            {recorded(entry?.siteAddress ?? job?.siteAddress) ||
+                              "Not recorded. Check the job in vWork."}
+                          </dd>
+                        </div>
+                        <div className="wide">
+                          <dt>Contact</dt>
+                          <dd>
+                            {recorded(entry?.contactDetails ?? job?.contactDetails) ||
+                              "Not recorded"}
+                          </dd>
+                        </div>
+                        <div className="wide">
                           <dt>Description</dt>
                           <dd>{entry?.description ?? job?.description ?? "Not recorded"}</dd>
                         </div>
@@ -1081,7 +1110,7 @@ export function ScheduleForm({
                         </Field>
                       </div>
                     )}
-                    {!entry && entityId && !fromRequest ? (
+                    {!entry && entityId && !fromRequest && !linkedRequest ? (
                       <details className="schedule-more-fields">
                         <summary>Reuse customer name from an existing quote</summary>
                         <ScheduleLookup
@@ -1164,7 +1193,7 @@ export function ScheduleForm({
 
               <section aria-labelledby="schedule-details-heading">
                 <h3 id="schedule-details-heading">Details</h3>
-                {fromRequest ? (
+                {fromRequest && !jobId ? (
                   entry || linkedRequest ? (
                     <div className="schedule-job">
                       <dl>
@@ -1204,14 +1233,14 @@ export function ScheduleForm({
                       )}
                     </Field>
                     {visitFields}
+                    {linkedRequest && (!site.trim() || !contact.trim()) ? (
+                      <p className="supporting">
+                        Correct the missing site or contact on the service request before
+                        scheduling.
+                      </p>
+                    ) : null}
                   </>
-                ) : (
-                  <details className="schedule-more-fields" open={contactOpen}>
-                    <summary>Contact and site details (optional)</summary>
-                    {contactPicker}
-                    {visitFields}
-                  </details>
-                )}
+                ) : null}
                 <details className="schedule-more-fields" open={!!entry?.notes}>
                   <summary>Add notes</summary>
                   <label>

@@ -110,7 +110,11 @@ export type ScheduleCalendar = {
   truncated: boolean;
   serviceManagerEntityIds?: string[];
 };
-export type ScheduleChoice = Required<components["schemas"]["ScheduleChoice"]>;
+type Choice = components["schemas"]["ScheduleChoice"];
+export type ScheduleChoice = Required<Omit<Choice, "siteAddress" | "contactDetails">> & {
+  siteAddress?: string | null;
+  contactDetails?: string | null;
+};
 export type ScheduleChoices = { items: ScheduleChoice[]; page: number; more: boolean };
 export type ScheduleSave = {
   saved: boolean;

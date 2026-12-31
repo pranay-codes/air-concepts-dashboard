@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
 import { entities, profile } from "../test/fixtures";
+import { WorkerMappings } from "./WorkerMappings";
 import { VworkTemplatesSection } from "./VworkTemplatesSection";
 
 describe("GL-06 entity vWork templates", () => {
@@ -111,6 +112,52 @@ describe("GL-06 entity vWork templates", () => {
 });
 
 describe("FR-01 breakdown and maintenance templates", () => {
+  it("DEF-006 saves the mapping against the selected entity and employee", async () => {
+    const employeeId = "00000000-0000-4000-8000-000000000090";
+    const { api, fetcher } = testApi((_url, init) => [
+      { employeeId, employeeName: "Alex", workerId: init?.method === "PUT" ? "42" : null },
+    ]);
+    render(
+      <WorkerMappings
+        api={api}
+        entity={entities[0]!}
+        profile={profile}
+        onDirty={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await screen.findByRole("option", { name: /Alex/ });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: employeeId } });
+    fireEvent.change(screen.getByLabelText("vWork worker ID"), { target: { value: "42" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save worker mapping" }));
+    expect(await screen.findByRole("option", { name: "Alex (42)" })).toBeInTheDocument();
+    const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(String(put[0])).toContain("/entities/" + entities[0]!.id + "/vwork-workers");
+    expect(JSON.parse(String(put[1]?.body))).toEqual({ employeeId, workerId: "42" });
+  });
+
+  it("FR-01 lists unclaimed provider templates even before any manual IDs exist", async () => {
+    const { api } = testApi((url) =>
+      String(url).includes("vwork-catalogue")
+        ? [{ id: "72", name: "Emergency" }]
+        : String(url).includes("job-type")
+          ? {}
+          : [],
+    );
+    render(
+      <VworkTemplatesSection
+        api={api}
+        entity={entities[0]!}
+        profile={profile}
+        onDirty={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("option", { name: /Emergency/ })).toHaveLength(3),
+    );
+  });
+
   it("offers only the entity's templates and saves an unchosen type as missing", async () => {
     const dirty = vi.fn();
     const { api, fetcher } = testApi((url, init) =>

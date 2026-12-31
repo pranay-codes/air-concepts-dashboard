@@ -21,13 +21,14 @@ public class ScheduleRepository {
   public static final String EFFECTIVE_STATUS = "case when s.kind='OPERATIONAL' and s.status='SCHEDULED' and not coalesce(j.vwork_deleted,false) "
       + "and j.vwork_status='COMPLETED' then 'COMPLETED' else s.status end";
   private static final String SELECT = "select " + EFFECTIVE_STATUS + " effective_status,j.reference job_reference,booking.status booking_status," + """
-      s.*,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,sr.reference service_request_reference,
+      s.*,coalesce(j.work_site,nullif(sr.site_address,''),s.site_address) effective_site,
+      coalesce(nullif(sr.contact_details,''),j.work_contact,s.contact_details) effective_contact,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,case when s.service_request_id is not null then sr.reference end service_request_reference,
         array(select a.employee_id from public.schedule_assignments a where a.entry_id=s.id order by a.employee_id) employees
       from public.schedule_entries s join public.entities e on e.id=s.entity_id
       left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
       left join public.work_items w on w.id=s.quote_item_id and w.entity_id=s.entity_id
       left join public.schedule_xero_contacts contact on contact.entity_id=s.entity_id and contact.tenant_id=s.contact_tenant_id and contact.contact_id=s.xero_contact_id
-      left join public.service_requests sr on sr.id=s.service_request_id and sr.entity_id=s.entity_id and sr.deleted_at is null
+      left join public.service_requests sr on sr.id=coalesce(s.service_request_id,j.service_request_id) and sr.entity_id=s.entity_id and sr.deleted_at is null
       left join public.schedule_job_operations booking on booking.id=s.job_operation_id and booking.entity_id=s.entity_id
       """;
   private static Instant instant(ResultSet r, String name) throws SQLException {
@@ -35,7 +36,7 @@ public class ScheduleRepository {
   }
   private static final RowMapper<ScheduleEntry> ROW = (r,n) -> new ScheduleEntry(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),
       r.getString("entity_name"),r.getString("kind"),r.getObject("job_id",UUID.class),r.getString("vwork_job_id"),
-      Objects.requireNonNullElse(r.getString("job_customer_name"),r.getString("customer_name")),r.getString("contact_details"),r.getString("site_address"),Objects.requireNonNullElse(r.getString("job_description"),r.getString("description")),r.getString("notes"),
+      Objects.requireNonNullElse(r.getString("job_customer_name"),r.getString("customer_name")),r.getString("effective_contact"),r.getString("effective_site"),Objects.requireNonNullElse(r.getString("job_description"),r.getString("description")),r.getString("notes"),
       instant(r,"starts_at"),instant(r,"ends_at"),List.of((UUID[])r.getArray("employees").getArray()),r.getObject("responsible_id",UUID.class),
       r.getString("effective_status"),r.getObject("quote_item_id",UUID.class),r.getString("sync_status"),r.getString("sync_error"),instant(r,"last_synced_at"),r.getString("external_ref"),r.getInt("version"),r.getString("quote_number"),r.getObject("xero_quote_id",UUID.class),r.getString("job_status"),r.getObject("xero_contact_id",UUID.class),r.getString("xero_contact_name"),
       // A deleted request has no reference here, so its cancelled appointments stop pointing at it.
@@ -110,16 +111,18 @@ public class ScheduleRepository {
           and (lower(w.quote_number) like ? or lower(coalesce(w.customer_name,'')) like ?)
         order by w.quote_number,w.id limit 51 offset ?
         """ : """
-        select j.id,j.entity_id,coalesce(nullif(btrim(j.reference),''),j.vwork_job_id) label,j.customer_name,coalesce(j.description,'') description,
+        select j.id,j.entity_id,coalesce(nullif(btrim(j.reference),''),j.vwork_job_id) label,j.customer_name,coalesce(nullif(j.description,''),sr.issue_description,'') description,
+          coalesce(j.work_site,nullif(sr.site_address,'')) site_address,coalesce(nullif(sr.contact_details,''),j.work_contact) contact_details,
           case when exists(select 1 from public.schedule_entries s where s.job_id=j.id and s.status<>'CANCELLED') then 'Scheduled' else 'Unscheduled' end scheduling_status
         from public.vwork_jobs j join public.entities e on e.id=j.entity_id and e.archived_at is null
+        left join public.service_requests sr on sr.entity_id=j.entity_id and sr.id=j.service_request_id and sr.deleted_at is null
         join public.xero_entity_connections c on c.entity_id=j.entity_id
         where (cast(? as uuid) is null or j.entity_id=?) and not j.vwork_deleted and j.vwork_status not in ('COMPLETED','CANCELED')
         and (lower(j.vwork_job_id) like ? or lower(coalesce(j.reference,'')) like ? or lower(coalesce(j.customer_name,'')) like ?)
         order by label,j.id limit 51 offset ?
         """;
     if(type.equals("UNSCHEDULED"))sql=sql.replace("and (lower(j.vwork_job_id)","and not exists(select 1 from public.schedule_entries s where s.job_id=j.id and s.status<>'CANCELLED') and (lower(j.vwork_job_id)");
-    var rows=jdbc.query(sql,(r,n)->new ScheduleChoice(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("label"),r.getString("customer_name"),r.getString("description"),r.getString("scheduling_status")),quote?new Object[]{entity,entity,like,like,(page-1)*50}:new Object[]{entity,entity,like,like,like,(page-1)*50});
+    var rows=jdbc.query(sql,(r,n)->new ScheduleChoice(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("label"),r.getString("customer_name"),r.getString("description"),r.getString("scheduling_status"),quote?null:r.getString("site_address"),quote?null:r.getString("contact_details")),quote?new Object[]{entity,entity,like,like,(page-1)*50}:new Object[]{entity,entity,like,like,like,(page-1)*50});
     return new ScheduleChoices(rows.subList(0,Math.min(50,rows.size())),page,rows.size()>50);
   }
   public void insert(UUID id, ScheduleDraft d, UUID actor, String fingerprint) {
@@ -295,14 +298,21 @@ public class ScheduleRepository {
         """,ROW,actor,actor);
   }
   /** DEF-006: the job's earliest active work period, the one whose time is sent to vWork. */
-  public record PushTarget(UUID entryId, UUID entityId, String vworkJobId, boolean jobClosed, Instant startsAt, Instant endsAt) {}
+  public record PushTarget(UUID entryId, UUID entityId, String vworkJobId, boolean jobClosed, Instant startsAt, Instant endsAt,
+      int employeeCount, String workerId, int version) {}
   public Optional<PushTarget> pushTarget(UUID job) {
     return jdbc.query("""
-        select s.id,s.entity_id,s.starts_at,s.ends_at,j.vwork_job_id,(j.vwork_deleted or j.vwork_status in ('COMPLETED','CANCELED')) closed
+        select s.id,s.entity_id,s.starts_at,s.ends_at,s.version,j.vwork_job_id,
+          (select count(*) from public.schedule_assignments a where a.entry_id=s.id) employee_count,
+          (select min(m.worker_id) from public.schedule_assignments a
+            join public.vwork_employee_mappings m on m.entity_id=s.entity_id and m.employee_id=a.employee_id
+            join public.staff_users u on u.id=a.employee_id and u.active and u.role<>'ADMIN'
+            where a.entry_id=s.id) mapped_worker,
+          (j.vwork_deleted or j.vwork_status in ('COMPLETED','CANCELED')) closed
         from public.schedule_entries s join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
         where s.job_id=? and s.kind='OPERATIONAL' and s.status<>'CANCELLED' order by s.starts_at,s.id limit 1
         """,(r,n)->new PushTarget(r.getObject("id",UUID.class),r.getObject("entity_id",UUID.class),r.getString("vwork_job_id"),
-        r.getBoolean("closed"),instant(r,"starts_at"),instant(r,"ends_at")),job).stream().findFirst();
+        r.getBoolean("closed"),instant(r,"starts_at"),instant(r,"ends_at"),r.getInt("employee_count"),r.getString("mapped_worker"),r.getInt("version")),job).stream().findFirst();
   }
   public Optional<UUID> jobOf(UUID entry) {
     return jdbc.query("select job_id from public.schedule_entries where id=? and kind='OPERATIONAL' and job_id is not null",(r,n)->r.getObject("job_id",UUID.class),entry).stream().findFirst();
@@ -317,8 +327,8 @@ public class ScheduleRepository {
           sync_status=case when id=? then ? else 'FAILED' end,
           sync_error=case when id=? then ? else 'VWORK_LATER_PERIOD_NOT_SENT' end,
           last_synced_at=case when id=? and ?='SYNCED' then now() else last_synced_at end,updated_at=now()
-        where job_id=? and kind='OPERATIONAL' and status<>'CANCELLED' and (id<>? or (starts_at=? and ends_at=?))
-        """,sent.entryId(),status,sent.entryId(),error,sent.entryId(),status,job,sent.entryId(),Timestamp.from(sent.startsAt()),Timestamp.from(sent.endsAt()));
+        where job_id=? and kind='OPERATIONAL' and status<>'CANCELLED' and (id<>? or (starts_at=? and ends_at=? and version=?))
+        """,sent.entryId(),status,sent.entryId(),error,sent.entryId(),status,job,sent.entryId(),Timestamp.from(sent.startsAt()),Timestamp.from(sent.endsAt()),sent.version());
   }
   public void event(UUID id,UUID actor,String type,ScheduleEntry before,ScheduleEntry after,String ack) {
     jdbc.update("insert into public.schedule_events(entry_id,actor_id,event_type,before_value,after_value,acknowledged_conflicts) values (?,?,?,cast(? as jsonb),cast(? as jsonb),?)",id,actor,type,json.writeValueAsString(before==null?Map.of():before),json.writeValueAsString(after),ack);

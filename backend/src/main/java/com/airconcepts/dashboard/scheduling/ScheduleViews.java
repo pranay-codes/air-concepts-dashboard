@@ -93,7 +93,12 @@ public final class ScheduleViews {
       this(entries,employees,truncated,List.of());
     }
   }
-  public record ScheduleChoice(UUID id, UUID entityId, String label, String customerName, String description, String schedulingStatus) {}
+  public record ScheduleChoice(UUID id, UUID entityId, String label, String customerName, String description, String schedulingStatus,
+      String siteAddress, String contactDetails) {
+    public ScheduleChoice(UUID id, UUID entityId, String label, String customerName, String description, String schedulingStatus) {
+      this(id,entityId,label,customerName,description,schedulingStatus,null,null);
+    }
+  }
   public record ScheduleChoices(List<ScheduleChoice> items, int page, boolean more) {}
   public record PreparationTask(UUID entryId, UUID entityId, String entityName, String customerName, String description,
       Instant startsAt, String draftQuoteStatus, String draftQuoteError, String requestReference, String draftQuoteNumber,

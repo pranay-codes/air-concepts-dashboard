@@ -63,7 +63,7 @@ public class VisitInvoiceProcessor {
       XeroScopes.require(access.grantedScopes(), XeroScopes.INVOICES_WRITE);
       XeroScopes.require(access.grantedScopes(), XeroScopes.CONTACTS_READ);
       var contact = contacts.detail(access, op.contactId());
-      draft = DraftInvoice.unpriced(op.contactId(), contact.name(), op.reference(), BusinessTime.today(clock),
+      draft = DraftInvoice.unpriced(op.contactId(), contact.name(), op.businessReference(), BusinessTime.today(clock),
           DraftInvoice.workDescription(op.issue(), op.siteAddress(), "Visited", BusinessTime.dateOf(op.visitedAt())));
       search = gateway.find(access, op.reference(), null);
     } catch (RuntimeException failure) {
@@ -93,6 +93,17 @@ public class VisitInvoiceProcessor {
     try {
       var access = connections.systemAccess(op.entityId());
       if (access.tenantId().equals(op.contactTenantId())) {
+        var receipt = operations.receiptId(op, access.tenantId());
+        if (receipt.isPresent()) {
+          var invoice = gateway.read(access, receipt.get());
+          if (invoice != null && receipt.get().equals(invoice.id())) {
+            confirm(op, access.tenantId(), invoice);
+            return;
+          }
+          tx.executeWithoutResult(s -> operations.lookedUp(op, true));
+          return;
+        }
+        // Only pre-change drafts can be identified by their unique legacy reference.
         var search = gateway.find(access, op.reference(), null);
         if (search != null && search.complete() && search.matches().size() == 1) {
           confirm(op, access.tenantId(), search.matches().getFirst());
@@ -107,9 +118,14 @@ public class VisitInvoiceProcessor {
 
   private void confirm(VisitInvoiceRepository.Operation op, UUID tenant, XeroInvoiceClient.WorkflowInvoice invoice) {
     try {
+      tx.executeWithoutResult(s -> operations.receipt(op, tenant, invoice.id()));
+    } catch (RuntimeException failure) {
+      log.warn("Could not checkpoint visit invoice for operation {}", op.operationId());
+    }
+    try {
       tx.executeWithoutResult(s -> { if (operations.created(op, tenant, invoice)) refresh(op); });
     } catch (RuntimeException failure) {
-      // The invoice exists. The operation stays pending, becomes unknown, and is then found by its reference.
+      // Reconcile by receipt ID after the pending operation expires.
       log.error("Confirmed Xero invoice {} could not be recorded for operation {}", invoice.id(), op.operationId());
     }
   }

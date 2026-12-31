@@ -13,7 +13,11 @@ public interface VworkClient {
    */
   record Job(String id, String reference, String templateId, String templateName, Status status,
       String workerName, Instant plannedStart, Instant completedAt, Set<String> groupIds, List<String> notes,
-      String customerName, String description) {
+      String customerName, String description, String siteAddress, String contactDetails, String workerId) {
+    public Job(String id, String reference, String templateId, String templateName, Status status, String workerName,
+        Instant plannedStart, Instant completedAt, Set<String> groupIds, List<String> notes, String customerName, String description) {
+      this(id, reference, templateId, templateName, status, workerName, plannedStart, completedAt, groupIds, notes, customerName, description, null, null, null);
+    }
     public Job {
       groupIds = groupIds == null ? Set.of() : Set.copyOf(groupIds);
       notes = notes == null ? List.of() : List.copyOf(notes);
@@ -144,6 +148,10 @@ public interface VworkClient {
    * DEF-006: sets an existing job's planned start and planned duration (seconds) with the documented job update, without
    * sending a worker (docs/spikes/scheduling-vwork-planned-start.md).
    */
+  default boolean workerInGroup(VworkCredential credential, String group, String worker) { return false; }
+  default void assignPeriod(VworkCredential credential, String jobId, Instant start, long seconds, String worker) {
+    throw new UnsupportedOperationException("Worker dispatch unavailable");
+  }
   default void updatePlannedTime(VworkCredential credential, String jobId, Instant plannedStart, long durationSeconds) {
     throw new UnsupportedOperationException("This vWork provider cannot update planned times");
   }

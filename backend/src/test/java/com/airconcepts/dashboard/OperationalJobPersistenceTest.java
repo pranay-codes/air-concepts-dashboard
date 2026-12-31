@@ -131,6 +131,14 @@ class OperationalJobPersistenceTest {
     assertThat(tx.<Boolean>execute(s -> jobs.succeeded(retry, external))).isTrue();
     assertThat(claim(first, NOW.plusSeconds(9999))).isEmpty();
     for (UUID id : List.of(first, second)) assertThat(schedule.get(DIRECTOR, id).jobId()).isEqualTo(job);
+    jdbc.update("insert into public.vwork_employee_mappings(entity_id,employee_id,worker_id,updated_by) values (?,?,'22',?),(?,?,'33',?)",
+        B, STAFF, STAFF, A, STAFF, STAFF);
+    var target = new ScheduleRepository(jdbc).pushTarget(job).orElseThrow();
+    assertThat(target.entryId()).isEqualTo(first);
+    assertThat(target.employeeCount()).isOne();
+    assertThat(target.workerId()).isEqualTo("33");
+    jdbc.update("update public.vwork_jobs set work_site='Work site' where id=?", job);
+    assertThat(schedule.get(DIRECTOR, second).siteAddress()).isEqualTo("Work site");
     assertThat(new VworkJobRepository(jdbc).bookedWork(A, job)).hasValueSatisfying(work -> {
       assertThat(work.contactId()).isEqualTo(CONTACT);
       assertThat(work.issue()).isEqualTo("No cooling");
@@ -200,6 +208,9 @@ class OperationalJobPersistenceTest {
     UUID breakdown = book(request(), "BREAKDOWN", null), maintenance = book(request(), "MAINTENANCE", null);
     assertThat(claim(breakdown, NOW).orElseThrow().template()).isEqualTo("4242");
     assertThat(claim(maintenance, NOW).orElseThrow().template()).isNull();
+    tx.execute(s -> service.save(DIRECTOR, B, new VworkJobTypeTemplatesService.Choice(null,"788"), java.util.Set.of("788")));
+    assertThat(service.get(DIRECTOR, B).maintenance()).isEqualTo("788");
+    assertThat(service.get(DIRECTOR, A)).isEqualTo(choice);
   }
 
   @Test void bug02_aChargeableVisitQueuesOneInvoiceThatDrivesItsRequest() {

@@ -60,6 +60,8 @@ final class RequestRoutes {
       POST /api/v1/entities/{entityId}/vwork-jobs/{jobId}/refresh
       POST /api/v1/entities/{entityId}/vwork-jobs/{jobId}/reopen-invoicing
       GET /api/v1/entities/{entityId}/vwork-jobs/{jobId}/xero-contacts
+      GET /api/v1/entities/{entityId}/vwork-catalogue
+      GET,PUT /api/v1/entities/{entityId}/vwork-workers
       GET,PUT /api/v1/entities/{entityId}/vwork-job-type-templates
       GET,PUT /api/v1/entities/{entityId}/vwork-templates
       GET,PATCH /api/v1/entities/{entityId}/work-items/{itemId}

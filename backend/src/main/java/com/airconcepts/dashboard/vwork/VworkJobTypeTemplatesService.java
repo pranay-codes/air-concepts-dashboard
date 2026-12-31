@@ -22,6 +22,13 @@ public class VworkJobTypeTemplatesService {
     this.jdbc = jdbc; this.templates = templates; this.settings = settings;
   }
 
+  public boolean needsCatalogue(CurrentUser user, UUID entity, Choice desired) {
+    user.requireRole(Role.DIRECTOR);
+    var owned = templates.read(entity);
+    return java.util.stream.Stream.of(desired.breakdown(), desired.maintenance())
+        .anyMatch(ref -> ref != null && owned.stream().noneMatch(t -> t.templateRef().equals(ref)));
+  }
+
   public Choice get(CurrentUser user, UUID entity) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     if (entity == null || !settings.entityExists(entity)) throw unavailable();
@@ -30,6 +37,11 @@ public class VworkJobTypeTemplatesService {
 
   @Transactional
   public Choice save(CurrentUser user, UUID entity, Choice desired) {
+    return save(user,entity,desired,null);
+  }
+
+  @Transactional
+  public Choice save(CurrentUser user, UUID entity, Choice desired, java.util.Set<String> catalogue) {
     user.requireRole(Role.DIRECTOR);
     UUID actor;
     try { actor = UUID.fromString(user.subject()); }
@@ -37,10 +49,17 @@ public class VworkJobTypeTemplatesService {
     if (settings.lockActor(actor).filter(Role::fullAccess).isEmpty()) throw new AccessDeniedException("Director access is required.");
     templates.lockAssignments();
     if (entity == null || !settings.lockEntity(entity)) throw unavailable();
-    var assigned = templates.read(entity).stream().map(VworkTemplatesRepository.Template::templateRef).toList();
-    for (String ref : new String[] {desired.breakdown(), desired.maintenance()})
-      if (ref != null && (!ref.matches("[0-9]{1,32}") || !assigned.contains(ref)))
-        throw new ApiFailure(HttpStatus.BAD_REQUEST, "VWORK_TEMPLATES_INVALID", "Choose a template assigned to this entity.");
+    var assigned = new java.util.ArrayList<>(templates.read(entity));
+    int count = assigned.size();
+    for (String ref : new String[] {desired.breakdown(), desired.maintenance()}) {
+      if (ref == null) continue;
+      boolean owned = assigned.stream().anyMatch(t -> t.templateRef().equals(ref));
+      if (!ref.matches("[0-9]{1,32}") || (!owned && (catalogue == null || !catalogue.contains(ref))))
+        throw new ApiFailure(HttpStatus.BAD_REQUEST, "VWORK_TEMPLATES_INVALID", "Choose a template available to this entity.");
+      if (!owned) assigned.add(new VworkTemplatesRepository.Template(ref,false));
+    }
+    if (assigned.size()>20) throw new ApiFailure(HttpStatus.BAD_REQUEST,"VWORK_TEMPLATES_INVALID","Choose up to 20 templates.");
+    if (assigned.size()!=count) templates.replace(entity,actor,assigned);
     var before = read(entity);
     if (before.equals(desired)) return before;
     write(entity, actor, "BREAKDOWN", desired.breakdown());

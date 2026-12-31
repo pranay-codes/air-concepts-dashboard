@@ -171,7 +171,8 @@ public class VworkJobInvoiceService {
         throw validation;
       }
       if (failure instanceof com.airconcepts.dashboard.web.ProviderFailure provider
-          && provider.upstreamStatus() >= 400 && provider.upstreamStatus() < 500) {
+          && provider.upstreamStatus() >= 400 && provider.upstreamStatus() < 500
+          && provider.upstreamStatus()!=408 && provider.upstreamStatus()!=409) {
         tx.executeWithoutResult(status -> operations.fail(operation, safeProviderCode(provider.code()), provider.upstreamStatus()));
         throw provider;
       }
@@ -205,6 +206,10 @@ public class VworkJobInvoiceService {
       throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE", "Existing invoices need review before creating another.");
     if (search.matches().size() == 1)
       return finish(entity, prepared.job().vworkJobId(), earlier.id(), "LINKED_EXISTING", search.matches().getFirst(), prepared, actor);
+    // A booking now displays its shared request number. An empty legacy-key search cannot rule out a lost creation.
+    if (booked(entity,prepared.job()) != null)
+      throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE",
+          "Check Xero for the previous invoice and link it manually. Another draft has not been created.");
     tx.executeWithoutResult(status -> operations.fail(earlier.id(), "NOT_FOUND_AFTER_UNKNOWN"));
     return null;
   }
@@ -288,7 +293,9 @@ public class VworkJobInvoiceService {
       if (!access.tenantId().equals(work.contactTenantId())) throw changed();
       var contact = contacts.detail(access, work.contactId());
       var completed = job.completedAt() != null ? job.completedAt() : job.firstCompletedSeenAt();
-      draft = DraftInvoice.unpriced(work.contactId(), contact.name(), key, today, DraftInvoice.workDescription(work.issue(),
+      draft = DraftInvoice.unpriced(work.contactId(), contact.name(), work.reference().equals(key) || job.reference() == null || job.reference().isBlank()
+              ? work.reference().replaceFirst("-[0-9a-f]{8}$", "") : key,
+          today, DraftInvoice.workDescription(work.issue(),
           work.siteAddress(), "Completed", completed == null ? today : BusinessTime.dateOf(completed)));
     } else {
       if (billing == null) throw new ApiFailure(HttpStatus.UNPROCESSABLE_ENTITY, "INVOICE_BILLING_REQUIRED", "Enter the billing details for this job.");

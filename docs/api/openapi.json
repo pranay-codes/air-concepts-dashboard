@@ -608,6 +608,82 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-workers" : {
+      "get" : {
+        "tags" : [ "dispatch-settings-controller" ],
+        "summary" : "List employee to vWork worker mappings for a Director",
+        "operationId" : "dispatchWorkers",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Mapping"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "dispatch-settings-controller" ],
+        "summary" : "Map one employee to a vWork ID or clear with null",
+        "operationId" : "saveDispatchWorker",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WorkerAssignment"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Mapping"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-templates" : {
       "get" : {
         "tags" : [ "vwork-templates-controller" ],
@@ -5116,6 +5192,40 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-catalogue" : {
+      "get" : {
+        "tags" : [ "dispatch-settings-controller" ],
+        "summary" : "List available templates excluding those owned by another entity",
+        "operationId" : "dispatchTemplates",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/VworkAvailableTemplate"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/invoices" : {
       "get" : {
         "tags" : [ "invoice-controller" ],
@@ -7064,6 +7174,33 @@
             "items" : {
               "$ref" : "#/components/schemas/QuotePreparation"
             }
+          }
+        }
+      },
+      "WorkerAssignment" : {
+        "type" : "object",
+        "properties" : {
+          "employeeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "workerId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Mapping" : {
+        "type" : "object",
+        "properties" : {
+          "employeeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "workerId" : {
+            "type" : "string"
           }
         }
       },
@@ -10178,6 +10315,12 @@
             "type" : "string"
           },
           "schedulingStatus" : {
+            "type" : "string"
+          },
+          "siteAddress" : {
+            "type" : "string"
+          },
+          "contactDetails" : {
             "type" : "string"
           }
         }

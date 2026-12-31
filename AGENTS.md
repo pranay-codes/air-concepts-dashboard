@@ -90,6 +90,8 @@
 - Finish the Green Line invoice review and mock submission, link the created invoice, and verify the synthetic quote-to-job-to-invoice journey before marking the goal complete; document CI and provider verification as follow-up (human instruction, 21 November 2026).
 - BUG-02: Lock a chargeable visit to its request once invoicing is queued. Allow relinking only after confirmed failure with no invoice. Timeouts and uncertain lookups keep the link locked (human decision, 30 December 2026).
 
+- On 31 December 2026 the requester superseded manual-only worker dispatch and duplicate scheduling inputs. Assign the sole mapped employee for the first operational period. Never infer a primary worker. Inherit linked site and contact details, and separate customer-facing invoice references from technical keys.
+
 ## 1. Core rules
 - Change one task at a time. One branch and one session per task. — Raise unrelated findings as a new task; do not fix them here.
 - Make a small plan before coding. List files and tests, and wait for human approval when auth, Xero, migrations or entity isolation are involved. — Edit nothing until the plan exists.
