@@ -4,7 +4,7 @@ import type { DashboardApi } from "../api/dashboard";
 import { ApiError, isAccessFailure } from "../api/client";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
-import type { RequestBooking } from "../servicerequests/navigation";
+import { requestBooking, type RequestBooking } from "../servicerequests/navigation";
 import { ScheduleCombobox } from "./ScheduleCombobox";
 
 /**
@@ -87,19 +87,7 @@ export function ScheduleRequestPicker({
       const detail = await requests.get(id, controller.signal);
       if (controller.signal.aborted) return;
       if (detail.summary.entityId !== entityId) throw new ApiError(502, "INVALID_RESPONSE");
-      const { summary } = detail;
-      onChoose({
-        requestId: summary.id,
-        reference: summary.reference,
-        entityId,
-        customerName: summary.customerName,
-        contactDetails: detail.contactDetails,
-        siteAddress: summary.siteAddress,
-        description: summary.issueDescription,
-        contact: detail.contact
-          ? { id: detail.contact.id, name: detail.contact.name ?? summary.customerName }
-          : null,
-      });
+      onChoose(requestBooking(detail));
       setQuery("");
       setTerm("");
     } catch (e) {

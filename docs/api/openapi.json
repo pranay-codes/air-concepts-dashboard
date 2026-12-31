@@ -4999,6 +4999,40 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/vwork-workers/available" : {
+      "get" : {
+        "tags" : [ "dispatch-settings-controller" ],
+        "summary" : "List the vWork workers in the entity's groups for a Director to choose from",
+        "operationId" : "availableVworkWorkers",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/VworkAvailableWorker"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/entities/{entityId}/vwork-jobs" : {
       "get" : {
         "tags" : [ "vwork-jobs-controller" ],
@@ -10580,6 +10614,18 @@
             "type" : "boolean"
           }
         }
+      },
+      "VworkAvailableWorker" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
       },
       "VworkJobPage" : {
         "type" : "object",

@@ -12,7 +12,7 @@ import { Failure, Loading } from "../ui/Feedback";
 import { formatFetchTime } from "../ui/format";
 import { PageHeader, ResponsiveSecondaryActions } from "../ui/PageHeader";
 import { awaitingVworkJob, type ContactResult, type RecordType } from "./contracts";
-import type { RequestBooking } from "./navigation";
+import { requestBooking, type RequestBooking } from "./navigation";
 import { AssigneePicker } from "./AssigneePicker";
 import { DeleteRequestDialog } from "./DeleteRequestDialog";
 import { CloseRequestDialog, LinkRecordDialog, RemoveQuoteDialog } from "./RecordDialogs";
@@ -327,18 +327,7 @@ export function ServiceRequestDetail({
     });
 
   function book() {
-    onBookVisit({
-      requestId: summary.id,
-      reference: summary.reference,
-      entityId,
-      customerName: summary.customerName,
-      contactDetails: detail.contactDetails,
-      siteAddress: summary.siteAddress,
-      description: summary.issueDescription,
-      contact: detail.contact
-        ? { id: detail.contact.id, name: detail.contact.name ?? summary.customerName }
-        : null,
-    });
+    onBookVisit(requestBooking(detail));
   }
 
   const bookingIsNext =

@@ -170,6 +170,41 @@ class OperationalJobPersistenceTest {
     assertThat(schedule.get(DIRECTOR, visit).jobId()).isNull();
   }
 
+  static String reference(UUID booking) {
+    return jdbc.queryForObject("select reference from public.schedule_job_operations where id=?", String.class, booking);
+  }
+  @Test void fr01_bookingsAreNamedAfterTheirRequestAndNumberedOnlyWhenTheNameIsTaken() {
+    UUID request = request();
+    String number = requests.get(DIRECTOR, request).summary().reference();
+    UUID first = book(request, "BREAKDOWN", null), second = book(request, "BREAKDOWN", null);
+    assertThat(reference(first)).isEqualTo(number);
+    assertThat(reference(second)).isEqualTo(number + "-2");
+    // Another entity's request can have the same number, and a job already in vWork can use the next name.
+    UUID mirrored = vworkJob(B, "fr01-name-" + first);
+    jdbc.update("update public.vwork_jobs set reference=? where id=?", number + "-3", mirrored);
+    assertThat(reference(book(request, "MAINTENANCE", null))).isEqualTo(number + "-4");
+    assertThatThrownBy(() -> jdbc.update("update public.schedule_job_operations set reference=? where id=?", number, second))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> jdbc.update("update public.schedule_job_operations set reference='SR-1' where id=?", second))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    jdbc.update("update public.schedule_job_operations set reference=? where id=?", number + "-d8819618", second);
+
+    var claimed = claim(first, NOW).orElseThrow();
+    assertThat(claimed.sentBefore()).isFalse();
+    var mirror = new com.airconcepts.dashboard.workitems.sync.VworkMirrorRepository(jdbc);
+    assertThat(mirror.bookedJob(A, "unknown", number)).isFalse();
+    tx.executeWithoutResult(s -> jobs.sending(claimed));
+    assertThat(mirror.bookedJob(A, "unknown", number)).isTrue();
+    assertThat(mirror.bookedJob(B, "unknown", number)).isFalse();
+    tx.executeWithoutResult(s -> jobs.failed(first, "VWORK_OUTCOME_UNKNOWN", true));
+    var retry = claim(first, NOW.plusSeconds(121)).orElseThrow();
+    assertThat(retry.sentBefore()).isTrue();
+    String external = "fr01-named-" + first;
+    vworkJob(A, external);
+    assertThat(tx.<Boolean>execute(s -> jobs.succeeded(retry, external))).isTrue();
+    assertThat(mirror.bookedJob(A, external, "renamed in vWork")).isTrue();
+  }
+
   @Test void fr01_anotherEntitysVworkJobIsNeverLinked() {
     UUID request = request(), first = book(request, "BREAKDOWN", null);
     var claimed = claim(first, NOW).orElseThrow();

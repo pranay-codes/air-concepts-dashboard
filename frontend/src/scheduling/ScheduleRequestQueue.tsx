@@ -4,7 +4,7 @@ import type { DashboardApi } from "../api/dashboard";
 import { isAccessFailure } from "../api/client";
 import { useResource } from "../api/useResource";
 import { Failure } from "../ui/Feedback";
-import type { RequestBooking } from "../servicerequests/navigation";
+import { requestBooking, type RequestBooking } from "../servicerequests/navigation";
 
 /** Only requests awaiting their first visit; the server applies eligibility before pagination. */
 export function ScheduleRequestQueue({
@@ -73,18 +73,7 @@ export function ScheduleRequestQueue({
       const s = detail.summary;
       if (s.entityId !== expectedEntity || (entityId && s.entityId !== entityId))
         throw new Error("Entity changed");
-      onChoose({
-        requestId: s.id,
-        reference: s.reference,
-        entityId: s.entityId,
-        customerName: s.customerName,
-        contactDetails: detail.contactDetails,
-        siteAddress: s.siteAddress,
-        description: s.issueDescription,
-        contact: detail.contact
-          ? { id: detail.contact.id, name: detail.contact.name ?? s.customerName }
-          : null,
-      });
+      onChoose(requestBooking(detail));
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(e);

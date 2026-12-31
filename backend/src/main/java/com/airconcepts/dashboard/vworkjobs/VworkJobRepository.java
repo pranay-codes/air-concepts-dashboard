@@ -33,6 +33,17 @@ public class VworkJobRepository {
       UUID contactId, String customerName, String jobId) {}
   /** FR-02: the booked breakdown or maintenance work a job was created for, as it was sent to vWork. */
   public record BookedWork(String reference, UUID contactId, UUID contactTenantId, String issue, String siteAddress) {
+    private static final java.util.regex.Pattern REFERENCE = java.util.regex.Pattern.compile("(SR-[0-9]{4,9})(-[0-9a-f]{8}|-[0-9]{1,3})?");
+    /** The service request number shown on an invoice, without the part that tells one booking from another. */
+    public String requestReference() {
+      var match = REFERENCE.matcher(reference);
+      return match.matches() ? match.group(1) : reference;
+    }
+    /** True when other records of the same request can carry this reference, so it cannot identify the job's invoice. */
+    public boolean sharedReference() {
+      var match = REFERENCE.matcher(reference);
+      return match.matches() && (match.group(2) == null || match.group(2).length() < 9);
+    }
     @Override public String toString() { return "BookedWork[redacted]"; }
   }
   private final JdbcTemplate jdbc;

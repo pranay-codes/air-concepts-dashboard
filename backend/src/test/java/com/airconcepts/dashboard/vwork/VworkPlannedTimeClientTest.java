@@ -51,6 +51,39 @@ class VworkPlannedTimeClientTest {
     assertThat(client.job(credential,"5").siteAddress()).isEqualTo("Work site");
   }
 
+  @Test void def006_listsOnlyMobileWorkersInTheEntitysGroupsAcrossPages() {
+    var asked = new ArrayList<String>();
+    var first = new StringBuilder("<users type=\"array\">");
+    for (int id = 100; id < 150; id++) first.append("<user><id>").append(id).append("</id><name>Other</name></user>");
+    first.append("</users>");
+    var client = new VworkLiveClient((uri, headers) -> {
+      asked.add(uri.getPath() + "?" + uri.getQuery().replaceFirst("api_key=[^&]*", ""));
+      String xml = uri.getPath().endsWith("/groups/9.xml") ? "<group><id>9</id><user_ids>42, 78,79</user_ids></group>"
+          : uri.getQuery().contains("&page=1&") ? first.toString()
+          : "<users type=\"array\"><user><id>78</id><name>Zoe</name><permissions><mobile>full</mobile></permissions></user>"
+              + "<user><id>42</id><name>Alex</name></user><user><id>79</id><name>Office</name><permissions><mobile>none</mobile></permissions></user>"
+              + "<user><id>80</id><name>Elsewhere</name></user></users>";
+      return new VworkLiveClient.Response(200, Map.of(), xml.getBytes(StandardCharsets.UTF_8));
+    }, Clock.systemUTC());
+    assertThat(client.workers(credential, java.util.Set.of("9")))
+        .containsExactly(new VworkClient.Worker("42", "Alex"), new VworkClient.Worker("78", "Zoe"));
+    assertThat(asked).containsExactly("/api/v5/groups/9.xml?", "/api/v5/users.xml?&page=1&per_page=50", "/api/v5/users.xml?&page=2&per_page=50");
+  }
+
+  @Test void def006_aListThatIgnoresPagingIsReadOnceMoreAndNotRepeated() {
+    var calls = new ArrayList<URI>();
+    var users = new StringBuilder("<users>");
+    for (int id = 1; id <= 50; id++) users.append("<user><id>").append(id).append("</id><name>W").append(id).append("</name></user>");
+    users.append("</users>");
+    var client = new VworkLiveClient((uri, headers) -> {
+      calls.add(uri);
+      return new VworkLiveClient.Response(200, Map.of(), (uri.getPath().contains("/groups/")
+          ? "<group><id>9</id><user_ids>1,50</user_ids></group>" : users.toString()).getBytes(StandardCharsets.UTF_8));
+    }, Clock.systemUTC());
+    assertThat(client.workers(credential, java.util.Set.of("9"))).hasSize(2);
+    assertThat(calls).hasSize(3);
+  }
+
   @Test void def006_assignsTheWorkerAndRequiresConfirmationOfTheSameJobAndTime() {
     var calls = new ArrayList<Sent>();
     var start = Instant.parse("2026-12-21T19:00:00Z");

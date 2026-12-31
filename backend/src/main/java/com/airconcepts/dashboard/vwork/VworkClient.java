@@ -33,6 +33,11 @@ public interface VworkClient {
     @Override public String toString() { return "VworkJob[redacted]"; }
   }
   record Group(String id, String name) {}
+  /** DEF-006: a vWork user who can be given work, listed so a Director can choose them by name. */
+  @io.swagger.v3.oas.annotations.media.Schema(name = "VworkAvailableWorker", requiredProperties = {"id", "name"})
+  record Worker(String id, String name) {
+    @Override public String toString() { return "VworkWorker[redacted]"; }
+  }
   record Customer(String id, String name) {
     @Override public String toString() { return "VworkCustomer[redacted]"; }
   }
@@ -101,6 +106,10 @@ public interface VworkClient {
       return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
           siteAddress, notes, customerThirdPartyId, groupId, contactDetails, assetId, value);
     }
+    public NewJob withNotes(String value) {
+      return new NewJob(reference, templateId, description, scope, customer, contactPerson, phone,
+          siteAddress, value, customerThirdPartyId, groupId, contactDetails, assetId, siteSteps);
+    }
     @Override public String toString() { return "VworkNewJob[redacted]"; }
   }
   Job job(VworkCredential credential, String id);
@@ -148,6 +157,10 @@ public interface VworkClient {
    * DEF-006: sets an existing job's planned start and planned duration (seconds) with the documented job update, without
    * sending a worker (docs/spikes/scheduling-vwork-planned-start.md).
    */
+  /** DEF-006: members of any of the groups who can use the vWork mobile app (docs/spikes/vwork-worker-list.md). */
+  default List<Worker> workers(VworkCredential credential, Set<String> groupIds) {
+    throw new UnsupportedOperationException("This vWork provider cannot list workers");
+  }
   default boolean workerInGroup(VworkCredential credential, String group, String worker) { return false; }
   default void assignPeriod(VworkCredential credential, String jobId, Instant start, long seconds, String worker) {
     throw new UnsupportedOperationException("Worker dispatch unavailable");

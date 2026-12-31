@@ -375,7 +375,10 @@ test("a request goes from first call to invoice, and shows in the Director's wor
   await page.getByRole("button", { name: "Book a visit or job" }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("For service request SR-0001.")).toBeVisible();
-  await expect(drawer.getByLabel("Customer name")).toHaveValue("Kiwi Cafe");
+  const details = drawer.getByRole("region", { name: "Details" });
+  await expect(details).toContainText("Kiwi Cafe");
+  await expect(details).toContainText("Correct these on the service request.");
+  await expect(drawer.getByLabel("Site address")).toHaveCount(0);
   await expect(drawer.getByRole("checkbox", { name: /Alex Example/ })).toBeChecked();
   await shot(page, "02-book-visit");
   await drawer.getByRole("button", { name: "Save schedule" }).click();

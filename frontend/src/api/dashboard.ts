@@ -1148,6 +1148,15 @@ export class DashboardApi {
   dispatchWorkers(entity: string, signal?: AbortSignal) {
     return this.client.json(`${root(entity)}/vwork-workers`, isDispatchWorkers, signal);
   }
+  availableVworkWorkers(entity: string, signal?: AbortSignal) {
+    return this.client.json(
+      `${root(entity)}/vwork-workers/available`,
+      (value): value is { id: string; name: string }[] =>
+        Array.isArray(value) &&
+        value.every((w) => isRecord(w) && typeof w.id === "string" && typeof w.name === "string"),
+      signal,
+    );
+  }
   saveDispatchWorker(
     entity: string,
     employeeId: string,

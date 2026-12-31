@@ -139,9 +139,7 @@ public class AutomaticVworkJob implements AfterSync {
     String marker = " … (continued on the service request in the dashboard)";
     String text = notes.length() <= MAX_NOTES ? notes : notes.substring(0, MAX_NOTES - marker.length()).strip() + marker;
     while (true) {
-      var candidate = new VworkClient.NewJob(request.reference(), request.templateId(), request.description(), request.scope(),
-          request.customer(), request.contactPerson(), request.phone(), request.siteAddress(), text, request.customerThirdPartyId(),
-          request.groupId(), request.contactDetails());
+      var candidate = request.withNotes(text);
       try { VworkLiveClient.notesText(candidate); return candidate; }
       catch (IllegalArgumentException tooLong) {
         int keep = text.length() - marker.length() - 200;

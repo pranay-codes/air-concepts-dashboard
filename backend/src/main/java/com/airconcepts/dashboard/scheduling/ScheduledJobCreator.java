@@ -67,6 +67,8 @@ public class ScheduledJobCreator {
       VworkClient.Job job;
       if (!found.isEmpty()) {
         job = found.getFirst();
+        // The reference is a readable request number, so a job this booking never sent is someone else's, not a lost response.
+        if (!claim.sentBefore()) throw new Stopped("VWORK_REFERENCE_IN_USE");
         // An earlier attempt that vWork never confirmed. Its details were kept when it was sent.
       } else {
         var request = request(claim, access);

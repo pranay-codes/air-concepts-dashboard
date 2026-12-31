@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   calendarRange,
   localInput,
@@ -9,7 +9,24 @@ import {
   navigateDate,
   rangeLabel,
   visibleDays,
+  bookingDay,
 } from "./calendarModel";
+
+describe("SR-FR-12 the day a request's booking starts on", () => {
+  it("is the preferred date unless it is missing or has passed in Auckland", () => {
+    vi.useFakeTimers();
+    try {
+      // 31 December 01:00 in Auckland, still 30 December in UTC.
+      vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+      expect(bookingDay("2027-01-08")).toBe("2027-01-08");
+      expect(bookingDay("2026-12-31")).toBe("2026-12-31");
+      expect(bookingDay("2026-12-30")).toBe("2027-01-01");
+      expect(bookingDay(null)).toBe("2027-01-01");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("scheduling acceptance rules", () => {
   it("AC-02 highlights conflicts across employee allocations before filtering", () => {

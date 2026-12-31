@@ -35,12 +35,20 @@ public class DispatchSettingsController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.workers(users.from(jwt),entityId));
   }
 
+  @GetMapping("/vwork-workers/available")
+  @Operation(operationId="availableVworkWorkers",summary="List the vWork workers in the entity's groups for a Director to choose from")
+  public ResponseEntity<List<VworkClient.Worker>> available(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.availableWorkers(users.from(jwt),entityId));
+  }
+
   public record WorkerAssignment(UUID employeeId,String workerId) {}
   @PutMapping("/vwork-workers")
   @Operation(operationId="saveDispatchWorker",summary="Map one employee to a vWork ID or clear with null")
   public ResponseEntity<List<DispatchSettings.Mapping>> save(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID entityId,
       @RequestBody WorkerAssignment request) {
+    var user=users.from(jwt);
+    if (request.workerId()!=null) settings.requireAvailable(user,entityId,request.workerId());
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
-        settings.save(users.from(jwt),entityId,request.employeeId(),request.workerId()));
+        settings.save(user,entityId,request.employeeId(),request.workerId()));
   }
 }

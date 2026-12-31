@@ -58,6 +58,7 @@ const booking = {
   siteAddress: "1 Queen Street",
   description: "No cooling",
   contact: { id: "xc", name: "Kiwi Cafe Ltd" },
+  preferredDate: null,
 };
 
 function show(selection: ScheduleSelection, result: ScheduleEntry = created) {
@@ -112,6 +113,25 @@ describe("FR-01 booking breakdown and maintenance work", () => {
     );
     expect(api.saveSchedule.mock.calls[0]![1]).not.toHaveProperty("bookingId");
     expect(onSaved).toHaveBeenCalledWith("Booking saved. Its vWork job has been created.");
+  });
+
+  it("FR-01 every request-linked activity shows the same fixed details", () => {
+    show(fresh);
+    for (const type of ["Quoting appointment", "Breakdown", "Maintenance"]) {
+      choose(type);
+      const details = screen.getByRole("region", { name: "Details" });
+      expect(details).toHaveTextContent("1 Queen Street");
+      expect(details).toHaveTextContent("No cooling");
+      expect(details).toHaveTextContent("Correct these on the service request.");
+      for (const label of ["Appointment description", "Contact details", "Site address"])
+        expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+    }
+  });
+
+  it("FR-01 a job name already used in vWork is explained", () => {
+    expect(bookingProblem({ ...booked, syncError: "VWORK_REFERENCE_IN_USE" })).toMatch(
+      /already uses this service request's number/,
+    );
   });
 
   it("puts every day of a booking on the first day's vWork job", async () => {

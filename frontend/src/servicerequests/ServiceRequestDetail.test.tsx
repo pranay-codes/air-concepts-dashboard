@@ -79,6 +79,7 @@ test("SR-FR-12 books an assessment with the request details filled in", async ()
     siteAddress: "1 Queen Street",
     description: "Heat pump not cooling",
     contact: null,
+    preferredDate: detail.preferredDate,
   });
 });
 

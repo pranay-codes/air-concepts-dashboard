@@ -43,6 +43,28 @@ public class DispatchSettings {
     }
   }
 
+  /** Not transactional: vWork is read outside any database transaction. */
+  public List<VworkClient.Worker> availableWorkers(CurrentUser user, UUID entity) {
+    check(user, entity);
+    var groups = new HashSet<>(jdbc.queryForList(
+        "select group_id from public.vwork_entity_groups where entity_id=?", String.class, entity));
+    if (groups.isEmpty())
+      throw new ApiFailure(HttpStatus.CONFLICT, "VWORK_GROUP_REQUIRED", "Choose this entity's vWork group before mapping workers.");
+    var access = connections.syncAccess();
+    try {
+      return access.provider().workers(access.credential(), groups);
+    } catch (VworkFailure failure) {
+      connections.recordRateLimit(access, failure);
+      throw new ApiFailure(HttpStatus.BAD_GATEWAY, "VWORK_WORKERS_UNAVAILABLE", "Check the vWork connection and retry.");
+    }
+  }
+
+  /** The chosen worker must be one vWork offers this entity now, so a mistyped or removed ID is never stored. */
+  public void requireAvailable(CurrentUser user, UUID entity, String worker) {
+    if (availableWorkers(user, entity).stream().noneMatch(w -> w.id().equals(worker)))
+      throw new ApiFailure(HttpStatus.BAD_REQUEST, "VWORK_WORKER_INVALID", "Choose a worker from this entity's vWork group.");
+  }
+
   public record Mapping(UUID employeeId, String employeeName, String workerId) {}
 
   public List<Mapping> workers(CurrentUser user, UUID entity) {

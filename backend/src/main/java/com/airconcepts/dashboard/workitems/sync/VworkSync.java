@@ -80,7 +80,7 @@ public class VworkSync {
         if (linkedJobs.contains(job.id())) { ignored++; continue; }
         if (unlinked == null) unlinked = new ArrayList<>(repository.unlinkedOpenItems(entity));
         var match = VworkJobMatcher.matchItem(job, unlinked);
-        if (match.outcome() != VworkJobMatcher.Outcome.MATCH) { ignored++; continue; }
+        if (match.outcome() != VworkJobMatcher.Outcome.MATCH || repository.bookedJob(entity, job.id(), job.reference())) { ignored++; continue; }
         mirror.apply(entity, match.itemId(), current.revision(), job);
         unlinked.removeIf(item -> item.id().equals(match.itemId()));
         linked++; observed++;
@@ -103,6 +103,7 @@ public class VworkSync {
           "vWork reference search needs verification before automatic linking.");
       var found = current.provider().findByReference(current.credential(), item.reference());
       requireAccess(resolve.get(), original);
+      if (found.stream().anyMatch(job -> job != null && repository.bookedJob(entity, job.id(), job.reference()))) { ignored++; continue; }
       var match = VworkJobMatcher.match(entity, item.reference(), found, repository.templateOwners(), repository.linkedJobs());
       if (match.outcome() == VworkJobMatcher.Outcome.MATCH) {
         mirror.apply(entity, item.id(), current.revision(), match.job());

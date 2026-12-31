@@ -681,10 +681,47 @@ public final class VworkLiveClient implements VworkClient {
   }
 
   @Override public boolean workerInGroup(VworkCredential credential, String group, String worker) {
-    if (!group.matches("[0-9]{1,32}")) return false;
+    return group.matches("[0-9]{1,32}") && members(credential, group).contains(worker);
+  }
+
+  private List<String> members(VworkCredential credential, String group) {
     var root = requestUrl(credential, HOST + "/groups/" + group + ".xml", "");
     if (!"group".equals(root.getTagName()) || !group.equals(child(root, "id"))) throw malformed();
-    return Arrays.asList(Objects.toString(child(root, "user_ids"), "").split("\\s*,\\s*")).contains(worker);
+    return Arrays.asList(Objects.toString(child(root, "user_ids"), "").split("\\s*,\\s*"));
+  }
+
+  /**
+   * Documented users list. It has no active flag, so a user without the mobile app is treated as unable to be given work.
+   * Paging is not documented for this call: read on only while a full page brings users not seen before.
+   */
+  @Override public List<Worker> workers(VworkCredential credential, Set<String> groupIds) {
+    var members = new HashSet<String>();
+    for (var group : new TreeSet<>(groupIds)) {
+      if (!group.matches("[0-9]{1,32}")) throw new IllegalArgumentException("Invalid group");
+      members.addAll(members(credential, group));
+    }
+    var result = new ArrayList<Worker>();
+    var seen = new HashSet<String>();
+    for (int page = 1; page <= 100; page++) {
+      Element root = requestUrl(credential, HOST + "/users.xml", "&page=" + page + "&per_page=" + PAGE_SIZE);
+      if (!"users".equals(root.getTagName())) throw malformed();
+      var rows = elements(root, "user");
+      boolean fresh = false;
+      for (var row : rows) {
+        String id = child(row, "id"), name = child(row, "name");
+        if (id == null || !id.matches("[1-9][0-9]{0,31}")) throw malformed();
+        if (!seen.add(id)) continue;
+        fresh = true;
+        var permissions = element(row, "permissions");
+        if (!members.contains(id) || (permissions != null && "none".equalsIgnoreCase(child(permissions, "mobile")))) continue;
+        result.add(new Worker(id, name == null ? "Worker " + id : name.length() > 200 ? name.substring(0, 200) : name));
+      }
+      if (rows.size() != PAGE_SIZE || !fresh) {
+        result.sort(Comparator.comparing((Worker worker) -> worker.name().toLowerCase(Locale.ROOT)).thenComparing(Worker::id));
+        return List.copyOf(result);
+      }
+    }
+    throw malformed();
   }
 
   @Override public void assignPeriod(VworkCredential credential, String jobId, Instant start, long seconds, String worker) {

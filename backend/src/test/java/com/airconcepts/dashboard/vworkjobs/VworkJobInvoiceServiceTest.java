@@ -579,6 +579,34 @@ class VworkJobInvoiceServiceTest {
     verify(gateway, never()).create(any(), any(), any());
   }
 
+  @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings = {"SR-0021", "SR-0021-2"})
+  void fr02_aReadableBookingReferenceNeverIdentifiesTheInvoice(String reference) {
+    booked(tenant);
+    var named = spy(job);
+    doReturn(reference).when(named).reference();
+    when(repository.find(entity, "55")).thenReturn(Optional.of(named));
+    when(repository.lockInEntity(entity, "55")).thenReturn(Optional.of(named));
+    when(repository.bookedWork(entity, job.id())).thenReturn(Optional.of(
+        new VworkJobRepository.BookedWork(reference, contact, tenant, "No cooling", "12 Queen Street")));
+    when(gateway.create(eq(access), any(), any())).thenReturn(created(InvoiceStatus.DRAFT));
+    service.createAutomatically(entity, "55");
+    // A visit's or a quote's invoice on the same request also reads SR-0021, so it must not be searched for.
+    verify(gateway, atLeastOnce()).find(access, "vWork job 55", null);
+    verify(gateway, never()).find(any(), eq(reference), any());
+    verify(gateway).create(eq(access), argThat(draft -> "SR-0021".equals(draft.reference())), any());
+  }
+
+  @Test void fr02_onlyTheBookingPartOfAReferenceIsRemoved() {
+    java.util.function.Function<String, VworkJobRepository.BookedWork> work =
+        reference -> new VworkJobRepository.BookedWork(reference, contact, tenant, "No cooling", "12 Queen Street");
+    assertThat(work.apply("SR-12345678").requestReference()).isEqualTo("SR-12345678");
+    assertThat(work.apply("SR-12345678-12").requestReference()).isEqualTo("SR-12345678");
+    assertThat(work.apply("SR-0020-abc6c892").requestReference()).isEqualTo("SR-0020");
+    assertThat(work.apply("SR-0020-12345678").sharedReference()).isFalse();
+    assertThat(work.apply("SR-0020-12").sharedReference()).isTrue();
+    assertThat(work.apply("J-55").requestReference()).isEqualTo("J-55");
+  }
+
   @Test void fr02_aManualJobReferenceIsPreservedWhenTheInternalBookingKeyDiffers() {
     booked(tenant);
     when(repository.bookedWork(entity, job.id())).thenReturn(Optional.of(

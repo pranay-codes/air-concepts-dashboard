@@ -136,6 +136,10 @@ public final class MockVworkClient implements VworkClient {
   public synchronized void failNextPlannedTime(VworkFailure failure) { planFailure = failure; }
   public synchronized int plannedTimeCalls() { return planCalls; }
   public synchronized Long plannedDuration(String id) { return plannedDurations.get(id); }
+  @Override public List<Worker> workers(VworkCredential credential, Set<String> groupIds) {
+    Objects.requireNonNull(credential, "credential");
+    return List.of(new Worker("41", "Synthetic worker one"), new Worker("42", "Synthetic worker two"));
+  }
   @Override public boolean workerInGroup(VworkCredential credential, String group, String worker) {
     return worker.matches("[1-9][0-9]{0,31}");
   }

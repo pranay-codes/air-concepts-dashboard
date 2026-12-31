@@ -26,6 +26,7 @@ import {
   type ActivityType,
 } from "./jobTypes";
 import {
+  businessDate,
   canEdit,
   dateLabel,
   localInput,
@@ -46,6 +47,7 @@ import { toDrafts } from "../quotes/lines";
 import {
   commitmentRanges,
   durationLabel,
+  moveStart,
   nextPeriod,
   overlapsByEmployee,
   periodFromInstants,
@@ -74,6 +76,8 @@ export type ScheduleSelection = {
   from?: ScheduleEntry;
   /** The service request a new assessment appointment is for (SR-FR-12). */
   booking?: RequestBooking;
+  /** False when the day is only the calendar's current one, so a request's preferred date may replace it. */
+  dayChosen?: boolean;
 };
 
 const recorded = (value: string | null | undefined) =>
@@ -294,6 +298,7 @@ export function ScheduleForm({
     const endsAt = selection.endsAt ?? entry?.endsAt ?? wallInstant(`${selection.day}T09:00`);
     return [periodFromInstants(selection.id, startsAt, endsAt)];
   });
+  const [timeChosen, setTimeChosen] = useState(selection.dayChosen !== false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [employeeIds, setEmployees] = useState(
     () =>
@@ -395,6 +400,8 @@ export function ScheduleForm({
   const assigned = employeeIds;
   const responsibleId = assigned.includes(responsible) ? responsible : (assigned[0] ?? "");
   const jobId = entry?.jobId ?? job?.id;
+  // FR-01: every request-linked activity shows the request's details, which are corrected on the request itself.
+  const requestDetails = !!linkedRequest && (!operational || (fromRequest && !jobId));
 
   const resolved = pendingPeriods
     .map(tryResolvePeriod)
@@ -436,10 +443,23 @@ export function ScheduleForm({
   function problems(): Record<string, string> {
     const found: Record<string, string> = {};
     if (!operational) {
-      if (!customer.trim()) found.customer = "Enter the customer name.";
-      if (!description.trim()) found.description = "Enter the appointment description.";
-      if (!contact.trim()) found.contact = "Enter the contact details.";
-      if (!site.trim()) found.site = "Enter the site address.";
+      if (requestDetails) {
+        const missing = Object.entries({
+          "customer name": customer,
+          "contact details": contact,
+          "site address": site,
+          "issue description": description,
+        })
+          .filter(([, value]) => !value.trim())
+          .map(([name]) => name);
+        if (missing.length)
+          found.details = `Add the ${missing.join(", ")} to the service request before scheduling.`;
+      } else {
+        if (!customer.trim()) found.customer = "Enter the customer name.";
+        if (!description.trim()) found.description = "Enter the appointment description.";
+        if (!contact.trim()) found.contact = "Enter the contact details.";
+        if (!site.trim()) found.site = "Enter the site address.";
+      }
       if (!entry && !linkedRequest && !linkedContact) found.link = linkMessage;
     } else if (fromRequest) {
       if (!entry && !jobId && !linkedRequest)
@@ -486,6 +506,9 @@ export function ScheduleForm({
     setSite(value.siteAddress);
     setDescription(value.description);
     setPostalAddress("");
+    // The customer's preferred date never replaces a day the user picked.
+    if (!timeChosen && value.preferredDate && value.preferredDate >= businessDate())
+      setPeriods((all) => all.map((p) => moveStart(p, value.preferredDate!, p.startTime)));
     changed();
   }
   function unlinkRequest() {
@@ -758,7 +781,6 @@ export function ScheduleForm({
             maxLength={2000}
             rows={3}
             value={contact}
-            readOnly={!!linkedRequest}
             onChange={(e) => setContact(e.target.value)}
           />
         )}
@@ -771,7 +793,6 @@ export function ScheduleForm({
               maxLength={2000}
               rows={3}
               value={site}
-              readOnly={!!linkedRequest}
               onChange={(e) => setSite(e.target.value)}
             />
           )}
@@ -1095,7 +1116,7 @@ export function ScheduleForm({
                     ) : fromRequest ? null : (
                       contactPicker
                     )}
-                    {fromRequest ? null : (
+                    {fromRequest || requestDetails ? null : (
                       <div className="schedule-fields">
                         <Field label="Customer name" error={errors.customer}>
                           {(props) => (
@@ -1103,7 +1124,6 @@ export function ScheduleForm({
                               {...props}
                               maxLength={500}
                               value={customer}
-                              readOnly={!!linkedRequest}
                               onChange={(e) => setCustomer(e.target.value)}
                             />
                           )}
@@ -1141,6 +1161,7 @@ export function ScheduleForm({
                   startRef={startField}
                   onChange={(next) => {
                     setPeriods((all) => all.map((p) => (p.id === next.id ? next : p)));
+                    setTimeChosen(true);
                     changed();
                   }}
                   onRemove={(id) => {
@@ -1152,6 +1173,7 @@ export function ScheduleForm({
                       ...all,
                       nextPeriod(all[all.length - 1]!, crypto.randomUUID()),
                     ]);
+                    setTimeChosen(true);
                     changed();
                   }}
                 />
@@ -1193,8 +1215,8 @@ export function ScheduleForm({
 
               <section aria-labelledby="schedule-details-heading">
                 <h3 id="schedule-details-heading">Details</h3>
-                {fromRequest && !jobId ? (
-                  entry || linkedRequest ? (
+                {requestDetails || (fromRequest && !jobId) ? (
+                  requestDetails || entry ? (
                     <div className="schedule-job">
                       <dl>
                         <div>
@@ -1214,9 +1236,10 @@ export function ScheduleForm({
                           <dd>{description || "Not recorded"}</dd>
                         </div>
                       </dl>
-                      {jobId ? null : (
-                        <p className="supporting">Correct these on the service request.</p>
-                      )}
+                      <p className="supporting">Correct these on the service request.</p>
+                      {errors.details ? (
+                        <p className="schedule-field-error">{errors.details}</p>
+                      ) : null}
                     </div>
                   ) : null
                 ) : !operational ? (
@@ -1233,12 +1256,6 @@ export function ScheduleForm({
                       )}
                     </Field>
                     {visitFields}
-                    {linkedRequest && (!site.trim() || !contact.trim()) ? (
-                      <p className="supporting">
-                        Correct the missing site or contact on the service request before
-                        scheduling.
-                      </p>
-                    ) : null}
                   </>
                 ) : null}
                 <details className="schedule-more-fields" open={!!entry?.notes}>

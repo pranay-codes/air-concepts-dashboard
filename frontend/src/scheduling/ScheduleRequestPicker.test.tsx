@@ -52,6 +52,7 @@ it("SR-FR-12 searches only open requests of the entity and returns the request's
     entityId: "a",
     customerName: "Kiwi Cafe",
     contactDetails: "Sam · 021 000 000",
+    preferredDate: null,
     siteAddress: "1 Queen Street",
     description: "Heat pump not cooling",
     contact: { id: "xc", name: "Kiwi Cafe Ltd" },
