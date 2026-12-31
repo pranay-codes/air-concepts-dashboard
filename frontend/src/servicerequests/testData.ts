@@ -86,6 +86,7 @@ export function fakeApi(overrides: Record<string, unknown> = {}) {
       more: false,
     }),
     duplicates: vi.fn().mockResolvedValue([]),
+    addresses: vi.fn().mockResolvedValue([]),
     recordLink: vi.fn(),
     settings: vi.fn().mockResolvedValue(settings),
     saveSettings: vi.fn().mockResolvedValue(settings),

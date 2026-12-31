@@ -96,6 +96,8 @@ DEF-011, DEF-012: a request's quotes and invoices show **Edit in Xero** to a Dir
 
 ### Creating a contact (off by default)
 
+**Address suggestions (SR-ADDR-01).** Typing a street number and name in **Site address**, or in **Billing address** for a customer with no Xero contact, lists matching addresses from the public LINZ NZ Addresses layer. The API makes the call, sends only the address text, and needs no key or setting. An address that is not listed can still be saved, and an outage only removes the suggestions. LINZ records no postcodes. See [the spec](specs/SR-ADDR-01-address-picker-and-record-columns.md).
+
 **Xero contact on creation (DEF-095).** Right after **Create request** saves, the dashboard looks the customer up in Xero by exact name. A contact with the same name and matching email and phones is linked; one with the same name but different details, or several, are left for the user to choose through **Create in Xero**; no match creates a new contact from the customer name, the contact person (first and last name, with the email, included in emails), email, phone, mobile and the site address as the Xero Street address. A Xero problem never fails the request: the user is told and can retry with **Create in Xero**. The `accounting.contacts` scope is always requested, so a Director must reconnect Xero once to grant it; without it the request is saved and the user is told the contact could not be checked.
 
 Creation happens only when a user asks for it:
@@ -156,6 +158,8 @@ Redeploy the previous API and frontend and leave the schema in place; the new co
 |---|---|
 | DEF-096 draft quote from a request | `ServiceRequestQuoteServiceTest`, `XeroDraftQuoteClientTest`, `RequestAccessPolicyTest`, `ServiceRequestPersistenceTest`, `DraftQuote.test.tsx`, `service-requests.spec.ts` |
 | SR-FR-01, 03, 04 record, reference, owner | `ServiceRequestServiceTest`, `ServiceRequestPolicyTest`, `ServiceRequests.test.tsx` |
+| SR-ADDR-01 to 04 address suggestions | `AddressLookupTest`, `AddressEndpointTest`, `AddressPicker.test.tsx`, `ServiceRequests.test.tsx`, `service-requests.spec.ts` |
+| SR-COLS-01 records side by side | `ServiceRequestDetail.test.tsx`, `service-requests.spec.ts` |
 | SR-FR-02 contact copy | `ServiceRequests.test.tsx` |
 | SR-FR-05, 06, 07 linking and inheritance | `ServiceRequestServiceTest`, `ServiceRequestScheduleHooksTest`, `ServiceRequestPersistenceTest` (CI) |
 | SR-FR-08, 20 derived status and next action | `ServiceRequestDerivationTest`, `ServiceRequestRefresherTest`, `ServiceRequestWork.test.tsx` |

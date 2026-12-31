@@ -7,6 +7,8 @@ const messages = {
   SERVICE_REQUEST_HAS_QUOTE: "This request already has a quote. Reload to see it.",
   XERO_ACCESS_REJECTED: "Xero refused access. Ask a Director to reconnect Xero.",
   XERO_QUOTE_ATTEMPT_FAILED: "That attempt failed. Close the form and try again.",
+  ADDRESS_LOOKUP_UNAVAILABLE:
+    "Address suggestions are unavailable. You can still type the address.",
   XERO_QUOTE_REJECTED: "Xero rejected the quote. Check the lines, then try again.",
   XERO_QUOTE_UNCONFIRMED:
     "An earlier attempt may have created a quote. Check Xero before trying again.",

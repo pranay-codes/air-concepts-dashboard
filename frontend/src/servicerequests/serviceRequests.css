@@ -21,6 +21,25 @@
 .request-section {
   margin-bottom: var(--space-3);
 }
+/* SR-COLS-01: appointments, quotes and jobs side by side; they stack when a column would be too narrow. */
+.request-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.request-columns > .card {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+}
+.request-columns h2 {
+  margin-bottom: var(--space-2);
+  font-size: 1rem;
+}
+.request-columns .request-records > li:first-child {
+  padding-top: 0;
+}
 .request-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
@@ -259,6 +278,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
   align-items: start;
   gap: var(--space-3);
+}
+.address-source {
+  margin: 0;
+  font-size: var(--font-small);
 }
 .request-duplicates {
   margin: 0;

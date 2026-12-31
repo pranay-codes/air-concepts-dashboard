@@ -125,6 +125,11 @@ async function serve(page: Page) {
           quoteExpiryDays: 14,
         };
       else if (path === "service-requests/duplicates") result = [];
+      else if (path === "service-requests/addresses")
+        result = [
+          "1 Queen Street, Auckland Central, Auckland",
+          "1 Queen Street, Northcote Point, Auckland",
+        ];
       else if (path === "service-requests/record-link")
         result = { recordId: "none", type: "QUOTE", requestId: null, canLink: false };
       else if (path === "service-requests/choices") {
@@ -486,6 +491,42 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("link", { name: "Open SR-0001" })).toHaveCount(0);
   });
 }
+
+test("SR-ADDR-01 SR-COLS-01 a suggested address is chosen and the records sit side by side", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await serve(page);
+  await signIn(page, "mywork");
+  const form = await createRequest(page);
+  const site = form.getByLabel("Site address", { exact: true });
+  await site.click();
+  await expect(form.getByRole("listbox").getByRole("option")).toHaveCount(2);
+  await shot(page, "10-address-suggestions");
+  await site.press("ArrowDown");
+  await site.press("Enter");
+  await expect(site).toHaveValue("1 Queen Street, Auckland Central, Auckland");
+  await form.getByRole("button", { name: "Create request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /SR-0001/ })).toBeVisible();
+
+  const tops = () =>
+    Promise.all(
+      ["Appointments", "Quotes", "Jobs and invoices"].map(
+        async (name) => (await page.getByRole("region", { name, exact: true }).boundingBox())!.y,
+      ),
+    );
+  for (const [width, rows] of [
+    [1440, 1],
+    [1280, 1],
+    [390, 3],
+    [320, 3],
+  ] as const) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect.poll(async () => new Set(await tops()).size, `rows at ${width}px`).toBe(rows);
+    await checkLayout(page, `request records at ${width}px`);
+    await shot(page, `11-request-records-${width}`);
+  }
+});
 
 test("the request form works from the keyboard and returns focus when closed", async ({ page }) => {
   await serve(page);

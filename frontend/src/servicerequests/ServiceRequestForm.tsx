@@ -17,6 +17,7 @@ import type { ScheduleContactDetails } from "../scheduling/contracts";
 import { Failure, Notice } from "../ui/Feedback";
 import { Modal } from "../ui/Modal";
 import type { ContactResult, RequestDetail, RequestDraft, RequestSource } from "./contracts";
+import { AddressPicker } from "./AddressPicker";
 import { ContactMatchDialog, type ContactChoice } from "./ContactMatchDialog";
 import { sourceLabels, statusLabels } from "./text";
 import { SITE_ADDRESS_HINT, validSiteAddress } from "../workitems/siteAddress";
@@ -618,23 +619,20 @@ export function ServiceRequestForm({
 
               <section aria-labelledby={`${ids}-job`}>
                 <h3 id={`${ids}-job`}>Site and issue</h3>
-                <Field label="Site address" error={errors.siteAddress}>
-                  {(props) => (
-                    <textarea
-                      {...props}
-                      rows={2}
-                      maxLength={2000}
-                      value={draft.siteAddress}
-                      readOnly={sameAsBilling && !!draft.xeroContactId}
-                      onChange={(event) => {
-                        change({ siteAddress: event.target.value });
-                        // A new customer's billing address follows the site address while the box is ticked.
-                        if (sameAsBilling && !draft.xeroContactId)
-                          setBillingAddress(event.target.value);
-                      }}
-                    />
-                  )}
-                </Field>
+                <AddressPicker
+                  api={api}
+                  label="Site address"
+                  credit
+                  error={errors.siteAddress}
+                  value={draft.siteAddress}
+                  readOnly={sameAsBilling && !!draft.xeroContactId}
+                  onAccessDenied={onAccessDenied}
+                  onChange={(siteAddress) => {
+                    change({ siteAddress });
+                    // A new customer's billing address follows the site address while the box is ticked.
+                    if (sameAsBilling && !draft.xeroContactId) setBillingAddress(siteAddress);
+                  }}
+                />
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
@@ -645,21 +643,18 @@ export function ServiceRequestForm({
                   Site address is the same as billing address
                 </label>
                 {!draft.xeroContactId ? (
-                  <Field label="Billing address (optional)" error={errors.billing}>
-                    {(props) => (
-                      <textarea
-                        {...props}
-                        rows={2}
-                        maxLength={2000}
-                        value={billingAddress}
-                        readOnly={sameAsBilling}
-                        onChange={(event) => {
-                          setBillingAddress(event.target.value);
-                          setBillingError("");
-                        }}
-                      />
-                    )}
-                  </Field>
+                  <AddressPicker
+                    api={api}
+                    label="Billing address (optional)"
+                    error={errors.billing}
+                    value={billingAddress}
+                    readOnly={sameAsBilling}
+                    onAccessDenied={onAccessDenied}
+                    onChange={(address) => {
+                      setBillingAddress(address);
+                      setBillingError("");
+                    }}
+                  />
                 ) : null}
                 {billingError ? <p role="alert">{billingError}</p> : null}
                 {duplicates.data?.length ? (

@@ -96,6 +96,7 @@ final class RequestRoutes {
       GET,PUT /api/v1/scheduling/{id}/quote-preparation
       POST /api/v1/scheduling/{id}/vwork-job
       GET /api/v1/service-requests
+      GET /api/v1/service-requests/addresses
       GET /api/v1/service-requests/choices
       GET /api/v1/service-requests/duplicates
       GET /api/v1/service-requests/needs-me
