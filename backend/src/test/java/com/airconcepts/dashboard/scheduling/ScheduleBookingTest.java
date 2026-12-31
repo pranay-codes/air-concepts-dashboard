@@ -77,6 +77,22 @@ class ScheduleBookingTest {
         List.of(worker), worker, -1, null, null, request, "BREAKDOWN", null);
     assertThatThrownBy(() -> service.save(user, id, quoting)).hasMessageContaining("listed job type");
   }
+  ScheduleDraft visit(UUID serviceRequest, int version) {
+    return new ScheduleDraft(entity, "QUOTING", null, "Typed over", "Typed over", "Typed over", "Typed over", "Gate code 1", NOW.plusSeconds(3600),
+        NOW.plusSeconds(7200), List.of(worker), worker, version, null, serviceRequest == null ? UUID.randomUUID() : null, serviceRequest);
+  }
+  @Test void fr01_aNewVisitTakesItsDetailsFromItsRequest() {
+    when(repo.find(id)).thenReturn(Optional.empty(), Optional.of(entry("BREAKDOWN", null, id, "QUEUED")));
+    service.save(user, id, visit(request, -1));
+    verify(repo).insert(eq(id), argThat(saved -> saved.customerName().equals("Acme") && saved.contactDetails().equals("Alex 021 555 000")
+        && saved.siteAddress().equals("12 Queen Street, Auckland") && saved.description().equals("No cooling")
+        && saved.notes().equals("Gate code 1") && saved.serviceRequestId().equals(request)), eq(worker), any());
+  }
+  @Test void fr01_aVisitWithoutARequestKeepsWhatWasTyped() {
+    when(repo.find(id)).thenReturn(Optional.empty(), Optional.of(entry("BREAKDOWN", null, id, "QUEUED")));
+    service.save(user, id, visit(null, -1));
+    verify(repo).insert(eq(id), argThat(saved -> saved.siteAddress().equals("Typed over") && saved.description().equals("Typed over")), eq(worker), any());
+  }
   @Test void fr01_aBookingNeedsAServiceRequest() {
     assertThatThrownBy(() -> service.save(user, id, draft("BREAKDOWN", null, null, null, -1))).hasMessageContaining("service request");
   }

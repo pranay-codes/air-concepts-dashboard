@@ -12,10 +12,10 @@ import org.springframework.stereotype.Repository;
 /** FR-01: the reservation for a booking's one vWork job. Call each method in a short transaction, never around a provider call. */
 @Repository
 public class ScheduledJobRepository {
-  /** The booking and the current service request details its job is created from. template is null until a Director chooses one. */
+  /** The booking and the current service request details its job is created from. template is null until a Director chooses one; sentBefore: an earlier attempt reached vWork. */
   public record Claim(UUID id, UUID entityId, UUID requestId, String jobType, String reference, String requestReference,
       String contactName, String phone, String siteAddress, String issue, UUID contactId, UUID contactTenantId, String notes,
-      String template) {
+      String template, boolean sentBefore) {
     @Override public String toString() { return "ScheduledJobClaim[redacted]"; }
   }
   private final JdbcTemplate jdbc;
@@ -35,7 +35,7 @@ public class ScheduledJobRepository {
         """, Timestamp.from(now), booking, Timestamp.from(now.minus(unconfirmed)), Timestamp.from(now.minus(abandoned)));
     if (reserved != 1) return Optional.empty();
     return jdbc.query("""
-        select o.*,r.reference request_reference,r.contact_name,r.site_address request_site,r.issue_description,r.xero_contact_id,
+        select o.*,o.contact_id is not null sent_before,r.reference request_reference,r.contact_name,r.site_address request_site,r.issue_description,r.xero_contact_id,
           r.contact_tenant_id request_tenant,coalesce(nullif(btrim(r.contact_phone),''),nullif(btrim(r.contact_mobile),'')) phone,
           (select s.notes from public.schedule_entries s where s.job_operation_id=o.id and s.status<>'CANCELLED'
             order by s.starts_at,s.id limit 1) notes,
@@ -47,7 +47,8 @@ public class ScheduledJobRepository {
         """, (r, n) -> new Claim(r.getObject("id", UUID.class), r.getObject("entity_id", UUID.class), r.getObject("request_id", UUID.class),
         r.getString("job_type"), r.getString("reference"), r.getString("request_reference"), r.getString("contact_name"),
         r.getString("phone"), r.getString("request_site"), r.getString("issue_description"), r.getObject("xero_contact_id", UUID.class),
-        r.getObject("request_tenant", UUID.class), r.getString("notes"), r.getString("template_ref")), booking).stream().findFirst();
+        r.getObject("request_tenant", UUID.class), r.getString("notes"), r.getString("template_ref"),
+        r.getBoolean("sent_before")), booking).stream().findFirst();
   }
 
   /** The vWork groups mapped to the entity; exactly one is needed to create a job. */

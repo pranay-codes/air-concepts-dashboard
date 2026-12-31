@@ -1,3 +1,4 @@
+import { ApiError } from "../api/client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { testApi } from "../test/api";
@@ -114,9 +115,18 @@ describe("GL-06 entity vWork templates", () => {
 describe("FR-01 breakdown and maintenance templates", () => {
   it("DEF-006 saves the mapping against the selected entity and employee", async () => {
     const employeeId = "00000000-0000-4000-8000-000000000090";
-    const { api, fetcher } = testApi((_url, init) => [
-      { employeeId, employeeName: "Alex", workerId: init?.method === "PUT" ? "42" : null },
-    ]);
+    const { api, fetcher } = testApi((url, init) =>
+      String(url).endsWith("/available")
+        ? [
+            { id: "42", name: "Alex Worker" },
+            { id: "43", name: "Jay Worker" },
+          ]
+        : [
+            { employeeId, employeeName: "Alex", workerId: init?.method === "PUT" ? "42" : null },
+            { employeeId: "jay", employeeName: "Jay", workerId: "43" },
+            { employeeId: "kim", employeeName: "Kim", workerId: "99" },
+          ],
+    );
     render(
       <WorkerMappings
         api={api}
@@ -127,13 +137,34 @@ describe("FR-01 breakdown and maintenance templates", () => {
       />,
     );
     await screen.findByRole("option", { name: /Alex/ });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: employeeId } });
-    fireEvent.change(screen.getByLabelText("vWork worker ID"), { target: { value: "42" } });
+    fireEvent.change(screen.getByLabelText("Employee"), { target: { value: "kim" } });
+    // A mapped worker vWork no longer lists stays visible, so it can be replaced or removed.
+    expect(screen.getByLabelText("vWork worker")).toHaveDisplayValue(/Worker 99 \(not in vWork/);
+    fireEvent.change(screen.getByLabelText("Employee"), { target: { value: employeeId } });
+    expect(screen.getByRole("option", { name: "Jay Worker (mapped to Jay)" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("vWork worker"), { target: { value: "42" } });
     fireEvent.click(screen.getByRole("button", { name: "Save worker mapping" }));
-    expect(await screen.findByRole("option", { name: "Alex (42)" })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Alex (Alex Worker)" })).toBeInTheDocument();
     const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT")!;
     expect(String(put[0])).toContain("/entities/" + entities[0]!.id + "/vwork-workers");
     expect(JSON.parse(String(put[1]?.body))).toEqual({ employeeId, workerId: "42" });
+  });
+
+  it("DEF-006 explains a worker list that vWork could not supply", async () => {
+    const { api } = testApi(() => []);
+    vi.spyOn(api, "availableVworkWorkers").mockRejectedValue(
+      new ApiError(502, "VWORK_WORKERS_UNAVAILABLE"),
+    );
+    render(
+      <WorkerMappings
+        api={api}
+        entity={entities[0]!}
+        profile={profile}
+        onDirty={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/could not list its workers/)).toBeInTheDocument();
   });
 
   it("FR-01 lists unclaimed provider templates even before any manual IDs exist", async () => {

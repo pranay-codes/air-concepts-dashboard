@@ -21,7 +21,11 @@ export function WorkerMappings(props: Props) {
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
-        return await api.dispatchWorkers(entity.id, signal);
+        const [mappings, available] = await Promise.all([
+          api.dispatchWorkers(entity.id, signal),
+          api.availableVworkWorkers(entity.id, signal),
+        ]);
+        return { mappings, available };
       } catch (error) {
         if (!signal.aborted && isAccessFailure(error)) onAccessDenied();
         throw error;
@@ -32,8 +36,8 @@ export function WorkerMappings(props: Props) {
   const resource = useResource(`workers:${profile.subject}:${entity.id}`, load);
   if (resource.status === "error")
     return <Failure error={resource.error} onRetry={resource.refresh} />;
-  if (!resource.data) return <Loading label="Loading vWork worker IDs…" />;
-  return <Editor {...props} initial={resource.data} />;
+  if (!resource.data) return <Loading label="Loading vWork workers…" />;
+  return <Editor {...props} initial={resource.data.mappings} available={resource.data.available} />;
 }
 
 function Editor({
@@ -43,13 +47,18 @@ function Editor({
   onDirty,
   onAccessDenied,
   initial,
-}: Props & { initial: DispatchWorker[] }) {
+  available,
+}: Props & { initial: DispatchWorker[]; available: { id: string; name: string }[] }) {
   const [workers, setWorkers] = useState(initial);
   const [employee, setEmployee] = useState("");
   const [worker, setWorker] = useState("");
   const [saved, setSaved] = useState(false);
   const action = useAction(`worker-save:${profile.subject}:${entity.id}`);
   const selected = workers.find((w) => w.employeeId === employee);
+  const nameOf = (id: string) =>
+    available.find((w) => w.id === id)?.name ?? `Worker ${id} (not in vWork's list)`;
+  const holder = (id: string) =>
+    workers.find((w) => w.workerId === id && w.employeeId !== employee)?.employeeName;
   const dirty = worker !== (selected?.workerId ?? "");
   async function save() {
     if (!employee || !dirty || action.busy) return;
@@ -82,8 +91,8 @@ function Editor({
     >
       <h3>{entity.displayName} vWork workers</h3>
       <p>
-        Enter the worker ID from vWork for each employee. Leave it blank to remove a mapping. Group
-        membership is checked when scheduling.
+        Choose the vWork worker for each employee, so scheduled jobs are assigned to them in vWork.
+        The list shows people in this entity&apos;s vWork group who can use the vWork mobile app.
       </p>
       <label>
         Employee
@@ -95,7 +104,7 @@ function Editor({
           <option value="">Choose an employee</option>
           {workers.map((w) => (
             <option key={w.employeeId} value={w.employeeId}>
-              {w.employeeName} ({w.workerId ?? "Not mapped"})
+              {w.employeeName} ({w.workerId ? nameOf(w.workerId) : "Not mapped"})
             </option>
           ))}
         </select>
@@ -103,11 +112,8 @@ function Editor({
       {selected ? (
         <>
           <label>
-            vWork worker ID
-            <input
-              inputMode="numeric"
-              pattern="[1-9][0-9]{0,31}"
-              maxLength={32}
+            vWork worker
+            <select
               value={worker}
               disabled={action.busy}
               onChange={(e) => {
@@ -115,8 +121,25 @@ function Editor({
                 setSaved(false);
                 onDirty(e.target.value !== (selected.workerId ?? ""));
               }}
-            />
+            >
+              <option value="">Not mapped</option>
+              {selected.workerId && !available.some((w) => w.id === selected.workerId) ? (
+                <option value={selected.workerId}>{nameOf(selected.workerId)}</option>
+              ) : null}
+              {available.map((w) => (
+                <option key={w.id} value={w.id} disabled={!!holder(w.id)}>
+                  {w.name}
+                  {holder(w.id) ? ` (mapped to ${holder(w.id)})` : ""}
+                </option>
+              ))}
+            </select>
           </label>
+          {available.length ? null : (
+            <p className="supporting">
+              No workers were found. Add them to this entity&apos;s vWork group in vWork, then
+              reload.
+            </p>
+          )}
           <Button type="submit" variant="primary" disabled={!dirty} busy={action.busy}>
             {action.busy ? "Saving…" : "Save worker mapping"}
           </Button>

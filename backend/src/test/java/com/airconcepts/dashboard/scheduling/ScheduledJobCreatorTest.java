@@ -47,9 +47,10 @@ class ScheduledJobCreatorTest {
     when(xero.systemAccess(entity)).thenReturn(new TenantAccess(entity, tenant, UUID.randomUUID(), "synthetic", Set.of("accounting.contacts.read")));
     when(contacts.detail(any(), eq(contact))).thenReturn(new XeroContactClient.Contact(contact, "Acme Ltd", null, null, null, null, null, null));
   }
-  void claim(String template, String site) {
+  void claim(String template, String site) { claim(template, site, false); }
+  void claim(String template, String site, boolean sentBefore) {
     when(repo.claim(eq(booking), any(), any(), any())).thenReturn(Optional.of(new ScheduledJobRepository.Claim(booking, entity, request, "BREAKDOWN",
-        "SR-0043-1a2b3c4d", "SR-0043", "Alex", "021 555 000", site, "No cooling", contact, tenant, "Gate code 1", template)));
+        "SR-0043-1a2b3c4d", "SR-0043", "Alex", "021 555 000", site, "No cooling", contact, tenant, "Gate code 1", template, sentBefore)));
   }
   int created() { return client.jobs(credential, 1).jobs().size(); }
 
@@ -68,6 +69,8 @@ class ScheduledJobCreatorTest {
     assertThat(job.notes()).contains("Gate code 1").contains("SR-0043");
     assertThat(job.groupId()).isEqualTo("9001");
     assertThat(job.assetId()).isNotNull();
+    // FR-01: adding the notes must not lose the steps that carry the site address.
+    assertThat(job.siteSteps()).isEqualTo(VworkJobSteps.REQUIRED);
     var order = inOrder(repo, client, recorder, hooks);
     order.verify(repo).claim(eq(booking), any(), any(), any());
     order.verify(client).findByReference(credential, "SR-0043-1a2b3c4d");
@@ -89,10 +92,20 @@ class ScheduledJobCreatorTest {
     verify(repo).failed(booking, "VWORK_OUTCOME_UNKNOWN", true);
     assertThat(created()).isEqualTo(1);
 
+    claim("1", "12 Queen Street, Auckland", true);
     creator.create(booking);
     verify(client, times(1)).create(any(), any());
     verify(repo).succeeded(any(), any());
     assertThat(created()).isEqualTo(1);
+  }
+  @Test void fr01_aJobThisBookingNeverSentIsNotAdoptedByItsReference() {
+    client.create(credential, new VworkClient.NewJob("SR-0043-1a2b3c4d", "1", "Someone else's job", List.of()).withGroupId("9001"));
+    clearInvocations(client);
+    creator.create(booking);
+    verify(repo).failed(booking, "VWORK_REFERENCE_IN_USE", false);
+    verify(repo, never()).succeeded(any(), any());
+    verify(client, never()).create(any(), any());
+    verifyNoInteractions(recorder);
   }
   @Test void fr01_aMissingTemplateIsReportedAndNeverReplacedByADefault() {
     claim(null, "12 Queen Street, Auckland");

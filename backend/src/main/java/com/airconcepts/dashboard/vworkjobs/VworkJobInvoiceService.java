@@ -87,7 +87,7 @@ public class VworkJobInvoiceService {
     if (quote != null) permissions.require(user, "quotes", false);
     boolean booked = quote == null && billing == null && booked(entity, job) != null;
     if (quote == null && billing == null && !booked) return new Review(jobId, "BILLING", true, null, job.customerName(),
-        CompletedJobWorkflow.searchKey(job), null, null, null, null);
+        CompletedJobWorkflow.searchKey(job, null), null, null, null, null);
     var prepared = prepare(xero.authorisedAccess(user, entity), job, quote, billing);
     var draft = prepared.draft();
     if (booked) return new Review(jobId, "BOOKING", false, null, draft.customer(), draft.reference(), draft.lines().size(), null, null, draft.fingerprint());
@@ -278,7 +278,8 @@ public class VworkJobInvoiceService {
 
   private Prepared prepare(TenantAccess access, VworkJobRepository.Row job, VworkJobRepository.QuoteLink quote, Billing billing) {
     XeroScopes.require(access.grantedScopes(), XeroScopes.QUOTES_READ);
-    String key = CompletedJobWorkflow.searchKey(job);
+    var work = booked(access.entityId(), job);
+    String key = CompletedJobWorkflow.searchKey(job, work);
     LocalDate today = BusinessTime.today(clock);
     DraftInvoice draft;
     if (quote != null) {
@@ -287,14 +288,13 @@ public class VworkJobInvoiceService {
       var detail = quotes.detail(access, quote.xeroQuoteId());
       if (!quote.xeroQuoteId().equals(detail.id()) || !quote.quoteNumber().equals(detail.number())) throw changed();
       draft = DraftInvoice.fromQuote(detail, today);
-    } else if (billing == null && booked(access.entityId(), job) != null) {
-      var work = booked(access.entityId(), job);
+    } else if (billing == null && work != null) {
       // The contact was chosen in the organisation the job was booked under; another organisation has its own contacts.
       if (!access.tenantId().equals(work.contactTenantId())) throw changed();
       var contact = contacts.detail(access, work.contactId());
       var completed = job.completedAt() != null ? job.completedAt() : job.firstCompletedSeenAt();
-      draft = DraftInvoice.unpriced(work.contactId(), contact.name(), work.reference().equals(key) || job.reference() == null || job.reference().isBlank()
-              ? work.reference().replaceFirst("-[0-9a-f]{8}$", "") : key,
+      draft = DraftInvoice.unpriced(work.contactId(), contact.name(), job.reference() == null || job.reference().isBlank()
+              || work.reference().equalsIgnoreCase(job.reference().strip()) ? work.requestReference() : job.reference().strip(),
           today, DraftInvoice.workDescription(work.issue(),
           work.siteAddress(), "Completed", completed == null ? today : BusinessTime.dateOf(completed)));
     } else {

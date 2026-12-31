@@ -67,6 +67,19 @@ class VworkGroupSyncTest {
     verify(repository).saveCursor(entity, now);
   }
 
+  @Test void fr01_aBookingsJobIsNotLinkedToAQuoteWithTheSameRequestNumber() {
+    var booked = job("2", "SR-0021", Set.of("101"), List.of("Service request SR-0021"));
+    when(repository.groupOwners()).thenReturn(Map.of("101", entity));
+    when(repository.cursor(entity)).thenReturn(Optional.empty());
+    when(client.updatedSince(any(), any(), any(), anyInt())).thenReturn(page(1, 1, booked));
+    when(repository.openItemForJob(entity, "2")).thenReturn(Optional.empty());
+    when(repository.linkedJobs()).thenReturn(Set.of());
+    when(repository.unlinkedOpenItems(entity)).thenReturn(List.of(new VworkJobMatcher.OpenItem(item, "SR-0021")));
+    when(repository.bookedJob(entity, "2", "SR-0021")).thenReturn(true);
+    assertThat(sync.run(entity, () -> access)).isEqualTo(new VworkSync.Result(0, 0, 1));
+    verify(mirror, never()).apply(any(), any(), any(), any());
+  }
+
   @Test void gl_complete_02_neverAppliesAJobOwnedByAnotherEntityOrMixedGroups() {
     when(repository.groupOwners()).thenReturn(Map.of("101", entity, "201", other));
     when(repository.cursor(entity)).thenReturn(Optional.empty());

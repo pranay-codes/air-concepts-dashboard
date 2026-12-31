@@ -20,6 +20,7 @@ import { useMediaQuery } from "../ui/useMediaQuery";
 import { useRefreshOnSync } from "../sync/syncRevision";
 import {
   addDays,
+  bookingDay,
   businessDate,
   calendarRange,
   canEdit,
@@ -58,7 +59,7 @@ import {
   type CalendarPerson,
   type CardContext,
 } from "./calendar/types";
-import type { RequestBooking } from "../servicerequests/navigation";
+import { requestBooking, type RequestBooking } from "../servicerequests/navigation";
 import "./scheduling.css";
 import "./calendar/calendar.css";
 
@@ -126,9 +127,14 @@ export default function Scheduling({
   const [type, setType] = useState("");
   const [showCancelled, setCancelled] = useState(false);
   const [selection, setSelection] = useState<ScheduleSelection | null>(() =>
-    // A visit booked from a request starts tomorrow, so its default time is never already past.
+    // Without a preferred date a visit booked from a request starts tomorrow, so its default time is never already past.
     booking
-      ? { id: crypto.randomUUID(), day: addDays(businessDate(), 1), booking }
+      ? {
+          id: crypto.randomUUID(),
+          day: bookingDay(booking.preferredDate),
+          dayChosen: false,
+          booking,
+        }
       : jobBooking
         ? {
             id: crypto.randomUUID(),
@@ -345,6 +351,7 @@ export default function Scheduling({
     job?: ScheduleChoice,
     exactStart?: string,
     exactEnd?: string,
+    dayChosen = true,
   ) {
     requestDrop.current?.abort();
     setPreview(null);
@@ -355,6 +362,7 @@ export default function Scheduling({
       employeeId: employeeId ?? defaultEmployee,
       entityId: entityFilter || undefined,
       job,
+      dayChosen,
       startsAt,
       endsAt: exactEnd ?? new Date(Date.parse(startsAt) + 3600000).toISOString(),
     });
@@ -403,18 +411,7 @@ export default function Scheduling({
               employeeId: employee ?? defaultEmployee,
               startsAt,
               endsAt: new Date(Date.parse(startsAt) + 3600000).toISOString(),
-              booking: {
-                requestId: s.id,
-                reference: s.reference,
-                entityId: s.entityId,
-                customerName: s.customerName,
-                contactDetails: detail.contactDetails,
-                siteAddress: s.siteAddress,
-                description: s.issueDescription,
-                contact: detail.contact
-                  ? { id: detail.contact.id, name: detail.contact.name ?? s.customerName }
-                  : null,
-              },
+              booking: requestBooking(detail),
             });
             setPageDirty(false);
             setNotice("");
@@ -607,7 +604,7 @@ export default function Scheduling({
       ref={newButton}
       variant="primary"
       className={mobile ? "cal-fab" : undefined}
-      onClick={() => create(day)}
+      onClick={() => create(day, undefined, undefined, undefined, undefined, false)}
     >
       <span aria-hidden="true">+</span> New schedule
     </Button>
@@ -652,7 +649,8 @@ export default function Scheduling({
           setPreview(null);
           setSelection({
             id: crypto.randomUUID(),
-            day: addDays(businessDate(), 1),
+            day: bookingDay(request.preferredDate),
+            dayChosen: false,
             booking: request,
           });
           setNotice("");

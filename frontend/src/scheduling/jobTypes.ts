@@ -63,6 +63,8 @@ export function bookingProblem(entry: ScheduleEntry): string | null {
       return "vWork did not accept the job. Check the customer and site details, then try again.";
     case "VWORK_JOB_UNVERIFIED":
       return "vWork has a job for this booking that could not be matched to this entity. Check the job in vWork, then try again.";
+    case "VWORK_REFERENCE_IN_USE":
+      return "Another job in vWork already uses this service request's number. Change that job's ID in vWork, then try again.";
     case "VWORK_OUTCOME_UNKNOWN":
       return "vWork did not confirm the job. Wait two minutes, then try again; vWork is checked first so a second job is not created.";
     case null:

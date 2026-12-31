@@ -28,6 +28,9 @@ export function localInput(instant: string): string {
   return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
 }
 export const businessDate = () => localInput(new Date().toISOString()).slice(0, 10);
+/** The day a request's booking starts on: the customer's preferred date, unless it has passed; otherwise tomorrow. */
+export const bookingDay = (preferredDate: string | null | undefined) =>
+  preferredDate && preferredDate >= businessDate() ? preferredDate : addDays(businessDate(), 1);
 export function addDays(day: string, count: number): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) + count * 86400000).toISOString().slice(0, 10);
 }

@@ -93,6 +93,7 @@ public class ScheduleService {
     if(d.xeroContactId()!=null)repo.contactTenant(d.entityId(),d.xeroContactId());
     if (prior!=null && prior.kind().equals("OPERATIONAL")) d=editedPeriod(prior,d);
     else if (d.kind().equals("OPERATIONAL")) d=newPeriod(id,d);
+    else d=requestVisit(prior,d);
     if (d.jobId()!=null) {
       if (prior==null?repo.job(d.entityId(),d.jobId()).isEmpty():!repo.existingJob(d.entityId(),d.jobId())) invalid("Choose an existing active vWork job for this entity.");
     }
@@ -227,6 +228,15 @@ public class ScheduleService {
       if (job!=null && repo.job(d.entityId(),job).isEmpty()) invalid("That vWork job is finished. Book the further work as a new job.");
     }
     return booked(d,bookingId,job,d.jobType(),d.serviceRequestId(),bookingDetails(d.entityId(),d.serviceRequestId()));
+  }
+  /** A visit on a service request takes its details from the request, like a booking, so they are corrected in one place. */
+  private ScheduleDraft requestVisit(ScheduleEntry prior,ScheduleDraft d) {
+    if (prior!=null) return prior.serviceRequestId()==null?d:details(d,prior.customerName(),prior.contactDetails(),prior.siteAddress(),prior.description());
+    if (d.serviceRequestId()==null) return d;
+    return repo.bookingRequest(d.entityId(),d.serviceRequestId()).map(r->details(d,r.customerName(),r.contactDetails(),r.siteAddress(),r.issue())).orElse(d);
+  }
+  private ScheduleDraft details(ScheduleDraft d,String customer,String contact,String site,String description) {
+    return validate(new ScheduleDraft(d.entityId(),d.kind(),d.jobId(),customer,contact,site,description,d.notes(),d.startsAt(),d.endsAt(),d.employeeIds(),d.responsibleId(),d.version(),d.acknowledgement(),d.xeroContactId(),d.serviceRequestId(),d.jobType(),d.bookingId()));
   }
   private ScheduleDraft editedPeriod(ScheduleEntry prior,ScheduleDraft d) {
     String type=d.jobType()==null?prior.jobType():d.jobType();

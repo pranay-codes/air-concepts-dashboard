@@ -1740,6 +1740,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-workers/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the vWork workers in the entity's groups for a Director to choose from */
+        get: operations["availableVworkWorkers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-jobs": {
         parameters: {
             query?: never;
@@ -3730,6 +3747,10 @@ export interface components {
         Template: {
             templateRef?: string;
             isDefault?: boolean;
+        };
+        VworkAvailableWorker: {
+            id: string;
+            name: string;
         };
         VworkJobPage: {
             items: components["schemas"]["VworkJob"][];
@@ -7112,6 +7133,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateJobDraft"];
+                };
+            };
+        };
+    };
+    availableVworkWorkers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkAvailableWorker"][];
                 };
             };
         };

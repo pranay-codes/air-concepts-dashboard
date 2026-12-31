@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { Profile } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
@@ -88,6 +88,7 @@ function show(selection: ScheduleSelection, profile: Profile = director, jobType
           issueDescription: "Heat pump not cooling",
         },
         contactDetails: "Sam · 021 000 000",
+        preferredDate: "2099-12-24",
         contact: { id: "xc", name: "Kiwi Cafe Ltd", xeroUrl: null },
       }),
     },
@@ -112,6 +113,7 @@ function show(selection: ScheduleSelection, profile: Profile = director, jobType
   return api;
 }
 
+const details = () => screen.getByRole("region", { name: "Details" });
 const existing = { id: entry.id, entry, day: "2099-12-11" };
 
 /** Selects Complete visit and, when its confirmation opens, confirms it. */
@@ -134,10 +136,11 @@ test("SR-FR-12 an appointment booked from a request starts filled in and stays l
       siteAddress: "1 Queen Street",
       description: "Heat pump not cooling",
       contact: null,
+      preferredDate: null,
     },
   });
   expect(screen.getByText(/For service request SR-0001/)).toBeInTheDocument();
-  expect(screen.getByLabelText("Customer name")).toHaveValue("Kiwi Cafe");
+  expect(details()).toHaveTextContent("Kiwi Cafe");
   expect(screen.getByLabelText("Entity")).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /^(Save|Create)/ }));
   await waitFor(() => expect(api.saveSchedule).toHaveBeenCalled());
@@ -224,12 +227,21 @@ test("SR-FR-12 a new appointment is linked to an open service request first", as
     expect.objectContaining({ entityId: "a", filter: "OPEN" }),
     expect.any(AbortSignal),
   );
-  expect(screen.getByLabelText("Customer name")).toHaveValue("Kiwi Cafe");
-  expect(screen.getByLabelText("Customer name")).toHaveAttribute("readonly");
-  expect(screen.getByLabelText("Contact details")).toHaveValue("Sam · 021 000 000");
-  expect(screen.getByLabelText("Contact details")).toHaveAttribute("readonly");
-  expect(screen.getByLabelText("Site address")).toHaveAttribute("readonly");
-  expect(screen.getByLabelText("Appointment description")).toHaveValue("Heat pump not cooling");
+  for (const text of [
+    "Kiwi Cafe",
+    "Sam · 021 000 000",
+    "1 Queen Street",
+    "Heat pump not cooling",
+    "Correct these on the service request.",
+  ])
+    expect(details()).toHaveTextContent(text);
+  for (const label of [
+    "Customer name",
+    "Contact details",
+    "Site address",
+    "Appointment description",
+  ])
+    expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
   // The request holds the contact details, so there is no second contact link to make.
   expect(screen.queryByRole("combobox", { name: /Search Xero contacts/ })).not.toBeInTheDocument();
   save();
@@ -242,6 +254,41 @@ test("SR-FR-12 a new appointment is linked to an open service request first", as
     contactDetails: "Sam · 021 000 000",
     siteAddress: "1 Queen Street",
   });
+});
+
+test("SR-FR-12 a request picked in the form moves an unchosen day to its preferred date", async () => {
+  show({ ...fresh, dayChosen: false });
+  await pickRequest();
+  expect(screen.getByLabelText("Date")).toHaveValue("2099-12-24");
+});
+
+test("SR-FR-12 a day picked on the calendar or typed is kept over the preferred date", async () => {
+  show(fresh);
+  await pickRequest();
+  expect(screen.getByLabelText("Date")).toHaveValue("2099-12-11");
+  cleanup();
+  show({ ...fresh, dayChosen: false });
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2099-12-15" } });
+  await pickRequest();
+  expect(screen.getByLabelText("Date")).toHaveValue("2099-12-15");
+});
+
+test("SR-FR-12 details missing from the request are named and stop the save", async () => {
+  const api = show(fresh);
+  const request = await api.serviceRequests.get();
+  api.serviceRequests.get.mockResolvedValue({
+    ...request,
+    contactDetails: "",
+    summary: { ...request.summary, siteAddress: "" },
+  });
+  await pickRequest();
+  save();
+  expect(
+    screen.getByText(
+      "Add the contact details, site address to the service request before scheduling.",
+    ),
+  ).toBeInTheDocument();
+  expect(api.saveSchedule).not.toHaveBeenCalled();
 });
 
 test("SR-FR-12 removing the request link clears what it filled in", async () => {

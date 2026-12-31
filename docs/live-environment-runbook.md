@@ -269,6 +269,8 @@ Migration `20261221010000_admin_role.sql` replaces `staff_users_role_check` and 
 
 Migration `20261230010000_operational_job_types.sql` replaces the unnamed activity check on `schedule_entries` with `schedule_entries_activity_check`, which also allows a breakdown or maintenance booking to wait for its vWork job. Existing rows satisfy it and no rows are changed. Review the drop and its replacement before acknowledging a Live release.
 
+Migration `20261231020000_readable_booking_references.sql` replaces the unnamed reference check on `schedule_job_operations` with `schedule_job_operations_reference_check`, which also allows readable vWork job names such as `SR-0021` and `SR-0021-2`. It adds a unique index on the reference. Existing rows satisfy both and no rows are changed. Review the drop and its replacement before acknowledging a Live release.
+
 ### 6.3 What to watch
 The job runs, in order: confirm the target is the Live instance, check the image came from Test, copy it to the Live repository and verify the digest, list pending migrations, stop on destructive statements, apply migrations and run the read-only schema tests, record the in-flight release, deploy the backend (waits for health), build and publish the frontend, smoke test (including a 401 for an unauthenticated call), record the release. A failed step stops the run; the host restores the previous backend by itself if the new one is not healthy.
 

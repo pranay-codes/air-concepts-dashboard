@@ -77,6 +77,13 @@ public class VworkMirrorRepository {
         """, (r, n) -> new com.airconcepts.dashboard.vwork.VworkJobMatcher.OpenItem(r.getObject("id", UUID.class), r.getString("job_id")),
         entity);
   }
+  /** FR-01: a booking's own job. It shares its request's number with that request's quotes but was not created from one. */
+  public boolean bookedJob(UUID entity, String job, String reference) {
+    return Boolean.TRUE.equals(jdbc.queryForObject("""
+        select exists(select 1 from public.schedule_job_operations o left join public.vwork_jobs j on j.id=o.job_id
+          where o.entity_id=? and (j.vwork_job_id=? or (o.job_id is null and o.contact_id is not null and lower(o.reference)=lower(btrim(?)))))
+        """, Boolean.class, entity, job, reference));
+  }
   public Set<String> linkedJobs() {
     return Set.copyOf(jdbc.query("select vwork_job_id from public.work_items where vwork_job_id is not null",
         (r, n) -> r.getString(1)));

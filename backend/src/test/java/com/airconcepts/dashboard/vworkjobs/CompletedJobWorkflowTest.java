@@ -59,6 +59,17 @@ class CompletedJobWorkflowTest {
     when(gateway.find(eq(access), any(), any())).thenReturn(new InvoiceGateway.Search(List.of(matches), true));
   }
 
+  @Test void fr02_aBookingNamedAfterItsRequestIsNotMatchedToTheRequestsOtherInvoices() {
+    var row = spy(row(InvoicingStatus.NOT_COMPLETED, null, null));
+    doReturn("SR-0021").when(row).reference();
+    when(repository.find(entity, "55")).thenReturn(Optional.of(row));
+    when(repository.bookedWork(entity, row.id())).thenReturn(Optional.of(
+        new VworkJobRepository.BookedWork("SR-0021", UUID.randomUUID(), UUID.randomUUID(), "No cooling", "12 Queen Street")));
+    found();
+    workflow.evaluate(entity, "55");
+    verify(gateway).find(access, "vWork job 55", null);
+  }
+
   @Test void glvj06_aJobMarkedInvoicedManuallyIsNeverRevertedByALaterCheck() {
     var manual = JobRows.manuallyInvoiced(row(InvoicingStatus.READY_TO_INVOICE, admin, null));
     when(repository.find(entity, "55")).thenReturn(Optional.of(manual));

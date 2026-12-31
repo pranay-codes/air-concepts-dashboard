@@ -154,12 +154,20 @@ public class ScheduleRepository {
   public Optional<Booking> bookingForJob(UUID entity,UUID job) {
     return jdbc.query("select * from public.schedule_job_operations where entity_id=? and job_id=?",BOOKING,entity,job).stream().findFirst();
   }
-  /** The reference is unique to the booking, so Test and Live, or two bookings on one request, never share a vWork job. */
+  /**
+   * The vWork job's name: the request number, then -2, -3 when it is taken. It is unique across entities because they share one
+   * vWork account and number their requests separately. The caller holds the schedule lock; a unique index backs this up.
+   */
   public void createBooking(UUID id,UUID entity,UUID request,String jobType,UUID actor) {
     jdbc.update("""
         insert into public.schedule_job_operations(id,entity_id,request_id,job_type,reference,created_by)
-        select ?,r.entity_id,r.id,?,r.reference||'-'||left(cast(? as text),8),? from public.service_requests r where r.entity_id=? and r.id=?
-        """,id,jobType,id.toString(),actor,entity,request);
+        select ?,r.entity_id,r.id,?,(
+            select free.name from (select n,r.reference||case when n=1 then '' else '-'||n end name from generate_series(1,999) n) free
+            where not exists(select 1 from public.schedule_job_operations o where o.reference=free.name)
+              and not exists(select 1 from public.vwork_jobs j where lower(btrim(j.reference))=lower(free.name))
+            order by free.n limit 1),?
+        from public.service_requests r where r.entity_id=? and r.id=?
+        """,id,jobType,actor,entity,request);
   }
   public void changeBookingType(UUID entity,UUID booking,String jobType) {
     jdbc.update("update public.schedule_job_operations set job_type=?,updated_at=now() where entity_id=? and id=?",jobType,entity,booking);

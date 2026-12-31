@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.airconcepts.dashboard.vwork.VworkClient;
+import com.airconcepts.dashboard.vwork.VworkJobSteps;
 import com.airconcepts.dashboard.vwork.VworkTemplatesRepository.Template;
 import com.airconcepts.dashboard.web.ApiFailure;
 import java.util.*;
@@ -173,5 +174,8 @@ class AutomaticVworkJobTest {
     var job = AutomaticVworkJob.withNotes(base, notes);
     assertThat(job.notes()).hasSizeLessThanOrEqualTo(AutomaticVworkJob.MAX_NOTES).endsWith("(continued on the service request in the dashboard)");
     assertThat(AutomaticVworkJob.withNotes(base, null).notes()).isNull();
+    var placed = AutomaticVworkJob.withNotes(base.withAssetId("7").withSiteSteps(VworkJobSteps.REQUIRED), "Gate code 1");
+    assertThat(placed.assetId()).isEqualTo("7");
+    assertThat(placed.siteSteps()).isEqualTo(VworkJobSteps.REQUIRED);
   }
 }

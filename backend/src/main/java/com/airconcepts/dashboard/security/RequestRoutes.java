@@ -62,6 +62,7 @@ final class RequestRoutes {
       GET /api/v1/entities/{entityId}/vwork-jobs/{jobId}/xero-contacts
       GET /api/v1/entities/{entityId}/vwork-catalogue
       GET,PUT /api/v1/entities/{entityId}/vwork-workers
+      GET /api/v1/entities/{entityId}/vwork-workers/available
       GET,PUT /api/v1/entities/{entityId}/vwork-job-type-templates
       GET,PUT /api/v1/entities/{entityId}/vwork-templates
       GET,PATCH /api/v1/entities/{entityId}/work-items/{itemId}

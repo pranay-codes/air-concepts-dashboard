@@ -101,8 +101,9 @@ public class CompletedJobWorkflow {
     }
     if (row.invoicing() == InvoicingStatus.NO_INVOICE_NEEDED) return Optional.empty();
     var quote = tx.execute(status -> repository.quoteFor(entity, vworkJobId)).orElse(null);
+    var booked = tx.execute(status -> repository.bookedWork(entity, row.id())).orElse(null);
     var excluded = tx.execute(status -> repository.unlinkedInvoiceIds(row.id()));
-    var discovery = discover(row, quote, access, excluded, reads);
+    var discovery = discover(row, quote, searchKey(row, booked), access, excluded, reads);
     var applied = tx.execute(status -> apply(entity, vworkJobId, row.version(), discovery));
     if (applied != null && deliverNotes) {
       for (UUID note : applied.notes()) {
@@ -113,7 +114,7 @@ public class CompletedJobWorkflow {
   }
 
   /** Xero is read here, outside any transaction. */
-  private Discovery discover(VworkJobRepository.Row row, VworkJobRepository.QuoteLink quote, Supplier<TenantAccess> resolve,
+  private Discovery discover(VworkJobRepository.Row row, VworkJobRepository.QuoteLink quote, String key, Supplier<TenantAccess> resolve,
       java.util.Set<UUID> excluded, InvoiceReads reads) {
     TenantAccess access;
     try { access = resolve.get(); }
@@ -127,7 +128,7 @@ public class CompletedJobWorkflow {
           throw missing;
         }
       }
-      var search = reads.find(access, searchKey(row), quote == null ? null : quote.quoteNumber());
+      var search = reads.find(access, key, quote == null ? null : quote.quoteNumber());
       if (search == null || !search.complete()) return new Discovery(Kind.UNAVAILABLE, null, "INVOICE_CHECK_UNAVAILABLE");
       var candidates = new ArrayList<XeroInvoiceClient.WorkflowInvoice>();
       for (var invoice : search.matches()) {
@@ -145,9 +146,13 @@ public class CompletedJobWorkflow {
     }
   }
 
-  /** The text Xero's reference search looks for: the job's reference, or a stable phrase naming the vWork job. */
-  public static String searchKey(VworkJobRepository.Row row) {
-    return row.reference() != null && !row.reference().isBlank() ? row.reference().strip() : "vWork job " + row.vworkJobId();
+  /**
+   * The text Xero's reference search looks for: the job's reference, or a stable phrase naming the vWork job. A booking named
+   * after its request uses the phrase, because a visit's invoice or a quote's invoice on that request carries the same number.
+   */
+  public static String searchKey(VworkJobRepository.Row row, VworkJobRepository.BookedWork booked) {
+    boolean shared = booked != null && booked.sharedReference() && row.reference() != null && booked.reference().equalsIgnoreCase(row.reference().strip());
+    return !shared && row.reference() != null && !row.reference().isBlank() ? row.reference().strip() : "vWork job " + row.vworkJobId();
   }
 
   static VworkJobRepository.InvoiceFields fields(XeroInvoiceClient.WorkflowInvoice i, String origin, TenantAccess access) {
