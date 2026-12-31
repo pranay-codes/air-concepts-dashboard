@@ -560,6 +560,15 @@ class VworkJobInvoiceServiceTest {
     search(new InvoiceGateway.Search(List.of(), true));
   }
 
+  @Test void fr02_aManualJobReferenceIsPreservedWhenTheInternalBookingKeyDiffers() {
+    booked(tenant);
+    when(repository.bookedWork(entity, job.id())).thenReturn(Optional.of(
+        new VworkJobRepository.BookedWork("SR-0020-abc6c892", contact, tenant, "No cooling", "12 Queen Street")));
+    when(gateway.create(eq(access), any(), any())).thenReturn(created(InvoiceStatus.DRAFT));
+    service.createAutomatically(entity, "55");
+    verify(gateway).create(eq(access), argThat(draft -> "J-55".equals(draft.reference())), any());
+  }
+
   @Test void fr02_aCompletedBookingMakesOneUnpricedDraftWithItsJobSheet() {
     booked(tenant);
     var invoice = created(InvoiceStatus.DRAFT);

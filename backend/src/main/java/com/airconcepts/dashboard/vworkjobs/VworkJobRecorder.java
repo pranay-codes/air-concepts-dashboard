@@ -42,6 +42,7 @@ public class VworkJobRecorder {
       boolean historic = completed && isHistoric(job.completedAt(), readAt, source);
       UUID id = repository.insert(entity, job.id(), reference, customer, job.description(), status, job.workerName(), job.plannedStart(),
           job.completedAt(), historic, completed ? readAt : null, readAt);
+      repository.recordLocation(entity,id,job.siteAddress(),job.contactDetails());
       repository.event(entity, id, null, sourceName(source), "JOB_OBSERVED", status, null, status);
       if (completed) repository.event(entity, id, null, sourceName(source), "JOB_COMPLETED", status, null, status);
       return new Recorded(Disposition.CREATED, completed);
@@ -58,6 +59,7 @@ public class VworkJobRecorder {
     if (repository.updateObserved(row.id(), row.version(), reference, customer, job.description(), status, job.workerName(),
         job.plannedStart(), job.completedAt(), historic, firstSeen, readAt) != 1)
       throw new IllegalStateException("The vWork job changed during recording");
+    repository.recordLocation(entity,row.id(),job.siteAddress(),job.contactDetails());
     if (!status.equals(row.vworkStatus())) {
       repository.event(entity, row.id(), null, sourceName(source), "STATUS_CHANGED", status, row.vworkStatus(), status);
       if (completed) repository.event(entity, row.id(), null, sourceName(source), "JOB_COMPLETED", status, row.vworkStatus(), status);

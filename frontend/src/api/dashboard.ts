@@ -16,6 +16,20 @@ import {
   type PermissionChange,
 } from "../settings/permissionContracts";
 
+export type DispatchWorker = { employeeId: string; employeeName: string; workerId?: string | null };
+function isDispatchWorkers(value: unknown): value is DispatchWorker[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (row) =>
+        isRecord(row) &&
+        typeof row.employeeId === "string" &&
+        typeof row.employeeName === "string" &&
+        (row.workerId == null || typeof row.workerId === "string"),
+    )
+  );
+}
+
 export type ForecastHighlightColour = "NONE" | "RED" | "YELLOW" | "GREEN";
 export type ForecastGrid = Omit<components["schemas"]["Grid"], "entityId" | "months" | "rows"> & {
   entityId: string;
@@ -1120,6 +1134,29 @@ export class DashboardApi {
     return this.client.json(`${root(entity)}/vwork-templates`, c.isEntityVworkTemplates, signal, {
       method: "PUT",
       body,
+    });
+  }
+  dispatchTemplates(entity: string, signal?: AbortSignal) {
+    return this.client.json(
+      `${root(entity)}/vwork-catalogue`,
+      (value): value is { id: string; name: string }[] =>
+        Array.isArray(value) &&
+        value.every((t) => isRecord(t) && typeof t.id === "string" && typeof t.name === "string"),
+      signal,
+    );
+  }
+  dispatchWorkers(entity: string, signal?: AbortSignal) {
+    return this.client.json(`${root(entity)}/vwork-workers`, isDispatchWorkers, signal);
+  }
+  saveDispatchWorker(
+    entity: string,
+    employeeId: string,
+    workerId: string | null,
+    signal?: AbortSignal,
+  ) {
+    return this.client.json(`${root(entity)}/vwork-workers`, isDispatchWorkers, signal, {
+      method: "PUT",
+      body: { employeeId, workerId },
     });
   }
   vworkJobTypeTemplates(entity: string, signal?: AbortSignal) {

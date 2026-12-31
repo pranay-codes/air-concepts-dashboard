@@ -8,6 +8,7 @@ import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { VworkConnectionSection } from "./VworkConnectionSection";
 import { VworkGroupsSection } from "./VworkGroupsSection";
+import { WorkerMappings } from "./WorkerMappings";
 import { VworkTemplatesSection } from "./VworkTemplatesSection";
 import { Announce } from "../ui/toast/Toaster";
 
@@ -130,6 +131,14 @@ function EntityWorkflow({
         profile={profile}
         onAccessDenied={onAccessDenied}
         onDirty={(dirty) => onDirty(`templates:${entity.id}`, dirty)}
+      />
+      <WorkerMappings
+        key={entity.id}
+        api={api}
+        entity={entity}
+        profile={profile}
+        onAccessDenied={onAccessDenied}
+        onDirty={(dirty) => onDirty(`workers:${entity.id}`, dirty)}
       />
       <VworkGroupsSection
         api={api}

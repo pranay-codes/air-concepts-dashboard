@@ -27,7 +27,9 @@ public class VworkJobTypeTemplatesController {
       @Pattern(regexp = "[0-9]{1,32}") String maintenanceTemplateRef) {}
   private final VworkJobTypeTemplatesService templates;
   private final CurrentUserResolver users;
-  public VworkJobTypeTemplatesController(VworkJobTypeTemplatesService templates, CurrentUserResolver users) {
+  private final com.airconcepts.dashboard.vwork.DispatchSettings dispatch;
+  public VworkJobTypeTemplatesController(VworkJobTypeTemplatesService templates, CurrentUserResolver users, com.airconcepts.dashboard.vwork.DispatchSettings dispatch) {
+    this.dispatch = dispatch;
     this.templates = templates; this.users = users;
   }
 
@@ -42,7 +44,10 @@ public class VworkJobTypeTemplatesController {
   public ResponseEntity<Templates> update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entityId, @Valid @RequestBody Templates request) {
     var user = users.from(jwt);
     user.requireRole(Role.DIRECTOR);
-    return response(templates.save(user, entityId, new Choice(request.breakdownTemplateRef(), request.maintenanceTemplateRef())));
+    var choice = new Choice(request.breakdownTemplateRef(), request.maintenanceTemplateRef());
+    var catalogue = !templates.needsCatalogue(user,entityId,choice) ? java.util.Set.<String>of()
+        : dispatch.catalogue(user,entityId).stream().map(t -> t.id()).collect(java.util.stream.Collectors.toSet());
+    return response(templates.save(user,entityId,choice,catalogue));
   }
 
   private static ResponseEntity<Templates> response(Choice choice) {

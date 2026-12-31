@@ -159,6 +159,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List employee to vWork worker mappings for a Director */
+        get: operations["dispatchWorkers"];
+        /** Map one employee to a vWork ID or clear with null */
+        put: operations["saveDispatchWorker"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/vwork-templates": {
         parameters: {
             query?: never;
@@ -1773,6 +1791,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/vwork-catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List available templates excluding those owned by another entity */
+        get: operations["dispatchTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entities/{entityId}/invoices": {
         parameters: {
             query?: never;
@@ -2449,6 +2484,17 @@ export interface components {
             editable?: boolean;
             blockedReason?: string;
             visits?: components["schemas"]["QuotePreparation"][];
+        };
+        WorkerAssignment: {
+            /** Format: uuid */
+            employeeId?: string;
+            workerId?: string;
+        };
+        Mapping: {
+            /** Format: uuid */
+            employeeId?: string;
+            employeeName?: string;
+            workerId?: string;
         };
         EntityVworkTemplateInput: {
             templateRef: string;
@@ -3593,6 +3639,8 @@ export interface components {
             customerName?: string;
             description?: string;
             schedulingStatus?: string;
+            siteAddress?: string;
+            contactDetails?: string;
         };
         ScheduleChoices: {
             items?: components["schemas"]["ScheduleChoice"][];
@@ -4403,6 +4451,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuoteDocument"];
+                };
+            };
+        };
+    };
+    dispatchWorkers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mapping"][];
+                };
+            };
+        };
+    };
+    saveDispatchWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerAssignment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mapping"][];
                 };
             };
         };
@@ -7096,6 +7192,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["XeroContactOption"][];
+                };
+            };
+        };
+    };
+    dispatchTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VworkAvailableTemplate"][];
                 };
             };
         };

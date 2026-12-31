@@ -111,6 +111,28 @@ describe("GL-06 entity vWork templates", () => {
 });
 
 describe("FR-01 breakdown and maintenance templates", () => {
+  it("FR-01 lists unclaimed provider templates even before any manual IDs exist", async () => {
+    const { api } = testApi((url) =>
+      String(url).includes("vwork-catalogue")
+        ? [{ id: "72", name: "Emergency" }]
+        : String(url).includes("job-type")
+          ? {}
+          : [],
+    );
+    render(
+      <VworkTemplatesSection
+        api={api}
+        entity={entities[0]!}
+        profile={profile}
+        onDirty={vi.fn()}
+        onAccessDenied={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("option", { name: /Emergency/ })).toHaveLength(3),
+    );
+  });
+
   it("offers only the entity's templates and saves an unchosen type as missing", async () => {
     const dirty = vi.fn();
     const { api, fetcher } = testApi((url, init) =>

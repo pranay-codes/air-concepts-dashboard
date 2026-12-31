@@ -8,6 +8,8 @@
 ## Open spikes
 
 - Xero quote creation history: [sr-xero-quote-history.md](sr-xero-quote-history.md) ? partial (documentation only).
+Scheduling dispatch and invoice identity: [evidence](scheduling-dispatch-and-reference.md) (partial).
+
 Scheduling worker/period API feasibility: [scheduling-vwork.md](scheduling-vwork.md) — partial (published API inspected; independent periods/account configuration unverified).
 | Question | Status | Note |
 |---|---|---|

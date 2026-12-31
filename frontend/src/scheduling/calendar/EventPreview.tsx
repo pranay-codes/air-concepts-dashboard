@@ -171,7 +171,7 @@ function EntryDetails({ entry, ctx }: { entry: ScheduleEntry; ctx: CardContext }
       <dd>{entry.customerName}</dd>
       <dt>Entity</dt>
       <dd>{entry.entityName}</dd>
-      {entry.siteAddress ? (
+      {entry.siteAddress && entry.siteAddress !== "Not recorded in local job" ? (
         <>
           <dt>Site</dt>
           <dd>{entry.siteAddress}</dd>

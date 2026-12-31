@@ -110,6 +110,8 @@ const messages = {
   VWORK_CONNECTION_CHANGED: "The vWork connection changed. Refresh and try again.",
   VWORK_VERIFICATION_FAILED: "The vWork connection could not be verified. Try again.",
   VWORK_TEMPLATE_IN_USE: "A template is already assigned to another entity. Check the references.",
+  VWORK_WORKER_IN_USE: "This vWork worker ID is assigned to another employee in this entity.",
+  VWORK_WORKER_INVALID: "Choose an active employee and enter a numeric vWork worker ID.",
   VWORK_TEMPLATES_INVALID: "Enter unique template references and choose one default.",
   XERO_RECONNECT_REQUIRED: "Xero access needs to be reconnected by a Director in Settings.",
   XERO_ORGANISATION_ACCESS_DENIED:

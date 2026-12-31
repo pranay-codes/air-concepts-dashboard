@@ -318,6 +318,8 @@ export default function Scheduling({
               label: jobLabel(entry) ?? entry.externalJobId,
               customerName: entry.customerName,
               description: entry.description,
+              siteAddress: entry.siteAddress,
+              contactDetails: entry.contactDetails,
               schedulingStatus: "Scheduled",
             },
           }

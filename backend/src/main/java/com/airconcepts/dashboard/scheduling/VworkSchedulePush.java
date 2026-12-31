@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * DEF-006: after an operational work period is saved or cancelled, sends the planned start and duration of the job's earliest
  * active period to its vWork job. Runs after the schedule transaction has committed, outside any transaction while vWork is
- * called; a failure is recorded on the period and never undoes the dashboard save. No worker is sent.
+ * called; a failure is recorded on the period and never undoes the dashboard save. Only an unambiguous, mapped first-period worker can be dispatched.
  */
 @Service
 public class VworkSchedulePush {
@@ -48,13 +48,26 @@ public class VworkSchedulePush {
     try {
       access = connections.syncAccess();
       var remote = access.provider().job(access.credential(), target.vworkJobId());
-      if (!target.entityId().equals(VworkJobMatcher.ownerOf(remote.groupIds(), groups.owners()).entity()))
+      var owners = groups.owners();
+      if (!target.entityId().equals(VworkJobMatcher.ownerOf(remote.groupIds(), owners).entity()))
         return "VWORK_JOB_OWNERSHIP_CHANGED";
       if (access.provider().ignores(remote)) return "VWORK_JOB_OTHER_ENVIRONMENT";
       long seconds = Duration.between(target.startsAt(), target.endsAt()).toSeconds();
+      if (target.employeeCount()!=1 || target.workerId()==null) {
+        // Keep the existing time sync without replacing a dispatcher-selected worker.
+        access.provider().updatePlannedTime(access.credential(), target.vworkJobId(), target.startsAt(), seconds);
+        return target.employeeCount()>1 ? "VWORK_MULTIPLE_WORKERS" : "VWORK_WORKER_REQUIRED";
+      }
+      for (String group : remote.groupIds()) {
+        if (target.entityId().equals(owners.get(group)) && access.provider().workerInGroup(access.credential(), group, target.workerId())) {
+          access.provider().assignPeriod(access.credential(),target.vworkJobId(),target.startsAt(),seconds,target.workerId());
+          return null;
+        }
+      }
       access.provider().updatePlannedTime(access.credential(), target.vworkJobId(), target.startsAt(), seconds);
-      return null;
+      return "VWORK_WORKER_GROUP";
     } catch (VworkFailure failure) {
+      if ("VWORK_WORKER_UNCONFIRMED".equals(failure.code())) return failure.code();
       connections.recordRateLimit(access, failure);
       return failure.upstreamStatus() >= 400 && failure.upstreamStatus() < 500 ? "VWORK_SCHEDULE_REJECTED" : "VWORK_UNAVAILABLE";
     } catch (RuntimeException failure) {

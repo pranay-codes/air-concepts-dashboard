@@ -58,6 +58,12 @@ public class VworkJobRepository {
         .stream().findFirst();
   }
 
+  public void recordLocation(UUID entity, UUID job, String site, String contact) {
+    if (site != null || contact != null)
+      jdbc.update("update public.vwork_jobs set work_site=coalesce(?,work_site),work_contact=coalesce(?,work_contact) where entity_id=? and id=?",
+          site, contact, entity, job);
+  }
+
   public Optional<BookedWork> bookedWork(UUID entity, UUID job) {
     return jdbc.query("select * from public.schedule_job_operations where entity_id=? and job_id=? and status='SUCCEEDED'",
         (rs, n) -> new BookedWork(rs.getString("reference"), rs.getObject("contact_id", UUID.class), rs.getObject("contact_tenant_id", UUID.class),
