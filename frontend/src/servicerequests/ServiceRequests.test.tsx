@@ -353,6 +353,28 @@ test("SR-BILL-01 the same-as-billing box is always available and copies the type
   expect(serviceRequests.resolveContact).toHaveBeenCalledWith(expect.any(String), "7 King Street");
 });
 
+test("SR-ADDR-01 SR-ADDR-02 a chosen site address also fills a matching billing address", async () => {
+  const addresses = vi.fn().mockResolvedValue(["7 King Street, Newtown, Wellington"]);
+  const { api, serviceRequests } = fakeApi({ addresses });
+  show(api);
+  fireEvent.click(await screen.findByRole("button", { name: "New Request" }));
+  fillRequired();
+  fireEvent.click(screen.getByLabelText("Site address is the same as billing address"));
+  fill("Site address", "7 king st");
+  fireEvent.click(await screen.findByRole("option", { name: /7 King Street/ }));
+  expect(screen.getByLabelText("Site address")).toHaveValue("7 King Street, Newtown, Wellington");
+  expect(screen.getByLabelText("Billing address (optional)")).toHaveValue(
+    "7 King Street, Newtown, Wellington",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  await waitFor(() =>
+    expect(serviceRequests.save).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ siteAddress: "7 King Street, Newtown, Wellington" }),
+    ),
+  );
+});
+
 test("SR-BILL-02 a billing address that cannot be used blocks the request", async () => {
   const { api, serviceRequests } = fakeApi();
   show(api);

@@ -63,6 +63,10 @@ export class ServiceRequestApi {
   ) {
     return this.client.json(`${base}/duplicates${query(criteria)}`, c.isDuplicates, signal);
   }
+  /** SR-ADDR-01: New Zealand addresses from the LINZ register. */
+  addresses(search: string, signal?: AbortSignal) {
+    return this.client.json(`${base}/addresses${query({ search })}`, c.isAddresses, signal);
+  }
   recordLink(entityId: string, type: c.RecordType, recordId: string, signal?: AbortSignal) {
     return this.client.json(
       `${base}/record-link${query({ entityId, type, recordId })}`,

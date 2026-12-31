@@ -19,6 +19,8 @@ export function ScheduleCombobox({
   disabled,
   placeholder,
   inputRef,
+  maxLength = 100,
+  readOnly,
   children,
 }: {
   label: string;
@@ -27,11 +29,13 @@ export function ScheduleCombobox({
   options: ComboOption[];
   onSelect(id: string): void;
   onOpen?(): void;
-  status?: string;
-  error?: string;
+  status?: string | undefined;
+  error?: string | undefined;
   disabled?: boolean;
   placeholder?: string;
   inputRef?: Ref<HTMLInputElement>;
+  maxLength?: number;
+  readOnly?: boolean | undefined;
   children?: ReactNode;
 }) {
   const id = useId();
@@ -82,7 +86,8 @@ export function ScheduleCombobox({
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         placeholder={placeholder}
-        maxLength={100}
+        maxLength={maxLength}
+        readOnly={readOnly}
         disabled={disabled}
         value={value}
         onChange={(event) => {

@@ -311,6 +311,8 @@ export const isDeletion = (v: unknown): v is RequestDeletion =>
   strings(...(v.blockers as unknown[]));
 export const isTimeline = (v: unknown): v is Timeline =>
   isRecord(v) && list(v.items, (e) => strings(e.at, e.recordType, e.eventType));
+export const isAddresses = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((address) => typeof address === "string");
 export const isDuplicates = (v: unknown): v is Duplicate[] =>
   list(v, (d) => strings(d.id, d.reference, d.status));
 export const isRecordChoices = (v: unknown): v is RecordChoices =>

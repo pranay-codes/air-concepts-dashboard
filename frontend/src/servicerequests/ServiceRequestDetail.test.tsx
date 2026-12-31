@@ -42,6 +42,17 @@ test("SR-FR-08 SR-FR-20 shows the status, the next action and who has it", async
   expect(screen.getAllByText("Jay Example").length).toBeGreaterThan(0);
 });
 
+test("SR-COLS-01 groups appointments, quotes and jobs, in that order, apart from the activity", async () => {
+  show();
+  await loaded();
+  const columns = screen.getByRole("region", { name: "Appointments" }).parentElement!;
+  expect(
+    within(columns)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent),
+  ).toEqual(["Appointments", "Quotes", "Jobs and invoices"]);
+});
+
 test("SR-FR-08 lets anyone change the assignee from a picker of staff", async () => {
   const { serviceRequests } = show();
   await loaded();

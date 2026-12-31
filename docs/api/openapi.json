@@ -4585,6 +4585,39 @@
         } ]
       }
     },
+    "/api/v1/service-requests/addresses" : {
+      "get" : {
+        "tags" : [ "address-controller" ],
+        "summary" : "Suggest up to 8 New Zealand addresses from the LINZ register",
+        "operationId" : "searchAddresses",
+        "parameters" : [ {
+          "name" : "search",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/scheduling" : {
       "get" : {
         "tags" : [ "scheduling-controller" ],
