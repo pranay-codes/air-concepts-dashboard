@@ -34,7 +34,11 @@ class VworkCustomerClientTest {
     assertThat(client.createCustomer(credential,draft).id()).isEqualTo("23");
     client.updateCustomer(credential,"23",draft);
     assertThat(calls).containsExactly("POST","PUT");
-    assertThat(VworkLiveClient.notesText(draft)).contains("+64 021 00123","other@example.test","DDI: 0009","PO Box 001");
+    assertThat(VworkLiveClient.notesText(draft)).contains("+64 021 00123","other@example.test","DDI: 0009")
+        .containsOnlyOnce("6 Sample Avenue").doesNotContain("PO Box 001");
+    var postal = new VworkClient.NewJob("Q-1","1","Work",java.util.List.of(),"Example & Co","Ada Example",
+        "+64 02 00123","Site & Street","Send work sheet to billing address").withContactDetails(details);
+    assertThat(VworkLiveClient.notesText(postal)).contains("+64 021 00123","other@example.test","DDI: 0009","PO Box 001");
   }
 
   @Test void glCustomer_listReadsEveryPageBeforeMatching() {

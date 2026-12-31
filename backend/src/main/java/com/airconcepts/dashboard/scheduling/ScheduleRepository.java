@@ -22,13 +22,13 @@ public class ScheduleRepository {
       + "and j.vwork_status='COMPLETED' then 'COMPLETED' else s.status end";
   private static final String SELECT = "select " + EFFECTIVE_STATUS + " effective_status,j.reference job_reference,booking.status booking_status," + """
       s.*,coalesce(j.work_site,nullif(sr.site_address,''),s.site_address) effective_site,
-      coalesce(nullif(sr.contact_details,''),j.work_contact,s.contact_details) effective_contact,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,sr.reference service_request_reference,
+      coalesce(nullif(sr.contact_details,''),j.work_contact,s.contact_details) effective_contact,e.display_name entity_name,j.vwork_job_id,j.customer_name job_customer_name,j.description job_description,j.vwork_status job_status,w.quote_number,w.xero_quote_id,contact.name xero_contact_name,case when s.service_request_id is not null then sr.reference end service_request_reference,
         array(select a.employee_id from public.schedule_assignments a where a.entry_id=s.id order by a.employee_id) employees
       from public.schedule_entries s join public.entities e on e.id=s.entity_id
       left join public.vwork_jobs j on j.id=s.job_id and j.entity_id=s.entity_id
       left join public.work_items w on w.id=s.quote_item_id and w.entity_id=s.entity_id
       left join public.schedule_xero_contacts contact on contact.entity_id=s.entity_id and contact.tenant_id=s.contact_tenant_id and contact.contact_id=s.xero_contact_id
-      left join public.service_requests sr on sr.id=s.service_request_id and sr.entity_id=s.entity_id and sr.deleted_at is null
+      left join public.service_requests sr on sr.id=coalesce(s.service_request_id,j.service_request_id) and sr.entity_id=s.entity_id and sr.deleted_at is null
       left join public.schedule_job_operations booking on booking.id=s.job_operation_id and booking.entity_id=s.entity_id
       """;
   private static Instant instant(ResultSet r, String name) throws SQLException {

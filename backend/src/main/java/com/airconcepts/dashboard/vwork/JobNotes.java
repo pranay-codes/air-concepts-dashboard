@@ -13,25 +13,29 @@ final class JobNotes {
   private void field(String label, String value) {
     if (value == null || value.isBlank()) return;
     String id = key(value);
-    if ("Phone".equals(label)) id = "phone:" + id.replaceAll("[()\\s.-]", "").replaceFirst("^(\\+64|0064)", "0");
+    if ("Phone".equals(label) || "DDI".equals(label)) id = "phone:" + id.replaceAll("[()\\s.-]", "").replaceFirst("^(\\+64|0064)", "0");
     if (seen.add(id)) text.append(label).append(": ").append(value.strip()).append('\n');
   }
   private void extra(String line) {
     String[] pair = line.split(":",2);
     if (pair.length != 2) return;
     switch (pair[0].strip().toUpperCase(Locale.ROOT)) {
-      case "CONTACT PERSON" -> {
+      case "CONTACT PERSON","OTHER PERSON" -> {
         String[] person = pair[1].split(" — ",2);
         field("Contact",person[0]);
         if (person.length==2) field("Email",person[1]);
       }
       case "PRIMARY EMAIL","EMAIL" -> field("Email",pair[1]);
-      case "MOBILE","DEFAULT","DDI","PHONE" -> field("Phone",pair[1]);
+      case "DDI" -> field("DDI",pair[1]);
+      case "MOBILE","DEFAULT","PHONE" -> field("Phone",pair[1]);
       default -> { } // Structured addresses are handled below, never append the raw contact dump.
     }
   }
   String format(VworkClient.NewJob draft) {
-    field("Description",draft.description());
+    // Quote automation builds the description by joining its scope. Render those lines once with quantities.
+    String joined = String.join("; ",draft.scope().stream().map(VworkClient.ScopeLine::description)
+        .filter(Objects::nonNull).map(String::strip).toList());
+    if (draft.scope().size() < 2 || !joined.equals(draft.description())) field("Description",draft.description());
     field("Contact",draft.contactPerson());
     field("Phone",draft.phone());
     var details = draft.contactDetails();
@@ -43,7 +47,9 @@ final class JobNotes {
     field("Site address",draft.siteAddress());
     if (details != null) {
       field("Delivery address",details.deliveryAddress());
-      // Only include billing instructions when the operator explicitly included them in notes.
+      // Postal details stay on the customer unless explicitly requested in the work instructions.
+      if (Objects.toString(draft.notes(),"").toLowerCase(Locale.ROOT).contains("billing address"))
+        field("Billing address",details.billingAddress());
     }
     var scope = new java.util.ArrayList<String>();
     var header = Set.copyOf(seen);

@@ -625,16 +625,22 @@ public final class VworkLiveClient implements VworkClient {
 
   private static String workSite(Element root) {
     var steps = element(root, "steps");
-    if (steps == null) return null;
     String first = null;
-    for (var step : elements(steps, "step")) {
+    if (steps != null) for (var step : elements(steps, "step")) {
       var location = element(step, "location");
       var address = location == null ? null : child(location, "formatted_address");
       if (address == null || address.isBlank()) continue;
       if ("Arrived on Site".equalsIgnoreCase(child(step,"name"))) return limited(address, 2000);
       if (first == null) first = limited(address, 2000);
     }
-    return first;
+    if (first != null) return first;
+    for (var note : notes(root)) for (var line : note.lines().toList()) {
+      if (line.startsWith("Site address: ") || line.startsWith("Site: ")) {
+        String address = line.substring(line.indexOf(':')+1).strip();
+        if (!address.isEmpty()) return limited(address,2000);
+      }
+    }
+    return null;
   }
 
   private static String limited(String value, int max) {

@@ -207,7 +207,9 @@ public class VworkJobInvoiceService {
     if (search.matches().size() == 1)
       return finish(entity, prepared.job().vworkJobId(), earlier.id(), "LINKED_EXISTING", search.matches().getFirst(), prepared, actor);
     // A booking now displays its shared request number. An empty legacy-key search cannot rule out a lost creation.
-    if (booked(entity,prepared.job()) != null) throw confirmedUnavailable();
+    if (booked(entity,prepared.job()) != null)
+      throw new ApiFailure(HttpStatus.CONFLICT, "INVOICE_LOOKUP_UNAVAILABLE",
+          "Check Xero for the previous invoice and link it manually. Another draft has not been created.");
     tx.executeWithoutResult(status -> operations.fail(earlier.id(), "NOT_FOUND_AFTER_UNKNOWN"));
     return null;
   }
