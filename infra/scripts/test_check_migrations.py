@@ -174,6 +174,7 @@ def test_the_first_live_push_needs_a_human_acknowledgement_for_the_constraint_dr
     # 20261220010000 widens service_requests_status_check to allow PAID; it only adds a value and needs review before a Live release.
     # 20261221010000 widens staff_users_role_check and staff_provisions_role_check to allow ADMIN; it only adds a value and needs review.
     # 20261230010000 widens the schedule entry activity check for bookings waiting for their vWork job; it needs review.
+    # 20261231020000 widens the booking reference check for readable vWork job names; it changes no row and needs review.
     assert {name for name, _, _ in flagged} == {
         "20261106050000_uc5_staff_and_dynamic_entities.sql",
         "20261111010000_uc4_generated_forecast_months.sql",
@@ -188,5 +189,6 @@ def test_the_first_live_push_needs_a_human_acknowledgement_for_the_constraint_dr
         "20261220010000_service_request_paid_status.sql",
         "20261221010000_admin_role.sql",
         "20261230010000_operational_job_types.sql",
+        "20261231020000_readable_booking_references.sql",
     }
     assert {reason for _, reason, _ in flagged} == {"ALTER TABLE ... DROP"}
