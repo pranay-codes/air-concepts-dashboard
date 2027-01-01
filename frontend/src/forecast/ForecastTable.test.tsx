@@ -116,14 +116,14 @@ it("shows a provisional carried opening without a Provisional or Carried forward
     <ForecastTable
       months={[
         base({
-          month: "2026-11",
+          month: "2099-11",
           opening: "12000.00",
           openingSource: "MANUAL",
           state: "PREVIEW",
           generatable: true,
           closing: "21705.32",
         }),
-        base({ month: "2026-12", opening: "21705.32", openingSource: "CARRIED_FORWARD" }),
+        base({ month: "2099-12", opening: "21705.32", openingSource: "CARRIED_FORWARD" }),
       ]}
       onOpening={vi.fn()}
     />,
@@ -133,7 +133,7 @@ it("shows a provisional carried opening without a Provisional or Carried forward
   const decemberRow = screen.getAllByRole("row")[2]!;
   expect(within(decemberRow).getByText("NZD 21,705.32")).toHaveClass("amount-positive");
   expect(
-    within(decemberRow).getByRole("button", { name: "Edit opening balance for December 2026" }),
+    within(decemberRow).getByRole("button", { name: "Edit opening balance for December 2099" }),
   ).toBeInTheDocument();
 });
 

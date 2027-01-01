@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isAccessFailure } from "../api/client";
 import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
@@ -35,6 +35,9 @@ export function AddressPicker({
   /** What the user typed here. Empty after a choice, and for text that came from elsewhere. */
   const [typed, setTyped] = useState("");
   const [term, setTerm] = useState("");
+  // Keep recent results only for this mounted field, never across sessions or users.
+  const cache = useRef(new Map<string, { expires: number; addresses: string[] }>());
+  const cacheApi = useRef(api);
   const wanted = readOnly ? "" : typed.trim();
   useEffect(() => {
     const timer = setTimeout(() => setTerm(wanted), 300);
@@ -43,15 +46,35 @@ export function AddressPicker({
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
-        return await api.serviceRequests!.addresses(term, signal);
+        if (cacheApi.current !== api) {
+          cache.current.clear();
+          cacheApi.current = api;
+        }
+        const key = term.trim().replace(/\s+/g, " ").toLowerCase();
+        const found = cache.current.get(key);
+        if (found && found.expires > Date.now()) return found.addresses;
+        cache.current.delete(key);
+        const addresses = await api.serviceRequests!.addresses(term, signal);
+        if (!signal.aborted) {
+          if (cache.current.size >= 50) cache.current.delete(cache.current.keys().next().value!);
+          cache.current.set(key, { expires: Date.now() + 60_000, addresses });
+        }
+        return addresses;
       } catch (failure) {
-        if (!signal.aborted && isAccessFailure(failure)) onAccessDenied();
+        if (!signal.aborted && isAccessFailure(failure)) {
+          cache.current.clear();
+          onAccessDenied();
+        }
         throw failure;
       }
     },
     [api, term, onAccessDenied],
   );
-  const resource = useResource(JSON.stringify(["request-addresses", term]), load, searchable(term));
+  const resource = useResource(
+    JSON.stringify(["request-addresses", term]),
+    load,
+    searchable(term) && term === wanted,
+  );
   // Suggestions for earlier text are never offered against what is typed now.
   const matches = term === wanted ? (resource.data ?? []) : [];
   const status = !searchable(wanted)
