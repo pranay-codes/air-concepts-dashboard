@@ -35,3 +35,13 @@ Backend: `addresses/AddressLookup`, `config/AddressLookupConfig`, `web/AddressCo
 Tests: `AddressLookupTest`, `AddressEndpointTest`, `AddressPicker.test.tsx`, `ServiceRequestDetail.test.tsx`, `service-requests.spec.ts`.
 
 Rollback: redeploy the previous release. No data changes.
+
+## Address search performance follow-up (1 January 2027)
+
+Contract: retain the existing authenticated endpoint, full-address strings, free-text entry, keyboard interaction and LINZ attribution. Search requires a street number and name, is debounced by 300 ms, aborts when input changes, and requests eight results, JSON, one output field and no geometry. Search results are cached for 60 seconds per mounted picker (50 entries) and per server process (256 entries); failures are not cached. The HTTP response remains no-store and every backend request is authorised. Exact normalized queries only are reused: a capped prefix result is not a complete set for a longer query. Existing 502/timeout/rate-limit handling leaves free text available.
+
+LINZ layer 123113 is exposed through ArcGIS FeatureServer layer 0. On 1 January 2027 its live metadata confirmed `address_number` (integer), `full_address_ascii` (string) and `full_address` (string). See https://data.linz.govt.nz/layer/123113-nz-addresses/ and its linked post-March 2026 data dictionary. The service updates weekly; no provider SLA or rate limit is established. Existing matching semantics and geographic scope are unchanged.
+
+For an identical search within the TTL, the picker avoids a second API request and the server avoids a second provider request for other picker instances. Distinct prefixes still require separate requests. These are request-count observations, not measured p50/p95 latency. The cache is process-local, and concurrent first misses can still duplicate upstream calls.
+
+If cold search latency remains unacceptable, first measure provider and application percentiles. A future indexed address replica could import layer 123113, index normalized address numbers and text, and apply verified incremental changesets with a checkpoint, deletion handling, reconciliation and freshness monitoring. Keep the existing string response as the typeahead contract; only introduce feature or parcel hydration if a separate user requirement needs it. This requires a separately approved migration, data refresh design, provider capability verification and operational ownership; it is not justified by the current measurements.

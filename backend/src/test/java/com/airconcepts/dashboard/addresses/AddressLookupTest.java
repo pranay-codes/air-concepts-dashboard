@@ -6,6 +6,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.airconcepts.dashboard.web.ApiFailure;
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,33 @@ class AddressLookupTest {
             """, new MediaType("application", "json", java.nio.charset.StandardCharsets.UTF_8)));
     assertEquals(List.of("12 Queen Street, Ōtāhuhu, Auckland"), lookup.search("12 Queen St"));
     server.verify();
+  }
+
+  @Test void srAddr01_reusesNormalizedExactQueryWithoutAnotherProviderCall() {
+    server.expect(anything()).andRespond(withSuccess(
+        "{\"features\":[{\"attributes\":{\"full_address\":\"12 Queen Street\"}}]}", MediaType.APPLICATION_JSON));
+    assertEquals(List.of("12 Queen Street"), lookup.search("12 Queen"));
+    assertEquals(List.of("12 Queen Street"), lookup.search("12 QUEEN"));
+    server.verify();
+  }
+
+  @Test void srAddr01_expiredResultsAreFetchedAgain() {
+    var builder = RestClient.builder().baseUrl("https://linz.invalid/0");
+    var mock = MockRestServiceServer.bindTo(builder).build();
+    var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2027-01-01T00:00:00Z"));
+    var clock = new Clock() {
+      public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+      public Clock withZone(java.time.ZoneId zone) { return this; }
+      public Instant instant() { return now.get(); }
+    };
+    var service = new AddressLookup(builder.build(), clock);
+    mock.expect(org.springframework.test.web.client.ExpectedCount.twice(), anything())
+        .andRespond(withSuccess("{\"features\":[]}", MediaType.APPLICATION_JSON));
+    service.search("12 Queen");
+    service.search("12 queen");
+    now.set(now.get().plusSeconds(61));
+    service.search("12 Queen");
+    mock.verify();
   }
 
   @Test void srAddr01_eachTypedWordMatchesTheStartOfAWord() {

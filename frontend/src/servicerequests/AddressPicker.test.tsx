@@ -78,10 +78,42 @@ test("SR-ADDR-03 an outage leaves the field usable", async () => {
   expect(onAccessDenied).not.toHaveBeenCalled();
 });
 
+test.each([429, 504])("SR-ADDR-03 HTTP %i leaves manual entry available", async (status) => {
+  const { field } = show(
+    vi.fn().mockRejectedValue(new ApiError(status, "ADDRESS_LOOKUP_UNAVAILABLE")),
+  );
+  type(field, "12 queen st");
+  expect(await screen.findByText(/suggestions are unavailable/)).toBeInTheDocument();
+  expect(field).toHaveValue("12 queen st");
+});
+
 test("SR-ADDR-04 lost access is reported", async () => {
   const { field, onAccessDenied } = show(
     vi.fn().mockRejectedValue(new ApiError(403, "ACCESS_DENIED")),
   );
   type(field, "12 queen st");
   await waitFor(() => expect(onAccessDenied).toHaveBeenCalled());
+});
+
+test("SR-ADDR-01 reuses a recent exact search without a duplicate request", async () => {
+  const { addresses, field } = show();
+  type(field, "12 queen");
+  await screen.findByRole("option", { name: FULL });
+  fireEvent.blur(field);
+  fireEvent.focus(field);
+  type(field, "12 queens");
+  await waitFor(() => expect(addresses).toHaveBeenCalledTimes(2));
+  type(field, "12 QUEEN");
+  await screen.findByRole("option", { name: FULL });
+  expect(addresses).toHaveBeenCalledTimes(2);
+});
+
+test("SR-ADDR-01 aborts a superseded search as soon as typing continues", async () => {
+  const addresses = vi.fn().mockImplementation(() => new Promise(() => {}));
+  const { field } = show(addresses);
+  type(field, "12 queen");
+  await waitFor(() => expect(addresses).toHaveBeenCalledTimes(1));
+  const signal = addresses.mock.calls[0]![1] as AbortSignal;
+  type(field, "12 queen street");
+  await waitFor(() => expect(signal.aborted).toBe(true));
 });
