@@ -29,7 +29,7 @@ class ServiceRequestServiceTest {
   final ServiceRequestRefresher refresher = mock(ServiceRequestRefresher.class);
   final EntityService entities = mock(EntityService.class);
   final ServiceRequestService service =
-      new ServiceRequestService(repo, refresher, entities, ExternalLinks.withoutVwork(), CLOCK);
+      new ServiceRequestService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repo, refresher, entities, ExternalLinks.withoutVwork(), CLOCK);
   final UUID entity = UUID.randomUUID(), otherEntity = UUID.randomUUID(), id = UUID.randomUUID(), sm = UUID.randomUUID();
   final CurrentUser director = user(Role.DIRECTOR), finance = user(Role.FINANCIAL_ADMIN), standard = user(Role.STANDARD_USER);
 

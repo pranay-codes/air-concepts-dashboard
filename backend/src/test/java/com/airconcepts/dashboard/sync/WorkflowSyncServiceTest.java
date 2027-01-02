@@ -47,7 +47,7 @@ class WorkflowSyncServiceTest {
     @Override public Clock withZone(ZoneId zone) { return this; }
     @Override public Instant instant() { return now; }
   };
-  private final WorkflowSyncService service = new WorkflowSyncService(workflow, forecast, workflowRuns, forecastRuns, clock,
+  private final WorkflowSyncService service = new WorkflowSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), workflow, forecast, workflowRuns, forecastRuns, clock,
       workflowLane::add, forecastLane::add);
 
   @BeforeEach void allowed() {
@@ -152,13 +152,15 @@ class WorkflowSyncServiceTest {
     verify(forecast).runManual(director, other);
   }
 
-  @Test void glSync10_serviceManagerSyncsTheWorkflowButNeverTheForecast() {
+  @Test void def087_serviceManagerWithoutAWriteGrantCannotStartAPartialCombinedSync() {
     when(workflow.mayRun(standard, entity)).thenReturn(true);
-    var started = service.start(standard, entity);
-    assertThat(started.canSync()).isTrue();
-    assertThat(started.steps()).extracting(StepResult::step).doesNotContain(Step.FORECAST);
+    assertThatThrownBy(() -> service.start(standard, entity)).isInstanceOf(AccessDeniedException.class);
+    var status = service.status(standard, entity);
+    assertThat(status.canSync()).isFalse();
+    assertThat(status.state()).isEqualTo(State.IDLE);
+    assertThat(workflowLane).isEmpty();
     assertThat(forecastLane).isEmpty();
-    runAll();
+    verify(workflow, never()).runWorkflow(any(), any());
     verifyNoInteractions(forecast);
     verify(forecastRuns, never()).lastSuccess(entity);
   }

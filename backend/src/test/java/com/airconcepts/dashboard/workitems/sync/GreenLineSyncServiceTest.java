@@ -36,7 +36,7 @@ class GreenLineSyncServiceTest {
   private final XeroConnectionService connections = mock(XeroConnectionService.class);
   private final EntityService entities = mock(EntityService.class);
   private final QuoteSync sync = mock(QuoteSync.class);
-  private final GreenLineSyncService service = new GreenLineSyncService(repository, sync, connections, entities,
+  private final GreenLineSyncService service = new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, sync, connections, entities,
       Clock.fixed(now, ZoneOffset.UTC));
 
   private final XeroSyncCursors cursors = mock(XeroSyncCursors.class);
@@ -49,7 +49,7 @@ class GreenLineSyncServiceTest {
   }
 
   private void runWithCursors() {
-    new GreenLineSyncService(repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), null, null, null, cursors)
+    new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), null, null, null, cursors)
         .runManual(user, entity);
   }
 
@@ -160,7 +160,7 @@ class GreenLineSyncServiceTest {
         status == XeroQuoteClient.Status.ACCEPTED ? List.of(quote) : List.of(), QuoteSync.Continuation.COMPLETE);
     var realSync = new QuoteSync(new QuoteMirrorService(mirrorRepository, Clock.fixed(now, ZoneOffset.UTC)), source,
         (ctx, row) -> QuoteMirrorService.InvoiceMatch.NOT_FOUND);
-    var connected = new GreenLineSyncService(repository, realSync, connections, entities, Clock.fixed(now, ZoneOffset.UTC));
+    var connected = new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, realSync, connections, entities, Clock.fixed(now, ZoneOffset.UTC));
     when(repository.begin(entity, "MANUAL", actor, now)).thenReturn(run);
     when(connections.authorisedAccess(user, entity)).thenReturn(access);
     assertThat(connected.runManual(user, entity)).isEqualTo(run);
@@ -172,7 +172,7 @@ class GreenLineSyncServiceTest {
   private final InvoiceStatusRefresh invoiceStatuses = mock(InvoiceStatusRefresh.class);
 
   private GreenLineSyncService withInvoiceStatuses() {
-    return new GreenLineSyncService(repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), null, null, invoiceStatuses);
+    return new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), null, null, invoiceStatuses);
   }
 
   private void quotesSucceed(String trigger, UUID triggeredBy) {
@@ -238,7 +238,7 @@ class GreenLineSyncServiceTest {
     var vworkConnections = mock(VworkConnectionService.class);
     var jobRun = UUID.randomUUID();
     var jobAccess = new VworkConnectionService.Access("1", new VworkCredential("synthetic"), new MockVworkClient(), true);
-    var both = new GreenLineSyncService(repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), vwork, vworkConnections);
+    var both = new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), vwork, vworkConnections);
     when(repository.begin(entity, "MANUAL", actor, now)).thenReturn(run);
     when(repository.beginVwork(entity, "MANUAL", actor, now)).thenReturn(jobRun);
     when(connections.authorisedAccess(user, entity)).thenReturn(access);
@@ -255,7 +255,7 @@ class GreenLineSyncServiceTest {
     var vwork = mock(VworkSync.class);
     var vworkConnections = mock(VworkConnectionService.class);
     var jobRun = UUID.randomUUID();
-    var both = new GreenLineSyncService(repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), vwork, vworkConnections);
+    var both = new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, sync, connections, entities, Clock.fixed(now, ZoneOffset.UTC), vwork, vworkConnections);
     when(repository.begin(entity, "MANUAL", actor, now)).thenReturn(run);
     when(repository.beginVwork(entity, "MANUAL", actor, now)).thenReturn(jobRun);
     when(connections.authorisedAccess(user, entity)).thenReturn(access);

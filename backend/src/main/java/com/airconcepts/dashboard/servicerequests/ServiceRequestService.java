@@ -5,6 +5,7 @@ import static com.airconcepts.dashboard.servicerequests.ServiceRequestViews.*;
 import com.airconcepts.dashboard.entities.Entity;
 import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUser;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.time.BusinessTime;
 import com.airconcepts.dashboard.vworkjobs.ExternalLinks;
 import com.airconcepts.dashboard.web.ApiFailure;
@@ -39,8 +40,11 @@ public class ServiceRequestService {
   private final Clock clock;
   private final JsonMapper json = JsonMapper.builder().build();
 
-  public ServiceRequestService(ServiceRequestRepository repo, ServiceRequestRefresher refresher, EntityService entities,
+  private final ModulePermissionService permissions;
+
+  public ServiceRequestService(ModulePermissionService permissions, ServiceRequestRepository repo, ServiceRequestRefresher refresher, EntityService entities,
       ExternalLinks links, Clock clock) {
+    this.permissions = permissions;
     this.repo = repo;
     this.refresher = refresher;
     this.entities = entities;
@@ -139,7 +143,7 @@ public class ServiceRequestService {
   }
 
   private ServiceRequestDetail create(CurrentUser user, UUID id, ServiceRequestDraft draft) {
-    ServiceRequestPolicy.create(user);
+    ServiceRequestPolicy.create(user, permissions);
     entities.get(user, draft.entityId());
     String hash = hash(json.writeValueAsString(draft));
     repo.lockCreate(id);

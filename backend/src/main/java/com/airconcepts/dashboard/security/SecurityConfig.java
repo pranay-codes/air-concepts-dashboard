@@ -49,6 +49,9 @@ class SecurityConfig {
               if (requirement == null) return new org.springframework.security.authorization.AuthorizationDecision(false);
               if (requirement.module().equals("bootstrap")) return new org.springframework.security.authorization.AuthorizationDecision(true);
               var user = new CurrentUser(jwt.getSubject(), role);
+              // Reading the status needs the same grant as starting a sync.
+              if (requirement.module().equals("sync"))
+                return new org.springframework.security.authorization.AuthorizationDecision(RequestAccessPolicy.maySync(permissions, user));
               var effective = permissions.effective(user, requirement.module());
               boolean allowed = requirement.write() ? effective.allowsWrite() : effective.allowsRead();
               var cross = RequestAccessPolicy.crossModule(request.getMethod(), request.getRequestURI().substring(request.getContextPath().length()));

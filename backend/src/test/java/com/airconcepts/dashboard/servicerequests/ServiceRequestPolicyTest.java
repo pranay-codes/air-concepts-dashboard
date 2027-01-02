@@ -15,9 +15,9 @@ class ServiceRequestPolicyTest {
   final CurrentUser director = user(Role.DIRECTOR), finance = user(Role.FINANCIAL_ADMIN), standard = user(Role.STANDARD_USER);
 
   @Test void srFr01_onlyDirectorAndFinancialAdminCreate() {
-    ServiceRequestPolicy.create(director);
-    ServiceRequestPolicy.create(finance);
-    assertThatThrownBy(() -> ServiceRequestPolicy.create(standard)).isInstanceOf(AccessDeniedException.class);
+    ServiceRequestPolicy.create(director, com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole());
+    ServiceRequestPolicy.create(finance, com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole());
+    assertThatThrownBy(() -> ServiceRequestPolicy.create(standard, com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole())).isInstanceOf(AccessDeniedException.class);
   }
 
   @Test void srFr06_theEntityServiceManagerMayEditAndLinkButOtherStandardUsersMayNot() {

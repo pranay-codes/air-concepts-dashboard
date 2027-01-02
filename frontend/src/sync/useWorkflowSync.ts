@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { apiMessage, isAccessFailure, ApiError } from "../api/client";
 import { toast } from "../ui/toast/toastStore";
-import type { Entity, Profile, WorkflowSyncStatus } from "../api/contracts";
+import type { Entity, WorkflowSyncStatus } from "../api/contracts";
 import type { DashboardApi } from "../api/dashboard";
 import { stepLabels, syncErrorMessage } from "./syncMessages";
 import type { SyncRevisions } from "./syncRevision";
@@ -149,13 +149,11 @@ function report(state: State, entities: Entity[], inView: Entity[]): SyncReport 
  */
 export function useWorkflowSync({
   api,
-  profile,
   entities,
   inView,
   onAccessDenied,
 }: {
   api: DashboardApi;
-  profile: Profile;
   entities: Entity[];
   inView: Entity[];
   onAccessDenied(): void;
@@ -239,10 +237,7 @@ export function useWorkflowSync({
       : 0;
   const running = inView.some((entity) => entity.id in state.watched);
   const busy = starting || running;
-  const visible =
-    inView.length > 0 &&
-    (profile.role !== "STANDARD_USER" ||
-      inView.some((entity) => state.statuses[entity.id]?.canSync));
+  const visible = inView.some((entity) => state.statuses[entity.id]?.canSync);
 
   async function start() {
     if (inFlight.current || running || !available.length) return;

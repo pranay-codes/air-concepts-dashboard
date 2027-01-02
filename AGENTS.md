@@ -1,6 +1,8 @@
 # Air Concepts Financial Admin Dashboard: Agent Rules
 
 ## Learned Rules
+- Retain legacy Standard User and Financial Admin role values for account compatibility, but do not use them to determine permissions (human clarification, 2 January 2027).
+- Users with write access to service requests or forecasting may run Sync Workflows across the entire app (human clarification, 2 January 2027).
 - Breakdown and maintenance work is booked from a service request without a quote. Saving the booking creates one vWork job, and completing that job creates one unpriced draft invoice. Quoting appointments never create a vWork job, and supply and installation stays quote-first (human decision, 30 December 2026).
 - A booking may span several days with one vWork job and one invoice. After the job is completed in vWork, further work is a new booking (human clarification, 30 December 2026).
 - A quoting visit recorded as Resolved on site starts with chargeable ticked; when chargeable, it creates one draft invoice (human decision, 30 December 2026).

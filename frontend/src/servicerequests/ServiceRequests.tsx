@@ -173,7 +173,7 @@ export function ServiceRequests({
     focusAfterClose.current = false;
   }, [creating, resource.status]);
   const compact = useMediaQuery("(width < 48rem)");
-  const canCreate = !readOnly && profile.role !== "STANDARD_USER" && entities.length > 0;
+  const canCreate = !readOnly && entities.length > 0;
   // The server enforces this; a Standard User is simply not offered it.
   const canDelete = !readOnly && profile.role !== "STANDARD_USER";
   const data = resource.data;

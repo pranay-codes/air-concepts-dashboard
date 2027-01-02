@@ -2,6 +2,8 @@ package com.airconcepts.dashboard.workitems.sync;
 
 import com.airconcepts.dashboard.entities.EntityService;
 import com.airconcepts.dashboard.security.CurrentUser;
+import com.airconcepts.dashboard.security.ModulePermissionService;
+import com.airconcepts.dashboard.security.RequestAccessPolicy;
 import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.web.ApiFailure;
 import com.airconcepts.dashboard.web.ProviderFailure;
@@ -23,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 /** Coordinates entity-scoped sync and records failures without advancing its successful state. */
 public class GreenLineSyncService {
+  private final ModulePermissionService permissions;
   private final GreenLineSyncRunRepository repository;
   private final QuoteSync quotes;
   private final XeroConnectionService connections;
@@ -35,23 +38,24 @@ public class GreenLineSyncService {
   private AfterSync afterSync = entity -> {};
   static final Duration FULL_QUOTE_READ_EVERY = Duration.ofHours(24);
   static final Duration QUOTE_OVERLAP = Duration.ofMinutes(5);
-  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
+  public GreenLineSyncService(ModulePermissionService permissions, GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock) {
-    this(repository, quotes, connections, entities, clock, null, null);
+    this(permissions, repository, quotes, connections, entities, clock, null, null);
   }
-  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
+  public GreenLineSyncService(ModulePermissionService permissions, GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections) {
-    this(repository, quotes, connections, entities, clock, vwork, vworkConnections, null);
+    this(permissions, repository, quotes, connections, entities, clock, vwork, vworkConnections, null);
   }
-  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
+  public GreenLineSyncService(ModulePermissionService permissions, GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
       InvoiceStatusRefresh invoiceStatuses) {
-    this(repository, quotes, connections, entities, clock, vwork, vworkConnections, invoiceStatuses, null);
+    this(permissions, repository, quotes, connections, entities, clock, vwork, vworkConnections, invoiceStatuses, null);
   }
   /** Without cursors every quote sync is a full read. */
-  public GreenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
+  public GreenLineSyncService(ModulePermissionService permissions, GreenLineSyncRunRepository repository, QuoteSync quotes, XeroConnectionService connections,
       EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
       InvoiceStatusRefresh invoiceStatuses, XeroSyncCursors cursors) {
+    this.permissions = permissions;
     this.cursors = cursors;
     this.repository = repository; this.quotes = quotes; this.connections = connections; this.entities = entities; this.clock = clock;
     this.vwork = vwork; this.vworkConnections = vworkConnections; this.invoiceStatuses = invoiceStatuses;
@@ -89,16 +93,20 @@ public class GreenLineSyncService {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     entities.get(user, entity);
     UUID actor = actor(user);
-    if (user.role() == Role.STANDARD_USER && !repository.isServiceManager(entity, actor))
-      throw new AccessDeniedException("Service Manager access is required.");
+    if (!maySync(user, entity))
+      throw new AccessDeniedException("Service requests or forecasting write access is required.");
     return runBoth(entity, "MANUAL", actor, () -> connections.authorisedAccess(user, entity));
   }
 
-  /** Whether this user may sync the entity's workflow: finance roles, or its designated Service Manager. */
+  /** Whether this user may sync the entity's workflow: a sync write grant, or being its designated Service Manager. */
   public boolean mayRun(CurrentUser user, UUID entity) {
     user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN, Role.STANDARD_USER);
     entities.get(user, entity);
-    return user.role() != Role.STANDARD_USER || repository.isServiceManager(entity, actor(user));
+    return maySync(user, entity);
+  }
+
+  private boolean maySync(CurrentUser user, UUID entity) {
+    return RequestAccessPolicy.maySync(permissions, user) || repository.isServiceManager(entity, actor(user));
   }
 
   private static UUID actor(CurrentUser user) {

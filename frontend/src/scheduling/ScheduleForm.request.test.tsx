@@ -116,6 +116,22 @@ function show(selection: ScheduleSelection, profile: Profile = director, jobType
 const details = () => screen.getByRole("region", { name: "Details" });
 const existing = { id: entry.id, entry, day: "2099-12-11" };
 
+test("DEF-087 schedule details preserve contact lines and omit routine explanatory text", () => {
+  const jobEntry = {
+    ...entry,
+    kind: "BREAKDOWN" as const,
+    jobId: "job-1",
+    bookingId: "booking-1",
+    contactDetails: "Bruce Wayne\nbruce@example.com\nMobile: 0279982312",
+    syncStatus: "SYNCED",
+  };
+  show({ id: jobEntry.id, entry: jobEntry, day: "2099-12-11" });
+  expect(screen.getByText(/bruce@example.com/)).toHaveClass("schedule-contact");
+  expect(screen.getByText(/bruce@example.com/).textContent).toContain("\nMobile: 0279982312");
+  expect(screen.queryByText(/job type is fixed/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/planned start and duration updated/i)).not.toBeInTheDocument();
+});
+
 /** Selects Complete visit and, when its confirmation opens, confirms it. */
 function completeVisit() {
   fireEvent.click(screen.getByRole("button", { name: "Complete visit" }));

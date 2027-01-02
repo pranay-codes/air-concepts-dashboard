@@ -246,11 +246,11 @@ test("closing the form with typed details asks first", async () => {
   );
 });
 
-test("SR-FR-01 a Standard User is not offered request creation", async () => {
+test("DEF-087 a Standard User with request write access is offered request creation", async () => {
   const { api } = fakeApi();
   show(api, standard);
   await screen.findByRole("link", { name: "Open SR-0001" });
-  expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "New Request" })).toBeInTheDocument();
 });
 
 test("a failed load offers a retry", async () => {

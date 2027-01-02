@@ -240,6 +240,24 @@ it("SR-ACTION-02 hides the global action for read-only request access", async ()
   expect(screen.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
 });
 
+it("DEF-087 shows the global request action for a Standard User with request write access", async () => {
+  const { api } = testApi(() => new Promise(() => {}));
+  vi.mocked(api.effectiveModules).mockResolvedValue([
+    { id: "requests", label: "Requests", group: "Test", level: "READ_WRITE" },
+  ]);
+  render(
+    <Workspace
+      api={api}
+      entities={entities}
+      profile={{ ...profile, role: "STANDARD_USER" }}
+      onSignOut={vi.fn()}
+      onAccessDenied={vi.fn()}
+      onEntitiesChanged={vi.fn()}
+    />,
+  );
+  expect(await screen.findByRole("button", { name: "New Request" })).toBeInTheDocument();
+});
+
 it("HEADER-01 keeps one global request action on the Requests page", async () => {
   window.history.replaceState(null, "", "/requests");
   const { api } = testApi(() => new Promise(() => {}));

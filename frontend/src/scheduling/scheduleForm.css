@@ -227,6 +227,9 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.schedule-contact {
+  white-space: pre-line;
+}
 .schedule-job p {
   margin: var(--space-2) 0 0;
 }
