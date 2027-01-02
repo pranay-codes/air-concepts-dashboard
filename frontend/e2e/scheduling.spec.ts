@@ -335,9 +335,11 @@ test("FR-06 queue job drag pre-fills a worker and updates the panel after confir
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: /Operations client.*104 ·/ })).toHaveCount(0);
+  // SCHED-CAL-12: a synced job carries no sync note on its card.
   await expect(
-    page.locator(".schedule-event").filter({ hasText: "vWork synced" }).first(),
+    page.locator(".schedule-event").filter({ hasText: "Supply and installation · 104" }).first(),
   ).toBeVisible();
+  await expect(page.locator(".schedule-event").filter({ hasText: "vWork synced" })).toHaveCount(0);
   expect(state.saves).toHaveLength(1);
   await openEntry(
     page,

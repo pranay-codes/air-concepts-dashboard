@@ -155,11 +155,7 @@ function EntryDetails({ entry, ctx }: { entry: ScheduleEntry; ctx: CardContext }
       <dd className="cal-preview-people">
         {assignees(entry, ctx.people).map((p) => (
           <span key={p.id} className="cal-person-tag">
-            <span
-              className="cal-initials"
-              style={{ background: p.colour.solid }}
-              aria-hidden="true"
-            >
+            <span className="cal-initials" aria-hidden="true">
               {p.initials}
             </span>
             {p.name}

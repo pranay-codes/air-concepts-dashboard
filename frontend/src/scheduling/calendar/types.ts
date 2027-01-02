@@ -1,14 +1,14 @@
 import type { DragEvent } from "react";
 import type { ScheduleEmployee, ScheduleEntry } from "../contracts";
-import type { EmployeeColour } from "../employeeColours";
+import type { CalendarColour } from "../calendarColours";
 
-export type CalendarPerson = ScheduleEmployee & { colour: EmployeeColour; initials: string };
+export type CalendarPerson = ScheduleEmployee & { initials: string };
 
 /** Everything a commitment card needs; built once per render of the page so memoised cards stay cheap. */
 export type CardContext = {
   people: ReadonlyMap<string, CalendarPerson>;
-  /** Employees currently shown; the first shown assignee gives a card its colour. */
-  shownIds: ReadonlySet<string>;
+  /** SCHED-CAL-03: a card takes its entity's colour. */
+  entityColours: ReadonlyMap<string, CalendarColour>;
   /** False when the entity or activity filter hides details: the card renders as a neutral Busy block. */
   isVisible(entry: ScheduleEntry): boolean;
   conflicts: ReadonlySet<string>;

@@ -4,7 +4,7 @@ import { dateLabel, localInput, timeLabel } from "../calendarModel";
 import { HOUR_PX } from "../calendarLayout";
 import { jobLabel, type ScheduleEntry } from "../contracts";
 import { activityLabel } from "../jobTypes";
-import { NEUTRAL_COLOUR } from "../employeeColours";
+import { NEUTRAL_COLOUR } from "../calendarColours";
 import {
   ENTRY_DRAG,
   OFFSET_DRAG,
@@ -47,7 +47,6 @@ export function assignees(entry: ScheduleEntry, people: ReadonlyMap<string, Cale
         id,
         name: "Inactive employee",
         active: false,
-        colour: NEUTRAL_COLOUR,
         initials: "?",
       },
   );
@@ -58,7 +57,9 @@ export function entryNotes(entry: ScheduleEntry, conflict: boolean) {
   return [
     entry.status !== "SCHEDULED" ? statusText(entry.status) : "",
     conflict ? "Conflict" : "",
-    entry.syncStatus ? `vWork ${entry.syncStatus.toLowerCase()}` : "",
+    entry.syncStatus && entry.syncStatus !== "SYNCED"
+      ? `vWork ${entry.syncStatus.toLowerCase()}`
+      : "",
   ].filter(Boolean);
 }
 
@@ -75,11 +76,9 @@ export function entryLabel(entry: ScheduleEntry, ctx: CardContext) {
   ].join(", ");
 }
 
-/** A card's colour: the first shown assignee's (the column's in Team view), else neutral. */
-function colourFor(entry: ScheduleEntry, ctx: CardContext, column?: string) {
-  const id = column ?? entry.employeeIds.find((employee) => ctx.shownIds.has(employee));
-  return (id && ctx.people.get(id)?.colour) || NEUTRAL_COLOUR;
-}
+/** SCHED-CAL-03: a commitment takes its entity's colour, else neutral. */
+export const colourFor = (entry: ScheduleEntry, ctx: CardContext) =>
+  ctx.entityColours.get(entry.entityId) ?? NEUTRAL_COLOUR;
 
 export type CardVariant = "timed" | "allday" | "month";
 
@@ -88,7 +87,6 @@ export const EventCard = memo(function EventCard({
   entry,
   ctx,
   variant,
-  column,
   height,
   segmentOffsetMs = 0,
   onOpen,
@@ -97,8 +95,6 @@ export const EventCard = memo(function EventCard({
   entry: ScheduleEntry;
   ctx: CardContext;
   variant: CardVariant;
-  /** Team view: the employee column the card is drawn in. */
-  column?: string;
   height?: number;
   /** How far into the commitment this segment starts, so a dragged segment keeps its time offset. */
   segmentOffsetMs?: number;
@@ -111,7 +107,7 @@ export const EventCard = memo(function EventCard({
         Busy · {timeLabel(entry.startsAt)}–{timeLabel(entry.endsAt)}
       </span>
     );
-  const colour = colourFor(entry, ctx, column);
+  const colour = colourFor(entry, ctx);
   const people = assignees(entry, ctx.people);
   const conflict = ctx.conflicts.has(entry.id);
   // "Quoted" stays in the label, tooltip and preview; on the card it only crowds out the details.
@@ -132,15 +128,6 @@ export const EventCard = memo(function EventCard({
     "--ev-surface": colour.surface,
     "--ev-ink": colour.ink,
     "--ev-solid": colour.solid,
-    "--ev-stripe":
-      people.length > 1 && column === undefined
-        ? `linear-gradient(${people
-            .map(
-              (p, i) =>
-                `${p.colour.solid} ${(i * 100) / people.length}% ${((i + 1) * 100) / people.length}%`,
-            )
-            .join(", ")})`
-        : colour.solid,
   } as CSSProperties;
   function dragStart(event: DragEvent<HTMLButtonElement>) {
     event.dataTransfer.setData(ENTRY_DRAG, entry.id);
@@ -186,6 +173,9 @@ export const EventCard = memo(function EventCard({
         </span>
         {variant === "month" ? null : (
           <>
+            <span className="cal-event-meta">
+              {activityLabel(entry)} · {entry.entityName}
+            </span>
             <span className="cal-event-time">
               <span className="cal-time-full">{entryTime(entry)}</span>
               <span className="cal-time-start" aria-hidden="true">
@@ -194,15 +184,11 @@ export const EventCard = memo(function EventCard({
             </span>
             <span className="cal-event-people" aria-hidden="true">
               {people.map((p) => (
-                <span key={p.id} className="cal-initials" style={{ background: p.colour.solid }}>
+                <span key={p.id} className="cal-initials">
                   {p.initials}
                 </span>
               ))}
               <span className="cal-event-names">{people.map((p) => p.name).join(", ")}</span>
-            </span>
-            <span className="cal-event-meta">
-              {entry.jobType ? `${activityLabel(entry)} · ` : ""}
-              {entry.entityName}
             </span>
           </>
         )}
