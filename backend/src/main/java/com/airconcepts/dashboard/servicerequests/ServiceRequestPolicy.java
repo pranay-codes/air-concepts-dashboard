@@ -1,6 +1,7 @@
 package com.airconcepts.dashboard.servicerequests;
 
 import com.airconcepts.dashboard.security.CurrentUser;
+import com.airconcepts.dashboard.security.ModulePermissionService;
 import com.airconcepts.dashboard.security.Role;
 import com.airconcepts.dashboard.web.ApiFailure;
 import org.springframework.http.HttpStatus;
@@ -16,7 +17,11 @@ public final class ServiceRequestPolicy {
     return user.hasFullAccess() || user.role() == Role.FINANCIAL_ADMIN;
   }
 
-  public static void create(CurrentUser user) { user.requireRole(Role.DIRECTOR, Role.FINANCIAL_ADMIN); }
+  /** New Request follows the Service Requests write grant, not the legacy role. */
+  public static void create(CurrentUser user, ModulePermissionService permissions) {
+    view(user);
+    permissions.require(user, "requests", true);
+  }
 
   /** Edit, reassign and link. serviceManager means the designated Service Manager of the request's entity. */
   public static void edit(CurrentUser user, boolean serviceManager) {

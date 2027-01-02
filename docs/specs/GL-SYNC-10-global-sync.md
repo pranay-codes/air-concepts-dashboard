@@ -1,5 +1,7 @@
 # Spec pack: one global Sync Workflows action
 
+The combined-sync access and step rules below are superseded by the human-approved [DEF-087 follow-up](DEF-087-role-permissions-follow-up.md): Service Requests or Forecasting write access permits the complete sync for an accessible entity.
+
 - Status: approved
 - Approved by / date: human, request in conversation, 3 December 2026. The request says to implement after inspecting the code, without stopping at a plan.
 - Notion page URL: not used

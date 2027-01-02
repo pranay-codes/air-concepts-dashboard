@@ -71,7 +71,7 @@ class OperationalJobPersistenceTest {
     var entities = new EntityService(new EntityRepository(jdbc));
     requestRepo = new ServiceRequestRepository(jdbc);
     var refresher = new ServiceRequestRefresher(requestRepo, CLOCK);
-    requests = new ServiceRequestService(requestRepo, refresher, entities, ExternalLinks.withoutVwork(), CLOCK);
+    requests = new ServiceRequestService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), requestRepo, refresher, entities, ExternalLinks.withoutVwork(), CLOCK);
     schedule = new ScheduleService(new ScheduleRepository(jdbc), entities, CLOCK, new ServiceRequestScheduleHooks(requestRepo, refresher));
     jobs = new ScheduledJobRepository(jdbc);
     invoices = new VisitInvoiceRepository(jdbc);

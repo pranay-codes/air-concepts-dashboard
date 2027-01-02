@@ -253,10 +253,12 @@ function WorkspaceContent({
   const settingsPermission =
     modules.find((module) => module.id === "settings")?.level ?? "NO_ACCESS";
   const canSeeConnections = settingsPermission !== "NO_ACCESS";
-  const canSync = settingsPermission === "READ_WRITE";
+  const canSync = modules.some(
+    (module) =>
+      (module.id === "requests" || module.id === "forecast") && module.level === "READ_WRITE",
+  );
   const sync = useWorkflowSync({
     api,
-    profile,
     entities,
     inView: canSync ? (aggregate ? entities : selected ? [selected] : []) : [],
     onAccessDenied,
@@ -461,7 +463,6 @@ function WorkspaceContent({
     !unavailable &&
     api.serviceRequests &&
     entities.length > 0 &&
-    profile.role !== "STANDARD_USER" &&
     modules.some((module) => module.id === "requests" && module.level === "READ_WRITE") ? (
       <NewRequestButton
         onClick={() => {

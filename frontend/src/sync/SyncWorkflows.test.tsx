@@ -45,10 +45,12 @@ const problem = (code: string, httpStatus: number) =>
 /** A workspace whose sync endpoint answers from `get` and `post`; everything else is quiet page data. */
 function open({
   role = profile.role,
+  grant,
   get = (id: string) => status(id) as unknown,
   post = (id: string) => status(id, { state: "SUCCEEDED", runId: RUN }) as unknown,
 }: {
   role?: Profile["role"];
+  grant?: "requests" | "forecast" | "settings";
   get?: (entityId: string) => unknown;
   post?: (entityId: string) => unknown;
 } = {}) {
@@ -81,6 +83,12 @@ function open({
       truncated: false,
     };
   });
+  if (grant) {
+    vi.mocked(api.effectiveModules).mockResolvedValue([
+      { id: "mywork", label: "My Work", group: "Workspace", level: "READ_WRITE" },
+      { id: grant, label: grant, group: "Test", level: "READ_WRITE" },
+    ]);
+  }
   render(
     <Workspace
       api={api}
@@ -119,6 +127,19 @@ const header = () => document.querySelector<HTMLElement>(".context-bar")!;
 beforeEach(() => localStorage.clear());
 
 describe("GL-SYNC-10 global Sync Workflows", () => {
+  it.each(["requests", "forecast"] as const)(
+    "DEF-087 shows sync for a Standard User with %s write access",
+    async (grant) => {
+      open({ role: "STANDARD_USER", grant });
+      expect(await button()).toBeEnabled();
+    },
+  );
+
+  it("DEF-087 hides sync when the user has only settings write access", async () => {
+    open({ role: "STANDARD_USER", grant: "settings" });
+    await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(screen.queryByRole("button", { name: "Sync Workflows" })).not.toBeInTheDocument();
+  });
   it("shows one control with the last successful sync time", async () => {
     open();
     expect(await button()).toBeEnabled();

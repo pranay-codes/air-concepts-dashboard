@@ -16,6 +16,8 @@ public final class RequestAccessPolicy {
     if (path.equals("/api/v1/permissions") || path.startsWith("/api/v1/users")
         || path.startsWith("/api/v1/xero/") || path.startsWith("/api/v1/vwork-connection")
         || path.equals("/api/v1/vwork/groups")) return new Requirement("settings", write);
+    // DEF-087 follow-up: the combined sync accepts either of two write grants, so it is not a single module.
+    if (path.matches("/api/v1/entities/[^/]+/sync")) return new Requirement("sync", write);
     // DEF-096: creating a draft quote is a quotes write; seeing the request is checked as a cross-module grant.
     if (path.matches("/api/v1/service-requests/[^/]+/draft-quote")) return new Requirement("quotes", true);
     if (path.startsWith("/api/v1/service-requests")) return new Requirement("requests", write);
@@ -34,6 +36,10 @@ public final class RequestAccessPolicy {
     if (path.matches("/api/v1/entities/[^/]+(?:/.*)?") || path.equals("/api/v1/entities"))
       return new Requirement("settings", write);
     return null;
+  }
+  /** Sync Workflows is open to write access to Service Requests or Financial Forecasting. */
+  public static boolean maySync(ModulePermissionService permissions, CurrentUser user) {
+    return permissions.effective(user, "requests").allowsWrite() || permissions.effective(user, "forecast").allowsWrite();
   }
   /** Additional grants for operations that cross module boundaries. */
   public static Requirement crossModule(String method, String path) {

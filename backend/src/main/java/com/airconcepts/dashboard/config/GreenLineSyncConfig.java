@@ -49,7 +49,8 @@ public class GreenLineSyncConfig {
 
   @Bean GreenLineSyncService greenLineSyncService(GreenLineSyncRunRepository repository, QuoteSync quotes,
       XeroConnectionService connections, EntityService entities, Clock clock, VworkSync vwork, VworkConnectionService vworkConnections,
-      InvoiceStatusRefresh invoiceStatuses, XeroSyncCursors cursors) {
-    return new GreenLineSyncService(repository, quotes, connections, entities, clock, vwork, vworkConnections, invoiceStatuses, cursors);
+      InvoiceStatusRefresh invoiceStatuses, XeroSyncCursors cursors,
+      com.airconcepts.dashboard.security.ModulePermissionService permissions) {
+    return new GreenLineSyncService(permissions, repository, quotes, connections, entities, clock, vwork, vworkConnections, invoiceStatuses, cursors);
   }
 }

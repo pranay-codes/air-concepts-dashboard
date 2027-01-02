@@ -35,6 +35,11 @@ public class ForecastSyncService {
     forecastAccess.requireWrite(user,entity);
     return run(entity,"MANUAL",UUID.fromString(user.subject()),()->connections.authorisedAccess(user,entity));
   }
+  /** For the combined sync. Every other forecast operation still needs a forecast grant. */
+  public SyncRun runForWorkflowSync(CurrentUser user,UUID entity) {
+    forecastAccess.requireSync(user,entity);
+    return run(entity,"MANUAL",UUID.fromString(user.subject()),()->connections.authorisedAccess(user,entity));
+  }
   /** Scheduler only. Manual requests use the independently authorised entry point above. */
   public void runScheduled() {
     XeroCallBudget.inBackground(this::runAll);

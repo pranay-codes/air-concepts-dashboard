@@ -3,7 +3,8 @@ package com.airconcepts.dashboard.sync;
 import com.airconcepts.dashboard.forecast.sync.ForecastDocumentRepository;
 import com.airconcepts.dashboard.forecast.sync.ForecastSyncService;
 import com.airconcepts.dashboard.security.CurrentUser;
-import com.airconcepts.dashboard.security.Role;
+import com.airconcepts.dashboard.security.ModulePermissionService;
+import com.airconcepts.dashboard.security.RequestAccessPolicy;
 import com.airconcepts.dashboard.sync.WorkflowSyncViews.State;
 import com.airconcepts.dashboard.sync.WorkflowSyncViews.Status;
 import com.airconcepts.dashboard.sync.WorkflowSyncViews.Step;
@@ -32,8 +33,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
- * GL-SYNC-10: the one entry point for syncing an entity. It only orchestrates the existing services, which keep their own
+ * GL-SYNC-10: the one entry point for syncing an entity. It orchestrates the existing services, which keep their own
  * authorisation, run records, database locks and provider handling. Progress is held in memory on the single API host.
+ *
+ * <p>DEF-087 follow-up: starting a run needs Service Requests or Forecasting write access, and a run has every step.
  *
  * <p>The workflow steps depend on each other and run in order. The forecast mirror is independent and has its own lane, so
  * it runs alongside them. Each lane is a single thread: entities are synced one after another, which keeps one click from
@@ -44,6 +47,7 @@ public class WorkflowSyncService implements AutoCloseable {
   private static final Logger log = LoggerFactory.getLogger(WorkflowSyncService.class);
   private static final List<Step> WORKFLOW_STEPS = List.of(Step.QUOTES, Step.VWORK_JOBS, Step.INVOICE_STATUS);
 
+  private final ModulePermissionService permissions;
   private final GreenLineSyncService workflow;
   private final ForecastSyncService forecast;
   private final GreenLineSyncRunRepository workflowRuns;
@@ -53,47 +57,45 @@ public class WorkflowSyncService implements AutoCloseable {
   private final Executor forecastLane;
   private final Map<UUID, Run> latest = new ConcurrentHashMap<>();
 
-  public WorkflowSyncService(GreenLineSyncService workflow, ForecastSyncService forecast, GreenLineSyncRunRepository workflowRuns,
+  public WorkflowSyncService(ModulePermissionService permissions, GreenLineSyncService workflow, ForecastSyncService forecast, GreenLineSyncRunRepository workflowRuns,
       ForecastDocumentRepository forecastRuns, Clock clock, Executor workflowLane, Executor forecastLane) {
-    this.workflow = workflow; this.forecast = forecast; this.workflowRuns = workflowRuns; this.forecastRuns = forecastRuns;
+    this.permissions = permissions; this.workflow = workflow; this.forecast = forecast; this.workflowRuns = workflowRuns; this.forecastRuns = forecastRuns;
     this.clock = clock; this.workflowLane = workflowLane; this.forecastLane = forecastLane;
   }
 
   public Status status(CurrentUser user, UUID entity) {
-    return view(entity, access(user, entity), latest.get(entity));
+    return view(entity, maySync(user, entity), latest.get(entity));
   }
 
   /** Starts a sync, or joins the one already running, and returns without waiting for it. */
   public Status start(CurrentUser user, UUID entity) {
-    Access access = access(user, entity);
-    if (!access.any()) throw new AccessDeniedException("You cannot sync this entity.");
+    if (!maySync(user, entity)) throw new AccessDeniedException("You cannot sync this entity.");
     Instant now = clock.instant();
     Run[] created = new Run[1];
     Run run = latest.compute(entity, (id, previous) -> {
       if (previous != null && previous.running()) return previous;
       if (previous != null && now.isBefore(previous.startedAt.plus(COOLDOWN)))
         throw new ApiFailure(HttpStatus.TOO_MANY_REQUESTS, "SYNC_RATE_LIMITED", "Wait one minute before syncing again.");
-      created[0] = new Run(access, now);
+      created[0] = new Run(now);
       return created[0];
     });
     if (created[0] != null) dispatch(user, entity, run);
-    return view(entity, access, run);
+    return view(entity, true, run);
   }
 
-  private record Access(boolean workflow, boolean forecast) {
-    boolean any() { return workflow || forecast; }
-  }
-
-  /** Checks entity access first, so nothing about an unavailable entity is read. */
-  private Access access(CurrentUser user, UUID entity) {
-    boolean mayRunWorkflow = workflow.mayRun(user, entity);
-    return new Access(mayRunWorkflow, user.hasFullAccess() || user.role() == Role.FINANCIAL_ADMIN);
+  /**
+   * Checks entity access first, so nothing about an unavailable entity is read. {@code mayRun} also admits the designated
+   * Service Manager, who may run the workflow on its own but not this combined sync, so the write grant is checked here.
+   */
+  private boolean maySync(CurrentUser user, UUID entity) {
+    return workflow.mayRun(user, entity) && RequestAccessPolicy.maySync(permissions, user);
   }
 
   private void dispatch(CurrentUser user, UUID entity, Run run) {
-    if (run.includes(Step.QUOTES)) submit(workflowLane, run, WORKFLOW_STEPS, () -> runWorkflow(user, entity, run));
-    if (run.includes(Step.FORECAST)) submit(forecastLane, run, List.of(Step.FORECAST), () -> {
-      forecast.runManual(user, entity);
+    submit(workflowLane, run, WORKFLOW_STEPS, () -> runWorkflow(user, entity, run));
+    submit(forecastLane, run, List.of(Step.FORECAST), () -> {
+      if (permissions.effective(user, "forecast").allowsWrite()) forecast.runManual(user, entity);
+      else forecast.runForWorkflowSync(user, entity);
       finish(run, Step.FORECAST, StepState.SUCCEEDED, null);
     });
   }
@@ -144,14 +146,14 @@ public class WorkflowSyncService implements AutoCloseable {
     run.finish(new StepResult(step, state, code), clock.instant());
   }
 
-  /** Forecast progress and freshness are for finance roles only. */
-  private Status view(UUID entity, Access access, Run run) {
-    Instant lastSuccess = lastSuccess(entity, access.forecast());
-    if (run == null) return new Status(entity, State.IDLE, access.any(), null, null, null, lastSuccess, List.of());
+  /** Forecast progress and freshness are only for users with a sync write grant. */
+  private Status view(UUID entity, boolean maySync, Run run) {
+    Instant lastSuccess = lastSuccess(entity, maySync);
+    if (run == null) return new Status(entity, State.IDLE, maySync, null, null, null, lastSuccess, List.of());
     Snapshot snapshot = run.snapshot();
-    var steps = snapshot.steps().stream().filter(step -> access.forecast() || step.step() != Step.FORECAST).toList();
+    var steps = snapshot.steps().stream().filter(step -> maySync || step.step() != Step.FORECAST).toList();
     State state = state(steps);
-    return new Status(entity, state, access.any(), run.id, run.startedAt,
+    return new Status(entity, state, maySync, run.id, run.startedAt,
         state == State.RUNNING ? null : snapshot.finishedAt(), lastSuccess, steps);
   }
 
@@ -198,15 +200,13 @@ public class WorkflowSyncService implements AutoCloseable {
     private final Map<Step, StepResult> steps = new EnumMap<>(Step.class);
     private Instant finishedAt;
 
-    Run(Access access, Instant startedAt) {
+    Run(Instant startedAt) {
       this.startedAt = startedAt;
-      if (access.workflow()) WORKFLOW_STEPS.forEach(this::pending);
-      if (access.forecast()) pending(Step.FORECAST);
+      WORKFLOW_STEPS.forEach(this::pending);
+      pending(Step.FORECAST);
     }
 
     private void pending(Step step) { steps.put(step, new StepResult(step, StepState.PENDING, null)); }
-
-    synchronized boolean includes(Step step) { return steps.containsKey(step); }
 
     synchronized boolean running() { return finishedAt == null; }
 

@@ -64,7 +64,7 @@ class ServiceRequestPersistenceTest {
     jdbc.update("insert into public.green_line_entity_settings(entity_id,service_manager_id,default_owner_id) values (?,?,?)", A, MANAGER, STAFF);
     repo = new ServiceRequestRepository(jdbc);
     var entities = new EntityService(new EntityRepository(jdbc));
-    service = new ServiceRequestService(repo, new ServiceRequestRefresher(repo, CLOCK), entities, ExternalLinks.withoutVwork(), CLOCK);
+    service = new ServiceRequestService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repo, new ServiceRequestRefresher(repo, CLOCK), entities, ExternalLinks.withoutVwork(), CLOCK);
     settings = new ServiceRequestSettingsService(repo, entities);
   }
 

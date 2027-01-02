@@ -22,7 +22,7 @@ class GreenLineSyncAfterSyncTest {
   final QuoteSync quotes = mock(QuoteSync.class);
   final XeroConnectionService connections = mock(XeroConnectionService.class);
   final AfterSync after = mock(AfterSync.class);
-  final GreenLineSyncService service = new GreenLineSyncService(repository, quotes, connections, mock(EntityService.class),
+  final GreenLineSyncService service = new GreenLineSyncService(com.airconcepts.dashboard.security.RoleEquivalentGrants.byRole(), repository, quotes, connections, mock(EntityService.class),
       Clock.fixed(Instant.parse("2026-12-11T00:00:00Z"), ZoneOffset.UTC));
 
   @BeforeEach void setUp() {

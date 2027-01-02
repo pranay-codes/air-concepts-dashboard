@@ -885,7 +885,7 @@ export function ScheduleForm({
                   <p className="supporting">Save your changes before creating the vWork job.</p>
                 ) : null}
               </section>
-            ) : entry?.syncStatus ? (
+            ) : entry?.syncStatus && entry.syncStatus !== "SYNCED" ? (
               <p
                 role="status"
                 className={entry.syncStatus === "SYNCED" ? "supporting" : "schedule-sync-warning"}
@@ -1017,7 +1017,7 @@ export function ScheduleForm({
                         </div>
                         <div className="wide">
                           <dt>Contact</dt>
-                          <dd>
+                          <dd className="schedule-contact">
                             {recorded(entry?.contactDetails ?? job?.contactDetails) ||
                               "Not recorded"}
                           </dd>
@@ -1029,8 +1029,7 @@ export function ScheduleForm({
                       </dl>
                       {entry?.bookingId ? (
                         <p className="supporting">
-                          The job type is fixed now that the vWork job exists. Make address changes
-                          and cancellations in vWork too.
+                          Make address changes and cancellations in vWork too.
                         </p>
                       ) : null}
                       {entry ? (
