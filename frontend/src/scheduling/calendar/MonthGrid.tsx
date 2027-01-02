@@ -1,7 +1,7 @@
 import { Button } from "../../ui/Action";
 import { businessDate, dateLabel, overlaps, wallInstant, addDays } from "../calendarModel";
 import type { ScheduleEntry } from "../contracts";
-import { EventCard } from "./EventCard";
+import { colourFor, EventCard } from "./EventCard";
 import type { CalendarActions, CardContext } from "./types";
 
 const MAX_CHIPS = 3;
@@ -83,9 +83,7 @@ export function MonthGrid({
               {compact ? (
                 <span className="cal-month-dots" aria-hidden="true">
                   {rows.slice(0, 4).map((entry) => {
-                    const id = entry.employeeIds.find((e) => ctx.shownIds.has(e));
-                    const colour =
-                      ctx.isVisible(entry) && id ? ctx.people.get(id)?.colour.solid : undefined;
+                    const colour = ctx.isVisible(entry) ? colourFor(entry, ctx).solid : undefined;
                     return (
                       <span key={entry.id} style={{ background: colour ?? "var(--boundary)" }} />
                     );

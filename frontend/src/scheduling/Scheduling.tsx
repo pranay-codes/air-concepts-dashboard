@@ -37,7 +37,7 @@ import {
   type CalendarPreferences,
   type EmployeeMode,
 } from "./calendarPreferences";
-import { allocateColours, initials } from "./employeeColours";
+import { entityColours, initials, NEUTRAL_COLOUR } from "./calendarColours";
 import {
   jobLabel,
   type ScheduleChoice,
@@ -227,21 +227,20 @@ export default function Scheduling({
   const employees = useMemo(() => data?.employees ?? cachedRoster ?? [], [data, cachedRoster]);
   const serviceManagerEntityIds = data?.serviceManagerEntityIds;
 
-  // SCHED-CAL-03/04: colours come from the whole roster so filtering never changes them.
-  const colours = useMemo(() => allocateColours(employees.map((e) => e.id)), [employees]);
+  // SCHED-CAL-03: colours come from every authorised entity so filtering never changes them.
+  const colours = useMemo(() => entityColours(entities), [entities]);
   const people = useMemo<CalendarPerson[]>(
     () =>
       employees
         .filter((e) => e.active || entries.some((s) => s.employeeIds.includes(e.id)))
-        .map((e) => ({ ...e, colour: colours.get(e.id)!, initials: initials(e.name) })),
-    [employees, entries, colours],
+        .map((e) => ({ ...e, initials: initials(e.name) })),
+    [employees, entries],
   );
   const peopleById = useMemo(() => {
     const map = new Map<string, CalendarPerson>();
-    for (const e of employees)
-      map.set(e.id, { ...e, colour: colours.get(e.id)!, initials: initials(e.name) });
+    for (const e of employees) map.set(e.id, { ...e, initials: initials(e.name) });
     return map;
-  }, [employees, colours]);
+  }, [employees]);
   const meAvailable = people.some((p) => p.id === profile.subject);
   const mode: EmployeeMode =
     preferences.employeeMode === "mine" && !meAvailable ? "all" : preferences.employeeMode;
@@ -270,7 +269,7 @@ export default function Scheduling({
   const ctx = useMemo<CardContext>(
     () => ({
       people: peopleById,
-      shownIds,
+      entityColours: colours,
       isVisible: (entry) =>
         (!entityFilter || entry.entityId === entityFilter) && matchesActivity(entry, type),
       conflicts,
@@ -279,7 +278,7 @@ export default function Scheduling({
     }),
     [
       peopleById,
-      shownIds,
+      colours,
       entityFilter,
       type,
       conflicts,
@@ -572,15 +571,29 @@ export default function Scheduling({
     </label>
   );
   const employeeFilter = (
-    <EmployeeFilter
-      people={people}
-      mode={mode}
-      shownIds={shownIds}
-      meAvailable={meAvailable}
-      onChange={(employeeMode, selectedEmployeeIds) =>
-        updatePreferences({ employeeMode, selectedEmployeeIds })
-      }
-    />
+    <>
+      <EmployeeFilter
+        people={people}
+        mode={mode}
+        shownIds={shownIds}
+        meAvailable={meAvailable}
+        onChange={(employeeMode, selectedEmployeeIds) =>
+          updatePreferences({ employeeMode, selectedEmployeeIds })
+        }
+      />
+      <ul className="cal-entity-legend" aria-label="Entity colours">
+        {entities.map((e) => (
+          <li key={e.id}>
+            <span
+              className="cal-entity-swatch"
+              style={{ background: (colours.get(e.id) ?? NEUTRAL_COLOUR).solid }}
+              aria-hidden="true"
+            />
+            {e.displayName}
+          </li>
+        ))}
+      </ul>
+    </>
   );
   const hourOptions = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i).map((hour) => (

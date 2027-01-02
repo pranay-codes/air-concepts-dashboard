@@ -9,8 +9,7 @@ import {
   wallInstant,
 } from "../calendarModel";
 import type { ScheduleEntry } from "../contracts";
-import { NEUTRAL_COLOUR } from "../employeeColours";
-import { assignees, entryLabel, entryNotes, entryTitle } from "./EventCard";
+import { assignees, colourFor, entryLabel, entryNotes, entryTitle } from "./EventCard";
 import type { CalendarActions, CardContext } from "./types";
 
 /**
@@ -73,12 +72,11 @@ export function AgendaList({
               const before = Date.parse(entry.startsAt) < Date.parse(group.start);
               const after = Date.parse(entry.endsAt) > Date.parse(group.end);
               const notes = entryNotes(entry, ctx.conflicts.has(entry.id));
-              const lead = people.find((p) => ctx.shownIds.has(p.id))?.colour ?? NEUTRAL_COLOUR;
               return (
                 <li key={entry.id}>
                   <Button
                     className={`cal-agenda-item ${entry.kind === "QUOTING" ? "quoting" : "operational"}`}
-                    style={{ "--ev-solid": lead.solid } as React.CSSProperties}
+                    style={{ "--ev-solid": colourFor(entry, ctx).solid } as React.CSSProperties}
                     aria-label={entryLabel(entry, ctx)}
                     onClick={(event) => actions.onOpen(entry, event.currentTarget)}
                   >
@@ -96,11 +94,7 @@ export function AgendaList({
                       <span className="cal-agenda-people">
                         {people.map((p) => (
                           <span key={p.id} className="cal-person-tag">
-                            <span
-                              className="cal-initials"
-                              style={{ background: p.colour.solid }}
-                              aria-hidden="true"
-                            >
+                            <span className="cal-initials" aria-hidden="true">
                               {p.initials}
                             </span>
                             {p.name}

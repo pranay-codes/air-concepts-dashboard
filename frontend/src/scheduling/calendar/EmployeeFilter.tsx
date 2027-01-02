@@ -3,8 +3,8 @@ import type { EmployeeMode } from "../calendarPreferences";
 import type { CalendarPerson } from "./types";
 
 /**
- * SCHED-CAL-04: My schedule / All / Selected employee modes. The chips double as the colour legend and
- * individual toggles; names are always shown so colour is never the only cue.
+ * SCHED-CAL-04: My schedule / All / Selected employee modes. The chips are individual toggles that
+ * name each employee.
  */
 export function EmployeeFilter({
   people,
@@ -48,21 +48,14 @@ export function EmployeeFilter({
           Selected ({mode === "all" ? people.length : shownIds.size})
         </Button>
       </div>
-      <ul className="cal-legend" aria-label="Employee colours">
+      <ul className="cal-legend" aria-label="Shown employees">
         {people.map((person) => (
           <li key={person.id}>
             <Button
               className="cal-legend-chip"
               aria-pressed={shownIds.has(person.id)}
-              style={
-                {
-                  "--ev-solid": person.colour.solid,
-                  "--ev-surface": person.colour.surface,
-                  "--ev-ink": person.colour.ink,
-                } as React.CSSProperties
-              }
               onClick={() => toggle(person.id)}
-              title={`${shownIds.has(person.id) ? "Hide" : "Show"} ${person.name} (${person.colour.name})`}
+              title={`${shownIds.has(person.id) ? "Hide" : "Show"} ${person.name}`}
             >
               <span className="cal-swatch" aria-hidden="true" />
               {person.name}

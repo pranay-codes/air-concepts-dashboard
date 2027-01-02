@@ -144,8 +144,67 @@ describe("SCHED-CAL-02 calendar views", () => {
   });
 });
 
+describe("SCHED-CAL-03 SCHED-CAL-07 entity colours, job type and sync notes", () => {
+  const surface = (name: RegExp) =>
+    screen.getByRole("button", { name }).style.getPropertyValue("--ev-surface");
+
+  it("SCHED-CAL-03 colours cards by entity, not by employee, and lists the entities", async () => {
+    workspace(
+      [
+        visit({ id: "one", customerName: "Alex in A" }),
+        visit({ id: "two", customerName: "Jay in A", employeeIds: ["jay"] }),
+        visit({ id: "three", customerName: "Alex in B", entityId: "b", entityName: "B" }),
+      ],
+      [ALEX, JAY],
+    );
+    await screen.findByRole("region", { name: "Week schedule" });
+    expect(surface(/Quoting · Alex in A/)).toBe(surface(/Quoting · Jay in A/));
+    expect(surface(/Quoting · Alex in A/)).not.toBe(surface(/Quoting · Alex in B/));
+    const legend = screen.getByRole("list", { name: "Entity colours" });
+    expect(
+      within(legend)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["A", "B"]);
+  });
+
+  it("SCHED-CAL-07 shows the job type on the card", async () => {
+    workspace([
+      visit(),
+      visit({ id: "fix", kind: "OPERATIONAL", jobType: "MAINTENANCE", customerName: "Fix" }),
+      visit({ id: "old", kind: "OPERATIONAL", customerName: "Old work" }),
+    ]);
+    await screen.findByRole("region", { name: "Week schedule" });
+    expect(screen.getByRole("button", { name: /Quoting · Long visit/ })).toHaveTextContent(
+      "Quoting appointment · A",
+    );
+    expect(screen.getByRole("button", { name: /· Fix,/ })).toHaveTextContent("Maintenance · A");
+    expect(screen.getByRole("button", { name: /Job · Old work/ })).toHaveTextContent(
+      "Operational job · A",
+    );
+  });
+
+  it("SCHED-CAL-12 omits the vWork synced note and keeps failed and pending", async () => {
+    workspace([
+      visit({ id: "ok", customerName: "Synced", syncStatus: "SYNCED" }),
+      visit({ id: "bad", customerName: "Broken", syncStatus: "FAILED" }),
+      visit({ id: "wait", customerName: "Waiting", syncStatus: "PENDING" }),
+    ]);
+    await screen.findByRole("region", { name: "Week schedule" });
+    const synced = screen.getByRole("button", { name: /Quoting · Synced/ });
+    expect(synced).not.toHaveTextContent(/vWork/);
+    expect(synced).not.toHaveAccessibleName(/vWork/);
+    expect(screen.getByRole("button", { name: /Quoting · Broken/ })).toHaveTextContent(
+      "vWork failed",
+    );
+    expect(screen.getByRole("button", { name: /Quoting · Waiting/ })).toHaveTextContent(
+      "vWork pending",
+    );
+  });
+});
+
 describe("SCHED-CAL-04 employee and entity filters", () => {
-  it("hides deselected employees, offers Select all and Clear all, and keeps colours stable", async () => {
+  it("hides deselected employees and offers Select all and Clear all", async () => {
     workspace(
       [visit(), visit({ id: "jay-visit", customerName: "Jay work", employeeIds: ["jay"] })],
       [ALEX, JAY],
@@ -153,8 +212,6 @@ describe("SCHED-CAL-04 employee and entity filters", () => {
     await screen.findByRole("region", { name: "Week schedule" });
     chooseView("Day");
     await screen.findByRole("button", { name: /Quoting · Jay work/ });
-    const jayChip = screen.getByRole("button", { name: "Jay Rivera" });
-    const colour = jayChip.getAttribute("style");
     fireEvent.click(screen.getByRole("button", { name: "Alex Example" }));
     expect(screen.queryByRole("button", { name: /Quoting · Long visit/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Quoting · Jay work/ })).toBeInTheDocument();
@@ -166,7 +223,6 @@ describe("SCHED-CAL-04 employee and entity filters", () => {
     expect(screen.getByText(/No employees are selected/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
     expect(screen.getByRole("button", { name: /Quoting · Long visit/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Jay Rivera" }).getAttribute("style")).toBe(colour);
     fireEvent.click(screen.getByRole("button", { name: "My schedule" }));
     expect(screen.queryByRole("button", { name: /Quoting · Jay work/ })).not.toBeInTheDocument();
   });

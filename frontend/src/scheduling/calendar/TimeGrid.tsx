@@ -129,11 +129,7 @@ export function TimeGrid({
           >
             {column.employee ? (
               <span className="cal-head-person">
-                <span
-                  className="cal-initials"
-                  style={{ background: column.employee.colour.solid }}
-                  aria-hidden="true"
-                >
+                <span className="cal-initials" aria-hidden="true">
                   {column.employee.initials}
                 </span>
                 <span className="cal-head-name">
@@ -169,7 +165,6 @@ export function TimeGrid({
                     entry={segment.entry}
                     ctx={ctx}
                     variant="allday"
-                    column={column.employee?.id}
                     onOpen={actions.onOpen}
                   />
                 ))}
@@ -413,7 +408,6 @@ const Column = memo(function Column({
               entry={row.entry}
               ctx={ctx}
               variant="timed"
-              column={employee?.id}
               height={row.height}
               segmentOffsetMs={Math.max(
                 0,
