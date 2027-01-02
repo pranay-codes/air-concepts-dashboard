@@ -47,6 +47,11 @@ class RequestAccessPolicyTest {
     assertNull(RequestAccessPolicy.crossModule("GET", "/api/v1/scheduling"));
   }
 
+  @Test void schedCal03_settingAnEntityColourIsASettingsWrite() {
+    assertEquals(new RequestAccessPolicy.Requirement("settings", true),
+        RequestAccessPolicy.classify("PUT", "/api/v1/entities/123/calendar-colour"));
+  }
+
   @Test void def096_creatingADraftQuoteNeedsQuotesWriteAndSightOfTheRequest() {
     var path = "/api/v1/service-requests/123/draft-quote";
     org.junit.jupiter.api.Assertions.assertEquals(new RequestAccessPolicy.Requirement("quotes", true),

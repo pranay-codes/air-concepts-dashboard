@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class EntityRepository {
   private static final RowMapper<Entity> ROW = (row, index) ->
-      new Entity(row.getObject("id", UUID.class), row.getString("display_name"));
+      new Entity(row.getObject("id", UUID.class), row.getString("display_name"), row.getString("calendar_colour"));
   private final JdbcTemplate jdbc;
 
   public EntityRepository(JdbcTemplate jdbc) {
@@ -19,11 +19,11 @@ public class EntityRepository {
 
   /** Archived entities are excluded from every read the API exposes. */
   public List<Entity> findAll() {
-    return jdbc.query("select id, display_name from public.entities where archived_at is null order by lower(display_name), id", ROW);
+    return jdbc.query("select id, display_name, calendar_colour from public.entities where archived_at is null order by lower(display_name), id", ROW);
   }
 
   public Optional<Entity> findById(UUID id) {
-    return jdbc.query("select id, display_name from public.entities where id = ? and archived_at is null", ROW, id)
+    return jdbc.query("select id, display_name, calendar_colour from public.entities where id = ? and archived_at is null", ROW, id)
         .stream().findFirst();
   }
 
@@ -37,7 +37,13 @@ public class EntityRepository {
 
   public Optional<Entity> rename(UUID id, String displayName) {
     return jdbc.query("update public.entities set display_name = ? where id = ? and archived_at is null "
-        + "returning id, display_name", ROW, displayName, id).stream().findFirst();
+        + "returning id, display_name, calendar_colour", ROW, displayName, id).stream().findFirst();
+  }
+
+  /** Null returns the entity to its automatic colour. */
+  public Optional<Entity> setCalendarColour(UUID id, String colour) {
+    return jdbc.query("update public.entities set calendar_colour = ? where id = ? and archived_at is null "
+        + "returning id, display_name, calendar_colour", ROW, colour, id).stream().findFirst();
   }
 
   /** Returns true only for the call that changes an active entity to archived. */

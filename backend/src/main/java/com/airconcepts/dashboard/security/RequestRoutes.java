@@ -11,6 +11,7 @@ final class RequestRoutes {
       GET,POST /api/v1/entities
       GET,PATCH /api/v1/entities/{entityId}
       POST /api/v1/entities/{entityId}/archive
+      PUT /api/v1/entities/{entityId}/calendar-colour
       GET /api/v1/entities/{entityId}/forecast
       GET /api/v1/entities/{entityId}/forecast/audit
       PUT /api/v1/entities/{entityId}/forecast/company-note

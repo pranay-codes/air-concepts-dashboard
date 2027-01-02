@@ -134,7 +134,13 @@ export function isProfile(value: unknown): value is Profile {
   );
 }
 export function isEntity(value: unknown): value is Entity {
-  return isRecord(value) && isUuid(value.id) && name(value.displayName);
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    name(value.displayName) &&
+    (value.calendarColour == null ||
+      (typeof value.calendarColour === "string" && /^#[0-9a-f]{6}$/.test(value.calendarColour)))
+  );
 }
 export function isEntities(value: unknown): value is Entity[] {
   return (

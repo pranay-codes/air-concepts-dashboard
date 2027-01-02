@@ -1387,6 +1387,47 @@
         } ]
       }
     },
+    "/api/v1/entities/{entityId}/calendar-colour" : {
+      "put" : {
+        "tags" : [ "entity-controller" ],
+        "summary" : "Set or clear an entity's schedule colour (Director only)",
+        "operationId" : "setEntityCalendarColour",
+        "parameters" : [ {
+          "name" : "entityId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetCalendarColour"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Entity"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/users" : {
       "get" : {
         "tags" : [ "staff-controller" ],
@@ -7723,6 +7764,30 @@
         },
         "required" : [ "company", "note" ]
       },
+      "SetCalendarColour" : {
+        "type" : "object",
+        "properties" : {
+          "colour" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "Entity" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "calendarColour" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "displayName", "id" ]
+      },
       "CreateStaff" : {
         "type" : "object",
         "properties" : {
@@ -8058,19 +8123,6 @@
           }
         },
         "required" : [ "displayName" ]
-      },
-      "Entity" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "displayName" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "displayName", "id" ]
       },
       "XeroAuthorizationStart" : {
         "type" : "object",

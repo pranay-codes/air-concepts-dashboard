@@ -3,13 +3,16 @@ package com.airconcepts.dashboard.entities;
 import com.airconcepts.dashboard.security.CurrentUser;
 import com.airconcepts.dashboard.security.Role;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EntityService {
+  private static final Pattern HEX_COLOUR = Pattern.compile("#[0-9a-fA-F]{6}");
   private final EntityRepository entities;
 
   public EntityService(EntityRepository entities) {
@@ -36,6 +39,16 @@ public class EntityService {
     user.requireRole(Role.DIRECTOR);
     String name = validName(displayName);
     return entities.rename(id, name).orElseThrow(() ->
+        new ResponseStatusException(HttpStatus.NOT_FOUND, "Entity is unavailable"));
+  }
+
+  public Entity setCalendarColour(CurrentUser user, UUID id, String colour) {
+    user.requireRole(Role.DIRECTOR);
+    if (colour != null && !HEX_COLOUR.matcher(colour).matches()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a colour such as #245e9b");
+    }
+    String value = colour == null ? null : colour.toLowerCase(Locale.ROOT);
+    return entities.setCalendarColour(id, value).orElseThrow(() ->
         new ResponseStatusException(HttpStatus.NOT_FOUND, "Entity is unavailable"));
   }
 

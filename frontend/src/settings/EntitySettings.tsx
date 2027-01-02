@@ -7,13 +7,16 @@ import type { DashboardApi } from "../api/dashboard";
 import { useResource } from "../api/useResource";
 import { Failure, Loading, Notice } from "../ui/Feedback";
 import { ArchiveEntityDialog, RenameEntityDialog } from "./EntityActions";
+import { EntityColourDialog } from "./EntityColourDialog";
 import { EntityDialog, type EntityDialogMode } from "./EntityDialog";
+import { entityColours } from "../scheduling/calendarColours";
 import type { SettingsProps } from "./Settings";
 import { Announce } from "../ui/toast/Toaster";
 
 type Dialog =
   | EntityDialogMode
   | { kind: "rename"; entity: Entity }
+  | { kind: "colour"; entity: Entity }
   | { kind: "archive"; entity: Entity; organisationName: string | null };
 
 const zone = "Pacific/Auckland";
@@ -58,6 +61,8 @@ export function EntitySettings(props: SettingsProps) {
   });
   const [dialog, setDialog] = useState<Dialog | null>(initialDialog);
 
+  const colours = entityColours(entities);
+
   function changed() {
     setRevision((value) => value + 1);
     onEntitiesChanged();
@@ -91,6 +96,8 @@ export function EntitySettings(props: SettingsProps) {
             key={`${entity.id}:${revision}`}
             api={api}
             entity={entity}
+            colour={colours.get(entity.id)!.solid}
+            onColour={() => setDialog({ kind: "colour", entity })}
             onAccessDenied={onAccessDenied}
             onConnect={(reconnectOrganisation) =>
               setDialog({ kind: "connect", entity, reconnectOrganisation })
@@ -139,6 +146,20 @@ export function EntitySettings(props: SettingsProps) {
           }}
         />
       ) : null}
+      {dialog?.kind === "colour" ? (
+        <EntityColourDialog
+          api={api}
+          entity={dialog.entity}
+          entities={entities}
+          onAccessDenied={onAccessDenied}
+          onClose={closeDialog}
+          onSaved={() => {
+            setSuccess("Calendar colour saved.");
+            closeDialog();
+            changed();
+          }}
+        />
+      ) : null}
       {dialog?.kind === "archive" ? (
         <ArchiveEntityDialog
           api={api}
@@ -160,6 +181,8 @@ export function EntitySettings(props: SettingsProps) {
 function EntityCard({
   api,
   entity,
+  colour,
+  onColour,
   onAccessDenied,
   onConnect,
   onRename,
@@ -167,6 +190,9 @@ function EntityCard({
 }: {
   api: DashboardApi;
   entity: Entity;
+  /** The colour this entity currently has on the schedule. */
+  colour: string;
+  onColour(): void;
   onAccessDenied(): void;
   /** Receives the linked organisation's name when this is a reconnection, so the dialog can skip the choice. */
   onConnect(reconnectOrganisation?: string): void;
@@ -195,7 +221,7 @@ function EntityCard({
     <article className="card entity-card">
       <div className="entity-card-header">
         <h3>
-          <span className="entity-dot" aria-hidden="true" />
+          <span className="entity-dot" aria-hidden="true" style={{ background: colour }} />
           {entity.displayName}
         </h3>
         {connection ? (
@@ -272,6 +298,9 @@ function EntityCard({
           </Button>
         ) : null}
         <Button onClick={onRename}>Edit</Button>
+        <Button aria-label={`Calendar colour for ${entity.displayName}`} onClick={onColour}>
+          Calendar colour
+        </Button>
         <Button
           variant="destructive"
           onClick={() => onArchive(connection?.organisationName ?? null)}

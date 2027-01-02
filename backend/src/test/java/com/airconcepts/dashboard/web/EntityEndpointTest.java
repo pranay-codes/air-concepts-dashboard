@@ -181,6 +181,60 @@ class EntityEndpointTest {
     verify(entities).archive(active);
   }
 
+  private org.springframework.test.web.servlet.ResultActions putColour(UUID id, String body) throws Exception {
+    return mvc.perform(put("/api/v1/entities/" + id + "/calendar-colour")
+        .header("Authorization", "Bearer " + TestJwts.TOKEN).contentType(MediaType.APPLICATION_JSON).content(body));
+  }
+
+  @Test
+  void schedCal03_directorSetsAndClearsACalendarColour() throws Exception {
+    as(Role.DIRECTOR);
+    var id = UUID.randomUUID();
+    when(entities.setCalendarColour(id, "#ab12ef")).thenReturn(Optional.of(new Entity(id, "One", "#ab12ef")));
+    when(entities.setCalendarColour(id, null)).thenReturn(Optional.of(new Entity(id, "One")));
+    putColour(id, "{\"colour\":\"#AB12EF\"}").andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.calendarColour").value("#ab12ef"));
+    putColour(id, "{\"colour\":null}").andExpect(status().isOk())
+        .andExpect(jsonPath("$.calendarColour").value(org.hamcrest.Matchers.nullValue()));
+    verify(entities).setCalendarColour(id, "#ab12ef");
+    verify(entities).setCalendarColour(id, null);
+  }
+
+  @Test
+  void schedCal03_otherRolesCannotSetACalendarColour() throws Exception {
+    for (var role : List.of(Role.STANDARD_USER, Role.FINANCIAL_ADMIN)) {
+      as(role);
+      putColour(UUID.randomUUID(), "{\"colour\":\"#000000\"}").andExpect(status().isForbidden());
+    }
+    verifyNoInteractions(entities);
+  }
+
+  @Test
+  void schedCal03_invalidColourNeverReachesRepository() throws Exception {
+    as(Role.DIRECTOR);
+    for (String value : List.of("\"\"", "\"red\"", "\"#fff\"", "\"245e9b\"", "\"#12345g\"", "\"#1234567\"")) {
+      putColour(UUID.randomUUID(), "{\"colour\":" + value + "}").andExpect(status().isBadRequest());
+    }
+    verifyNoInteractions(entities);
+  }
+
+  @Test
+  void schedCal03_colourOfUnknownOrArchivedEntityIsNotFound() throws Exception {
+    as(Role.DIRECTOR);
+    var id = UUID.randomUUID();
+    when(entities.setCalendarColour(id, "#000000")).thenReturn(Optional.empty());
+    putColour(id, "{\"colour\":\"#000000\"}").andExpect(status().isNotFound());
+  }
+
+  @Test
+  void schedCal03_listCarriesTheSavedColour() throws Exception {
+    as(Role.STANDARD_USER);
+    when(entities.findAll()).thenReturn(List.of(new Entity(UUID.randomUUID(), "One", "#245e9b")));
+    mvc.perform(get("/api/v1/entities").header("Authorization", "Bearer " + TestJwts.TOKEN))
+        .andExpect(status().isOk()).andExpect(jsonPath("$[0].calendarColour").value("#245e9b"));
+  }
+
   @Test
   void frUc15_01_archiveOfUnknownEntityIsNotFound() throws Exception {
     as(Role.DIRECTOR);
