@@ -33,6 +33,8 @@ public class EntityController {
 
   public record CreateEntity(@NotBlank @Size(max = 160) String displayName) {}
   public record RenameEntity(@NotBlank @Size(max = 160) String displayName) {}
+  public record SetCalendarColour(
+      @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}) String colour) {}
 
   @GetMapping
   @Operation(operationId = "listEntities", summary = "List every configured entity accessible to active staff")
@@ -60,6 +62,15 @@ public class EntityController {
   public ResponseEntity<Entity> rename(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entityId,
       @Valid @RequestBody RenameEntity request) {
     Entity entity = entities.rename(users.from(jwt), entityId, request.displayName());
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(entity);
+  }
+
+  @PutMapping("/{entityId}/calendar-colour")
+  @Operation(operationId = "setEntityCalendarColour",
+      summary = "Set or clear an entity's schedule colour (Director only)")
+  public ResponseEntity<Entity> setCalendarColour(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entityId,
+      @RequestBody SetCalendarColour request) {
+    Entity entity = entities.setCalendarColour(users.from(jwt), entityId, request.colour());
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(entity);
   }
 

@@ -378,6 +378,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{entityId}/calendar-colour": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or clear an entity's schedule colour (Director only) */
+        put: operations["setEntityCalendarColour"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -2701,6 +2718,15 @@ export interface components {
             company: string;
             note: string | null;
         };
+        SetCalendarColour: {
+            colour?: string | null;
+        };
+        Entity: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            calendarColour?: string | null;
+        };
         CreateStaff: {
             /** Format: email */
             email: string;
@@ -2814,11 +2840,6 @@ export interface components {
             mobile: string;
         };
         CreateEntity: {
-            displayName: string;
-        };
-        Entity: {
-            /** Format: uuid */
-            id: string;
             displayName: string;
         };
         XeroAuthorizationStart: {
@@ -4968,6 +4989,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CompanyNote"];
+                };
+            };
+        };
+    };
+    setEntityCalendarColour: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCalendarColour"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entity"];
                 };
             };
         };

@@ -392,3 +392,30 @@ it("SR-FR-12 opens and closes unscheduled work in a mobile sheet", async () => {
     window.matchMedia = original;
   }
 });
+
+it("SCHED-CAL-03 uses the colour saved for an entity on its cards and key", async () => {
+  const api = {
+    scheduleCalendar: vi
+      .fn()
+      .mockResolvedValue({ entries: [visit()], employees: [ALEX], truncated: false }),
+    scheduleChoices: vi.fn().mockResolvedValue({ items: [], page: 1, more: false }),
+  };
+  render(
+    <Scheduling
+      api={api as unknown as DashboardApi}
+      profile={{ subject: "me", role: "DIRECTOR", displayName: "Alex" }}
+      entities={[{ id: "a", displayName: "A", calendarColour: "#123456" }]}
+      onDirty={vi.fn()}
+      onAccessDenied={vi.fn()}
+      onOpenJob={vi.fn()}
+    />,
+  );
+  await screen.findByRole("region", { name: "Week schedule" });
+  expect(
+    screen
+      .getByRole("button", { name: /Quoting · Long visit/ })
+      .style.getPropertyValue("--ev-solid"),
+  ).toBe("#123456");
+  const key = screen.getByRole("list", { name: "Entity colours" });
+  expect(within(key).getByRole("listitem").innerHTML).toContain("rgb(18, 52, 86)");
+});

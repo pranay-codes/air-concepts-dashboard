@@ -135,4 +135,8 @@ select
       where conrelid = to_regclass('public.module_permissions') and conname = 'module_permissions_level_check'
         and pg_get_constraintdef(oid) like '%NO_ACCESS%')
     then 'FAIL: module permissions cannot store an explicit NO_ACCESS' end)::int::text,
-    'PASS: module permissions can store an explicit NO_ACCESS') as module_permission_defaults;
+    'PASS: module permissions can store an explicit NO_ACCESS') as module_permission_defaults,
+  coalesce((case when not exists (select 1 from information_schema.columns
+      where table_schema='public' and table_name='entities' and column_name='calendar_colour' and data_type='text')
+    then 'FAIL: entities.calendar_colour is missing' end)::int::text,
+    'PASS: entities can store a calendar colour') as entity_calendar_colour;

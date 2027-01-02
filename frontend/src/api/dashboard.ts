@@ -1018,6 +1018,18 @@ export class DashboardApi {
     if (result.id !== entity) throw new ApiError(502, "INVALID_RESPONSE");
     return result;
   }
+  async setEntityCalendarColour(
+    entity: string,
+    colour: string | null,
+    signal?: AbortSignal,
+  ): Promise<c.Entity> {
+    const result = await this.client.json(`${root(entity)}/calendar-colour`, c.isEntity, signal, {
+      method: "PUT",
+      body: { colour },
+    });
+    if (result.id !== entity) throw new ApiError(502, "INVALID_RESPONSE");
+    return result;
+  }
   archiveEntity(entity: string, signal?: AbortSignal) {
     return this.client.noContent(`${root(entity)}/archive`, signal, { method: "POST" });
   }

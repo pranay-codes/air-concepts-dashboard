@@ -23,6 +23,58 @@ export const ENTITY_PALETTE: readonly CalendarColour[] = [
   { name: "Cyan", solid: "#0b6e99", surface: "#ddf0f8", ink: "#063a52" },
 ];
 
+/** The colours offered in Settings: every hand-tuned set above. */
+export const PRESET_COLOURS: readonly CalendarColour[] = [
+  ...NAMED.map(([, colour]) => colour).reverse(),
+  ...ENTITY_PALETTE,
+];
+
+export const HEX_COLOUR = /^#[0-9a-f]{6}$/;
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+const contrast = (a: string, b: string) => {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+/** Blends `hex` towards `target`; 0 keeps the colour and 1 gives the target. */
+function mix(hex: string, target: string, amount: number): string {
+  return `#${[1, 3, 5]
+    .map((i) => {
+      const from = parseInt(hex.slice(i, i + 2), 16);
+      const to = parseInt(target.slice(i, i + 2), 16);
+      return Math.round(from + (to - from) * amount)
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+}
+function darkenUntil(hex: string, background: string, ratio: number): string {
+  let result = hex;
+  for (let step = 1; contrast(result, background) < ratio && step <= 20; step++)
+    result = mix(hex, "#000000", step / 20);
+  return result;
+}
+
+/** An accessible card colour set for any picked colour: pale colours are darkened for text and bars. */
+export function colourFromHex(hex: string): CalendarColour {
+  const preset = PRESET_COLOURS.find((colour) => colour.solid === hex);
+  if (preset) return preset;
+  const surface = mix(hex, "#ffffff", 0.9);
+  const solid = darkenUntil(hex, "#ffffff", 4.5);
+  return {
+    name: "Custom",
+    solid,
+    surface,
+    ink: darkenUntil(mix(solid, "#000000", 0.4), surface, 7),
+  };
+}
+
 /** FNV-1a: a stable preferred palette slot for an entity ID. */
 function preferredSlot(id: string): number {
   let hash = 0x811c9dc5;
@@ -33,11 +85,20 @@ function preferredSlot(id: string): number {
   return (hash >>> 0) % ENTITY_PALETTE.length;
 }
 
-/** Named organisations keep their own colour; the rest take a palette slot in ID order. */
+/**
+ * A colour saved in Settings wins. Otherwise named organisations keep their own colour and the rest take
+ * a palette slot in ID order.
+ */
 export function entityColours(entities: readonly Entity[]): Map<string, CalendarColour> {
   const used = new Set<number>();
   const result = new Map<string, CalendarColour>();
-  for (const { id, displayName } of [...entities].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const { id, displayName, calendarColour } of [...entities].sort((a, b) =>
+    a.id.localeCompare(b.id),
+  )) {
+    if (calendarColour && HEX_COLOUR.test(calendarColour)) {
+      result.set(id, colourFromHex(calendarColour));
+      continue;
+    }
     const named = NAMED.find(([pattern]) => pattern.test(displayName));
     if (named) {
       result.set(id, named[1]);

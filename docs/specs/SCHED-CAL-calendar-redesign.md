@@ -25,7 +25,8 @@
   - The chosen view is remembered per user.
   - Week, Work week and Day are combined timelines for all selected employees.
 - AC-03 (SCHED-CAL-03 colours, changed 2 January 2027): Commitments are coloured by entity, not by employee. The colour is the same in every view, date and device.
-  - Services is blue, Commercial purple and HotAS orange, matched on the entity name; other entities take a stable colour from an accessible palette.
+  - The Director can choose each entity's colour under Settings > Entities, from preset swatches or a custom picker; it is saved with the entity (added 2 January 2027). Pale choices are darkened so text stays readable.
+  - Without a saved colour, Services is blue, Commercial purple and HotAS orange, matched on the entity name; other entities take a stable colour from an accessible palette.
   - Text contrast is at least 4.5:1.
   - Cards and labels name the entity, so colour is never the only cue. Employee initials and filter chips are neutral.
   - A legend lists the entities.
@@ -93,7 +94,7 @@
 | Acceptance criterion | Named test | Level |
 |---|---|---|
 | AC-02, AC-13 | calendarModel.test.ts "SCHED-CAL-02 …" | unit |
-| AC-03 | employeeColours.test.ts | unit |
+| AC-03 | calendarColours.test.ts; EntityColourDialog.test.tsx; EntityEndpointTest "schedCal03 …" | unit/component |
 | AC-04, AC-06 | calendarPreferences.test.ts; Scheduling.test.tsx "SCHED-CAL-04 …" | unit/component |
 | AC-05, AC-08 | calendarLayout.test.ts | unit |
 | AC-02, AC-07, AC-09, AC-12 | Scheduling.test.tsx | component |
